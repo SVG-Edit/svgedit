@@ -7,7 +7,7 @@
  */
 
 import { NS } from './namespaces.js'
-import { toXml, walkTree } from './utilities.js'
+import { walkTree } from './utilities.js'
 
 /**
  * This class encapsulates the concept of a layer in the drawing. It can be constructed with
@@ -159,7 +159,6 @@ class Layer {
    */
   setName (name, hrService) {
     const previousName = this.name_
-    name = toXml(name)
     // now change the underlying title element contents
     const title = this.getTitleElement()
     if (title) {
