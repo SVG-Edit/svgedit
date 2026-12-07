@@ -3,6 +3,21 @@ import { NS } from '../../packages/svgcanvas/core/namespaces.js'
 import Layer from '../../packages/svgcanvas/core/layer.js'
 
 describe('Layer', function () {
+  for (const name of ['A & B', '<quoted "layer">', 'Literal &amp; text', '日本語']) {
+    it(`preserves the literal layer name ${name} when renaming`, function () {
+      const svg = document.createElementNS(NS.SVG, 'svg')
+      const layer = new Layer('Original', null, svg)
+
+      assert.equal(layer.setName(name), name)
+      assert.equal(layer.getName(), name)
+      assert.equal(layer.getTitleElement().textContent, name)
+
+      const serialized = new XMLSerializer().serializeToString(svg)
+      const reopened = new DOMParser().parseFromString(serialized, 'image/svg+xml')
+      assert.equal(reopened.querySelector('title').textContent, name)
+    })
+  }
+
   it('preserves inline styles while applying pointer-events', function () {
     const svg = document.createElementNS(NS.SVG, 'svg')
     const group = document.createElementNS(NS.SVG, 'g')

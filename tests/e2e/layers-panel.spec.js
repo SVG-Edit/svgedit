@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.js'
-import { visitAndApproveStorage } from './helpers.js'
+import { visitAndApproveStorage, setSvgSource } from './helpers.js'
 
 const layerNames = async (page) => {
   return page.$$eval('#layerlist tbody tr.layer td.layername', (nodes) =>
@@ -50,5 +50,47 @@ test.describe('Layers panel', () => {
     await page.locator('#layerlist td.layername', { hasText: 'Renamed Layer' }).click()
     await page.click('#layer_delete')
     await expect.poll(() => layerNames(page)).not.toContain('Renamed Layer')
+  })
+
+  test('preserves literal layer names through selection, rename and SVG round trips', async ({ page }) => {
+    const createdName = 'A & B'
+    const renamedName = '<quoted "layer"> & 日本語'
+
+    page.once('dialog', (dialog) => dialog.accept(createdName))
+    await page.click('#layer_new')
+    const created = page.locator('#layerlist td.layername').filter({ hasText: createdName })
+    await expect(created).toHaveText(createdName)
+    page.once('dialog', (dialog) => dialog.accept('Other layer'))
+    await page.click('#layer_new')
+    await created.click()
+    await expect.poll(() => page.evaluate(() =>
+      window.svgEditor.svgCanvas.getCurrentDrawing().getCurrentLayerName()
+    )).toBe(createdName)
+
+    page.once('dialog', (dialog) => dialog.accept(renamedName))
+    await page.click('#layer_rename')
+    await expect.poll(() => layerNames(page)).toContain(renamedName)
+    await page.locator('#layerlist td.layername').filter({ hasText: renamedName }).click()
+    await expect.poll(() => page.evaluate(() =>
+      window.svgEditor.svgCanvas.getCurrentDrawing().getCurrentLayerName()
+    )).toBe(renamedName)
+
+    const documentTitles = () => page.evaluate(() =>
+      [...window.svgEditor.svgCanvas.getSvgContent().querySelectorAll('title')]
+        .map(title => title.textContent)
+    )
+    await page.locator('#tool_undo').click()
+    await expect.poll(documentTitles).toContain(createdName)
+    await expect.poll(documentTitles).not.toContain(renamedName)
+    await page.locator('#tool_redo').click()
+    await expect.poll(documentTitles).toContain(renamedName)
+
+    const source = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+    await setSvgSource(page, source)
+    await expect.poll(() => layerNames(page)).toContain(renamedName)
+    await page.locator('#layerlist td.layername').filter({ hasText: renamedName }).click()
+    await expect.poll(() => page.evaluate(() =>
+      window.svgEditor.svgCanvas.getCurrentDrawing().getCurrentLayerName()
+    )).toBe(renamedName)
   })
 })
