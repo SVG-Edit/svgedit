@@ -75,4 +75,11 @@ describe('locale loader', () => {
     const result = await putLocale('en', goodLangs)
     expect(result.langParam).toBe('en')
   })
+
+  test('loads Korean when ko is in the allowed language list', async () => {
+    const result = await putLocale('ko', ['en', 'ko'])
+    expect(result.langParam).toBe('ko')
+    expect(t('common.ok')).toBe('확인')
+    expect(t('properties.stroke_width')).toBe('선 두께를 1씩 변경, Shift+클릭하면 0.1씩 변경')
+  })
 })
