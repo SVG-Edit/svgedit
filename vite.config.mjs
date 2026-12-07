@@ -92,6 +92,9 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
+    // Node 25+ ships a built-in (file-backed) localStorage global that shadows
+    // jsdom's and is undefined without --localstorage-file; disable it.
+    execArgv: ['--no-experimental-webstorage'],
     globals: true,
     setupFiles: ['tests/unit/setup-vitest.js'],
     include: ['tests/**/*.test.{js,ts}'],
