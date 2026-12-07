@@ -1,6 +1,6 @@
 {
   "name": "@svgedit/react-test",
-  "version": "7.4.2",
+  "version": "7.5.0",
   "description": "",
   "main": "dist/index.js",
   "scripts": {
