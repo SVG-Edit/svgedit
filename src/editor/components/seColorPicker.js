@@ -676,6 +676,18 @@ export class SeColorPicker extends HTMLElement {
   init (i18next) {
     this.i18next = i18next
     this.setAttribute('config-change_xxx_color', t('config.change_xxx_color'))
+    this.setPaintTooltip()
+  }
+
+  /**
+   * @function setPaintTooltip
+   * @returns {void}
+   */
+  setPaintTooltip () {
+    const { type } = this
+    if (type === 'fill' || type === 'stroke') {
+      this.$label.setAttribute('title', t(`ui.pick_${type}_paint_opacity`))
+    }
   }
 
   /**
@@ -703,7 +715,7 @@ export class SeColorPicker extends HTMLElement {
         this.setAttribute('title', t(newValue))
         break
       case 'type':
-        this.$label.setAttribute('title', 'config.pick_paint_opavity')
+        this.setPaintTooltip()
         break
       case 'config-change_xxx_color':
         this.$label.setAttribute('title', newValue)
