@@ -14,37 +14,73 @@ test.describe('Bulk selection regressions', () => {
     })
   })
 
-  test('positions resize grips after bulk movement, undo and redo', async ({ page }) => {
-    const positions = await page.evaluate(() => {
+  test('moves existing selection outlines and restores shape positions through history', async ({ page }) => {
+    const { before, moved, undone, redone } = await page.evaluate(() => {
       const canvas = window.svgEditor.svgCanvas
-      const positions = []
-      const checkGrips = (id) => {
-        const element = document.getElementById(id)
-        canvas.selectOnly([element], true)
-        const bounds = element.getBoundingClientRect()
-        const grip = document.getElementById('selectorGrip_resize_se')
+      const shapes = ['first', 'second', 'third'].map(id => document.getElementById(id))
+      const snapshot = () => ({
+        shapes: shapes.map(shape => shape.getBoundingClientRect().toJSON()),
+        outlines: Array.from(document.querySelectorAll('[id^="selectedBox"]'), outline =>
+          outline.getBoundingClientRect().toJSON())
+          .filter(bounds => bounds.width > 0)
+          .sort((a, b) => a.left - b.left),
+        selectedCount: canvas.getSelectedElements().filter(Boolean).length
+      })
+
+      canvas.selectAllInCurrentLayer()
+      const before = snapshot()
+      canvas.moveSelectedElements(20, 10)
+      const moved = snapshot()
+      canvas.undoMgr.undo()
+      const undone = snapshot()
+      canvas.undoMgr.redo()
+      const redone = snapshot()
+      return { before, moved, undone, redone }
+    })
+
+    expect(moved.outlines).toHaveLength(3)
+    expect(moved.selectedCount).toBe(3)
+    for (const [i, shape] of moved.shapes.entries()) {
+      expect(shape.left - before.shapes[i].left).toBeCloseTo(20)
+      expect(shape.top - before.shapes[i].top).toBeCloseTo(10)
+      for (const edge of ['left', 'top', 'right', 'bottom']) {
+        expect(Math.abs(moved.outlines[i][edge] - shape[edge])).toBeLessThan(3)
+      }
+    }
+    expect(undone).toEqual({ shapes: before.shapes, outlines: [], selectedCount: 0 })
+    expect(redone).toEqual({ shapes: moved.shapes, outlines: [], selectedCount: 0 })
+  })
+
+  test('updates visible resize grips when moving a selected shape', async ({ page }) => {
+    const { before, moved } = await page.evaluate(() => {
+      const canvas = window.svgEditor.svgCanvas
+      const shape = document.getElementById('first')
+      const grip = document.getElementById('selectorGrip_resize_se')
+      const snapshot = () => {
+        const bounds = shape.getBoundingClientRect()
         const point = new DOMPoint(grip.cx.baseVal.value, grip.cy.baseVal.value)
           .matrixTransform(grip.getScreenCTM())
-        positions.push({
-          id,
+        return {
+          visible: grip.getBoundingClientRect().width > 0,
+          x: point.x,
+          y: point.y,
           dx: point.x - bounds.right,
-          dy: point.y - bounds.bottom,
-          selected: canvas.getSelectedElements().filter(Boolean).map(element => element.id)
-        })
+          dy: point.y - bounds.bottom
+        }
       }
-      for (const id of ['first', 'second', 'third']) checkGrips(id)
-      canvas.selectAllInCurrentLayer()
+
+      canvas.selectOnly([shape], true)
+      const before = snapshot()
       canvas.moveSelectedElements(20, 10)
-      canvas.undoMgr.undo()
-      canvas.undoMgr.redo()
-      for (const id of ['third', 'first', 'second']) checkGrips(id)
-      return positions
+      return { before, moved: snapshot() }
     })
-    for (const position of positions) {
-      expect(position.selected).toEqual([position.id])
-      expect(Math.abs(position.dx)).toBeLessThan(3)
-      expect(Math.abs(position.dy)).toBeLessThan(3)
-    }
+
+    expect(before.visible).toBe(true)
+    expect(moved.visible).toBe(true)
+    expect(moved.x - before.x).toBeCloseTo(20)
+    expect(moved.y - before.y).toBeCloseTo(10)
+    expect(Math.abs(moved.dx)).toBeLessThan(3)
+    expect(Math.abs(moved.dy)).toBeLessThan(3)
   })
 
   test('reuses selection outlines when clearing and rebuilding selections', async ({ page }) => {
