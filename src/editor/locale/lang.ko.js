@@ -35,7 +35,7 @@ export default {
     fill_color: '채우기 색상 변경',
     stroke_color: '선 색상 변경',
     stroke_style: '선 대시 스타일 변경',
-    stroke_width: '선 두께 변경',
+    stroke_width: '선 두께를 1씩 변경, Shift+클릭하면 0.1씩 변경',
     pos_x: 'X 좌표 변경',
     pos_y: 'Y 좌표 변경',
     linecap_butt: '선 끝 모양: 평면',

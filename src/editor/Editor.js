@@ -83,6 +83,7 @@ class Editor extends EditorStartup {
       'hi',
       'it',
       'ja',
+      'ko',
       'nl',
       'pl',
       'pt-BR',
