@@ -1,5 +1,19 @@
 # SVG-Edit CHANGES
 
+## 7.5.0
+- Feature: copy/paste across documents now carries the referenced definitions (symbols, gradients, filters, masks, clip paths, patterns) so pasted elements render correctly (#1104)
+- Feature: Japanese translation (#1105); Korean translation corrected, completed and made selectable (#1113)
+- Fix: transforms are normalized after drag, resize, rotation, programmatic moves and ungrouping, so elements no longer jump when rotation starts; numeric toolbar inputs only apply on commit (#1099)
+- Fix: SVG import keeps attribute order, empty `data-*` attributes and whitespace in `<text>`, parses numeric values correctly and extends the element whitelist (#1098)
+- Fix: importing an SVG is now a single undo step (#825, #1109)
+- Fix: moving a closed path no longer snaps it back to its original position (#1093, #1100)
+- Fix: paste stays available when copying between editors in separate browser tabs (#1101)
+- Fix: layer names containing `&`, `<` etc. are kept literal when renaming and selecting (#1112)
+- Fix: color picker tooltip no longer shows a raw i18n key (#1114)
+- Performance: less overhead when selecting and moving hundreds of shapes (#1111)
+- Build: minimum Node.js is now `^22.18.0 || >=24.11.0`; Node 20 (end-of-life) is no longer supported. CI runs on Node 26 LTS (#1102, #1103, #1115)
+- Chore: update dependencies, resolve all critical/high npm audit advisories (#1115)
+
 ## 7.4.2
 - Fix: undoing a resize that followed a move no longer reverts to the shape's creation-time position (#1090)
 - Fix: resizing a shape now flattens into its real geometry attributes instead of leaving a transform matrix, so coordinate/size panel inputs update and stroke width isn't distorted (#1086)
