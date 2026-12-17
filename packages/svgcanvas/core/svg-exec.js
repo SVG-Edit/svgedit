@@ -19,8 +19,7 @@ import {
   toXml,
   getStrokedBBoxDefaultVisible,
   walkTree,
-  getBBox as utilsGetBBox,
-  hashCode
+  getBBox as utilsGetBBox
 } from './utilities.js'
 import {
   transformPoint,
@@ -33,7 +32,7 @@ import * as pathModule from './path.js'
 import { NS } from './namespaces.js'
 import * as draw from './draw.js'
 import { recalculateDimensions } from './recalculate.js'
-import { getParents, getClosest } from '../common/util.js'
+import { getClosest } from '../common/util.js'
 
 const {
   InsertElementCommand,
@@ -668,22 +667,14 @@ const importSvgString = (xmlString, preserveDimension, doNotUseExisting, centerO
   let ts
   let useEl
   try {
-    // Get unique ID
-    const uid = hashCode(xmlString)
-    let useExisting = false
-    // Look for symbol and make sure symbol exists in image
-    if (svgCanvas.getImportIds(uid) && svgCanvas.getImportIds(uid).symbol) {
-      const parents = getParents(svgCanvas.getImportIds(uid).symbol, '#svgroot')
-      if (parents?.length) {
-        useExisting = true
-      }
-    }
+    const content = svgCanvas.getSvgContent()
+    const cachedImport = doNotUseExisting ? undefined : svgCanvas.getImportIds(xmlString)
 
     const batchCmd = new BatchCommand('Import Image')
     let symbol
-    if (useExisting && !doNotUseExisting) {
-      symbol = svgCanvas.getImportIds(uid).symbol
-      ts = svgCanvas.getImportIds(uid).xform
+    if (cachedImport && content.contains(cachedImport.symbol)) {
+      symbol = cachedImport.symbol
+      ts = cachedImport.xform
     } else {
       // convert string into XML document
       const newDoc = text2xml(xmlString)
@@ -709,7 +700,7 @@ const importSvgString = (xmlString, preserveDimension, doNotUseExisting, centerO
 
       // TODO: properly handle preserveAspectRatio
       const // canvasw = +svgContent.getAttribute('width'),
-        rawCanvash = Number(svgCanvas.getSvgContent().getAttribute('height'))
+        rawCanvash = Number(content.getAttribute('height'))
       const canvash =
         Number.isFinite(rawCanvash) && rawCanvash > 0
           ? rawCanvash
@@ -757,7 +748,7 @@ const importSvgString = (xmlString, preserveDimension, doNotUseExisting, centerO
       symbol.id = svgCanvas.getNextId()
 
       // Store data
-      svgCanvas.setImportIds(uid, {
+      svgCanvas.setImportIds(xmlString, {
         symbol,
         xform: ts
       })
