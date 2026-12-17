@@ -406,11 +406,11 @@ class EditorStartup {
       inp.blur()
     }
 
-    const liElems = this.$svgEditor.querySelectorAll('button, select, input:not(#text)')
+    const liElems = this.$svgEditor.querySelectorAll('button, select, input:not(#text), se-spin-input')
     const self = this
     Array.prototype.forEach.call(liElems, function (el) {
       el.addEventListener('focus', (e) => {
-        inp = e.currentTarget
+        inp = e.composedPath()[0]
         self.uiContext = 'toolbars'
         self.workarea.addEventListener('mousedown', unfocus)
       })

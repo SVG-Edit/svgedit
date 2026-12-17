@@ -6,6 +6,22 @@ test.describe('Regression issues', () => {
     await visitAndApproveStorage(page)
   })
 
+  test('issue 1110: clicking the canvas blurs a toolbar spin input', async ({ page }) => {
+    await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
+      <g class="layer">
+        <title>Layer 1</title>
+        <rect id="svg_1" width="100" height="100" x="50" y="50" fill="#00ff00"/>
+      </g>
+    </svg>`)
+    const rect = page.locator('#svg_1')
+    await rect.click()
+    const strokeWidth = page.locator('#stroke_width input')
+    await strokeWidth.click()
+    await expect(strokeWidth).toBeFocused()
+    await rect.click()
+    await expect(strokeWidth).not.toBeFocused()
+  })
+
   test('issue 359: undo/redo on simple rect', async ({ page }) => {
     await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
       <g class="layer">
