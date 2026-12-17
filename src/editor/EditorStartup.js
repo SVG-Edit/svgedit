@@ -406,23 +406,24 @@ class EditorStartup {
       inp.blur()
     }
 
-    const liElems = this.$svgEditor.querySelectorAll('button, select, input:not(#text), se-spin-input')
-    const self = this
-    Array.prototype.forEach.call(liElems, function (el) {
-      el.addEventListener('focus', (e) => {
+    this.$svgEditor.addEventListener('focus', (e) => {
+      if (e.target.matches('button, select, input:not(#text), se-spin-input')) {
         inp = e.composedPath()[0]
-        self.uiContext = 'toolbars'
-        self.workarea.addEventListener('mousedown', unfocus)
-      })
-      el.addEventListener('blur', () => {
-        self.uiContext = 'canvas'
-        self.workarea.removeEventListener('mousedown', unfocus)
+        this.uiContext = 'toolbars'
+        this.workarea.addEventListener('mousedown', unfocus)
+      }
+    }, true)
+    this.$svgEditor.addEventListener('blur', (e) => {
+      if (e.composedPath()[0] === inp) {
+        this.uiContext = 'canvas'
+        this.workarea.removeEventListener('mousedown', unfocus)
+        inp = undefined
         // Go back to selecting text if in textedit mode
-        if (self.svgCanvas.getMode() === 'textedit') {
+        if (this.svgCanvas.getMode() === 'textedit') {
           $id('text').focus()
         }
-      })
-    })
+      }
+    }, true)
     // ref: https://stackoverflow.com/a/1038781
     function getWidth () {
       return Math.max(
