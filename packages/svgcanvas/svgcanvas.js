@@ -738,6 +738,11 @@ class SvgCanvas {
       imports = new Map()
       this.importIds.set(content, imports)
     }
+    // A new import clears the redo stack, so symbols that left the drawing
+    // (for example by undo) can no longer be reused.
+    for (const [source, { symbol }] of imports) {
+      if (!content.contains(symbol)) imports.delete(source)
+    }
     imports.set(key, value)
   }
 

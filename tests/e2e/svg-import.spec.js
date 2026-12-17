@@ -19,3 +19,20 @@ test('imports different SVG sources and reuses an identical source', async ({ pa
   expect(imports[1].reference).not.toBe(imports[0].reference)
   expect(imports[2].reference).toBe(imports[0].reference)
 })
+
+test('drops cached imports whose symbols were undone', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  const cached = await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    const source = fill => `<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="40" height="40" fill="${fill}"/></svg>`
+    canvas.importSvgString(source('#aa0000'), false, false, true)
+    canvas.undoMgr.undo()
+    canvas.importSvgString(source('#00aa00'), false, false, true)
+    return {
+      undone: Boolean(canvas.getImportIds(source('#aa0000'))),
+      current: Boolean(canvas.getImportIds(source('#00aa00')))
+    }
+  })
+
+  expect(cached).toEqual({ undone: false, current: true })
+})
