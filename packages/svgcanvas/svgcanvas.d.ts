@@ -131,6 +131,13 @@ export default class SvgCanvas {
   getSvgRoot(): SVGSVGElement
   getSvgString(): string
   setSvgString(xmlString: string, preventUndo?: boolean): boolean
+  /** Imports SVG into the current drawing and returns the inserted element, or null on failure. */
+  importSvgString(
+    xmlString: string,
+    preserveDimension?: boolean,
+    doNotUseExisting?: boolean,
+    centerOnPage?: boolean
+  ): Element | null
   clearSelection(noCall?: boolean): void
   selectOnly(elements: Element[], showGrips?: boolean): void
   getResolution(): Resolution
