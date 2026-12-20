@@ -112,6 +112,9 @@ of the following approahces.
 
 To skip restoring saved content at startup, set `noStorageOnLoad` to
 `true` before calling `svgEditor.init()` and leave `forceStorage` off.
+With these settings, a previous opt-in alone won't save the new drawing
+to browser storage when the page closes. Users can still opt in to saving
+the drawing through the storage prompt during the current session.
 
 ```js
 // Serialized string:
