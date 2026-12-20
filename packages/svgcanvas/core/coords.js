@@ -14,6 +14,7 @@ import {
   findDefs
 } from './utilities.js'
 import {
+  isIdentity,
   transformPoint,
   transformListToTransform,
   matrixMultiply,
@@ -83,9 +84,14 @@ export const remapElement = (selected, changes, m) => {
     svgCanvas.getGridSnapping?.() &&
     selected?.parentNode?.parentNode?.localName === 'svg'
 
+  const movingRect = doSnapping && selected.tagName === 'rect' &&
+    (m.e !== 0 || m.f !== 0) &&
+    isIdentity({ a: m.a, b: m.b, c: m.c, d: m.d, e: 0, f: 0 })
+
   const finishUp = () => {
     if (doSnapping) {
       for (const [attr, value] of Object.entries(changes)) {
+        if (movingRect && (attr === 'width' || attr === 'height')) continue
         changes[attr] = snapToGrid(value)
       }
     }
@@ -167,8 +173,10 @@ export const remapElement = (selected, changes, m) => {
         chlist.appendItem(mt)
       } else {
         const pt1 = remap(changes.x, changes.y)
-        changes.width = scalew(changes.width)
-        changes.height = scaleh(changes.height)
+        if (!movingRect) {
+          changes.width = scalew(changes.width)
+          changes.height = scaleh(changes.height)
+        }
         changes.x = pt1.x + Math.min(0, changes.width)
         changes.y = pt1.y + Math.min(0, changes.height)
         changes.width = Math.abs(changes.width)
