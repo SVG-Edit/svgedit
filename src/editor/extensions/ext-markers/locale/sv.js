@@ -2,23 +2,23 @@ export default {
   name: 'Markörer',
   langList: [
     { id: 'nomarker', title: 'Ingen markör' },
-    { id: 'leftarrow', title: 'Vänster pil' },
-    { id: 'rightarrow', title: 'Höger pil' },
+    { id: 'leftarrow', title: 'Vänsterpil' },
+    { id: 'rightarrow', title: 'Högerpil' },
     { id: 'textmarker', title: 'Textmarkör' },
     { id: 'forwardslash', title: 'Snedstreck' },
-    { id: 'reverseslash', title: 'Omvänd snedstreck' },
-    { id: 'verticalslash', title: 'Vertikal snedstreck' },
-    { id: 'box', title: 'Låda' },
+    { id: 'reverseslash', title: 'Omvänt snedstreck' },
+    { id: 'verticalslash', title: 'Lodrätt streck' },
+    { id: 'box', title: 'Fyrkant' },
     { id: 'star', title: 'Stjärna' },
     { id: 'xmark', title: 'X' },
     { id: 'triangle', title: 'Triangel' },
     { id: 'mcircle', title: 'Cirkel' },
-    { id: 'leftarrow_o', title: 'Öppna vänsterpilen' },
-    { id: 'rightarrow_o', title: 'Öppna högerpil' },
-    { id: 'box_o', title: 'Öppen låda' },
-    { id: 'star_o', title: 'Öppna Stjärna' },
-    { id: 'triangle_o', title: 'Öppna triangeln' },
-    { id: 'mcircle_o', title: 'Öppna cirkeln' }
+    { id: 'leftarrow_o', title: 'Öppen vänsterpil' },
+    { id: 'rightarrow_o', title: 'Öppen högerpil' },
+    { id: 'box_o', title: 'Öppen fyrkant' },
+    { id: 'star_o', title: 'Öppen stjärna' },
+    { id: 'triangle_o', title: 'Öppen triangel' },
+    { id: 'mcircle_o', title: 'Öppen cirkel' }
   ],
   contextTools: [
     {
@@ -29,11 +29,11 @@ export default {
       title: 'Välj typ av startmarkör'
     },
     {
-      title: 'Mellanmarkör',
+      title: 'Mittmarkör',
       label: 'm'
     },
     {
-      title: 'Välj mellanmarkeringstyp'
+      title: 'Välj typ av mittmarkör'
     },
     {
       title: 'Slutmarkör',

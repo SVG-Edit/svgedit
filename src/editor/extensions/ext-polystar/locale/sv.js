@@ -1,6 +1,6 @@
 export default {
   name: 'stjärna',
-  title: 'Polygon/stjärnverktyg',
+  title: 'Polygon-/stjärnverktyg',
   buttons: [
     {
       title: 'Stjärnverktyg'
@@ -11,12 +11,12 @@ export default {
   ],
   contextTools: [
     {
-      title: 'Antal sidor',
-      label: 'poäng'
+      title: 'Antal uddar',
+      label: 'uddar'
     },
     {
-      title: 'Pointiness',
-      label: 'Pointiness'
+      title: 'Spetsighet',
+      label: 'Spetsighet'
     },
     {
       title: 'Vrider stjärnan',
