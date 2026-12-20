@@ -256,12 +256,15 @@ test.describe('Regression issues', () => {
     await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
       <g class="layer">
         <title>Layer 1</title>
-        <path id="svg_1" transform="matrix(1 0 0 2 -100 30)"
-          d="M 200,100 A 50,50 0 0 1 300,100" fill="red"/>
+        <g transform="translate(40 25) scale(1.25)">
+          <path id="svg_1" transform="matrix(1 0 0 2 -100 30)"
+            d="M 200,100 A 50,50 0 0 1 300,100" fill="red"/>
+        </g>
       </g>
     </svg>`)
 
     const path = page.locator('#svg_1')
+    await path.dblclick({ force: true }) // Enter the group.
     await path.dblclick({ force: true })
     const grip = page.locator('#pathpointgrip_0')
     await expect(grip).toBeVisible()

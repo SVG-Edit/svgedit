@@ -9,7 +9,7 @@
 import { NS } from './namespaces.js'
 import { ChangeElementCommand } from './history.js'
 import {
-  transformPoint, getMatrix, isIdentity
+  transformPoint, getMatrix, isIdentity, matrixMultiply
 } from './math.js'
 import {
   assignAttributes, getElement
@@ -257,21 +257,10 @@ export const getGripPtMethod = (seg, altPt) => {
 * @returns {module:math.XYObject}
 */
 export const getPointFromGripMethod = (pt, pth) => {
-  const out = {
-    x: pt.x,
-    y: pt.y
-  }
-
-  if (pth.matrix) {
-    pt = transformPoint(out.x, out.y, pth.imatrix)
-    out.x = pt.x
-    out.y = pt.y
-  }
   const zoom = svgCanvas.getZoom()
-  out.x /= zoom
-  out.y /= zoom
-
-  return out
+  const x = pt.x / zoom
+  const y = pt.y / zoom
+  return pth.imatrix ? transformPoint(x, y, pth.imatrix) : { x, y }
 }
 /**
 * @function module:path.getGripContainer
@@ -525,8 +514,12 @@ export const getSegSelectorMethod = (seg, update) => {
     }
 
     // Transform the outline as a whole. Arc radii and flags are not points.
-    const transform = seg.path.elem.getAttribute('transform') || ''
-    segLine.setAttribute('transform', `scale(${svgCanvas.getZoom()}) ${transform}`)
+    let transform = `scale(${svgCanvas.getZoom()})`
+    if (seg.path.matrix) {
+      const { a, b, c, d, e, f } = seg.path.matrix
+      transform += ` matrix(${a} ${b} ${c} ${d} ${e} ${f})`
+    }
+    segLine.setAttribute('transform', transform)
     replacePathSegMethod(2, 0, [prev.item.x, prev.item.y], segLine)
     replacePathSegMethod(seg.type, 1, ptObjToArrMethod(seg.type, seg.item), segLine)
   }
@@ -1123,16 +1116,24 @@ export class Path {
   */
   update () {
     const { elem } = this
-    const matrix = getMatrix(elem)
-    const determinant = matrix.a * matrix.d - matrix.b * matrix.c
-    // Grips use the path transform for display and its inverse for dragging.
-    if (!isIdentity(matrix) && Number.isFinite(determinant) && determinant !== 0) {
-      this.matrix = matrix
-      this.imatrix = matrix.inverse()
-    } else {
-      this.matrix = null
-      this.imatrix = null
+    // Grips live outside the edited group, so include its transforms too.
+    let matrix = getMatrix(elem)
+    let parent = elem.parentNode
+    while (parent && parent !== elem.ownerSVGElement && parent.nodeType === 1) {
+      if (parent.transform?.baseVal.numberOfItems) {
+        matrix = matrixMultiply(getMatrix(parent), matrix)
+      }
+      parent = parent.parentNode
     }
+
+    const determinant = matrix.a * matrix.d - matrix.b * matrix.c
+    if (!Number.isFinite(determinant) || determinant === 0) {
+      // A collapsed path has no inverse for dragging its grips.
+      this.matrix = this.imatrix = null
+      return this.show(false)
+    }
+    this.matrix = isIdentity(matrix) ? null : matrix
+    this.imatrix = this.matrix ? matrix.inverse() : null
 
     this.eachSeg(function (i) {
       this.item = elem.pathSegList.getItem(i)
