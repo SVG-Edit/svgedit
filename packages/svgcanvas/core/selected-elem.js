@@ -1141,11 +1141,26 @@ const convertToGroup = elem => {
     const hasMore = svgContent.querySelectorAll('use').length
 
     const g = svgCanvas.getDOMDocument().createElementNS(NS.SVG, 'g')
-    const childs = elem.childNodes
+    const paint = ['fill', 'stroke'].map(name => {
+      const symbolValue = elem.getAttribute(name)?.trim()
+      const value = symbolValue && symbolValue.toLowerCase() !== 'inherit'
+        ? symbolValue
+        : $elem.getAttribute(name)?.trim()
+      return [name, value]
+    }).filter(([, value]) => value && value.toLowerCase() !== 'inherit')
+    const visibleElements = svgCanvas.getVisElems()
 
-    let i
-    for (i = 0; i < childs.length; i++) {
-      g.append(childs[i].cloneNode(true))
+    for (const child of elem.childNodes) {
+      const clone = child.cloneNode(true)
+      if (clone.nodeType === 1 && clone.matches(visibleElements)) {
+        for (const [name, value] of paint) {
+          const ownValue = clone.getAttribute(name)?.trim().toLowerCase()
+          if (!ownValue || ownValue === 'inherit') {
+            clone.setAttribute(name, value)
+          }
+        }
+      }
+      g.append(clone)
     }
 
     // Duplicate the gradients for Gecko, since they weren't included in the <symbol>
