@@ -3,7 +3,7 @@ export default {
   buttons: [
     {
       title: 'Aktivera/inaktivera lagervy',
-      key: 'Ctrl+Skift+L'
+      key: 'Ctrl+Shift+L'
     }
   ]
 }
