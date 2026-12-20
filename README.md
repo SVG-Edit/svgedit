@@ -1,3 +1,8 @@
+[!WARNING]
+> SVGEdit is looking for new maintainers. The project has been maintained only lightly for some time, and the current maintainer will stop maintaining it. The project is not archived, and we would like to keep it active and healthy.
+>
+> If you would like to help maintain SVGEdit, reply to [the maintainer call](https://github.com/SVG-Edit/svgedit/issues/1122) describing your experience and how you would like to contribute.
+
 <img src="https://svg-edit.github.io/svgedit/src/editor/images/logo.svg" width="50" height="50" />
 
 # SVGEdit

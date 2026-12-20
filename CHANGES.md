@@ -2,6 +2,7 @@
 
 ## Unreleased
 - Fix: importing distinct SVG files keeps each drawing's own shapes and styles.
+- Fix: the published SVG Canvas TypeScript declarations include `importSvgString`.
 
 ## 7.5.0
 - Feature: copy/paste across documents now carries the referenced definitions (symbols, gradients, filters, masks, clip paths, patterns) so pasted elements render correctly (#1104)

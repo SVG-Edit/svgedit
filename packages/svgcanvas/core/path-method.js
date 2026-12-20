@@ -9,11 +9,10 @@
 import { NS } from './namespaces.js'
 import { ChangeElementCommand } from './history.js'
 import {
-  transformPoint, getMatrix
+  transformPoint, getMatrix, isIdentity, matrixMultiply
 } from './math.js'
 import {
-  assignAttributes, getRotationAngle,
-  getElement
+  assignAttributes, getElement
 } from './utilities.js'
 
 const TYPE_TO_CMD = {
@@ -258,21 +257,10 @@ export const getGripPtMethod = (seg, altPt) => {
 * @returns {module:math.XYObject}
 */
 export const getPointFromGripMethod = (pt, pth) => {
-  const out = {
-    x: pt.x,
-    y: pt.y
-  }
-
-  if (pth.matrix) {
-    pt = transformPoint(out.x, out.y, pth.imatrix)
-    out.x = pt.x
-    out.y = pt.y
-  }
   const zoom = svgCanvas.getZoom()
-  out.x /= zoom
-  out.y /= zoom
-
-  return out
+  const x = pt.x / zoom
+  const y = pt.y / zoom
+  return pth.imatrix ? transformPoint(x, y, pth.imatrix) : { x, y }
 }
 /**
 * @function module:path.getGripContainer
@@ -508,6 +496,7 @@ export const getSegSelectorMethod = (seg, update) => {
     assignAttributes(segLine, {
       id: `segline_${index}`,
       display: 'none',
+      'vector-effect': 'non-scaling-stroke',
       fill: 'none',
       stroke: '#0FF',
       'stroke-width': 2,
@@ -524,18 +513,15 @@ export const getSegSelectorMethod = (seg, update) => {
       return segLine
     }
 
-    const pt = getGripPtMethod(prev)
-    // Set start point
-    replacePathSegMethod(2, 0, [pt.x, pt.y], segLine)
-
-    const pts = ptObjToArrMethod(seg.type, seg.item) // , true);
-    for (let i = 0; i < pts.length; i += 2) {
-      const point = getGripPtMethod(seg, { x: pts[i], y: pts[i + 1] })
-      pts[i] = point.x
-      pts[i + 1] = point.y
+    // Transform the outline as a whole. Arc radii and flags are not points.
+    let transform = `scale(${svgCanvas.getZoom()})`
+    if (seg.path.matrix) {
+      const { a, b, c, d, e, f } = seg.path.matrix
+      transform += ` matrix(${a} ${b} ${c} ${d} ${e} ${f})`
     }
-
-    replacePathSegMethod(seg.type, 1, pts, segLine)
+    segLine.setAttribute('transform', transform)
+    replacePathSegMethod(2, 0, [prev.item.x, prev.item.y], segLine)
+    replacePathSegMethod(seg.type, 1, ptObjToArrMethod(seg.type, seg.item), segLine)
   }
   return segLine
 }
@@ -1130,13 +1116,24 @@ export class Path {
   */
   update () {
     const { elem } = this
-    if (getRotationAngle(elem)) {
-      this.matrix = getMatrix(elem)
-      this.imatrix = this.matrix.inverse()
-    } else {
-      this.matrix = null
-      this.imatrix = null
+    // Grips live outside the edited group, so include its transforms too.
+    let matrix = getMatrix(elem)
+    let parent = elem.parentNode
+    while (parent && parent !== elem.ownerSVGElement && parent.nodeType === 1) {
+      if (parent.transform?.baseVal.numberOfItems) {
+        matrix = matrixMultiply(getMatrix(parent), matrix)
+      }
+      parent = parent.parentNode
     }
+
+    const determinant = matrix.a * matrix.d - matrix.b * matrix.c
+    if (!Number.isFinite(determinant) || determinant === 0) {
+      // A collapsed path has no inverse for dragging its grips.
+      this.matrix = this.imatrix = null
+      return this.show(false)
+    }
+    this.matrix = isIdentity(matrix) ? null : matrix
+    this.imatrix = this.matrix ? matrix.inverse() : null
 
     this.eachSeg(function (i) {
       this.item = elem.pathSegList.getItem(i)
