@@ -127,7 +127,7 @@ class SvgCanvas {
 
     // initialize class variables
     this.saveOptions = { round_digits: 2 } // Object with save options
-    this.importIds = {} // Object with IDs for imported files, to see if one was already added
+    this.importIds = new WeakMap() // Imported symbols by drawing and SVG source
     this.extensions = {} // Object to contain all included extensions
     this.removedElements = {} // Map of deleted reference elements
     this.started = false // Boolean indicating whether or not a draw action has been this.started
@@ -728,11 +728,22 @@ class SvgCanvas {
   }
 
   getImportIds (key) {
-    return this.importIds[key]
+    return this.importIds.get(this.getSvgContent())?.get(key)
   }
 
   setImportIds (key, value) {
-    this.importIds[key] = value
+    const content = this.getSvgContent()
+    let imports = this.importIds.get(content)
+    if (!imports) {
+      imports = new Map()
+      this.importIds.set(content, imports)
+    }
+    // A new import clears the redo stack, so symbols that left the drawing
+    // (for example by undo) can no longer be reused.
+    for (const [source, { symbol }] of imports) {
+      if (!content.contains(symbol)) imports.delete(source)
+    }
+    imports.set(key, value)
   }
 
   setRemovedElements (key, value) {

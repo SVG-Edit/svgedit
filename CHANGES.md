@@ -1,6 +1,7 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
+- Fix: importing distinct SVG files keeps each drawing's own shapes and styles.
 - Fix: the published SVG Canvas TypeScript declarations include `importSvgString`.
 
 ## 7.5.0
