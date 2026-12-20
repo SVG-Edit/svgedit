@@ -30,6 +30,29 @@ describe('ConfigObj', () => {
     expect(cfg.defaultPrefs.lang).toBe('fr')
   })
 
+  it('keeps explicit extensions after defaults without loading duplicates', () => {
+    const cfg = new ConfigObj(stubEditor())
+    cfg.setConfig({ extensions: ['ext-helloworld', 'ext-grid'] })
+    cfg.setupCurConfig()
+    cfg.setupCurConfig()
+    expect(cfg.curConfig.extensions).toEqual([...cfg.defaultExtensions, 'ext-helloworld'])
+  })
+
+  it('loads only the requested extensions when defaults are disabled', () => {
+    const cfg = new ConfigObj(stubEditor())
+    cfg.setConfig({ noDefaultExtensions: true, extensions: ['ext-helloworld'] })
+    cfg.setupCurConfig()
+    expect(cfg.curConfig.extensions).toEqual(['ext-helloworld'])
+  })
+
+  it('respects the extension lock for URL overrides', () => {
+    const cfg = new ConfigObj(stubEditor())
+    cfg.setConfig({ lockExtensions: true, extensions: ['ext-helloworld'] })
+    cfg.setConfig({ extensions: ['ext-overview_window'] }, { overwrite: false })
+    cfg.setupCurConfig()
+    expect(cfg.curConfig.extensions).toEqual([...cfg.defaultExtensions, 'ext-helloworld'])
+  })
+
   it('prefers existing values when overwrite is false', () => {
     const editor = stubEditor()
     const cfg = new ConfigObj(editor)

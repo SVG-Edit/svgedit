@@ -237,10 +237,8 @@ export default class ConfigObj {
   setupCurConfig () {
     const curConfig = { ...this.defaultConfig, ...this.curConfig } // Now safe to merge with priority for curConfig in the event any are already set
 
-    // Now deal with extensions and other array config
-    if (!curConfig.noDefaultExtensions) {
-      curConfig.extensions = [...this.defaultExtensions]
-    }
+    const defaults = curConfig.noDefaultExtensions ? [] : this.defaultExtensions
+    curConfig.extensions = [...new Set([...defaults, ...curConfig.extensions].filter(Boolean))]
     // Export updated config
     this.curConfig = curConfig
   }
