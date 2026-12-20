@@ -89,6 +89,29 @@ describe('coords', function () {
     assert.equal(rect.getAttribute('width'), '16')
   })
 
+  it('distinguishes floating-point noise during a move from an actual resize', function () {
+    coords.init({ getGridSnapping: () => true })
+    const layer = document.createElementNS(NS.SVG, 'g')
+    svg.append(layer)
+    const rect = document.createElementNS(NS.SVG, 'rect')
+    layer.append(rect)
+    const attrs = { x: 0, y: 0, width: 16, height: 2 }
+    const m = svg.createSVGMatrix()
+    m.a = 1 + Number.EPSILON
+    m.d = 1 - Number.EPSILON
+    m.f = 20
+
+    coords.remapElement(rect, { ...attrs }, m)
+    assert.equal(rect.getAttribute('height'), '2')
+    assert.equal(rect.getAttribute('width'), '16')
+
+    m.a = 2
+    m.d = 4
+    coords.remapElement(rect, { ...attrs }, m)
+    assert.equal(rect.getAttribute('height'), '10')
+    assert.equal(rect.getAttribute('width'), '30')
+  })
+
   it('Test remapElement(translate) for rect', function () {
     const rect = document.createElementNS(NS.SVG, 'rect')
     rect.setAttribute('x', '200')
