@@ -85,7 +85,11 @@ export const remapElement = (selected, changes, m) => {
 
   const finishUp = () => {
     if (doSnapping) {
+      const movingRect = elName === 'rect' &&
+        m.a === 1 && m.b === 0 && m.c === 0 && m.d === 1 &&
+        (m.e !== 0 || m.f !== 0)
       for (const [attr, value] of Object.entries(changes)) {
+        if (movingRect && (attr === 'width' || attr === 'height')) continue
         changes[attr] = snapToGrid(value)
       }
     }

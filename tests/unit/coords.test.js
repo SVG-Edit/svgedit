@@ -28,6 +28,8 @@ describe('coords', function () {
       * @implements {module:utilities.EditorContext}
       */
       {
+        getBaseUnit: () => 'px',
+        getSnappingStep: () => 10,
         getSvgRoot: () => { return svg },
         getSvgContent: () => { return svg },
         getDOMDocument () { return null },
@@ -63,6 +65,28 @@ describe('coords', function () {
     while (svg?.hasChildNodes()) {
       svg.firstChild.remove()
     }
+  })
+
+  it('snaps the position without resizing a translated rectangle (#1106)', function () {
+    coords.init({ getGridSnapping: () => true })
+    const layer = document.createElementNS(NS.SVG, 'g')
+    svg.append(layer)
+    const rect = document.createElementNS(NS.SVG, 'rect')
+    layer.append(rect)
+    const attrs = { x: 3, y: 8, width: 16, height: 2 }
+    for (const [name, value] of Object.entries(attrs)) {
+      rect.setAttribute(name, String(value))
+    }
+
+    const m = svg.createSVGMatrix()
+    m.e = 10
+    m.f = 20
+    coords.remapElement(rect, attrs, m)
+
+    assert.equal(rect.getAttribute('x'), '10')
+    assert.equal(rect.getAttribute('y'), '30')
+    assert.equal(rect.getAttribute('height'), '2')
+    assert.equal(rect.getAttribute('width'), '16')
   })
 
   it('Test remapElement(translate) for rect', function () {

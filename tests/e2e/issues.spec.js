@@ -6,6 +6,28 @@ test.describe('Regression issues', () => {
     await visitAndApproveStorage(page)
   })
 
+  test('issue 1106: dragging a thin rectangle snaps its position without resizing it', async ({ page }) => {
+    await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
+      <g class="layer">
+        <title>Layer 1</title>
+        <rect id="svg_1" x="100" y="100" width="96" height="2" fill="red"/>
+      </g>
+    </svg>`)
+    await page.evaluate(() => {
+      window.svgEditor.svgCanvas.setConfig({ gridSnapping: true, snappingStep: 10, baseUnit: 'px' })
+    })
+    const rect = page.locator('#svg_1')
+    const box = await rect.boundingBox()
+    await page.mouse.move(box.x + 25, box.y + 1)
+    await page.mouse.down()
+    await page.mouse.move(box.x + 25, box.y + 23, { steps: 5 })
+    await page.mouse.up()
+    await expect(rect).toHaveAttribute('y', '120')
+    await expect(rect).toHaveAttribute('height', '2')
+    await expect(rect).toHaveAttribute('width', '96')
+    await expect(rect).toBeVisible()
+  })
+
   test('issue 359: undo/redo on simple rect', async ({ page }) => {
     await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
       <g class="layer">
