@@ -82,4 +82,13 @@ describe('locale loader', () => {
     expect(t('common.ok')).toBe('확인')
     expect(t('properties.stroke_width')).toBe('선 두께를 1씩 변경, Shift+클릭하면 0.1씩 변경')
   })
+
+  test('loads Swedish when sv is in the allowed language list', async () => {
+    const result = await putLocale('sv', ['en', 'sv'])
+    expect(result.langParam).toBe('sv')
+    expect(t('common.ok')).toBe('OK')
+    expect(t('properties.stroke_width')).toBe('Ändra linjebredd med 1, Skift+klicka för att ändra med 0,1')
+    expect(t('properties.linecap_butt')).toBe('Linjeände: rak')
+    expect(t('notification.clipboardUseExisting')).toBe('Använd befintliga')
+  })
 })

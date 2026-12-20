@@ -69,7 +69,7 @@ export default {
     //  but it would be a risk for users who wanted to store but accidentally
     // said "no"; instead, we'll let those who already set it, delete it themselves;
     // to change, set the "emptyStorageOnDecline" config setting to true
-    // in svgedit-config-iife.js/svgedit-config-es.js.
+    // in svgEditor.setConfig() before calling svgEditor.init().
     const {
       // When the code in svg-editor.js prevents local storage on load per
       //  user request, we also prevent storing on unload here so as to
@@ -77,9 +77,8 @@ export default {
       // which would cause the user's local storage not to load and then
       // upon page unload (such as the user closing the window), the storage
       //  would thereby be set with an empty value, erasing any of the
-      // user's prior work. To change this behavior so that no use of storage
-      // or adding of new storage takes place regardless of settings, set
-      // the "noStorageOnLoad" config setting to true in svgedit-config-*.js.
+      // user's prior work. To skip restoring saved content, set noStorageOnLoad
+      // before calling svgEditor.init() and leave forceStorage off.
       noStorageOnLoad,
       forceStorage,
       canvasName

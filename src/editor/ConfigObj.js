@@ -55,13 +55,13 @@ export default class ConfigObj {
       * @property {boolean} [no_save_warning=false] If `true`, prevents the warning dialog box from appearing when closing/reloading the page. Mostly useful for testing.
       * @property {string} [imgPath="images/"] The path where the SVG icons are located, with trailing slash. Note that as of version 2.7, this is not configurable by URL for security reasons.
       * @property {boolean} [preventAllURLConfig=false] Set to `true` to override the ability for URLs to set non-content configuration (including extension config).
-      *   Must be set early, i.e., in `svgedit-config-iife.js`; extension loading is too late!
+      *   Set this before calling `svgEditor.init()`. Extension loading is too late.
       * @property {boolean} [preventURLContentLoading=false] Set to `true` to override the ability for URLs to set URL-based SVG content.
-      *   Must be set early, i.e., in `svgedit-config-iife.js`; extension loading is too late!
+      *   Set this before calling `svgEditor.init()`. Extension loading is too late.
       * @property {boolean} [lockExtensions=false] Set to `true` to override the ability for URLs to set their own extensions; disallowed in URL setting. There is no need for this when `preventAllURLConfig` is used.
-      *   Must be set early, i.e., in `svgedit-config-iife.js`; extension loading is too late!
+      *   Set this before calling `svgEditor.init()`. Extension loading is too late.
       * @property {boolean} [noDefaultExtensions=false] If set to `true`, prohibits automatic inclusion of default extensions (though "extensions" can still be used to add back any desired default extensions along with any other extensions).
-      *   This can only be meaningfully used in `svgedit-config-iife.js` or in the URL
+      *   Set this before calling `svgEditor.init()` or in the URL.
       * @property {boolean} [noStorageOnLoad=false] Some interaction with `ext-storage.js`; prevent even the loading of previously saved local storage.
       * @property {boolean} [forceStorage=false] Some interaction with `ext-storage.js`; strongly discouraged from modification as it bypasses user privacy by preventing them
       *   from choosing whether to keep local storage or not (and may be required by law in some regions)
@@ -158,7 +158,7 @@ export default class ConfigObj {
       preventURLContentLoading: false,
       // EXTENSION CONFIGURATION (see also preventAllURLConfig)
       lockExtensions: false, // Disallowed in URL setting
-      noDefaultExtensions: false, // noDefaultExtensions can only be meaningfully used in `svgedit-config-iife.js` or in the URL
+      noDefaultExtensions: false,
       // EXTENSION-RELATED (GRID)
       showGrid: false, // Set by ext-grid.js
       // EXTENSION-RELATED (STORAGE)
@@ -333,11 +333,11 @@ export default class ConfigObj {
   /**
     * Where permitted, sets canvas and/or `configObj.defaultPrefs` based on previous
     *  storage. This will override URL settings (for security reasons) but
-    *  not `svgedit-config-iife.js` configuration (unless initial user
+    *  not options set before `svgEditor.init()` (unless initial user
     *  overriding is explicitly permitted there via `allowInitialUserOverride`).
     * @function module:SVGEditor.loadContentAndPrefs
     * @todo Split `allowInitialUserOverride` into `allowOverrideByURL` and
-    *  `allowOverrideByUserStorage` so `svgedit-config-iife.js` can disallow some
+    *  `allowOverrideByUserStorage` so the host page can disallow some
     *  individual items for URL setting but allow for user storage AND/OR
     *  change URL setting so that it always uses a different namespace,
     *  so it won't affect pre-existing user storage (but then if users saves
@@ -389,10 +389,8 @@ export default class ConfigObj {
   * @param {boolean} [cfgCfg.overwrite=true] Set to false if you wish to
   *  prevent the overwriting of prior-set preferences or configuration
   *  (URL settings will always follow this requirement for security
-  *  reasons, so `svgedit-config-iife.js` settings cannot be overridden unless it
-  *  explicitly permits via `allowInitialUserOverride` but extension config
-  *  can be overridden as they will run after URL settings). Should
-  *   not be needed in `svgedit-config-iife.js`.
+  *  reasons, so options set before `svgEditor.init()` take precedence
+  *  unless `allowInitialUserOverride` is enabled).
   * @returns {void}
 */
   setConfig (opts, cfgCfg = {}) {

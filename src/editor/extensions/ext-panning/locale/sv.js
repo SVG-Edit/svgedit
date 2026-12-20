@@ -1,9 +1,9 @@
 export default {
-  name: 'Panorering av tillägg',
+  name: 'Tillägg: Panorering',
   buttons: [
     {
       title: 'Panorering',
-      key: '[Blanksteg / mushjul + dra]'
+      key: '[Mellanslag / mushjul + dra]'
     }
   ]
 }

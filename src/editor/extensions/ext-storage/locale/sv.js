@@ -1,13 +1,13 @@
 export default {
-  message: 'Som standard och där det stöds kan SVG-Edit lagra dina redigeringsinställningar ' +
-    'och SVG-innehåll lokalt på din maskin så att du inte behöver lägga till dessa igen varje ' +
-    'gång du laddar SVG-Edit. Om du av integritetsskäl inte vill lagra denna information på din ' +
-    'maskin kan du byta bort från standardalternativet nedan.',
+  message: 'Som standard, och där det stöds, kan SVG-Edit lagra dina redigeringsinställningar ' +
+    'och ditt SVG-innehåll lokalt på din dator så att du inte behöver lägga till dem igen varje ' +
+    'gång du öppnar SVG-Edit. Om du av integritetsskäl inte vill lagra den här informationen på din ' +
+    'dator kan du välja ett annat alternativ nedan.',
   storagePrefsAndContent: 'Lagra inställningar och SVG-innehåll lokalt',
   storagePrefsOnly: 'Lagra endast inställningar lokalt',
   storagePrefs: 'Lagra inställningar lokalt',
-  storageNoPrefsOrContent: 'Lagra inte mina inställningar eller SVG-innehåll lokalt',
+  storageNoPrefsOrContent: 'Lagra inte mina inställningar eller mitt SVG-innehåll lokalt',
   storageNoPrefs: 'Lagra inte mina inställningar lokalt',
-  rememberLabel: 'Kommer du ihåg detta val?',
-  rememberTooltip: 'Om du väljer att välja bort lagring samtidigt som du kommer ihåg detta val kommer webbadressen att ändras för att undvika att fråga igen.'
+  rememberLabel: 'Kom ihåg det här valet?',
+  rememberTooltip: 'Om du väljer bort lagring och samtidigt väljer att komma ihåg valet ändras webbadressen så att frågan inte visas igen.'
 }

@@ -1,5 +1,10 @@
 # SVG-Edit CHANGES
 
+## Unreleased
+- Fix: importing distinct SVG files keeps each drawing's own shapes and styles.
+- Fix: the published SVG Canvas TypeScript declarations include `importSvgString`.
+- Docs: show how to configure the editor before initialization (#833)
+
 ## 7.5.0
 - Feature: copy/paste across documents now carries the referenced definitions (symbols, gradients, filters, masks, clip paths, patterns) so pasted elements render correctly (#1104)
 - Feature: Japanese translation (#1105); Korean translation corrected, completed and made selectable (#1113)

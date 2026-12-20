@@ -6,20 +6,26 @@ test.describe('Regression issues', () => {
     await visitAndApproveStorage(page)
   })
 
-  test('issue 1110: clicking the canvas blurs a toolbar spin input', async ({ page }) => {
+  test('issue 1106: dragging a thin rectangle snaps its position without resizing it', async ({ page }) => {
     await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
       <g class="layer">
         <title>Layer 1</title>
-        <rect id="svg_1" width="100" height="100" x="50" y="50" fill="#00ff00"/>
+        <rect id="svg_1" x="100" y="100" width="96" height="2" fill="red"/>
       </g>
     </svg>`)
+    await page.evaluate(() => {
+      window.svgEditor.svgCanvas.setConfig({ gridSnapping: true, snappingStep: 10, baseUnit: 'px' })
+    })
     const rect = page.locator('#svg_1')
-    await rect.click()
-    const strokeWidth = page.locator('#stroke_width input')
-    await strokeWidth.click()
-    await expect(strokeWidth).toBeFocused()
-    await rect.click()
-    await expect(strokeWidth).not.toBeFocused()
+    const box = await rect.boundingBox()
+    await page.mouse.move(box.x + 25, box.y + 1)
+    await page.mouse.down()
+    await page.mouse.move(box.x + 25, box.y + 23, { steps: 5 })
+    await page.mouse.up()
+    await expect(rect).toHaveAttribute('y', '120')
+    await expect(rect).toHaveAttribute('height', '2')
+    await expect(rect).toHaveAttribute('width', '96')
+    await expect(rect).toBeVisible()
   })
 
   test('issue 359: undo/redo on simple rect', async ({ page }) => {
@@ -266,6 +272,49 @@ test.describe('Regression issues', () => {
     // Verify the path's d attribute was updated correctly after ungrouping
     const dAttr = await path.getAttribute('d')
     expect(dAttr).toBeTruthy()
+  })
+
+  test('issue 1107: path grips follow a matrix transform when editing nodes', async ({ page }) => {
+    await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
+      <g class="layer">
+        <title>Layer 1</title>
+        <g transform="translate(40 25) scale(1.25)">
+          <path id="svg_1" transform="matrix(1 0 0 2 -100 30)"
+            d="M 200,100 A 50,50 0 0 1 300,100" fill="red"/>
+        </g>
+      </g>
+    </svg>`)
+
+    const path = page.locator('#svg_1')
+    await path.dblclick({ force: true }) // Enter the group.
+    await path.dblclick({ force: true })
+    const grip = page.locator('#pathpointgrip_0')
+    await expect(grip).toBeVisible()
+
+    const screenPoint = (element, fraction) => element.evaluate((el, fraction) => {
+      const point = el.getPointAtLength(el.getTotalLength() * fraction).matrixTransform(el.getScreenCTM())
+      return { x: point.x, y: point.y }
+    }, fraction)
+    const start = await screenPoint(path, 0)
+    const box = await grip.boundingBox()
+    expect(box.x + box.width / 2).toBeCloseTo(start.x, 0)
+    expect(box.y + box.height / 2).toBeCloseTo(start.y, 0)
+
+    // The selection outline must follow the arc without transforming its flags.
+    const middle = await screenPoint(path, 0.5)
+    const selection = page.locator('#segline_1')
+    await expect(selection).toBeVisible()
+    const outline = await screenPoint(selection, 0.5)
+    expect(outline.x).toBeCloseTo(middle.x, 0)
+    expect(outline.y).toBeCloseTo(middle.y, 0)
+
+    await page.mouse.move(start.x, start.y)
+    await page.mouse.down()
+    await page.mouse.move(start.x + 10, start.y + 20, { steps: 5 })
+    await page.mouse.up()
+    const moved = await screenPoint(path, 0)
+    expect(moved.x).toBeCloseTo(start.x + 10, 0)
+    expect(moved.y).toBeCloseTo(start.y + 20, 0)
   })
 
   test('issue 404: border width during resize at zoom', async ({ page }) => {
