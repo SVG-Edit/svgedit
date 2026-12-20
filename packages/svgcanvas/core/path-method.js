@@ -9,11 +9,10 @@
 import { NS } from './namespaces.js'
 import { ChangeElementCommand } from './history.js'
 import {
-  transformPoint, getMatrix
+  transformPoint, getMatrix, isIdentity
 } from './math.js'
 import {
-  assignAttributes, getRotationAngle,
-  getElement
+  assignAttributes, getElement
 } from './utilities.js'
 
 const TYPE_TO_CMD = {
@@ -508,6 +507,7 @@ export const getSegSelectorMethod = (seg, update) => {
     assignAttributes(segLine, {
       id: `segline_${index}`,
       display: 'none',
+      'vector-effect': 'non-scaling-stroke',
       fill: 'none',
       stroke: '#0FF',
       'stroke-width': 2,
@@ -524,18 +524,11 @@ export const getSegSelectorMethod = (seg, update) => {
       return segLine
     }
 
-    const pt = getGripPtMethod(prev)
-    // Set start point
-    replacePathSegMethod(2, 0, [pt.x, pt.y], segLine)
-
-    const pts = ptObjToArrMethod(seg.type, seg.item) // , true);
-    for (let i = 0; i < pts.length; i += 2) {
-      const point = getGripPtMethod(seg, { x: pts[i], y: pts[i + 1] })
-      pts[i] = point.x
-      pts[i + 1] = point.y
-    }
-
-    replacePathSegMethod(seg.type, 1, pts, segLine)
+    // Transform the outline as a whole. Arc radii and flags are not points.
+    const transform = seg.path.elem.getAttribute('transform') || ''
+    segLine.setAttribute('transform', `scale(${svgCanvas.getZoom()}) ${transform}`)
+    replacePathSegMethod(2, 0, [prev.item.x, prev.item.y], segLine)
+    replacePathSegMethod(seg.type, 1, ptObjToArrMethod(seg.type, seg.item), segLine)
   }
   return segLine
 }
@@ -1130,9 +1123,12 @@ export class Path {
   */
   update () {
     const { elem } = this
-    if (getRotationAngle(elem)) {
-      this.matrix = getMatrix(elem)
-      this.imatrix = this.matrix.inverse()
+    const matrix = getMatrix(elem)
+    const determinant = matrix.a * matrix.d - matrix.b * matrix.c
+    // Grips use the path transform for display and its inverse for dragging.
+    if (!isIdentity(matrix) && Number.isFinite(determinant) && determinant !== 0) {
+      this.matrix = matrix
+      this.imatrix = matrix.inverse()
     } else {
       this.matrix = null
       this.imatrix = null

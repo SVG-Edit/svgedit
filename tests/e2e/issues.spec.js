@@ -252,6 +252,46 @@ test.describe('Regression issues', () => {
     expect(dAttr).toBeTruthy()
   })
 
+  test('issue 1107: path grips follow a matrix transform when editing nodes', async ({ page }) => {
+    await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
+      <g class="layer">
+        <title>Layer 1</title>
+        <path id="svg_1" transform="matrix(1 0 0 2 -100 30)"
+          d="M 200,100 A 50,50 0 0 1 300,100" fill="red"/>
+      </g>
+    </svg>`)
+
+    const path = page.locator('#svg_1')
+    await path.dblclick({ force: true })
+    const grip = page.locator('#pathpointgrip_0')
+    await expect(grip).toBeVisible()
+
+    const screenPoint = (element, fraction) => element.evaluate((el, fraction) => {
+      const point = el.getPointAtLength(el.getTotalLength() * fraction).matrixTransform(el.getScreenCTM())
+      return { x: point.x, y: point.y }
+    }, fraction)
+    const start = await screenPoint(path, 0)
+    const box = await grip.boundingBox()
+    expect(box.x + box.width / 2).toBeCloseTo(start.x, 0)
+    expect(box.y + box.height / 2).toBeCloseTo(start.y, 0)
+
+    // The selection outline must follow the arc without transforming its flags.
+    const middle = await screenPoint(path, 0.5)
+    const selection = page.locator('#segline_1')
+    await expect(selection).toBeVisible()
+    const outline = await screenPoint(selection, 0.5)
+    expect(outline.x).toBeCloseTo(middle.x, 0)
+    expect(outline.y).toBeCloseTo(middle.y, 0)
+
+    await page.mouse.move(start.x, start.y)
+    await page.mouse.down()
+    await page.mouse.move(start.x + 10, start.y + 20, { steps: 5 })
+    await page.mouse.up()
+    const moved = await screenPoint(path, 0)
+    expect(moved.x).toBeCloseTo(start.x + 10, 0)
+    expect(moved.y).toBeCloseTo(start.y + 20, 0)
+  })
+
   test('issue 404: border width during resize at zoom', async ({ page }) => {
     // This tests the fix for issue #404 where border width appeared incorrect
     // during resize when zoom was not at 100%
