@@ -7,14 +7,14 @@ export default {
     arrow: 'Pilar',
     flowchart: 'Flödesschema',
     animal: 'Djur',
-    game: 'Kort & schack',
-    dialog_balloon: 'Dialogballonger',
+    game: 'Kort och schack',
+    dialog_balloon: 'Pratbubblor',
     electronics: 'Elektronik',
-    math: 'Matematisk',
+    math: 'Matematik',
     music: 'Musik',
     misc: 'Diverse',
-    raphael_1: 'raphaeljs.com uppsättning 1',
-    raphael_2: 'raphaeljs.com uppsättning 2'
+    raphael_1: 'raphaeljs.com (uppsättning 1)',
+    raphael_2: 'raphaeljs.com (uppsättning 2)'
   },
   buttons: [
     {
