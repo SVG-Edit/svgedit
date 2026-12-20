@@ -2,6 +2,7 @@
 
 ## Unreleased
 - Fix: the published SVG Canvas TypeScript declarations include `importSvgString`.
+- Docs: show how to configure the editor before initialization (#833)
 
 ## 7.5.0
 - Feature: copy/paste across documents now carries the referenced definitions (symbols, gradients, filters, masks, clip paths, patterns) so pasted elements render correctly (#1104)

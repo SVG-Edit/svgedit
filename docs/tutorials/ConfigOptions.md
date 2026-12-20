@@ -31,28 +31,29 @@ See "Customizing stylesheets" below.
 
 ### Setting options programmatically
 
-Options of either type can be set using `svgEditor.setConfig(options)`,
-where `options` is an object literal of keys and values. This must be
-run before the actual page or DOM is loaded, otherwise it will have no
-effect.
+SVGEdit no longer loads `svgedit-config-iife.js` or `svgedit-config-es.js`
+automatically. To set defaults for everyone using your installation, edit
+the module script in `index.html` (`src/editor/index.html` in the source tree).
+Call `svgEditor.setConfig()` after creating the editor and before
+`svgEditor.init()`. The container element must already exist.
 
-Note that one may create a `svgedit-config-iife.js` file within the project
-root directory as of v3.0 (or for v2.8, within `editor/config.js`) and
-add such configuration directives to it without needing to modify the
-repository editor code
+For example, this starts a new document at 320 × 240 with a blue fill
+and extra space around the canvas:
 
 ```js
+import Editor from './Editor.js'
+
+const svgEditor = new Editor(document.getElementById('container'))
 svgEditor.setConfig({
-  dimensions: [ 320, 240 ],
+  dimensions: [320, 240],
   canvas_expansion: 5,
-  initFill: {
-    color: '0000FF'
-  }
+  initFill: { color: '0000FF' }
 })
+svgEditor.init()
 ```
 
-This will set the default width/height of the image, the size of the outside
-canvas, and the default "fill" color.
+If you use `iife-index.html`, keep its existing constructor and put the
+same options in its `setConfig()` call.
 
 #### Overwrite configuration
 
@@ -65,11 +66,14 @@ it will, as occurs with all URL type configurations, prevent the current
 configuration from overwriting any explicitly set previous configurations.
 The default is `true` except for URLs which always are `false`.
 
-If an `allowInitialUserOverride` boolean is set to `true`, this will allow
-subsequent configuration overwriting via URL (e.g., if you want the
-user to have the option to override certain of your (`svgedit-config-iife.js`)
-`.setConfig()` directives via URL while still providing them with
-your own default value, you should add this property).
+To let users override these defaults via the URL, pass
+`{ allowInitialUserOverride: true }` as the second argument to
+`setConfig()`. For example, to provide a default size that can be
+overridden, use this call in place of the one above:
+
+```js
+svgEditor.setConfig({ dimensions: [320, 240] }, { allowInitialUserOverride: true })
+```
 
 ### Setting options via URL
 
@@ -77,7 +81,7 @@ The same options from the "Setting options programmatically" section can be
 set in the URL as follows:
 
 ```
-.../svg-editor.html?dimensions=300,240&canvas_expansion=5&initFill[color]=0000FF
+.../index.html?dimensions=300,240&canvas_expansion=5&initFill[color]=0000FF
 ```
 
 ## Priority of programmatically-set config vs. URL config
@@ -106,18 +110,8 @@ of the following approahces.
 
 ### Preload a file (Programmatically)
 
-One should bear in mind that if one wishes to immediately set a
-particular string regardless of previous saves by the user, especially when
-from the config file (`svgedit-config-iife.js` in v3.0 or `editor/config.js`
-in v2.8) which runs early, one should first set the config option
-`noStorageOnLoad` to `true` or otherwise any
-previous local storage that is found will overwrite your own string.
-Bear in mind that if this option is set, the user will be prevented thereby
-from saving their own text locally.
-
-If you wish to store a one-time default and let the user subsequently save
-locally, you do not need to set `noStorageOnLoad` as storage will only be
-set if storage is found.
+To skip restoring saved content at startup, set `noStorageOnLoad` to
+`true` before calling `svgEditor.init()` and leave `forceStorage` off.
 
 ```js
 // Serialized string:
