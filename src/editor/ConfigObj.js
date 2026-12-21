@@ -237,10 +237,8 @@ export default class ConfigObj {
   setupCurConfig () {
     const curConfig = { ...this.defaultConfig, ...this.curConfig } // Now safe to merge with priority for curConfig in the event any are already set
 
-    // Now deal with extensions and other array config
-    if (!curConfig.noDefaultExtensions) {
-      curConfig.extensions = [...this.defaultExtensions]
-    }
+    const defaults = curConfig.noDefaultExtensions ? [] : this.defaultExtensions
+    curConfig.extensions = [...new Set([...defaults, ...curConfig.extensions].filter(Boolean))]
     // Export updated config
     this.curConfig = curConfig
   }
@@ -277,11 +275,12 @@ export default class ConfigObj {
       }
 
       if (this.urldata.extensions) {
-        // For security reasons, disallow cross-domain or cross-folder
-        //  extensions via URL
+        // Only bundled modules may be requested by URL. Custom extensions
+        // can still be configured directly by the embedding application.
+        const bundled = new Set([...this.defaultExtensions, 'ext-helloworld', 'ext-overview_window'])
         this.urldata.extensions = (/[:/\\]/).test(this.urldata.extensions)
-          ? ''
-          : this.urldata.extensions.split(',')
+          ? []
+          : this.urldata.extensions.split(',').filter(name => bundled.has(name))
       }
 
       // Disallowing extension paths via URL for
