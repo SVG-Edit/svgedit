@@ -319,6 +319,10 @@ class EditorStartup {
       return false
     })
     $id('svgcanvas').addEventListener('mousedown', (evt) => {
+      // The canvas cancels native mouse focus, including when hosted in an iframe.
+      if (evt.button === 0 && !document.hasFocus()) {
+        window.focus()
+      }
       this.enableToolCancel = false
       if (evt.button === 1 || keypan === true) {
         // prDefault to avoid firing of browser's panning on mousewheel
