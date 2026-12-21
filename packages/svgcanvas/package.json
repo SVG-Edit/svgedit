@@ -2,6 +2,7 @@
   "name": "@svgedit/svgcanvas",
   "version": "7.5.0",
   "description": "SVG Canvas",
+  "type": "module",
   "main": "dist/svgcanvas.js",
   "types": "svgcanvas.d.ts",
   "author": "Narendra Sisodiya",

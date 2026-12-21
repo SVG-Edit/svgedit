@@ -102,16 +102,16 @@ export interface UndoManager {
 }
 
 // Logger types
-export enum LogLevel {
-  NONE = 0,
-  ERROR = 1,
-  WARN = 2,
-  INFO = 3,
-  DEBUG = 4
-}
+export type LogLevel = 0 | 1 | 2 | 3 | 4
 
 export interface Logger {
-  LogLevel: typeof LogLevel
+  LogLevel: {
+    readonly NONE: 0
+    readonly ERROR: 1
+    readonly WARN: 2
+    readonly INFO: 3
+    readonly DEBUG: 4
+  }
   setLogLevel(level: LogLevel): void
   setLoggingEnabled(enabled: boolean): void
   setLogPrefix(prefix: string): void
@@ -215,18 +215,8 @@ export default class SvgCanvas {
   addExtension(name: string, extFunc: Function): void
   
   // Export
-  getSvgString(): string
   embedImage(dataURI: string): Promise<Element>
   
   // Other utilities
   getPrivateMethods(): any
 }
-
-// Export additional utilities
-export * from './common/logger.js'
-export { NS } from './core/namespaces.js'
-export * from './core/math.js'
-export * from './core/units.js'
-export * from './core/utilities.js'
-export { sanitizeSvg } from './core/sanitize.js'
-export { default as dataStorage } from './core/dataStorage.js'
