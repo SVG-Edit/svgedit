@@ -1063,16 +1063,12 @@ const pushGroupProperty = (g, undoable) => {
  * Converts selected/given `<use>` or child SVG element to a group.
  * @function module:selected-elem.SvgCanvas#convertToGroup
  * @param {Element} elem
+ * @param {BatchCommand} batchCmd - History for the entire ungroup operation
  * @fires module:selected-elem.SvgCanvas#event:selected
- * @returns {void}
+ * @returns {Element|null|void}
  */
-const convertToGroup = elem => {
-  const selectedElements = svgCanvas.getSelectedElements()
-  if (!elem) {
-    elem = selectedElements[0]
-  }
+const convertToGroup = (elem, batchCmd) => {
   const $elem = elem
-  const batchCmd = new BatchCommand()
   let ts
   const dataStorage = svgCanvas.getDataStorage()
   if (dataStorage.has($elem, 'gsvg')) {
@@ -1245,7 +1241,6 @@ const convertToGroup = elem => {
       batchCmd.addSubCommand(cm)
     }
 
-    svgCanvas.addCommandToHistory(batchCmd)
     return g
   } else {
     warn('Unexpected element to ungroup:', elem, 'selected-elem')
@@ -1266,13 +1261,14 @@ const ungroupSelectedElement = () => {
   if (!g) {
     return
   }
+  const batchCmd = new BatchCommand('Ungroup Elements')
   if (dataStorage.has(g, 'gsvg') || dataStorage.has(g, 'symbol')) {
     // Is svg (e.g. imported content), so convert to a real group first, then
     // fall through below to actually ungroup/flatten that new group - a
     // single Ungroup action on imported content should ungroup it, not just
     // silently swap its <use>/gsvg wrapper for a <g> that still needs a
     // second Ungroup to do anything.
-    g = convertToGroup(g)
+    g = convertToGroup(g, batchCmd)
     if (!g) { return }
   } else if (g.tagName === 'use') {
     // Somehow doesn't have data set, so retrieve
@@ -1288,7 +1284,7 @@ const ungroupSelectedElement = () => {
     }
     dataStorage.put(g, 'symbol', symbol)
     dataStorage.put(g, 'ref', symbol)
-    g = convertToGroup(g)
+    g = convertToGroup(g, batchCmd)
     if (!g) { return }
   }
   const parentsA = getParents(g.parentNode, 'a')
@@ -1298,7 +1294,6 @@ const ungroupSelectedElement = () => {
 
   // Look for parent "a"
   if (g.tagName === 'g' || g.tagName === 'a') {
-    const batchCmd = new BatchCommand('Ungroup Elements')
     const cmd = pushGroupProperty(g, true)
     if (cmd) {
       batchCmd.addSubCommand(cmd)
