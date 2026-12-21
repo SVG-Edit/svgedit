@@ -41,6 +41,8 @@ const {
   BatchCommand
 } = history
 
+const opacityAttributes = new Set(['opacity', 'fill-opacity', 'stroke-opacity', 'stop-opacity', 'flood-opacity'])
+
 let svgCanvas = null
 
 /**
@@ -274,8 +276,8 @@ const svgToString = (elem, indent) => {
           if (attr.localName === 'd') {
             attrVal = svgCanvas.pathActions.convertPath(elem, true)
           }
-          // Properly parse attribute value if it is a number!
-          if (!isNaN(attrVal) && !isNaN(parseFloat(attrVal))) {
+          // Rounding opacity like a coordinate can turn a visible shape transparent.
+          if (!opacityAttributes.has(attr.localName) && !isNaN(attrVal) && !isNaN(parseFloat(attrVal))) {
             attrVal = shortFloat(attrVal)
           } else if (unitRe.test(attrVal)) {
             attrVal = shortFloat(attrVal) + unit
