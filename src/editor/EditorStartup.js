@@ -239,7 +239,8 @@ class EditorStartup {
     moveLayerSelect.addEventListener('change', async (evt) => {
       const destLayer = evt.detail.value
       const drawing = this.svgCanvas.getCurrentDrawing()
-      if (!destLayer || destLayer === drawing.getCurrentLayerName()) return
+      const destination = drawing.getLayerByName(destLayer)
+      if (!destination || !this.svgCanvas.getSelectedElements().some(el => el && el.parentNode !== destination)) return
       if (!promptMoveLayerOnce) {
         const message = this.i18next.t('notification.QmoveElemsToLayer').replace('%s', destLayer)
         if (await seConfirm(message) !== 'Ok') {

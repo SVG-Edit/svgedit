@@ -111,7 +111,11 @@ export class SeSelect extends HTMLElement {
    * @returns {void}
    */
   setOptions (options) {
-    this.$select.replaceChildren(...options.map(({ label, value }) => new Option(label, value)))
+    const fragment = document.createDocumentFragment()
+    for (const { label, value } of options) {
+      fragment.append(new Option(label, value))
+    }
+    this.$select.replaceChildren(fragment)
   }
 
   /**

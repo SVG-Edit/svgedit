@@ -161,3 +161,19 @@ test('moves a selected shape to a layer with punctuation in its name', async ({ 
   await page.locator('se-elix-alert-dialog').getByRole('button', { name: 'Ok', exact: true }).click()
   await expect(shape.locator('..').locator('title')).toHaveText(destination)
 })
+
+test('moves a selection from another layer into the active layer', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
+    <g class="layer"><title>Source</title><rect id="shape" width="60" height="60" fill="red"/></g>
+    <g class="layer"><title>Destination</title></g>
+  </svg>`)
+  await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    canvas.setCurrentLayer('Destination')
+    canvas.selectOnly([document.getElementById('shape')])
+    document.getElementById('selLayerNames').dispatchEvent(new CustomEvent('change', { detail: { value: 'Destination' } }))
+  })
+  await page.locator('se-elix-alert-dialog').getByRole('button', { name: 'Ok', exact: true }).click()
+  await expect(page.locator('#shape').locator('..').locator('title')).toHaveText('Destination')
+})
