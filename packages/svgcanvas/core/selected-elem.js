@@ -936,6 +936,15 @@ const pushGroupProperty = (g, undoable) => {
       }
     }
 
+    // Preserve the nested SVG viewport instead of flattening its transform
+    // into geometry. Its x/y offsets remain relative to the parent transform.
+    if (elem.localName === 'svg' && xform) {
+      const transform = elem.getAttribute('transform')
+      elem.setAttribute('transform', transform ? xform + ' ' + transform : xform)
+      if (undoable) batchCmd.addSubCommand(new ChangeElementCommand(elem, { transform }))
+      continue
+    }
+
     let chtlist = getTransformList(elem)
 
     // Don't process gradient transforms
@@ -981,44 +990,40 @@ const pushGroupProperty = (g, undoable) => {
 }
 
 /**
- * Converts selected/given `<use>` or child SVG element to a group.
+ * Collect paint before detaching the instance. Ignore defaults inherited
+ * from the definition's container, which is outside the use instance.
+ * @param {SVGElement} element Symbol or linked instance
+ * @returns {Map<string, string>} Paint supplied by the element
+ */
+const linkedPaint = (element) => {
+  const style = getComputedStyle(element)
+  const parentStyle = element.parentElement && getComputedStyle(element.parentElement)
+  const paint = new Map()
+  for (const name of ['color', 'fill', 'stroke']) {
+    const declared = element.style.getPropertyValue(name) || element.getAttribute(name)?.trim()
+    if (declared?.toLowerCase() === 'inherit') continue
+    if (!declared && style[name] === parentStyle?.[name]) continue
+    // Keep local gradient references and currentColor relative to the artwork.
+    const relative = declared && /^(url\(|currentcolor$)/i.test(declared)
+    const value = relative ? declared : style[name] || declared
+    if (value) paint.set(name, value)
+  }
+  return paint
+}
+
+/**
+ * Converts a linked `<use>` element to a group.
  * @function module:selected-elem.SvgCanvas#convertToGroup
  * @param {Element} elem
+ * @param {BatchCommand} batchCmd - History for the entire ungroup operation
  * @fires module:selected-elem.SvgCanvas#event:selected
- * @returns {void}
+ * @returns {Element|null|void}
  */
-const convertToGroup = elem => {
-  const selectedElements = svgCanvas.getSelectedElements()
-  if (!elem) {
-    elem = selectedElements[0]
-  }
+const convertToGroup = (elem, batchCmd) => {
   const $elem = elem
-  const batchCmd = new BatchCommand()
   let ts
   const dataStorage = svgCanvas.getDataStorage()
-  if (dataStorage.has($elem, 'gsvg')) {
-    // Use the gsvg as the new group
-    const svg = elem.firstChild
-    const pt = {
-      x: Number(svg.getAttribute('x')),
-      y: Number(svg.getAttribute('y'))
-    }
-
-    // $(elem.firstChild.firstChild).unwrap();
-    const firstChild = elem.firstChild.firstChild
-    if (firstChild) {
-      firstChild.outerHTML = firstChild.innerHTML
-    }
-    dataStorage.remove(elem, 'gsvg')
-
-    const tlist = getTransformList(elem)
-    const xform = svgCanvas.getSvgRoot().createSVGTransform()
-    xform.setTranslate(pt.x, pt.y)
-    tlist.appendItem(xform)
-    recalculateDimensions(elem)
-    svgCanvas.call('selected', [elem])
-    return elem
-  } else if (dataStorage.has($elem, 'symbol')) {
+  if (dataStorage.has($elem, 'symbol')) {
     elem = dataStorage.get($elem, 'symbol')
     if (!elem) {
       warn('Unable to convert <use>: missing symbol reference', null, 'selected-elem')
@@ -1045,6 +1050,8 @@ const convertToGroup = elem => {
     const useParent = $elem.parentNode
     const useNextSibling = $elem.nextSibling
 
+    const paint = new Map([...linkedPaint($elem), ...linkedPaint(elem)])
+
     // Remove <use> element
     batchCmd.addSubCommand(
       new RemoveElementCommand(
@@ -1062,11 +1069,19 @@ const convertToGroup = elem => {
     const hasMore = svgContent.querySelectorAll('use').length
 
     const g = svgCanvas.getDOMDocument().createElementNS(NS.SVG, 'g')
-    const childs = elem.childNodes
+    const visibleElements = svgCanvas.getVisElems() + ',switch'
 
-    let i
-    for (i = 0; i < childs.length; i++) {
-      g.append(childs[i].cloneNode(true))
+    for (const child of elem.childNodes) {
+      const clone = child.cloneNode(true)
+      if (clone.nodeType === 1 && clone.matches(visibleElements)) {
+        for (const [name, value] of paint) {
+          const ownValue = clone.getAttribute(name)?.trim().toLowerCase()
+          if (!ownValue || ownValue === 'inherit') {
+            clone.setAttribute(name, value)
+          }
+        }
+      }
+      g.append(clone)
     }
 
     // Duplicate the gradients for Gecko, since they weren't included in the <symbol>
@@ -1151,7 +1166,6 @@ const convertToGroup = elem => {
       batchCmd.addSubCommand(cm)
     }
 
-    svgCanvas.addCommandToHistory(batchCmd)
     return g
   } else {
     warn('Unexpected element to ungroup:', elem, 'selected-elem')
@@ -1172,13 +1186,11 @@ const ungroupSelectedElement = () => {
   if (!g) {
     return
   }
-  if (dataStorage.has(g, 'gsvg') || dataStorage.has(g, 'symbol')) {
-    // Is svg (e.g. imported content), so convert to a real group first, then
-    // fall through below to actually ungroup/flatten that new group - a
-    // single Ungroup action on imported content should ungroup it, not just
-    // silently swap its <use>/gsvg wrapper for a <g> that still needs a
-    // second Ungroup to do anything.
-    g = convertToGroup(g)
+  const batchCmd = new BatchCommand('Ungroup Elements')
+  // Nested SVG wrappers are already groups. Moving their children below
+  // keeps the SVG viewport intact and lets Undo restore the original wrapper.
+  if (dataStorage.has(g, 'symbol')) {
+    g = convertToGroup(g, batchCmd)
     if (!g) { return }
   } else if (g.tagName === 'use') {
     // Somehow doesn't have data set, so retrieve
@@ -1194,7 +1206,7 @@ const ungroupSelectedElement = () => {
     }
     dataStorage.put(g, 'symbol', symbol)
     dataStorage.put(g, 'ref', symbol)
-    g = convertToGroup(g)
+    g = convertToGroup(g, batchCmd)
     if (!g) { return }
   }
   const parentsA = getParents(g.parentNode, 'a')
@@ -1204,7 +1216,6 @@ const ungroupSelectedElement = () => {
 
   // Look for parent "a"
   if (g.tagName === 'g' || g.tagName === 'a') {
-    const batchCmd = new BatchCommand('Ungroup Elements')
     const cmd = pushGroupProperty(g, true)
     if (cmd) {
       batchCmd.addSubCommand(cmd)
