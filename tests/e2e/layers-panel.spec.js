@@ -14,6 +14,45 @@ const toggleVisibilityFor = async (page, name) => {
   await row.locator('td.layervis').click()
 }
 
+test('keeps shapes and history unchanged until a layer move is confirmed', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
+    <g class="layer"><title>Source</title>
+      <rect id="shape" x="100" y="100" width="140" height="70" fill="green"/>
+    </g>
+    <g class="layer"><title>Destination</title></g>
+  </svg>`)
+  await page.locator('div#sidepanel_handle').first().click()
+  await page.locator('#layerlist td.layername').getByText('Source', { exact: true }).click()
+  const shape = page.locator('#shape')
+  await shape.click()
+  const layer = shape.locator('..').locator('title')
+  const select = page.locator('#selLayerNames select')
+  const dialog = page.locator('se-elix-alert-dialog')
+  const undoCount = () => page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.getUndoStackSize())
+  const initialUndoCount = await undoCount()
+  await expect(select).toHaveValue('Source')
+
+  await select.selectOption('Destination')
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeVisible()
+  await expect(layer).toHaveText('Source')
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(select).toHaveValue('Source')
+  await expect(layer).toHaveText('Source')
+  expect(await undoCount()).toBe(initialUndoCount)
+
+  await select.selectOption('Destination')
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(select).toHaveValue('Source')
+  await expect(layer).toHaveText('Source')
+
+  await select.selectOption('Destination')
+  await dialog.getByRole('button', { name: 'Ok', exact: true }).click()
+  await expect(layer).toHaveText('Destination')
+  expect(await undoCount()).toBe(initialUndoCount + 1)
+})
+
 test.describe('Layers panel', () => {
   test.beforeEach(async ({ page }) => {
     await visitAndApproveStorage(page)
