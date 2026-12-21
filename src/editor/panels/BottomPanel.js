@@ -154,7 +154,9 @@ class BottomPanel {
    * @type {module}
    */
   handleOpacity (evt) {
-    const val = Number.parseInt(evt.currentTarget.value.split('%')[0])
+    const value = evt.currentTarget.value.trim()
+    const val = Number(value)
+    if (!value || !Number.isFinite(val)) return
     this.editor.svgCanvas.setOpacity(val / 100)
   }
 

@@ -92,6 +92,9 @@ export class SESpinInput extends HTMLElement {
   }
 
   #commitValue (value) {
+    if (this.hasAttribute('percentage')) {
+      value = value.trim().replace(/%$/, '').trim()
+    }
     if (!this.#isValidValue(value)) {
       this.#revertValue()
       return
@@ -121,10 +124,15 @@ export class SESpinInput extends HTMLElement {
       this.committedValue = String(this.value)
       input.select()
     }, true)
+    const markManualEdit = (e) => {
+      if (e.target?.id === 'input') this.manualEdit = true
+    }
+    // Capture percentage edits before Elix emits change for a partial value.
+    // The percentage attribute can be set after the control is connected.
     inputRoot.addEventListener('input', (e) => {
-      if (e.target?.id !== 'input') return
-      this.manualEdit = true
-    })
+      if (this.hasAttribute('percentage')) markManualEdit(e)
+    }, true)
+    inputRoot.addEventListener('input', markManualEdit)
     inputRoot.addEventListener('keydown', (e) => {
       const input = e.target
       if (input?.id !== 'input') return
