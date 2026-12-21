@@ -234,33 +234,24 @@ class EditorStartup {
       })
     })
 
-    // fired when user wants to move elements to another layer
     let promptMoveLayerOnce = false
-    $id('selLayerNames').addEventListener('change', (evt) => {
+    const moveLayerSelect = $id('selLayerNames')
+    moveLayerSelect.addEventListener('change', async (evt) => {
       const destLayer = evt.detail.value
-      const confirmStr = this.i18next.t('notification.QmoveElemsToLayer').replace('%s', destLayer)
-      /**
-    * @param {boolean} ok
-    * @returns {void}
-    */
-      const moveToLayer = (ok) => {
-        if (!ok) { return }
-        promptMoveLayerOnce = true
-        this.svgCanvas.moveSelectedToLayer(destLayer)
-        this.svgCanvas.clearSelection()
-        this.layersPanel.populateLayers()
-      }
-      if (destLayer) {
-        if (promptMoveLayerOnce) {
-          moveToLayer(true)
-        } else {
-          const ok = seConfirm(confirmStr)
-          if (!ok) {
-            return
-          }
-          moveToLayer(true)
+      const drawing = this.svgCanvas.getCurrentDrawing()
+      const destination = drawing.getLayerByName(destLayer)
+      if (!destination || !this.svgCanvas.getSelectedElements().some(el => el && el.parentNode !== destination)) return
+      if (!promptMoveLayerOnce) {
+        const message = this.i18next.t('notification.QmoveElemsToLayer').replace('%s', destLayer)
+        if (await seConfirm(message) !== 'Ok') {
+          moveLayerSelect.value = drawing.getCurrentLayerName()
+          return
         }
+        promptMoveLayerOnce = true
       }
+      this.svgCanvas.moveSelectedToLayer(destLayer)
+      this.svgCanvas.clearSelection()
+      this.layersPanel.populateLayers()
     })
     $id('tool_font_family').addEventListener('change', (evt) => {
       this.svgCanvas.setFontFamily(evt.detail.value)

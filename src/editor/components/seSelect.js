@@ -106,6 +106,19 @@ export class SeSelect extends HTMLElement {
   }
 
   /**
+   * Replace the dropdown options with literal labels and values.
+   * @param {{label: string, value: string}[]} options
+   * @returns {void}
+   */
+  setOptions (options) {
+    const fragment = document.createDocumentFragment()
+    for (const { label, value } of options) {
+      fragment.append(new Option(label, value))
+    }
+    this.$select.replaceChildren(fragment)
+  }
+
+  /**
    * @function get
    * @returns {any}
    */
