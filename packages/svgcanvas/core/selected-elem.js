@@ -17,7 +17,6 @@ import {
   getHref,
   getVisibleElements,
   findDefs,
-  getRotationAngle,
   getRefElem,
   getBBox as utilsGetBBox,
   walkTreePost,
@@ -25,7 +24,6 @@ import {
   getFeGaussianBlur
 } from './utilities.js'
 import {
-  transformPoint,
   matrixMultiply,
   transformListToTransform,
   getTransformList,
@@ -866,8 +864,6 @@ const pushGroupProperty = (g, undoable) => {
   // and then for each child, if they do not have the attribute (or the value is 'inherit')
   // then set the child's attribute
 
-  const gangle = getRotationAngle(g)
-
   const gattrs = {
     filter: g.getAttribute('filter'),
     opacity: g.getAttribute('opacity')
@@ -960,85 +956,10 @@ const pushGroupProperty = (g, undoable) => {
     if (glist.numberOfItems) {
       const oldxform = elem.getAttribute('transform')
 
-      // TODO: if the group's transform is just a rotate, we can always transfer the
-      // rotate() down to the children (collapsing consecutive rotates and factoring
-      // out any translates)
-      if (gangle && glist.numberOfItems === 1) {
-        // [Rg] [Rc] [Mc]
-        // we want [Tr] [Rc2] [Mc] where:
-        //  - [Rc2] is at the child's current center but has the
-        // sum of the group and child's rotation angles
-        //  - [Tr] is the equivalent translation that this child
-        // undergoes if the group wasn't there
-
-        // [Tr] = [Rg] [Rc] [Rc2_inv]
-
-        // get group's rotation matrix (Rg)
-        const rgm = glist.getItem(0).matrix
-
-        // get child's rotation matrix (Rc)
-        let rcm = svgCanvas.getSvgRoot().createSVGMatrix()
-        const cangle = getRotationAngle(elem)
-        if (cangle) {
-          rcm = chtlist.getItem(0).matrix
-        }
-
-        // get child's old center of rotation
-        const cbox = utilsGetBBox(elem)
-        const ceqm = transformListToTransform(chtlist).matrix
-        const coldc = transformPoint(
-          cbox.x + cbox.width / 2,
-          cbox.y + cbox.height / 2,
-          ceqm
-        )
-
-        // sum group and child's angles
-        const sangle = gangle + cangle
-
-        // get child's rotation at the old center (Rc2_inv)
-        const r2 = svgCanvas.getSvgRoot().createSVGTransform()
-        r2.setRotate(sangle, coldc.x, coldc.y)
-
-        // calculate equivalent translate
-        const trm = matrixMultiply(rgm, rcm, r2.matrix.inverse())
-
-        // set up tlist
-        if (cangle) {
-          chtlist.removeItem(0)
-        }
-
-        if (sangle) {
-          if (chtlist.numberOfItems) {
-            chtlist.insertItemBefore(r2, 0)
-          } else {
-            chtlist.appendItem(r2)
-          }
-        }
-
-        if (trm.e || trm.f) {
-          const tr = svgCanvas.getSvgRoot().createSVGTransform()
-          tr.setTranslate(trm.e, trm.f)
-          if (chtlist.numberOfItems) {
-            chtlist.insertItemBefore(tr, 0)
-          } else {
-            chtlist.appendItem(tr)
-          }
-        }
-      } else {
-        // more complicated than just a rotate
-        // transfer the group's transform down to each child
-
-        // Prepend the group's transform items to the child's transform list
-        // New transform = [group transform] [child transform]
-        // This preserves the correct application order and keeps rotate typed.
-        for (let j = glist.numberOfItems - 1; j >= 0; j--) {
-          const newxform = clonePushedGroupTransform(glist.getItem(j))
-          if (chtlist.numberOfItems) {
-            chtlist.insertItemBefore(newxform, 0)
-          } else {
-            chtlist.appendItem(newxform)
-          }
-        }
+      // Prepend the parent transforms in order before normalizing the result.
+      // Preserve the order of the child transformations during composition.
+      for (let j = glist.numberOfItems - 1; j >= 0; j--) {
+        chtlist.insertItemBefore(clonePushedGroupTransform(glist.getItem(j)), 0)
       }
       normalizePushedGroupChild(elem, oldxform, batchCmd, undoable)
     }

@@ -283,6 +283,36 @@ test.describe('Group transform preservation', () => {
     expect(Math.abs(path3BoxAfter.y - path3Box.y)).toBeLessThan(2)
   })
 
+  test('ungroup preserves a rotation preceded by a child translation', async ({ page }) => {
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480">
+      <g id="rotatedGroup" transform="rotate(45,180,160)">
+        <path id="translatedPath" transform="translate(20,10) rotate(20,120,120)"
+          d="M 100,110 L 140,110 L 140,150 L 110,150 Z" fill="blue"/>
+      </g>
+    </svg>`)
+
+    const path = page.locator('#translatedPath')
+    const screenPoints = () => path.evaluate(element => {
+      const matrix = element.getScreenCTM()
+      const length = element.getTotalLength()
+      return [0, 0.25, 0.5, 0.75].map(fraction => {
+        const point = element.getPointAtLength(length * fraction).matrixTransform(matrix)
+        return [point.x, point.y]
+      })
+    })
+    const before = await screenPoints()
+
+    await path.click()
+    await page.locator('#tool_ungroup').click()
+    await expect(page.locator('#rotatedGroup')).toHaveCount(0)
+
+    const after = await screenPoints()
+    for (const [index, point] of after.entries()) {
+      expect(point[0]).toBeCloseTo(before[index][0], 1)
+      expect(point[1]).toBeCloseTo(before[index][1], 1)
+    }
+  })
+
   test('drag after ungroup works correctly without jumps', async ({ page }) => {
     await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480">
       <g id="testGroup" transform="translate(100,100)">
