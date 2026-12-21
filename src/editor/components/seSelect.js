@@ -106,6 +106,15 @@ export class SeSelect extends HTMLElement {
   }
 
   /**
+   * Replace the dropdown options with literal labels and values.
+   * @param {{label: string, value: string}[]} options
+   * @returns {void}
+   */
+  setOptions (options) {
+    this.$select.replaceChildren(...options.map(({ label, value }) => new Option(label, value)))
+  }
+
+  /**
    * @function get
    * @returns {any}
    */

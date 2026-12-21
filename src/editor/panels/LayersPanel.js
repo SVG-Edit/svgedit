@@ -243,13 +243,11 @@ class LayersPanel {
     const layerlist = $id('layerlist').querySelector('tbody')
     while (layerlist.firstChild) { layerlist.removeChild(layerlist.firstChild) }
 
-    $id('selLayerNames').setAttribute('options', '')
     const drawing = this.editor.svgCanvas.getCurrentDrawing()
     const currentLayerName = drawing.getCurrentLayerName()
     let layer = this.editor.svgCanvas.getCurrentDrawing().getNumLayers()
     // we get the layers in the reverse z-order (the layer rendered on top is listed first)
-    let values = ''
-    let text = ''
+    const layerOptions = []
     while (layer--) {
       const name = drawing.getLayerName(layer)
       const layerTr = document.createElement('tr')
@@ -270,11 +268,11 @@ class LayersPanel {
       layerTr.appendChild(layerVis)
       layerTr.appendChild(layerName)
       layerlist.appendChild(layerTr)
-      values = (values) ? values + '::' + name : name
-      text = (text) ? text + ',' + name : name
+      layerOptions.push({ label: name, value: name })
     }
-    $id('selLayerNames').setAttribute('options', text)
-    $id('selLayerNames').setAttribute('values', values)
+    const layerSelect = $id('selLayerNames')
+    layerSelect.setOptions(layerOptions)
+    layerSelect.value = currentLayerName
     // handle selection of layer
     const nelements = $id('layerlist').querySelectorAll('td.layername')
     Array.from(nelements).forEach(function (element) {

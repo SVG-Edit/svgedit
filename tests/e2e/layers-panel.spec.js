@@ -133,3 +133,31 @@ test.describe('Layers panel', () => {
     )).toBe(renamedName)
   })
 })
+
+test('moves a selected shape to a layer with punctuation in its name', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  const panelHandle = page.locator('div#sidepanel_handle')
+  await panelHandle.click()
+  const source = await page.locator('#layerlist td.layername').first().textContent()
+  const destination = 'Review, draft :: 日本語 & notes'
+  page.once('dialog', dialog => dialog.accept(destination))
+  await page.locator('#layer_new').click()
+  await page.locator('#layerlist td.layername').getByText(source, { exact: true }).click()
+
+  await page.locator('#tools_rect').click()
+  const content = await page.locator('#svgcontent').boundingBox()
+  await page.mouse.move(content.x + 80, content.y + 80)
+  await page.mouse.down()
+  await page.mouse.move(content.x + 180, content.y + 140)
+  await page.mouse.up()
+
+  const shape = page.locator('#svgcontent rect')
+  await expect(shape.locator('..').locator('title')).toHaveText(source)
+
+  const select = page.locator('#selLayerNames select')
+  await expect(select.locator('option')).toHaveText([destination, source])
+  await expect(select).toHaveValue(source)
+  await select.selectOption({ label: destination })
+  await page.locator('se-elix-alert-dialog').getByRole('button', { name: 'Ok', exact: true }).click()
+  await expect(shape.locator('..').locator('title')).toHaveText(destination)
+})
