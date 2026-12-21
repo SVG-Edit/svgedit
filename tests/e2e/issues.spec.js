@@ -149,6 +149,33 @@ test.describe('Regression issues', () => {
     expect(Number(widthPx)).toBeGreaterThan(0)
   })
 
+  test('issue 462: dragging inside a transformed group follows the pointer', async ({ page }) => {
+    await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
+      <g class="layer">
+        <title>Layer 1</title>
+        <g transform="matrix(1.25 0 0.5 1 40 25)">
+          <circle id="svg_1" cx="100" cy="100" r="20" fill="blue"/>
+        </g>
+      </g>
+    </svg>`)
+
+    const circle = page.locator('#svg_1')
+    await circle.dblclick()
+    expect(await circle.evaluate(el => window.svgEditor.svgCanvas.getCurrentGroup() === el.parentElement)).toBe(true)
+
+    const before = await circle.boundingBox()
+    const x = before.x + before.width / 2
+    const y = before.y + before.height / 2
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + 100, y + 50, { steps: 5 })
+    await page.mouse.up()
+
+    const after = await circle.boundingBox()
+    expect(after.x - before.x).toBeCloseTo(100, 1)
+    expect(after.y - before.y).toBeCloseTo(50, 1)
+  })
+
   test('issue 462: dragging element with complex matrix transforms stays stable', async ({ page }) => {
     // This tests the fix for issue #462 where elements with complex matrix transforms
     // in nested groups would jump around when dragged

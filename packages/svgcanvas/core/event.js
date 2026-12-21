@@ -183,9 +183,20 @@ const mouseMoveEvent = (evt) => {
         // This prevents objects from being accidentally moved when (initially) selected
         const deltaThreshold = 4
         const deltaThresholdReached = Math.abs(dx) > deltaThreshold || Math.abs(dy) > deltaThreshold
-        moveSelectionThresholdReached = moveSelectionThresholdReached || deltaThresholdReached
-
-        if (moveSelectionThresholdReached) {
+        if (moveSelectionThresholdReached || deltaThresholdReached) {
+          // The pointer delta is in drawing units, but the temporary translate
+          // is in the edited group's coordinates. Ignore offsets for a vector.
+          const groupCTM = svgCanvas.getCurrentGroup?.()?.getScreenCTM()
+          if (groupCTM) {
+            const m = svgCanvas.getrootSctm().multiply(groupCTM)
+            const det = m.a * m.d - m.b * m.c
+            if (!Number.isFinite(det) || det === 0) { return }
+            const inverse = m.inverse()
+            const localX = inverse.a * dx + inverse.c * dy
+            dy = inverse.b * dx + inverse.d * dy
+            dx = localX
+          }
+          moveSelectionThresholdReached = true
           if (!svgCanvas.hasDragStartTransform) {
             beginDragTransform(svgRoot, selectedElements)
           }
