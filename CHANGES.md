@@ -3,6 +3,7 @@
 ## Unreleased
 - Fix: importing distinct SVG files keeps each drawing's own shapes and styles.
 - Fix: the published SVG Canvas TypeScript declarations include `importSvgString`.
+- Localization: clarify Hindi file prompts and translate clipboard conflict choices.
 - Docs: show how to configure the editor before initialization (#833)
 
 ## 7.5.0

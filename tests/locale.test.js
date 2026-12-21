@@ -76,6 +76,17 @@ describe('locale loader', () => {
     expect(result.langParam).toBe('en')
   })
 
+  test('shows distinct Hindi actions and the conflicting IDs when pasting', async () => {
+    const { i18next } = await putLocale('hi', ['en', 'hi'])
+    expect(t('common.ok')).toBe('ठीक है')
+    expect(t('tools.source_save')).toBe('सहेजें')
+    const warning = i18next.t('notification.clipboardDefsConflict', { ids: 'grad1, grad2' })
+    expect(warning).toBe('पेस्ट की जा रही सामग्री में इन आईडी की परिभाषाएँ अलग हैं: grad1, grad2। सभी के लिए एक विकल्प चुनें। मौजूदा परिभाषाएँ बदलने से इस ड्रॉइंग की आकृतियाँ भी बदल सकती हैं।')
+    expect(t('notification.clipboardUseExisting')).toBe('मौजूदा का उपयोग करें')
+    expect(t('notification.clipboardReplaceExisting')).toBe('मौजूदा को बदलें')
+    expect(t('notification.clipboardKeepBoth')).toBe('दोनों रखें')
+  })
+
   test('loads Korean when ko is in the allowed language list', async () => {
     const result = await putLocale('ko', ['en', 'ko'])
     expect(result.langParam).toBe('ko')
