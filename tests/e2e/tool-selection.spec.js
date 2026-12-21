@@ -20,6 +20,23 @@ test.describe('Tool selection', () => {
     await expect(input).not.toBeFocused()
   })
 
+  test('adding percentage after connection still protects an unfinished edit', async ({ page }) => {
+    await page.locator('.svg_editor').evaluate((editor) => {
+      const spin = document.createElement('se-spin-input')
+      spin.id = 'late-percentage'
+      editor.append(spin)
+    })
+    const input = page.locator('#late-percentage input')
+    await page.locator('#late-percentage').evaluate((spin) => {
+      spin.setAttribute('percentage', '')
+      spin.value = '80'
+    })
+    await expect(input).toHaveValue('80')
+    await input.fill('')
+    await input.press('Enter')
+    await expect(input).toHaveValue('80')
+  })
+
   test('editing opacity keeps invalid input out of the SVG', async ({ page }) => {
     await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
       <g class="layer">
