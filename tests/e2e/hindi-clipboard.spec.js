@@ -1,5 +1,7 @@
 import { test, expect } from './fixtures.js'
 
+test.use({ locale: 'en-US' })
+
 test('Hindi clipboard choices resolve conflicting SVG definitions', async ({ page }) => {
   await page.addInitScript(() => {
     document.cookie = 'svgeditstore=prefsOnly'
@@ -7,6 +9,8 @@ test('Hindi clipboard choices resolve conflicting SVG definitions', async ({ pag
   })
   await page.goto('/index.html')
   await expect(page.locator('#svgroot')).toBeVisible()
+  expect(await page.evaluate(() => window.svgEditor.i18next.language)).toBe('hi')
+
   for (const [label, action] of [
     ['मौजूदा का उपयोग करें', 'use-existing'],
     ['मौजूदा को बदलें', 'replace-existing'],
