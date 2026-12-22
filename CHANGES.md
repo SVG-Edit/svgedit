@@ -1,12 +1,12 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
-- Fix: opening an SVG applies inline styles as browsers do, so repeated or `!important` declarations keep the right color.
 - Fix: keep nested SVG artwork in symbols when saving or viewing SVG source.
 - Fix: keep group contents intact when pressing Shift+Tab from the group label.
 - Fix: importing distinct SVG files keeps each drawing's own shapes and styles.
 - Fix: the published SVG Canvas TypeScript declarations include `importSvgString`.
 - Localization: clarify Hindi file prompts and translate clipboard conflict choices.
+- Fix: opening an SVG applies inline styles as browsers do, so repeated or `!important` declarations keep the right color.
 - Docs: show how to configure the editor before initialization (#833)
 
 ## 7.5.0
