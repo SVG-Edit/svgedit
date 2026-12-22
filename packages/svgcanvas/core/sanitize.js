@@ -12,6 +12,8 @@ import { warn } from '../common/logger.js'
 
 const REVERSE_NS = getReverseNS()
 const FONT_ATTRIBUTES = ['font-family', 'font-size', 'font-stretch', 'font-style', 'font-weight']
+// Attributes that every filter primitive accepts
+const FILTER_PRIMITIVE_ATTRIBUTES = ['color-interpolation-filters', 'height', 'result', 'width', 'x', 'y']
 
 // Todo: Split out into core attributes, presentation attributes, etc. so consistent
 /**
@@ -29,15 +31,15 @@ const svgWhiteList_ = {
   defs: [],
   desc: [],
   ellipse: ['clip-path', 'clip-rule', 'cx', 'cy', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'mask', 'opacity', 'requiredFeatures', 'rx', 'ry', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage'],
-  feBlend: ['in', 'in2'],
-  feColorMatrix: ['in', 'type', 'value', 'result', 'values'],
-  feComposite: ['in', 'operator', 'result', 'in2'],
-  feFlood: ['flood-color', 'in', 'result', 'flood-opacity'],
-  feGaussianBlur: ['color-interpolation-filters', 'in', 'requiredFeatures', 'stdDeviation', 'result'],
-  feMerge: [],
+  feBlend: [...FILTER_PRIMITIVE_ATTRIBUTES, 'in', 'in2', 'mode'],
+  feColorMatrix: [...FILTER_PRIMITIVE_ATTRIBUTES, 'in', 'type', 'value', 'values'],
+  feComposite: [...FILTER_PRIMITIVE_ATTRIBUTES, 'in', 'operator', 'in2', 'k1', 'k2', 'k3', 'k4'],
+  feFlood: [...FILTER_PRIMITIVE_ATTRIBUTES, 'flood-color', 'in', 'flood-opacity'],
+  feGaussianBlur: [...FILTER_PRIMITIVE_ATTRIBUTES, 'in', 'requiredFeatures', 'stdDeviation', 'edgeMode'],
+  feMerge: [...FILTER_PRIMITIVE_ATTRIBUTES],
   feMergeNode: ['in'],
-  feMorphology: ['in', 'operator', 'radius'],
-  feOffset: ['dx', 'in', 'dy', 'result'],
+  feMorphology: [...FILTER_PRIMITIVE_ATTRIBUTES, 'in', 'operator', 'radius'],
+  feOffset: [...FILTER_PRIMITIVE_ATTRIBUTES, 'dx', 'in', 'dy'],
   filter: ['color-interpolation-filters', 'filterRes', 'filterUnits', 'height', 'href', 'primitiveUnits', 'requiredFeatures', 'width', 'x', 'xlink:href', 'y'],
   foreignObject: ['font-size', 'height', 'opacity', 'requiredFeatures', 'width', 'x', 'y'],
   g: [...FONT_ATTRIBUTES, 'clip-path', 'clip-rule', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'mask', 'opacity', 'requiredFeatures', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'text-anchor'],
@@ -68,17 +70,22 @@ const svgWhiteList_ = {
   tspan: [...FONT_ATTRIBUTES, 'clip-path', 'clip-rule', 'dx', 'dy', 'alignment-baseline', 'dominant-baseline', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'mask', 'opacity', 'requiredFeatures', 'rotate', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'text-anchor', 'textLength', 'x', 'xml:space', 'y'],
   use: ['clip-path', 'clip-rule', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'height', 'href', 'mask', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'width', 'x', 'xlink:href', 'y', 'overflow'],
   // Filter Primitives
-  feComponentTransfer: ['in', 'result'],
+  feComponentTransfer: [...FILTER_PRIMITIVE_ATTRIBUTES, 'in'],
   feFuncR: ['type', 'tableValues', 'slope', 'intercept', 'amplitude', 'exponent', 'offset'],
   feFuncG: ['type', 'tableValues', 'slope', 'intercept', 'amplitude', 'exponent', 'offset'],
   feFuncB: ['type', 'tableValues', 'slope', 'intercept', 'amplitude', 'exponent', 'offset'],
   feFuncA: ['type', 'tableValues', 'slope', 'intercept', 'amplitude', 'exponent', 'offset'],
-  feConvolveMatrix: ['in', 'order', 'kernelMatrix', 'divisor', 'bias', 'targetX', 'targetY', 'edgeMode', 'kernelUnitLength', 'preserveAlpha'],
-  feDiffuseLighting: ['in', 'surfaceScale', 'diffuseConstant', 'kernelUnitLength', 'lighting-color'],
-  feSpecularLighting: ['in', 'surfaceScale', 'specularConstant', 'specularExponent', 'kernelUnitLength', 'lighting-color'],
-  feDisplacementMap: ['in', 'in2', 'scale', 'xChannelSelector', 'yChannelSelector'],
-  feTurbulence: ['baseFrequency', 'numOctaves', 'result', 'seed', 'stitchTiles', 'type'],
-  feTile: ['in'],
+  feConvolveMatrix: [...FILTER_PRIMITIVE_ATTRIBUTES, 'in', 'order', 'kernelMatrix', 'divisor', 'bias', 'targetX', 'targetY', 'edgeMode', 'kernelUnitLength', 'preserveAlpha'],
+  feDiffuseLighting: [...FILTER_PRIMITIVE_ATTRIBUTES, 'in', 'surfaceScale', 'diffuseConstant', 'kernelUnitLength', 'lighting-color'],
+  feSpecularLighting: [...FILTER_PRIMITIVE_ATTRIBUTES, 'in', 'surfaceScale', 'specularConstant', 'specularExponent', 'kernelUnitLength', 'lighting-color'],
+  feDisplacementMap: [...FILTER_PRIMITIVE_ATTRIBUTES, 'in', 'in2', 'scale', 'xChannelSelector', 'yChannelSelector'],
+  feTurbulence: [...FILTER_PRIMITIVE_ATTRIBUTES, 'baseFrequency', 'numOctaves', 'seed', 'stitchTiles', 'type'],
+  feTile: [...FILTER_PRIMITIVE_ATTRIBUTES, 'in'],
+  feDropShadow: [...FILTER_PRIMITIVE_ATTRIBUTES, 'dx', 'dy', 'flood-color', 'flood-opacity', 'in', 'stdDeviation'],
+  // Light sources
+  feDistantLight: ['azimuth', 'elevation'],
+  fePointLight: ['x', 'y', 'z'],
+  feSpotLight: ['limitingConeAngle', 'pointsAtX', 'pointsAtY', 'pointsAtZ', 'specularExponent', 'x', 'y', 'z'],
 
   // MathML Elements
   annotation: ['encoding'],
