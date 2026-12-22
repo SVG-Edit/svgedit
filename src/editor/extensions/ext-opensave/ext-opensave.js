@@ -18,7 +18,6 @@
 import { fileOpen, fileSave } from 'browser-fs-access'
 
 const name = 'opensave'
-let handle = null
 
 const loadExtensionTranslation = async function (svgEditor) {
   let translationModule
@@ -35,6 +34,7 @@ const loadExtensionTranslation = async function (svgEditor) {
 export default {
   name,
   async init (_S) {
+    let handle = null
     const svgEditor = this
     const { svgCanvas } = svgEditor
     const { $id, $click } = svgCanvas
@@ -162,12 +162,12 @@ export default {
       // ask user before clearing an unsaved SVG
       const response = await svgEditor.openPrep()
       if (response === 'Cancel') { return }
-      svgCanvas.clear()
       try {
         const blob = await fileOpen({
           mimeTypes: ['image/*']
         })
         const svgContent = await blob.text()
+        svgCanvas.clear()
         await svgEditor.loadSvgString(svgContent)
         svgEditor.updateCanvas()
         handle = blob.handle
@@ -259,6 +259,10 @@ export default {
 
     return {
       name: svgEditor.i18next.t(`${name}:name`),
+      afterClear () {
+        // A new document needs its own save destination.
+        handle = null
+      },
       // The callback should be used to load the DOM with the appropriate UI items
       callback () {
         const buttonTemplate = `
