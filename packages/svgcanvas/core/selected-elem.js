@@ -1135,15 +1135,14 @@ const convertToGroup = (elem, batchCmd) => {
 
     svgCanvas.setUseData(g)
 
-    if (isGecko()) {
-      svgCanvas.convertGradients(findDefs())
-    } else {
-      svgCanvas.convertGradients(g)
-    }
+    svgCanvas.convertGradients(isGecko() ? findDefs() : g, g)
 
     // recalculate dimensions on the top-level children so that unnecessary transforms
     // are removed
     walkTreePost(g, n => {
+      // An explicit identity here overrides the template gradient’s transform.
+      // It is paint, not a redundant transform on the geometry.
+      if (n.localName === 'linearGradient' && n.hasAttribute('gradientTransform') && getHref(n)) return
       try {
         recalculateDimensions(n)
       } catch (e) {

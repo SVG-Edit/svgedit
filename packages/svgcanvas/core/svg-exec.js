@@ -1296,13 +1296,44 @@ const removeUnusedDefElemsMethod = () => {
 
   return numRemoved
 }
+
+// A shared gradient needs a separate bounding-box transform for each distinct
+// set of bounds. Keep the source as the template so stops and unrelated users
+// (including references from other gradients) keep their original definition.
+const convertSharedLinearGradient = (grad, users, paintRoot) => {
+  const byBounds = new Map()
+  for (const user of users) {
+    if (!paintRoot.contains(user)) continue
+    const bb = utilsGetBBox(user)
+    if (!bb || !bb.width || !bb.height) continue
+    const key = [bb.x, bb.y, bb.width, bb.height].join(',')
+    let derived = byBounds.get(key)
+    if (!derived) {
+      derived = grad.ownerDocument.createElementNS(NS.SVG, 'linearGradient')
+      derived.id = svgCanvas.getNextId()
+      svgCanvas.setHref(derived, '#' + grad.id)
+      derived.setAttribute('gradientUnits', 'objectBoundingBox')
+      for (const attr of ['x1', 'y1', 'x2', 'y2']) derived.setAttribute(attr, grad.getAttribute(attr))
+      // Cancel the implicit box transform, then apply the original transform.
+      const inverse = `matrix(${1 / bb.width} 0 0 ${1 / bb.height} ${-bb.x / bb.width} ${-bb.y / bb.height})`
+      derived.setAttribute('gradientTransform', [inverse, grad.getAttribute('gradientTransform')].filter(Boolean).join(' '))
+      grad.after(derived)
+      byBounds.set(key, derived)
+    }
+    for (const attr of ['fill', 'stroke']) {
+      if (user.getAttribute(attr) === `url(#${grad.id})`) user.setAttribute(attr, `url(#${derived.id})`)
+    }
+  }
+}
+
 /**
  * Converts gradients from userSpaceOnUse to objectBoundingBox.
  * @function module:svgcanvas.SvgCanvas#convertGradients
- * @param {Element} elem
+ * @param {Element} elem - Subtree containing gradient definitions.
+ * @param {Element} [paintRoot] - Subtree whose shared paint should be converted; defaults to the drawing.
  * @returns {void}
  */
-const convertGradientsMethod = elem => {
+const convertGradientsMethod = (elem, paintRoot) => {
   let elems = elem.querySelectorAll('linearGradient, radialGradient')
   if (!elems.length && isWebkit()) {
     // Bug in webkit prevents regular *Gradient selector search
@@ -1313,10 +1344,19 @@ const convertGradientsMethod = elem => {
   Array.prototype.forEach.call(elems, grad => {
     if (grad.getAttribute('gradientUnits') === 'userSpaceOnUse') {
       const svgContent = svgCanvas.getSvgContent()
-      // TODO: Support more than one element with this ref by duplicating parent grad
       let fillStrokeElems = svgContent.querySelectorAll(
         '[fill="url(#' + grad.id + ')"],[stroke="url(#' + grad.id + ')"]'
       )
+      // An inherited or percentage coordinate needs its viewport to resolve.
+      // Apply this conversion only to directly specified, absolute coordinates.
+      if (fillStrokeElems.length > 1 && grad.localName === 'linearGradient' &&
+        !getHref(grad) && ['x1', 'y1', 'x2', 'y2'].every(attr => {
+        const value = grad.getAttribute(attr)?.trim()
+        return value && Number.isFinite(Number(value))
+      })) {
+        convertSharedLinearGradient(grad, fillStrokeElems, paintRoot || svgContent)
+        return
+      }
       if (!fillStrokeElems.length) {
         const tmpFillStrokeElems = svgContent.querySelectorAll(
           '[*|href="#' + grad.id + '"]'
@@ -1342,12 +1382,13 @@ const convertGradientsMethod = elem => {
           }
         }
       }
+      if (!fillStrokeElems.length) return
       // get object's bounding box
       const bb = utilsGetBBox(fillStrokeElems[0])
 
       // This will occur if the element is inside a <defs> or a <symbol>,
       // in which we shouldn't need to convert anyway.
-      if (!bb) {
+      if (!bb || !bb.width || !bb.height) {
         return
       }
       if (grad.tagName === 'linearGradient') {
@@ -1402,9 +1443,6 @@ const convertGradientsMethod = elem => {
           grad.removeAttribute('gradientTransform')
         }
 
-        if (!bb.width || !bb.height) {
-          return
-        }
         grad.setAttribute('cx', (cx - bb.x) / bb.width)
         grad.setAttribute('cy', (cy - bb.y) / bb.height)
         grad.setAttribute('fx', (fx - bb.x) / bb.width)
