@@ -6,6 +6,21 @@ test.describe('Bulk selection regressions', () => {
     await visitAndApproveStorage(page)
     await page.waitForFunction(() => window.svgEditor?.isReady)
     await page.evaluate(() => {
+      // Firefox includes stroke extents in client rects. Compare all four
+      // SVG corners in screen coordinates, including any outline transforms.
+      window.svgCorners = (el, padding = 0) => {
+        const { x, y, width, height } = el.getBBox()
+        const matrix = el.getScreenCTM()
+        const left = x - padding
+        const top = y - padding
+        const right = x + width + padding
+        const bottom = y + height + padding
+        return [[left, top], [right, top], [right, bottom], [left, bottom]].map(([x, y]) => {
+          const point = new DOMPoint(x, y).matrixTransform(matrix)
+          return [point.x, point.y]
+        })
+      }
+
       window.svgEditor.loadSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
         <rect id="first" x="30" y="40" width="60" height="35" fill="red" stroke="none"/>
         <rect id="second" x="180" y="120" width="90" height="55" fill="blue" stroke="none"/>
@@ -15,7 +30,7 @@ test.describe('Bulk selection regressions', () => {
   })
 
   test('a bulk stroke edit updates the existing outlines together', async ({ page }) => {
-    const { bounds, before, updates, undone, redone } = await page.evaluate(async () => {
+    const { initial, edited, before, updates, undone, redone } = await page.evaluate(async () => {
       const canvas = window.svgEditor.svgCanvas
       const shapes = ['first', 'second', 'third'].map(id => document.getElementById(id))
       for (const shape of shapes) {
@@ -24,16 +39,14 @@ test.describe('Bulk selection regressions', () => {
       }
       const selected = [shapes[0], shapes[2]]
       canvas.selectOnly(selected)
-      const box = el => {
-        const { x, y, width, height } = el.getBoundingClientRect()
-        return { x, y, width, height }
-      }
-      const bounds = selected.map(box)
+      // One pixel beyond each side of the 2px and 12px strokes at 100% zoom.
+      const initial = selected.map(shape => window.svgCorners(shape, 2))
+      const edited = selected.map(shape => window.svgCorners(shape, 7))
       const selectors = selected.map(shape => canvas.selectorManager.selectorMap[shape.id].selectorRect)
       const outlines = () => ({
         visible: Array.from(document.querySelectorAll('[id^="selectedBox"]'))
           .filter(el => el.getBoundingClientRect().width > 0).length,
-        boxes: selectors.map(box)
+        boxes: selectors.map(outline => window.svgCorners(outline))
       })
       const strokes = () => shapes.map(el => el.getAttribute('stroke-width'))
       const before = outlines()
@@ -50,57 +63,49 @@ test.describe('Bulk selection regressions', () => {
       canvas.undoMgr.undo()
       const undone = strokes()
       canvas.undoMgr.redo()
-      return { bounds, before, updates, undone, redone: strokes() }
+      return { initial, edited, before, updates, undone, redone: strokes() }
     })
 
-    // Each outline extends one pixel beyond its shape's stroke at 100% zoom.
-    const expected = padding => ({
-      visible: 2,
-      boxes: bounds.map(({ x, y, width, height }) => ({
-        x: x - padding, y: y - padding, width: width + 2 * padding, height: height + 2 * padding
-      }))
-    })
-    expect(before).toEqual(expected(2))
-    expect(updates).toEqual([expected(7)])
+    expect(before).toEqual({ visible: 2, boxes: initial })
+    expect(updates).toEqual([{ visible: 2, boxes: edited }])
     expect(undone).toEqual(['2', '2', '2'])
     expect(redone).toEqual(['12', '12', '12'])
   })
 
   test('moves existing selection outlines and restores shape positions through history', async ({ page }) => {
-    const { before, moved, undone, redone } = await page.evaluate(() => {
+    const { before, moved, outlines, expected, undone, redone } = await page.evaluate(() => {
       const canvas = window.svgEditor.svgCanvas
       const shapes = ['first', 'second', 'third'].map(id => document.getElementById(id))
       const snapshot = () => ({
         shapes: shapes.map(shape => shape.getBoundingClientRect().toJSON()),
-        outlines: Array.from(document.querySelectorAll('[id^="selectedBox"]'), outline =>
-          outline.getBoundingClientRect().toJSON())
-          .filter(bounds => bounds.width > 0)
-          .sort((a, b) => a.left - b.left),
+        visible: Array.from(document.querySelectorAll('[id^="selectedBox"]'))
+          .filter(outline => outline.getBoundingClientRect().width > 0).length,
         selectedCount: canvas.getSelectedElements().filter(Boolean).length
       })
 
       canvas.selectAllInCurrentLayer()
+      const selectors = shapes.map(shape => canvas.selectorManager.selectorMap[shape.id].selectorRect)
       const before = snapshot()
       canvas.moveSelectedElements(20, 10)
       const moved = snapshot()
+      const outlines = selectors.map(outline => window.svgCorners(outline))
+      const expected = shapes.map(shape => window.svgCorners(shape, 1))
       canvas.undoMgr.undo()
       const undone = snapshot()
       canvas.undoMgr.redo()
       const redone = snapshot()
-      return { before, moved, undone, redone }
+      return { before, moved, outlines, expected, undone, redone }
     })
 
-    expect(moved.outlines).toHaveLength(3)
+    expect(moved.visible).toBe(3)
     expect(moved.selectedCount).toBe(3)
     for (const [i, shape] of moved.shapes.entries()) {
       expect(shape.left - before.shapes[i].left).toBeCloseTo(20)
       expect(shape.top - before.shapes[i].top).toBeCloseTo(10)
-      for (const edge of ['left', 'top', 'right', 'bottom']) {
-        expect(Math.abs(moved.outlines[i][edge] - shape[edge])).toBeLessThan(3)
-      }
+      expect(outlines[i]).toEqual(expected[i])
     }
-    expect(undone).toEqual({ shapes: before.shapes, outlines: [], selectedCount: 0 })
-    expect(redone).toEqual({ shapes: moved.shapes, outlines: [], selectedCount: 0 })
+    expect(undone).toEqual({ shapes: before.shapes, visible: 0, selectedCount: 0 })
+    expect(redone).toEqual({ shapes: moved.shapes, visible: 0, selectedCount: 0 })
   })
 
   test('updates visible resize grips when moving a selected shape', async ({ page }) => {
