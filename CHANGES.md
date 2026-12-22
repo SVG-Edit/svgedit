@@ -4,6 +4,7 @@
 - Fix: keep nested SVG artwork in symbols when saving or viewing SVG source.
 - Fix: importing distinct SVG files keeps each drawing's own shapes and styles.
 - Fix: the published SVG Canvas TypeScript declarations include `importSvgString`.
+- Fix: save and undo new shapes immediately without including the editor's fade in the drawing.
 - Localization: clarify Hindi file prompts and translate clipboard conflict choices.
 - Docs: show how to configure the editor before initialization (#833)
 
