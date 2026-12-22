@@ -18,7 +18,6 @@
 import { fileOpen, fileSave } from 'browser-fs-access'
 
 const name = 'opensave'
-let handle = null
 
 const loadExtensionTranslation = async function (svgEditor) {
   let translationModule
@@ -35,6 +34,8 @@ const loadExtensionTranslation = async function (svgEditor) {
 export default {
   name,
   async init (_S) {
+    let handle = null
+    let documentVersion = 0
     const svgEditor = this
     const { svgCanvas } = svgEditor
     const { $id, $click } = svgCanvas
@@ -44,50 +45,43 @@ export default {
     * @returns {void}
     */
     const importImage = (e) => {
-      const fileInput = (e.target && e.target.type === 'file') ? e.target : null
-      const resetFileInput = () => {
-        if (fileInput) {
-          fileInput.value = ''
-        }
-      }
-      // only import files
+      // Only import files and prevent the browser from opening dropped files.
       if (e.dataTransfer && !e.dataTransfer.types?.includes('Files')) return
-
-      $id('se-prompt-dialog').title = this.i18next.t('notification.loadingImage')
-      $id('se-prompt-dialog').setAttribute('close', false)
       e.stopPropagation()
       e.preventDefault()
-      const file = (e.type === 'drop') ? e.dataTransfer.files[0] : e.currentTarget.files[0]
-      if (!file) {
-        $id('se-prompt-dialog').setAttribute('close', true)
-        resetFileInput()
-        return
-      }
+      const input = e.type === 'drop' ? null : e.currentTarget
+      const file = input ? input.files[0] : e.dataTransfer.files[0]
+      // Keep the File but allow the same selection to trigger another change.
+      if (input) input.value = ''
+      if (!file?.type.includes('image')) return
 
-      if (!file.type.includes('image')) {
-        resetFileInput()
-        return
+      // Elix removes a closed dialog from the page. Give each import its own
+      // prompt so a cancelled read cannot insert an image or close a retry.
+      const prompt = document.createElement('se-prompt-dialog')
+      prompt.title = this.i18next.t('notification.loadingImage')
+      const finishImport = () => {
+        // Setting close toggles the dialog, so don't reopen it after Cancel.
+        if (prompt.dialog.opened) prompt.close = true
       }
-      // Detected an image
-      // svg handling
-      let reader
+      const reader = new FileReader()
+      reader.onerror = finishImport
+      reader.onabort = finishImport
       if (file.type.includes('svg')) {
-        reader = new FileReader()
-        reader.onloadend = (ev) => {
+        reader.onload = (ev) => {
+          if (!prompt.dialog.opened) return
           // imgImport.shiftKey (shift key pressed or not) will determine if import should preserve dimension)
           // Import and center-on-page are bundled into a single undoable step so that a
           // single undo fully reverses the import (see importSvgString `centerOnPage`).
           const newElement = this.svgCanvas.importSvgString(ev.target.result, imgImport.shiftKey, false, true)
           // highlight imported element, otherwise we get strange empty selectbox
-          this.svgCanvas.selectOnly([newElement])
-          $id('se-prompt-dialog').setAttribute('close', true)
-          resetFileInput()
+          if (newElement) this.svgCanvas.selectOnly([newElement])
+          finishImport()
         }
         reader.readAsText(file)
       } else {
         // bitmap handling
-        reader = new FileReader()
-        reader.onloadend = ({ target: { result } }) => {
+        reader.onload = ({ target: { result } }) => {
+          if (!prompt.dialog.opened) return
           /**
               * Insert the new image until we know its dimensions.
               * @param {Float} imageWidth
@@ -111,15 +105,16 @@ export default {
             this.svgCanvas.alignSelectedElements('m', 'page')
             this.svgCanvas.alignSelectedElements('c', 'page')
             this.topPanel.updateContextPanel()
-            $id('se-prompt-dialog').setAttribute('close', true)
-            resetFileInput()
+            finishImport()
           }
           // create dummy img so we know the default dimensions
           let imgWidth = 100
           let imgHeight = 100
           const img = new Image()
           img.style.opacity = 0
+          img.addEventListener('error', finishImport)
           img.addEventListener('load', () => {
+            if (!prompt.dialog.opened) return
             imgWidth = img.offsetWidth || img.naturalWidth || img.width
             imgHeight = img.offsetHeight || img.naturalHeight || img.height
             insertNewImage(imgWidth, imgHeight)
@@ -162,12 +157,12 @@ export default {
       // ask user before clearing an unsaved SVG
       const response = await svgEditor.openPrep()
       if (response === 'Cancel') { return }
-      svgCanvas.clear()
       try {
         const blob = await fileOpen({
           mimeTypes: ['image/*']
         })
         const svgContent = await blob.text()
+        svgCanvas.clear()
         await svgEditor.loadSvgString(svgContent)
         svgEditor.updateCanvas()
         handle = blob.handle
@@ -232,18 +227,16 @@ export default {
         const b64Data = svgCanvas.encode64(svg)
         const blob = b64toBlob(b64Data, 'image/svg+xml')
         try {
-          if (type === 'save' && handle !== null) {
-            const throwIfExistingHandleNotGood = false
-            handle = await fileSave(blob, {
-              fileName: 'untitled.svg',
-              extensions: ['.svg']
-            }, handle, throwIfExistingHandleNotGood)
-          } else {
-            handle = await fileSave(blob, {
-              fileName: svgEditor.title,
-              extensions: ['.svg']
-            })
-          }
+          const savingVersion = documentVersion
+          const savedHandle = await fileSave(blob, {
+            fileName: svgEditor.title,
+            extensions: ['.svg']
+          }, type === 'save' ? handle : null)
+          // A previous document's save may finish after New or Open.
+          if (savingVersion !== documentVersion) return
+          // A download succeeds without returning a file handle.
+          handle = savedHandle
+          if (!handle) return
           svgEditor.topPanel.updateTitle(handle.name)
           svgCanvas.runExtensions('onSavedDocument', {
             name: handle.name,
@@ -259,6 +252,10 @@ export default {
 
     return {
       name: svgEditor.i18next.t(`${name}:name`),
+      afterClear () {
+        documentVersion++
+        handle = null
+      },
       // The callback should be used to load the DOM with the appropriate UI items
       callback () {
         const buttonTemplate = `

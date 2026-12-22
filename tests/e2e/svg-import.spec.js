@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures.js'
-import { visitAndApproveStorage } from './helpers.js'
+import { openMainMenu, visitAndApproveStorage } from './helpers.js'
 
 test('imports different SVG sources and reuses an identical source', async ({ page }) => {
   await visitAndApproveStorage(page)
@@ -35,4 +35,66 @@ test('drops cached imports whose symbols were undone', async ({ page }) => {
   })
 
   expect(cached).toEqual({ undone: false, current: true })
+})
+
+const importFile = async (page, payload) => {
+  await openMainMenu(page)
+  const chooserPromise = page.waitForEvent('filechooser')
+  await page.locator('#tool_import').click()
+  const chooser = await chooserPromise
+  await chooser.setFiles(payload)
+}
+
+const shape = {
+  name: 'shape.svg',
+  mimeType: 'image/svg+xml',
+  buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="20" height="20"/></svg>')
+}
+
+for (const file of [
+  { name: 'notes.txt', mimeType: 'text/plain' },
+  { name: 'broken.png', mimeType: 'image/png' }
+]) {
+  test(`can import an SVG after choosing ${file.name}`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await importFile(page, { ...file, buffer: Buffer.from('not an image') })
+    await expect(page.locator('se-elix-alert-dialog')).toHaveCount(0)
+    await expect(page.locator('#svgcontent g.layer > image')).toHaveCount(0)
+    // Dismiss the menu and verify the loading dialog no longer blocks clicks.
+    await page.locator('#title_panel > p').click()
+
+    await importFile(page, shape)
+    await expect(page.locator('#svgcontent g.layer > use')).toHaveCount(1)
+    await expect(page.locator('se-elix-alert-dialog')).toHaveCount(0)
+  })
+}
+
+test('a cancelled import cannot insert a duplicate or dismiss the retry', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  // Start each real read on demand so the first one finishes during the retry.
+  await page.evaluate(() => {
+    const read = FileReader.prototype.readAsText
+    window.startReads = []
+    FileReader.prototype.readAsText = function (...args) {
+      window.startReads.push(() => new Promise(resolve => {
+        this.addEventListener('loadend', () => resolve(), { once: true })
+        read.apply(this, args)
+      }))
+    }
+  })
+  const dialog = page.locator('se-elix-alert-dialog')
+  const shapes = page.locator('#svgcontent g.layer > use')
+  await importFile(page, shape)
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog).toHaveCount(0)
+  await page.locator('#title_panel > p').click()
+  await importFile(page, shape)
+  await expect(dialog).toBeVisible()
+
+  await page.evaluate(() => window.startReads.shift()())
+  expect.soft(await shapes.count()).toBe(0)
+  await expect.soft(dialog).toHaveJSProperty('opened', true)
+  await page.evaluate(() => window.startReads.shift()())
+  await expect(dialog).toHaveCount(0)
+  expect(await shapes.count()).toBe(1)
 })
