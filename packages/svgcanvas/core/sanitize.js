@@ -152,6 +152,70 @@ for (const [elt, atts] of Object.entries(svgWhiteList_)) {
 }
 
 /**
+ * Splits text on a separator, ignoring separators inside quotes or parentheses.
+ * @param {string} text
+ * @param {string} separator
+ * @returns {string[]}
+ */
+const splitOutsideGroups = (text, separator) => {
+  const parts = []
+  let current = ''
+  let quote = ''
+  let depth = 0
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i]
+    if (char === '\\') {
+      current += char + (text[++i] ?? '')
+      continue
+    }
+    if (quote) {
+      if (char === quote) quote = ''
+    } else if (char === '"' || char === "'") {
+      quote = char
+    } else if (char === '(') {
+      depth++
+    } else if (char === ')') {
+      depth = Math.max(0, depth - 1)
+    } else if (char === separator && depth === 0) {
+      parts.push(current)
+      current = ''
+      continue
+    }
+    current += char
+  }
+  parts.push(current)
+  return parts
+}
+
+/**
+ * Resolves an inline style to one value per property, following the CSS cascade:
+ * later declarations win, unless an earlier one is `!important`. The `!important`
+ * flag is dropped because it is not valid in a presentation attribute.
+ * @param {string} style
+ * @returns {Map<string, string>}
+ */
+const parseStyleDeclarations = (style) => {
+  const isValid = (name, value) => globalThis.CSS?.supports?.(name, value) ?? true
+  const declarations = new Map()
+  splitOutsideGroups(style.replace(/\/\*[\s\S]*?\*\//g, ''), ';').forEach((declaration) => {
+    const colon = declaration.indexOf(':')
+    if (colon === -1) return
+    const name = declaration.slice(0, colon).trim().toLowerCase()
+    const rawValue = declaration.slice(colon + 1).trim()
+    const value = rawValue.replace(/\s*!\s*important$/i, '')
+    if (!name || !value) return
+
+    const important = value !== rawValue
+    const valid = isValid(name, value)
+    const previous = declarations.get(name)
+    // A browser ignores a value it does not understand, so keep the earlier valid one.
+    if (previous && ((previous.important && !important) || (previous.valid && !valid))) return
+    declarations.set(name, { value, important, valid })
+  })
+  return new Map([...declarations].map(([name, { value }]) => [name, value]))
+}
+
+/**
 * Sanitizes the input node and its children.
 * It only keeps what is allowed from our whitelist defined above.
 * @function module:sanitize.sanitizeSvg
@@ -219,17 +283,12 @@ export const sanitizeSvg = (node) => {
 
       // For the style attribute, rewrite it in terms of XML presentational attributes
       if (attrName === 'style') {
-        const props = attr.value.split(';')
-        let p = props.length
-        while (p--) {
-          const [name, val] = props[p].split(':')
-          const styleAttrName = (name || '').trim()
-          const styleAttrVal = (val || '').trim()
+        parseStyleDeclarations(attr.value).forEach((value, name) => {
           // Now check that this attribute is supported
-          if (allowedAttrs.includes(styleAttrName)) {
-            node.setAttribute(styleAttrName, styleAttrVal)
+          if (allowedAttrs.includes(name)) {
+            node.setAttribute(name, value)
           }
-        }
+        })
         node.removeAttribute('style')
       }
     }

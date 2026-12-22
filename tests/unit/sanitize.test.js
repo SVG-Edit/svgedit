@@ -1,3 +1,4 @@
+import { afterEach, assert, beforeEach, describe, it, vi } from 'vitest'
 import { NS } from '../../packages/svgcanvas/core/namespaces.js'
 import * as sanitize from '../../packages/svgcanvas/core/sanitize.js'
 import * as utilities from '../../packages/svgcanvas/core/utilities.js'
@@ -40,6 +41,40 @@ describe('sanitize', function () {
     assert.equal(rect.getAttribute('stroke-width'), '40')
     assert.equal(rect.hasAttribute('style'), false)
     assert.equal(rect.hasAttribute('vector-effect'), false)
+  })
+
+  it.each([
+    ['uses the last declaration', 'fill:red;fill:blue', { fill: 'blue' }],
+    ['drops the !important flag', 'fill:blue !important', { fill: 'blue' }],
+    ['lets !important win over later declarations', 'fill:blue!important;fill:red', { fill: 'blue' }],
+    ['ignores comments', 'fill:blue;/* note */stroke:green', { fill: 'blue', stroke: 'green' }],
+    ['accepts upper-case property names', 'FILL:blue', { fill: 'blue' }],
+    ['ignores empty values', 'fill:blue;fill:', { fill: 'blue' }],
+    ['keeps separators inside quotes', 'font-family:"a;b:c",serif;fill:blue', { 'font-family': '"a;b:c",serif', fill: 'blue' }]
+  ])('sanitizeSvg() %s when converting style', function (_, style, expected) {
+    const text = createSvgElement('text')
+    text.setAttribute('style', style)
+    svg.append(text)
+    sanitize.sanitizeSvg(text)
+
+    Object.entries(expected).forEach(([name, value]) => {
+      assert.equal(text.getAttribute(name), value)
+    })
+    assert.equal(text.hasAttribute('style'), false)
+  })
+
+  it('sanitizeSvg() keeps a supported style value over a later unsupported one', function () {
+    vi.stubGlobal('CSS', { supports: (_, value) => value !== 'notacolor' })
+    try {
+      const rect = createSvgElement('rect')
+      rect.setAttribute('style', 'fill:blue;fill:notacolor')
+      svg.append(rect)
+      sanitize.sanitizeSvg(rect)
+
+      assert.equal(rect.getAttribute('fill'), 'blue')
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('sanitizeSvg() removes disallowed attributes but keeps data-*', function () {
