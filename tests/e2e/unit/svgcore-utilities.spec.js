@@ -17,10 +17,11 @@ test.describe('SVG core utilities', () => {
       return ['translate(0 100)', 'translate(0 100) rotate(90)', 'rotate(90) translate(0 100)'].map(transform => {
         rect.setAttribute('transform', transform)
         const { x, y, width, height } = window.svgHarness.utilities.getBBoxWithTransform(rect)
-        return [x, y, width, height].map(n => Math.round(n) || 0)
+        return [x, y, width, height]
       })
     })
-    expect(boxes).toEqual([[0, 100, 30, 40], [-40, 100, 40, 30], [-140, 0, 40, 30]])
+    const expected = [[0, 100, 30, 40], [-40, 100, 40, 30], [-140, 0, 40, 30]]
+    expect(boxes).toEqual(expected.map(box => box.map(value => expect.closeTo(value, 5))))
   })
 
   test('units.convertAttrs appends base unit', async ({ page }) => {
