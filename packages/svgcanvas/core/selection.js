@@ -191,6 +191,13 @@ const getMouseTargetMethod = (evt) => {
   }
   let mouseTarget = evt.target
 
+  // Committing a toolbar edit in Firefox can replace the text under the pointer.
+  if (!mouseTarget.isConnected) {
+    const text = mouseTarget.closest?.('text')
+    const clone = svgCanvas.getDataStorage().get(text, 'ffClone')
+    if (clone?.isConnected) mouseTarget = clone
+  }
+
   // if it was a <use>, Opera and WebKit return the SVGElementInstance
   if (mouseTarget.correspondingUseElement) {
     mouseTarget = mouseTarget.correspondingUseElement

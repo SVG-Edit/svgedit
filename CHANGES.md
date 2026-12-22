@@ -1,8 +1,9 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
-- Fix: include translations in bounding boxes when a rotation is also present.
+- Fix: finish pending toolbar edits before a canvas click changes the selection.
 - Fix: keep nested SVG artwork in symbols when saving or viewing SVG source.
+- Fix: include translations in bounding boxes when a rotation is also present.
 - Fix: keep group contents intact when pressing Shift+Tab from the group label.
 - Fix: importing distinct SVG files keeps each drawing's own shapes and styles.
 - Fix: draw on the new layer after choosing New Image while editing a group.
