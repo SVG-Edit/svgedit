@@ -6,6 +6,20 @@ test.describe('Text tools', () => {
     await visitAndApproveStorage(page)
   })
 
+  test('reopening SVG source keeps inline text and spacing unchanged', async ({ page }) => {
+    await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
+      <text id="formula" x="40" y="40">H<tspan dy="3">2</tspan>O</text>
+      <text id="sumLabel" x="40" y="80" xml:space="preserve"><tspan>A</tspan><tspan>  +  </tspan><tspan>B</tspan></text>
+    </svg>`)
+
+    for (let i = 0; i < 2; i++) {
+      await page.locator('#tool_source').click()
+      await page.locator('#tool_source_save').click()
+      expect(await page.locator('#formula').textContent()).toBe('H2O')
+      expect(await page.locator('#sumLabel').textContent()).toBe('A  +  B')
+    }
+  })
+
   test('creates and styles text', async ({ page }) => {
     await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
       <g class="layer">
