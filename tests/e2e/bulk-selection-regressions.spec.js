@@ -15,20 +15,30 @@ test.describe('Bulk selection regressions', () => {
   })
 
   test('a bulk stroke edit updates the existing outlines together', async ({ page }) => {
-    const { before, updates, undone, redone } = await page.evaluate(async () => {
+    const { bounds, before, updates, undone, redone } = await page.evaluate(async () => {
       const canvas = window.svgEditor.svgCanvas
       const shapes = ['first', 'second', 'third'].map(id => document.getElementById(id))
       for (const shape of shapes) {
         shape.setAttribute('stroke', 'black')
         shape.setAttribute('stroke-width', '2')
       }
-      canvas.selectOnly([shapes[0], shapes[2]])
-      const widths = () => Array.from(document.querySelectorAll('[id^="selectedBox"]'),
-        el => el.getBoundingClientRect().width).filter(Boolean).sort((a, b) => a - b)
+      const selected = [shapes[0], shapes[2]]
+      canvas.selectOnly(selected)
+      const box = el => {
+        const { x, y, width, height } = el.getBoundingClientRect()
+        return { x, y, width, height }
+      }
+      const bounds = selected.map(box)
+      const selectors = selected.map(shape => canvas.selectorManager.selectorMap[shape.id].selectorRect)
+      const outlines = () => ({
+        visible: Array.from(document.querySelectorAll('[id^="selectedBox"]'))
+          .filter(el => el.getBoundingClientRect().width > 0).length,
+        boxes: selectors.map(box)
+      })
       const strokes = () => shapes.map(el => el.getAttribute('stroke-width'))
-      const before = widths()
+      const before = outlines()
       const updates = []
-      const observer = new MutationObserver(() => updates.push(widths()))
+      const observer = new MutationObserver(() => updates.push(outlines()))
       observer.observe(document.getElementById('selectorParentGroup'), {
         subtree: true, attributes: true, attributeFilter: ['d']
       })
@@ -40,11 +50,18 @@ test.describe('Bulk selection regressions', () => {
       canvas.undoMgr.undo()
       const undone = strokes()
       canvas.undoMgr.redo()
-      return { before, updates, undone, redone: strokes() }
+      return { bounds, before, updates, undone, redone: strokes() }
     })
 
-    expect(before).toHaveLength(2)
-    expect(updates).toEqual([before.map(width => width + 10)])
+    // Each outline extends one pixel beyond its shape's stroke at 100% zoom.
+    const expected = padding => ({
+      visible: 2,
+      boxes: bounds.map(({ x, y, width, height }) => ({
+        x: x - padding, y: y - padding, width: width + 2 * padding, height: height + 2 * padding
+      }))
+    })
+    expect(before).toEqual(expected(2))
+    expect(updates).toEqual([expected(7)])
     expect(undone).toEqual(['2', '2', '2'])
     expect(redone).toEqual(['12', '12', '12'])
   })
