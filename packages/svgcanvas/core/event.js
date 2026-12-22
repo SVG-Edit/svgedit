@@ -172,6 +172,7 @@ const mouseMoveEvent = (evt) => {
   let cy
   let dx
   let dy
+  let selectionDelta
   let len
   let angle
   let box
@@ -222,6 +223,7 @@ const mouseMoveEvent = (evt) => {
             dy = inverse.b * dx + inverse.d * dy
             dx = localX
           }
+          selectionDelta = { x: dx, y: dy }
           moveSelectionThresholdReached = true
           if (!svgCanvas.hasDragStartTransform) {
             beginDragTransform(svgRoot, selectedElements)
@@ -598,12 +600,14 @@ const mouseMoveEvent = (evt) => {
   * @property {MouseEvent} event The event object
   * @property {Float} mouse_x x coordinate on canvas
   * @property {Float} mouse_y y coordinate on canvas
+  * @property {{x: number, y: number}} [selectionDelta] Translation applied to the selection in its parent's coordinates
   * @property {Element} selected Refers to the first selected element
   */
   svgCanvas.runExtensions('mouseMove', /** @type {module:svgcanvas.SvgCanvas#event:ext_mouseMove} */ {
     event: evt,
     mouse_x: mouseX,
     mouse_y: mouseY,
+    selectionDelta,
     selected
   })
 } // mouseMove()
