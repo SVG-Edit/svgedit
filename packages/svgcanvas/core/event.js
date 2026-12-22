@@ -28,6 +28,7 @@ const {
 
 let svgCanvas = null
 let moveSelectionThresholdReached = false
+let resizeStroke
 
 /**
 * @function module:undo.init
@@ -623,6 +624,8 @@ const mouseUpEvent = (evt) => {
   const didMoveSelection = moveSelectionThresholdReached || Boolean(svgCanvas.dragStartTransforms)
   moveSelectionThresholdReached = false
   if (evt.button === 2) { return }
+  resizeStroke?.cancel()
+  resizeStroke = null
   if (!svgCanvas.getStarted()) { return }
 
   svgCanvas.textActions.init()
@@ -1229,6 +1232,18 @@ const mouseDownEvent = (evt) => {
         bb[key] = val / zoom
       }
       svgCanvas.setInitBbox(bb)
+
+      // Resize bakes the scale into the geometry on release. Preview the same
+      // stroke without changing the drawing's attributes or undo history.
+      if (mouseTarget instanceof SVGGeometryElement && !hasMatrixTransform(tlist)) {
+        const style = getComputedStyle(mouseTarget)
+        if (style.stroke !== 'none' && style.vectorEffect === 'none' && style.strokeWidth.endsWith('px')) {
+          resizeStroke = mouseTarget.animate({
+            vectorEffect: 'non-scaling-stroke',
+            strokeWidth: `${parseFloat(style.strokeWidth) * zoom}px`
+          }, { fill: 'forwards' })
+        }
+      }
 
       // append three dummy transforms to the tlist so that
       // we can translate,scale,translate in mousemove

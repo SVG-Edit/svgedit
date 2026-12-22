@@ -344,39 +344,37 @@ test.describe('Regression issues', () => {
     expect(moved.y).toBeCloseTo(start.y + 20, 0)
   })
 
-  test('issue 404: border width during resize at zoom', async ({ page }) => {
-    // This tests the fix for issue #404 where border width appeared incorrect
-    // during resize when zoom was not at 100%
+  test('issue 404: resizing at 150% zoom keeps the painted stroke width', async ({ page }) => {
     await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
-      <g class="layer">
-        <title>Layer 1</title>
-        <rect id="svg_1" x="100" y="100" width="200" height="150" fill="#00ff00" stroke="#000000" stroke-width="10"/>
+      <g class="layer"><title>Layer 1</title>
+        <rect id="box" x="200" y="180" width="100" height="100" fill="none" stroke="black" stroke-width="20"/>
       </g>
     </svg>`)
-
-    await page.waitForSelector('#svgroot', { timeout: 5000 })
-
-    // Set zoom to 150%
-    await page.evaluate(() => {
-      window.svgEditor.svgCanvas.setZoom(1.5)
+    const rect = page.locator('#box')
+    await rect.evaluate(el => {
+      const editor = window.svgEditor
+      editor.svgCanvas.setZoom(1.5)
+      editor.updateCanvas(true)
+      editor.svgCanvas.selectOnly([el], true)
     })
 
-    // Wait for zoom to apply
-    await page.waitForTimeout(200)
-
-    // Select the rectangle
-    const rect = page.locator('#svg_1')
-    await rect.click({ force: true })
-
-    // Get the initial stroke-width
-    const initialStrokeWidth = await rect.getAttribute('stroke-width')
-    expect(initialStrokeWidth).toBe('10')
-
-    // After any interaction, stroke-width should remain constant
-    await page.keyboard.press('ArrowRight')
-    await page.waitForTimeout(100)
-
-    const afterMoveStrokeWidth = await rect.getAttribute('stroke-width')
-    expect(afterMoveStrokeWidth).toBe('10')
+    // Sample the left edge away from the resize handles.
+    const stroke = () => rect.evaluate(el => {
+      const { left, top, height } = el.getBoundingClientRect()
+      return [13, 17].map(dx => document.elementsFromPoint(left - dx, top + height / 4).includes(el))
+    })
+    const before = await rect.boundingBox()
+    expect(await stroke()).toEqual([true, false])
+    await page.locator('#selectorGrip_resize_e').hover()
+    await page.mouse.down()
+    await page.mouse.move(before.x + before.width + 90, before.y + before.height / 2)
+    expect((await rect.boundingBox()).width).toBeGreaterThan(before.width + 40)
+    expect(await stroke()).toEqual([true, false])
+    await page.mouse.up()
+    expect(await stroke()).toEqual([true, false])
+    await expect(rect).toHaveAttribute('stroke-width', '20')
+    await expect(rect).toHaveCSS('vector-effect', 'none')
+    await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.undo())
+    expect((await rect.boundingBox()).width).toBeCloseTo(before.width)
   })
 })
