@@ -18,7 +18,6 @@
 import { fileOpen, fileSave } from 'browser-fs-access'
 
 const name = 'opensave'
-let handle = null
 
 const loadExtensionTranslation = async function (svgEditor) {
   let translationModule
@@ -35,6 +34,8 @@ const loadExtensionTranslation = async function (svgEditor) {
 export default {
   name,
   async init (_S) {
+    let handle = null
+    let documentVersion = 0
     const svgEditor = this
     const { svgCanvas } = svgEditor
     const { $id, $click } = svgCanvas
@@ -156,12 +157,12 @@ export default {
       // ask user before clearing an unsaved SVG
       const response = await svgEditor.openPrep()
       if (response === 'Cancel') { return }
-      svgCanvas.clear()
       try {
         const blob = await fileOpen({
           mimeTypes: ['image/*']
         })
         const svgContent = await blob.text()
+        svgCanvas.clear()
         await svgEditor.loadSvgString(svgContent)
         svgEditor.updateCanvas()
         handle = blob.handle
@@ -226,18 +227,16 @@ export default {
         const b64Data = svgCanvas.encode64(svg)
         const blob = b64toBlob(b64Data, 'image/svg+xml')
         try {
-          if (type === 'save' && handle !== null) {
-            const throwIfExistingHandleNotGood = false
-            handle = await fileSave(blob, {
-              fileName: 'untitled.svg',
-              extensions: ['.svg']
-            }, handle, throwIfExistingHandleNotGood)
-          } else {
-            handle = await fileSave(blob, {
-              fileName: svgEditor.title,
-              extensions: ['.svg']
-            })
-          }
+          const savingVersion = documentVersion
+          const savedHandle = await fileSave(blob, {
+            fileName: svgEditor.title,
+            extensions: ['.svg']
+          }, type === 'save' ? handle : null)
+          // A previous document's save may finish after New or Open.
+          if (savingVersion !== documentVersion) return
+          // A download succeeds without returning a file handle.
+          handle = savedHandle
+          if (!handle) return
           svgEditor.topPanel.updateTitle(handle.name)
           svgCanvas.runExtensions('onSavedDocument', {
             name: handle.name,
@@ -253,6 +252,10 @@ export default {
 
     return {
       name: svgEditor.i18next.t(`${name}:name`),
+      afterClear () {
+        documentVersion++
+        handle = null
+      },
       // The callback should be used to load the DOM with the appropriate UI items
       callback () {
         const buttonTemplate = `
