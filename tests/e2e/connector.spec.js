@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.js'
-import { dismissStorageDialog, setSvgSource } from './helpers.js'
+import { dismissStorageDialog, setSvgSource, visitAndApproveStorage } from './helpers.js'
 
 test('the first connector joins two circles in either editor tab', async ({ page, context }) => {
   const secondPage = await context.newPage()
@@ -27,9 +27,10 @@ test('the first connector joins two circles in either editor tab', async ({ page
     if (tab === secondPage) await tab.mouse.up() // Also allow click, move, click.
     const connector = tab.locator('#svgcontent polyline')
     await tab.mouse.move((left.x + right.x + left.width) / 2, y, { steps: 4 })
-    const previewEnd = await connector.evaluate(el => el.points.getItem(2).x)
-    expect(previewEnd).toBeCloseTo(140, 0)
+    const previewEndX = () => connector.evaluate(el => el.points.getItem(2).x)
+    expect(await previewEndX()).toBeCloseTo(140, 0)
     await tab.mouse.move(right.x + right.width / 2, y, { steps: 4 })
+    expect(await previewEndX()).toBeCloseTo(200, 0)
     if (tab === secondPage) await tab.mouse.down()
     await tab.mouse.up()
 
@@ -42,5 +43,31 @@ test('the first connector joins two circles in either editor tab', async ({ page
     expect(points[1][0]).toBeCloseTo(140, 0)
     expect(points[2][0]).toBeCloseTo(180, 0)
     expect(points.map(p => p[1])).toEqual([100, 100, 100])
+  }
+})
+
+test('a connector follows its shape during a grid-snapped drag', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" xmlns:se="http://svg-edit.googlecode.com" viewBox="0 0 640 480">
+    <polyline id="conn_line" se:connector="left right" points="100,100 140,100 180,100" fill="none" stroke="black"/>
+    <circle id="left" cx="80" cy="100" r="20" fill="red"/>
+    <circle id="right" cx="200" cy="100" r="20" fill="blue"/>
+  </svg>`)
+  await page.evaluate(() => window.svgEditor.svgCanvas.setConfig({ gridSnapping: true, snappingStep: 10 }))
+  const shape = page.locator('#right')
+  // The first drag selects the shape; the return drag starts with it selected.
+  for (const delta of [30, -30]) {
+    const before = await shape.boundingBox()
+    const cx = before.x + before.width / 2
+    const cy = before.y + before.height / 2
+    await page.mouse.move(cx + 3, cy)
+    await page.mouse.down()
+    await page.mouse.move(cx + delta - 3, cy, { steps: 3 })
+    const during = await shape.boundingBox()
+    const endX = await page.locator('#conn_line').evaluate(el =>
+      el.points.getItem(2).matrixTransform(el.getScreenCTM()).x)
+    expect(during.x - before.x).toBeCloseTo(delta, 0)
+    expect(endX).toBeCloseTo(during.x, 0)
+    await page.mouse.up()
   }
 })

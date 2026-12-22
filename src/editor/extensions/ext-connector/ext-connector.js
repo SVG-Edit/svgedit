@@ -33,8 +33,6 @@ export default {
     const seNs = svgCanvas.getEditorNS()
     await loadExtensionTranslation(svgEditor)
 
-    let dragStartX
-    let dragStartY
     let curLine
     let startElem
     let endElem
@@ -469,9 +467,7 @@ export default {
         }
 
         if (mode === 'select') {
-          dragStartX = startX
-          dragStartY = startY
-          findConnectors(opts.selectedElements)
+          findConnectors(svgCanvas.getSelectedElements())
         }
 
         return undefined
@@ -497,14 +493,14 @@ export default {
 
           // Set end point
           setPoint(curLine, 'end', x, y, true)
-        } else if (mode === 'select' && connections.length) {
+        } else if (mode === 'select' && connections.length && opts.selectionDelta) {
           for (const elem of svgCanvas.getSelectedElements()) {
             if (elem && dataStorage.has(elem, 'c_start')) {
               svgCanvas.removeFromSelection([elem])
               elem.transform.baseVal.clear()
             }
           }
-          updateLine(x - dragStartX, y - dragStartY)
+          updateLine(opts.selectionDelta.x, opts.selectionDelta.y)
         }
       },
       mouseUp (opts) {
