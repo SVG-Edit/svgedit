@@ -33,8 +33,8 @@ export default {
     const seNs = svgCanvas.getEditorNS()
     await loadExtensionTranslation(svgEditor)
 
-    let startX
-    let startY
+    let dragStartX
+    let dragStartY
     let curLine
     let startElem
     let endElem
@@ -465,32 +465,23 @@ export default {
             dataStorage.put(curLine, 'start_bb', bb)
           }
 
-          return {
-            started: true
-          }
+          return { started }
         }
 
         if (mode === 'select') {
-          // Find connectors if the mode is 'select'
+          dragStartX = startX
+          dragStartY = startY
           findConnectors(opts.selectedElements)
         }
 
         return undefined
       },
       mouseMove (opts) {
-        // Exit early if there are no connectors
-        if (connections.length === 0) return
-
         const dataStorage = svgCanvas.getDataStorage()
         const zoom = svgCanvas.getZoom()
         // const e = opts.event;
         const x = opts.mouse_x / zoom
         const y = opts.mouse_y / zoom
-        /** @todo  We have a concern if startX or startY are undefined */
-        if (!startX || !startY) return
-
-        const diffX = x - startX
-        const diffY = y - startY
 
         const mode = svgCanvas.getMode()
         if (mode === 'connector' && started) {
@@ -502,23 +493,18 @@ export default {
             dataStorage.get(curLine, 'start_bb'),
             getOffset('start', curLine)
           )
-          startX = pt.x
-          startY = pt.y
-
           setPoint(curLine, 0, pt.x, pt.y, true)
 
           // Set end point
           setPoint(curLine, 'end', x, y, true)
-        } else if (mode === 'select') {
+        } else if (mode === 'select' && connections.length) {
           for (const elem of svgCanvas.getSelectedElements()) {
             if (elem && dataStorage.has(elem, 'c_start')) {
               svgCanvas.removeFromSelection([elem])
               elem.transform.baseVal.clear()
             }
           }
-          if (connections.length) {
-            updateLine(diffX, diffY)
-          }
+          updateLine(x - dragStartX, y - dragStartY)
         }
       },
       mouseUp (opts) {
@@ -529,7 +515,7 @@ export default {
         let mouseTarget = e.target
 
         // Early exit if not in connector mode
-        if (svgCanvas.getMode() !== 'connector') return undefined
+        if (svgCanvas.getMode() !== 'connector' || !started) return undefined
 
         // Check for a foreignObject parent and update mouseTarget if found
         const fo = svgCanvas.getClosest(mouseTarget.parentNode, 'foreignObject')
@@ -579,6 +565,7 @@ export default {
 
         if (dupe.length) {
           curLine.remove()
+          started = false
           return {
             keep: false,
             element: null,
@@ -586,15 +573,9 @@ export default {
           }
         }
 
-        // Update the end point of the connector
+        // Snap both ends to the shapes, even when no preview move was delivered.
         const bb = svgCanvas.getStrokedBBox([endElem])
-        const pt = getBBintersect(
-          startX,
-          startY,
-          bb,
-          getOffset('start', curLine)
-        )
-        setPoint(curLine, 'end', pt.x, pt.y, true)
+        updatePoints(curLine, { is_start: true }, dataStorage.get(curLine, 'start_bb'), bb, 'start', 'end')
 
         // Save metadata to the connector
         dataStorage.put(curLine, 'c_start', startId)
