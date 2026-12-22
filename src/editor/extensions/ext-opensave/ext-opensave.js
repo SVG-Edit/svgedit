@@ -44,50 +44,39 @@ export default {
     * @returns {void}
     */
     const importImage = (e) => {
-      const fileInput = (e.target && e.target.type === 'file') ? e.target : null
-      const resetFileInput = () => {
-        if (fileInput) {
-          fileInput.value = ''
-        }
-      }
-      // only import files
+      // Only import files and prevent the browser from opening dropped files.
       if (e.dataTransfer && !e.dataTransfer.types?.includes('Files')) return
-
-      $id('se-prompt-dialog').title = this.i18next.t('notification.loadingImage')
-      $id('se-prompt-dialog').setAttribute('close', false)
       e.stopPropagation()
       e.preventDefault()
-      const file = (e.type === 'drop') ? e.dataTransfer.files[0] : e.currentTarget.files[0]
-      if (!file) {
-        $id('se-prompt-dialog').setAttribute('close', true)
-        resetFileInput()
-        return
-      }
+      const input = e.type === 'drop' ? null : e.currentTarget
+      const file = input ? input.files[0] : e.dataTransfer.files[0]
+      // Keep the File but allow the same selection to trigger another change.
+      if (input) input.value = ''
+      if (!file?.type.includes('image')) return
 
-      if (!file.type.includes('image')) {
-        resetFileInput()
-        return
+      const prompt = $id('se-prompt-dialog')
+      prompt.title = this.i18next.t('notification.loadingImage')
+      const finishImport = () => {
+        // Setting close toggles the dialog, so don't reopen it after Cancel.
+        if (prompt.dialog.opened) prompt.close = true
       }
-      // Detected an image
-      // svg handling
-      let reader
+      const reader = new FileReader()
+      reader.onerror = finishImport
+      reader.onabort = finishImport
       if (file.type.includes('svg')) {
-        reader = new FileReader()
-        reader.onloadend = (ev) => {
+        reader.onload = (ev) => {
           // imgImport.shiftKey (shift key pressed or not) will determine if import should preserve dimension)
           // Import and center-on-page are bundled into a single undoable step so that a
           // single undo fully reverses the import (see importSvgString `centerOnPage`).
           const newElement = this.svgCanvas.importSvgString(ev.target.result, imgImport.shiftKey, false, true)
           // highlight imported element, otherwise we get strange empty selectbox
-          this.svgCanvas.selectOnly([newElement])
-          $id('se-prompt-dialog').setAttribute('close', true)
-          resetFileInput()
+          if (newElement) this.svgCanvas.selectOnly([newElement])
+          finishImport()
         }
         reader.readAsText(file)
       } else {
         // bitmap handling
-        reader = new FileReader()
-        reader.onloadend = ({ target: { result } }) => {
+        reader.onload = ({ target: { result } }) => {
           /**
               * Insert the new image until we know its dimensions.
               * @param {Float} imageWidth
@@ -111,14 +100,14 @@ export default {
             this.svgCanvas.alignSelectedElements('m', 'page')
             this.svgCanvas.alignSelectedElements('c', 'page')
             this.topPanel.updateContextPanel()
-            $id('se-prompt-dialog').setAttribute('close', true)
-            resetFileInput()
+            finishImport()
           }
           // create dummy img so we know the default dimensions
           let imgWidth = 100
           let imgHeight = 100
           const img = new Image()
           img.style.opacity = 0
+          img.addEventListener('error', finishImport)
           img.addEventListener('load', () => {
             imgWidth = img.offsetWidth || img.naturalWidth || img.width
             imgHeight = img.offsetHeight || img.naturalHeight || img.height
