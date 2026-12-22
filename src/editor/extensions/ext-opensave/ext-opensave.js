@@ -234,22 +234,15 @@ export default {
         const blob = b64toBlob(b64Data, 'image/svg+xml')
         try {
           const savingVersion = documentVersion
-          let savedHandle
-          if (type === 'save' && handle !== null) {
-            const throwIfExistingHandleNotGood = false
-            savedHandle = await fileSave(blob, {
-              fileName: 'untitled.svg',
-              extensions: ['.svg']
-            }, handle, throwIfExistingHandleNotGood)
-          } else {
-            savedHandle = await fileSave(blob, {
-              fileName: svgEditor.title,
-              extensions: ['.svg']
-            })
-          }
+          const savedHandle = await fileSave(blob, {
+            fileName: svgEditor.title,
+            extensions: ['.svg']
+          }, type === 'save' ? handle : null)
           // A previous document's save may finish after New or Open.
           if (savingVersion !== documentVersion) return
+          // A download succeeds without returning a file handle.
           handle = savedHandle
+          if (!handle) return
           svgEditor.topPanel.updateTitle(handle.name)
           svgCanvas.runExtensions('onSavedDocument', {
             name: handle.name,
