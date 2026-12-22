@@ -77,3 +77,21 @@ test.describe('Tool selection', () => {
     await expect(rectTool).toHaveAttribute('pressed', /./)
   })
 })
+
+test('disabled stroke tools explain how to restore a stroke from the palette', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  const palette = page.locator('#palette #js-se-palette')
+  const tools = ['#tool_line', '#tool_fhpath'].map(id => page.locator(id))
+  const titles = await Promise.all(tools.map(tool => tool.locator('div').getAttribute('title')))
+  await palette.locator('[data-rgb="none"]').click({ modifiers: ['Shift'] })
+  for (const tool of tools) {
+    await expect(tool).toHaveAttribute('disabled', 'true')
+    await expect(tool.locator('div')).toHaveAttribute('title', /shift-click to change stroke color/i)
+  }
+
+  await palette.locator('[data-rgb="#ff0000"]').click({ modifiers: ['Shift'] })
+  for (const [index, tool] of tools.entries()) {
+    await expect(tool).not.toHaveAttribute('disabled')
+    await expect(tool.locator('div')).toHaveAttribute('title', titles[index])
+  }
+})
