@@ -29,6 +29,32 @@ const {
 let svgCanvas = null
 let moveSelectionThresholdReached = false
 
+// Keep the temporary resize transform out of the stroke without editing SVG
+// attributes. A single width can represent uniform scale, but not skew.
+const previewResizeStroke = (canvas, target) => {
+  canvas.resizeStroke?.cancel()
+  if (!target.animate || !(target instanceof SVGGeometryElement)) return
+  const style = getComputedStyle(target)
+  if (style.stroke === 'none' || style.vectorEffect !== 'none' || !style.strokeWidth.endsWith('px')) return
+
+  const { a, b, c, d } = target.getScreenCTM()
+  const scale = Math.hypot(a, b)
+  if (Math.abs(scale - Math.hypot(c, d)) > 1e-6 || Math.abs(a * c + b * d) > 1e-6) return
+  const width = parseFloat(style.strokeWidth) * scale / canvas.getZoom()
+  const frame = zoom => ({ vectorEffect: 'non-scaling-stroke', strokeWidth: `${width * zoom}px` })
+  const animation = target.animate(frame(canvas.getZoom()), { fill: 'forwards' })
+  const controller = new AbortController()
+  const cancel = () => {
+    controller.abort()
+    animation.cancel()
+    canvas.resizeStroke = null
+  }
+  canvas.resizeStroke = { cancel, setZoom: zoom => animation.effect.setKeyframes(frame(zoom)) }
+  for (const type of ['mouseup', 'touchend', 'touchcancel', 'pointercancel', 'blur']) {
+    window.addEventListener(type, cancel, { signal: controller.signal })
+  }
+}
+
 /**
 * @function module:undo.init
 * @param {module:undo.eventContext} eventContext
@@ -146,6 +172,7 @@ const mouseMoveEvent = (evt) => {
   let cy
   let dx
   let dy
+  let selectionDelta
   let len
   let angle
   let box
@@ -196,6 +223,7 @@ const mouseMoveEvent = (evt) => {
             dy = inverse.b * dx + inverse.d * dy
             dx = localX
           }
+          selectionDelta = { x: dx, y: dy }
           moveSelectionThresholdReached = true
           if (!svgCanvas.hasDragStartTransform) {
             beginDragTransform(svgRoot, selectedElements)
@@ -572,12 +600,14 @@ const mouseMoveEvent = (evt) => {
   * @property {MouseEvent} event The event object
   * @property {Float} mouse_x x coordinate on canvas
   * @property {Float} mouse_y y coordinate on canvas
+  * @property {{x: number, y: number}} [selectionDelta] Translation applied to the selection in its parent's coordinates
   * @property {Element} selected Refers to the first selected element
   */
   svgCanvas.runExtensions('mouseMove', /** @type {module:svgcanvas.SvgCanvas#event:ext_mouseMove} */ {
     event: evt,
     mouse_x: mouseX,
     mouse_y: mouseY,
+    selectionDelta,
     selected
   })
 } // mouseMove()
@@ -622,6 +652,7 @@ const mouseUpEvent = (evt) => {
   evt.preventDefault()
   const didMoveSelection = moveSelectionThresholdReached || Boolean(svgCanvas.dragStartTransforms)
   moveSelectionThresholdReached = false
+  svgCanvas.resizeStroke?.cancel()
   if (evt.button === 2) { return }
   if (!svgCanvas.getStarted()) { return }
 
@@ -1221,6 +1252,8 @@ const mouseDownEvent = (evt) => {
         bb[key] = val / zoom
       }
       svgCanvas.setInitBbox(bb)
+
+      previewResizeStroke(svgCanvas, mouseTarget)
 
       // append three dummy transforms to the tlist so that
       // we can translate,scale,translate in mousemove

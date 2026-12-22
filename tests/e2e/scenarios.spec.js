@@ -6,6 +6,33 @@ test.describe('Tool scenarios', () => {
     await visitAndApproveStorage(page)
   })
 
+  test('undoing a solid Eyedropper stroke restores the original dashes', async ({ page }) => {
+    await setSvgSource(page, `<svg width="480" height="280" xmlns="http://www.w3.org/2000/svg">
+      <rect id="solid" x="60" y="80" width="100" height="70" fill="red" stroke="black" stroke-width="4"/>
+      <rect id="dashed" x="250" y="80" width="100" height="70" fill="blue" stroke="green" stroke-width="4" stroke-dasharray="8 4"/>
+    </svg>`)
+    const target = page.locator('#dashed')
+    const expectSolid = async () => {
+      await expect(target).toHaveCSS('fill', 'rgb(255, 0, 0)')
+      await expect(target).toHaveCSS('stroke', 'rgb(0, 0, 0)')
+      await expect(target).toHaveCSS('stroke-dasharray', 'none')
+    }
+
+    await expect(target).toHaveAttribute('stroke-dasharray', '8 4')
+    await page.locator('#solid').click()
+    await page.locator('#tool_eyedropper').click()
+    await target.click()
+    await expectSolid()
+
+    await page.locator('#tool_undo').click()
+    await expect(target).toHaveCSS('fill', 'rgb(0, 0, 255)')
+    await expect(target).toHaveCSS('stroke', 'rgb(0, 128, 0)')
+    await expect(target).toHaveAttribute('stroke-dasharray', '8 4')
+
+    await page.locator('#tool_redo').click()
+    await expectSolid()
+  })
+
   test('draws basic shapes (circle/ellipse)', async ({ page }) => {
     await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
       <g class="layer">

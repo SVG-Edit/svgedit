@@ -2,6 +2,7 @@
 
 ## Unreleased
 - Fix: keep shared user-space linear gradients aligned when breaking a symbol link.
+- Fix (connector): preview new connectors and keep them attached to their shapes during grid-snapped drags.
 - Fix: finish pending toolbar edits before a canvas click changes the selection.
 - Fix: use the displayed image when both href and xlink:href are set during raster export.
 - Fix: keep nested SVG artwork in symbols when saving or viewing SVG source.
@@ -9,6 +10,7 @@
 - Fix: keep group contents intact when pressing Shift+Tab from the group label.
 - Fix: keep the correct page and import sizes when a viewBox contains leading spaces or tabs.
 - Fix: importing distinct SVG files keeps each drawing's own shapes and styles.
+- Fix: restore the original dash pattern when undoing a solid stroke applied with the Eyedropper.
 - Fix: draw on the new layer after choosing New Image while editing a group.
 - Fix: the published SVG Canvas TypeScript declarations include `importSvgString`.
 - Fix: prevent browser panning during pen drags on the drawing canvas.
