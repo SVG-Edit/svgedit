@@ -896,8 +896,7 @@ const setSelectedElementSize = (width, height) => {
 const copySelectedElements = () => {
   const selectedElements = svgCanvas.getSelectedElements().filter(Boolean)
   const data = JSON.stringify(createClipboardPayload(svgCanvas, selectedElements))
-  // Use sessionStorage for the clipboard data.
-  sessionStorage.setItem(svgCanvas.getClipboardID(), data)
+  svgCanvas.setClipboardData(data)
   svgCanvas.call('clipboardChanged')
   svgCanvas.flashStorage()
 }

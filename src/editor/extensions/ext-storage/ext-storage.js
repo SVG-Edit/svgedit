@@ -63,6 +63,7 @@ export default {
   name: 'storage',
   init () {
     const svgEditor = this
+    if (svgEditor.siteStorageDenied) return { name: 'storage' }
     const { svgCanvas, storage } = svgEditor
 
     // We could empty any already-set data for users when they decline storage,
