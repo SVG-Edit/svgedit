@@ -161,9 +161,8 @@ for (const [elt, atts] of Object.entries(svgWhiteList_)) {
 export const sanitizeSvg = (node) => {
   // Cleanup text nodes
   if (node.nodeType === 3) { // 3 === TEXT_NODE
-    // Trim whitespace
-    // Do not trim values of <text> tags.
-    if (node.parentElement?.nodeName !== 'text') {
+    // Spaces in nested spans and text paths are part of the text.
+    if (!node.parentElement?.closest('text')) {
       node.nodeValue = node.nodeValue.trim()
     }
     // Remove if empty
