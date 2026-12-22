@@ -35,6 +35,27 @@ test.describe('Export', () => {
     expect(await bounds()).toEqual([28, 38, 72, 44])
   })
 
+  test('saving removes unused grouped SVGs but keeps artwork in a referenced group', async ({ page }) => {
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="160">
+      <defs>
+        <mask id="cutout"><svg width="72" height="44"><rect width="72" height="44" fill="white"/></svg></mask>
+        <g id="tile"><g><svg width="72" height="44"><rect width="72" height="44"/></svg></g></g>
+        <g><svg id="unused" width="12" height="12"><rect width="12" height="12"/></svg></g>
+      </defs>
+      <use id="copy" href="#tile" mask="url(#cutout)"/>
+    </svg>`)
+
+    const width = () => page.locator('#svgcontent #copy').evaluate(use => use.getBBox().width)
+    await expect(page.locator('#svgcontent defs g > svg#unused')).toHaveCount(1)
+    expect(await width()).toBe(72)
+    const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+    expect(saved).not.toContain('id="unused"')
+    expect(await width()).toBe(72)
+    await setSvgSource(page, saved)
+    await expect(page.locator('#svgcontent #cutout svg rect')).toHaveCount(1)
+    expect(await width()).toBe(72)
+  })
+
   test('export dialog opens', async ({ page }) => {
     await openMainMenu(page)
     await page.locator('#tool_export').click()
