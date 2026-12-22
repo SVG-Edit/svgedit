@@ -152,31 +152,36 @@ for (const [elt, atts] of Object.entries(svgWhiteList_)) {
 }
 
 /**
- * Splits text on a separator, ignoring separators inside quotes or parentheses.
- * @param {string} text
- * @param {string} separator
+ * Splits an inline style into declarations. Semicolons inside quotes or parentheses
+ * are kept, and comments outside quotes are dropped.
+ * @param {string} style
  * @returns {string[]}
  */
-const splitOutsideGroups = (text, separator) => {
+const splitDeclarations = (style) => {
   const parts = []
   let current = ''
   let quote = ''
   let depth = 0
-  for (let i = 0; i < text.length; i++) {
-    const char = text[i]
+  for (let i = 0; i < style.length; i++) {
+    const char = style[i]
     if (char === '\\') {
-      current += char + (text[++i] ?? '')
+      current += char + (style[++i] ?? '')
       continue
     }
     if (quote) {
       if (char === quote) quote = ''
+    } else if (char === '/' && style[i + 1] === '*') {
+      const end = style.indexOf('*/', i + 2)
+      if (end === -1) break // an unclosed comment runs to the end of the style
+      i = end + 1
+      continue
     } else if (char === '"' || char === "'") {
       quote = char
     } else if (char === '(') {
       depth++
     } else if (char === ')') {
       depth = Math.max(0, depth - 1)
-    } else if (char === separator && depth === 0) {
+    } else if (char === ';' && depth === 0) {
       parts.push(current)
       current = ''
       continue
@@ -192,12 +197,12 @@ const splitOutsideGroups = (text, separator) => {
  * later declarations win, unless an earlier one is `!important`. The `!important`
  * flag is dropped because it is not valid in a presentation attribute.
  * @param {string} style
- * @returns {Map<string, string>}
+ * @returns {Map<string, {value: string, important: boolean, valid: boolean}>}
  */
 const parseStyleDeclarations = (style) => {
   const isValid = (name, value) => globalThis.CSS?.supports?.(name, value) ?? true
   const declarations = new Map()
-  splitOutsideGroups(style.replace(/\/\*[\s\S]*?\*\//g, ''), ';').forEach((declaration) => {
+  splitDeclarations(style).forEach((declaration) => {
     const colon = declaration.indexOf(':')
     if (colon === -1) return
     const name = declaration.slice(0, colon).trim().toLowerCase()
@@ -208,11 +213,14 @@ const parseStyleDeclarations = (style) => {
     const important = value !== rawValue
     const valid = isValid(name, value)
     const previous = declarations.get(name)
-    // A browser ignores a value it does not understand, so keep the earlier valid one.
-    if (previous && ((previous.important && !important) || (previous.valid && !valid))) return
+    if (previous) {
+      // A browser ignores values it does not understand, so a valid one always wins.
+      if (previous.valid && !valid) return
+      if (previous.valid === valid && previous.important && !important) return
+    }
     declarations.set(name, { value, important, valid })
   })
-  return new Map([...declarations].map(([name, { value }]) => [name, value]))
+  return declarations
 }
 
 /**
@@ -283,9 +291,10 @@ export const sanitizeSvg = (node) => {
 
       // For the style attribute, rewrite it in terms of XML presentational attributes
       if (attrName === 'style') {
-        parseStyleDeclarations(attr.value).forEach((value, name) => {
-          // Now check that this attribute is supported
-          if (allowedAttrs.includes(name)) {
+        parseStyleDeclarations(attr.value).forEach(({ value, valid }, name) => {
+          // Now check that this attribute is supported, and do not let a value the
+          // browser would ignore replace an existing attribute
+          if (allowedAttrs.includes(name) && (valid || !node.hasAttribute(name))) {
             node.setAttribute(name, value)
           }
         })

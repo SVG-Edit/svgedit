@@ -50,6 +50,8 @@ describe('sanitize', function () {
     ['ignores comments', 'fill:blue;/* note */stroke:green', { fill: 'blue', stroke: 'green' }],
     ['accepts upper-case property names', 'FILL:blue', { fill: 'blue' }],
     ['ignores empty values', 'fill:blue;fill:', { fill: 'blue' }],
+    ['ignores an unclosed comment', 'fill:blue;/* stroke:green', { fill: 'blue', stroke: null }],
+    ['keeps comment markers inside quotes', 'font-family:"a/*b*/c"', { 'font-family': '"a/*b*/c"' }],
     ['keeps separators inside quotes', 'font-family:"a;b:c",serif;fill:blue', { 'font-family': '"a;b:c",serif', fill: 'blue' }]
   ])('sanitizeSvg() %s when converting style', function (_, style, expected) {
     const text = createSvgElement('text')
@@ -63,18 +65,32 @@ describe('sanitize', function () {
     assert.equal(text.hasAttribute('style'), false)
   })
 
-  it('sanitizeSvg() keeps a supported style value over a later unsupported one', function () {
+  it.each([
+    ['an earlier supported value', 'fill:blue;fill:notacolor', null, 'blue'],
+    ['a later supported value', 'fill:notacolor !important;fill:blue', null, 'blue'],
+    ['an existing attribute', 'fill:notacolor', 'blue', 'blue']
+  ])('sanitizeSvg() keeps %s over an unsupported style value', function (_, style, fill, expected) {
     vi.stubGlobal('CSS', { supports: (_, value) => value !== 'notacolor' })
     try {
       const rect = createSvgElement('rect')
-      rect.setAttribute('style', 'fill:blue;fill:notacolor')
+      if (fill) rect.setAttribute('fill', fill)
+      rect.setAttribute('style', style)
       svg.append(rect)
       sanitize.sanitizeSvg(rect)
 
-      assert.equal(rect.getAttribute('fill'), 'blue')
+      assert.equal(rect.getAttribute('fill'), expected)
     } finally {
       vi.unstubAllGlobals()
     }
+  })
+
+  it.each(['url', 'URL', 'Url'])('sanitizeSvg() removes a non-local %s() from a style', function (name) {
+    const rect = createSvgElement('rect')
+    rect.setAttribute('style', `fill:${name}(https://example.com/paint.svg#x)`)
+    svg.append(rect)
+    sanitize.sanitizeSvg(rect)
+
+    assert.equal(rect.hasAttribute('fill'), false)
   })
 
   it('sanitizeSvg() removes disallowed attributes but keeps data-*', function () {
