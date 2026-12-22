@@ -1267,8 +1267,9 @@ const removeUnusedDefElemsMethod = () => {
   }
 
   Array.prototype.forEach.call(defs, (def, i) => {
+    // A nested <svg> can paint inside a symbol or group without its own reference.
     const defelems = def.querySelectorAll(
-      'linearGradient, radialGradient, filter, marker, svg, symbol'
+      'linearGradient, radialGradient, filter, marker, defs > svg, symbol'
     )
     i = defelems.length
     while (i--) {
