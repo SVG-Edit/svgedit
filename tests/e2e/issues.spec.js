@@ -1,9 +1,41 @@
 import { test, expect } from './fixtures.js'
-import { setSvgSource, visitAndApproveStorage } from './helpers.js'
+import { openMainMenu, setSvgSource, visitAndApproveStorage } from './helpers.js'
 
 test.describe('Regression issues', () => {
   test.beforeEach(async ({ page }) => {
     await visitAndApproveStorage(page)
+  })
+
+  test('New Image leaves group editing before drawing on the new layer', async ({ page }) => {
+    await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
+      <g class="layer"><title>Paper</title>
+        <g id="box"><rect id="mark" x="90" y="80" width="100" height="80" fill="blue"/></g>
+      </g>
+    </svg>`)
+    await page.locator('#mark').dblclick()
+    const context = page.locator('#cur_context_panel')
+    await expect(context).toContainText('box')
+    await openMainMenu(page)
+    await page.locator('#tool_clear').click()
+    await page.locator('se-elix-alert-dialog').getByText('Ok', { exact: true }).click()
+    await expect(page.locator('#mark')).toHaveCount(0)
+
+    await page.locator('#tools_rect').click()
+    const box = await page.locator('#canvasBackground').boundingBox()
+    await page.mouse.move(box.x + 100, box.y + 90)
+    await page.mouse.down()
+    await page.mouse.move(box.x + 210, box.y + 180)
+    await page.mouse.up()
+    const rect = page.locator('#svgcontent g.layer > rect')
+    await expect(rect).toBeVisible()
+    await expect(rect).toHaveAttribute('width', '110')
+    await expect(context).toBeHidden()
+    await page.waitForFunction(() => window.svgEditor.svgCanvas.undoMgr.getUndoStackSize() === 1)
+    await page.locator('#tool_undo').click()
+    await expect(rect).toHaveCount(0)
+    await page.locator('#tool_redo').click()
+    await expect(rect).toBeVisible()
+    await expect(rect).toHaveAttribute('height', '90')
   })
 
   test('issue 1106: dragging a thin rectangle snaps its position without resizing it', async ({ page }) => {
