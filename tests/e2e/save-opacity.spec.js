@@ -3,11 +3,13 @@ import { test, expect } from './fixtures.js'
 import { openMainMenu, setSvgSource, visitAndApproveStorage } from './helpers.js'
 
 test('Save As preserves fractional opacity while rounding coordinates', async ({ page }) => {
-  // Use the download fallback so the test can reopen the actual file.
+  // Remove inherited picker APIs too so the test always uses the download fallback.
   await page.addInitScript(() => {
-    delete window.showOpenFilePicker
-    delete window.showSaveFilePicker
-    delete window.showDirectoryPicker
+    for (let owner = window; owner; owner = Object.getPrototypeOf(owner)) {
+      delete owner.showOpenFilePicker
+      delete owner.showSaveFilePicker
+      delete owner.showDirectoryPicker
+    }
   })
   await visitAndApproveStorage(page)
   await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
