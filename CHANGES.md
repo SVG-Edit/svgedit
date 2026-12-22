@@ -1,6 +1,7 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
+- Fix: prevent browser panning during pen drags on the drawing canvas.
 - Fix: keep nested SVG artwork in symbols when saving or viewing SVG source.
 - Fix: keep group contents intact when pressing Shift+Tab from the group label.
 - Fix: importing distinct SVG files keeps each drawing's own shapes and styles.
