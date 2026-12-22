@@ -233,8 +233,8 @@ export const convertToNum = (attr, val) => {
 */
 export const isValidUnit = (attr, val, selectedElement) => {
   if (unitAttrs.includes(attr)) {
-    // True if it's just a number
-    if (!isNaN(val)) {
+    // True if it's just a finite number ('Infinity' is not a valid length)
+    if (!isNaN(val) && isFinite(val)) {
       return true
     }
     // Not a number, check if it has a valid unit

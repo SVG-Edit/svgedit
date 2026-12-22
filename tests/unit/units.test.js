@@ -119,6 +119,8 @@ describe('units', function () {
     assert.equal(units.isValidUnit('width', '1.2.3em'), false)
     assert.equal(units.isValidUnit('width', '..em'), false)
     assert.equal(units.isValidUnit('width', '1e3px'), true)
+    assert.equal(units.isValidUnit('width', 'Infinity'), false)
+    assert.equal(units.isValidUnit('width', '-Infinity'), false)
   })
 
   it('Test svgedit.units.convertUnit() with pc', function () {
