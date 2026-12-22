@@ -6,6 +6,19 @@ test.describe('Tool selection', () => {
     await visitAndApproveStorage(page)
   })
 
+  test('canvas drags draw without handing panning to the browser', async ({ page }) => {
+    await page.locator('#tools_rect').click()
+    const canvas = page.locator('#svgroot')
+    await expect(canvas).toHaveCSS('touch-action', 'pinch-zoom')
+    await expect(page.locator('#workarea')).toHaveCSS('touch-action', 'auto')
+    const box = await page.locator('#canvasBackground').boundingBox()
+    await page.mouse.move(box.x + 100, box.y + 100)
+    await page.mouse.down()
+    await page.mouse.move(box.x + 160, box.y + 140)
+    await page.mouse.up()
+    await expect(page.locator('#svgcontent g rect')).toHaveCount(1)
+  })
+
   test('clicking the canvas blurs a dynamically added spin input', async ({ page }) => {
     await page.locator('.svg_editor').evaluate((editor) => {
       const spinInput = document.createElement('se-spin-input')
