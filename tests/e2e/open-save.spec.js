@@ -88,3 +88,41 @@ test('a Save finishing after New cannot restore the old title or destination', a
   await expect.poll(savedFiles).toEqual(['original.svg', 'new.svg'])
   await expect(title).toHaveText('new.svg')
 })
+
+test('Save without file handles uses the document name until New', async ({ page }) => {
+  // Use the input and download fallback even in browsers with native pickers.
+  await page.addInitScript(() => {
+    delete window.showOpenFilePicker
+    delete window.showSaveFilePicker
+    delete HTMLInputElement.prototype.showPicker
+  })
+  await visitAndApproveStorage(page)
+  await openMainMenu(page)
+  const picking = page.waitForEvent('filechooser')
+  await page.locator('#tool_open').click()
+  await (await picking).setFiles({
+    name: 'drawing.svg',
+    mimeType: 'image/svg+xml',
+    buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"/>')
+  })
+  const title = page.locator('#title_panel > p')
+  await expect(title).toHaveText('drawing.svg')
+
+  const errors = []
+  page.on('console', message => {
+    if (message.type() === 'error') errors.push(message.text())
+  })
+  const downloadName = async () => {
+    await title.click()
+    const pending = page.waitForEvent('download')
+    await page.keyboard.press('s')
+    return (await pending).suggestedFilename()
+  }
+  expect.soft(await downloadName()).toBe('drawing.svg')
+  await title.click()
+  await page.keyboard.press('n')
+  await respond(page, 'Ok')
+  await expect(title).toHaveText('untitled.svg')
+  expect(await downloadName()).toBe('untitled.svg')
+  expect(errors).toEqual([])
+})
