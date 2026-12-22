@@ -125,6 +125,12 @@ hr {
   align-items: center;
 }
 
+#objectsLabel, #objectlist {
+  display: block;
+  width: 132px;
+  margin-top: 4px;
+}
+
 #layerlist {
   margin: 1px;
   padding: 0;

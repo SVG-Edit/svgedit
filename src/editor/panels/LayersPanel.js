@@ -11,6 +11,7 @@ class LayersPanel {
    * @param {PlainObject} editor
    */
   constructor (editor) {
+    this.objects = []
     this.updateContextPanel = editor.topPanel.updateContextPanel.bind(editor.topPanel)
     this.editor = editor
   }
@@ -48,6 +49,14 @@ class LayersPanel {
 
     template.innerHTML = LayersPanelHtml
     this.editor.$svgEditor.append(template.content.cloneNode(true))
+    $id('objectsLabel').textContent = i18next.t('layers.objects', { defaultValue: 'Objects' })
+    $id('objectlist').addEventListener('change', (event) => {
+      const object = this.objects[event.target.selectedIndex]
+      if (object) {
+        this.editor.leftPanel.clickSelect()
+        this.editor.svgCanvas.selectOnly([object], true)
+      }
+    })
     // layer menu added to DOM
     const menuMore = document.createElement('se-cmenu-layers')
     menuMore.setAttribute('id', 'se-cmenu-layers-more')
@@ -80,6 +89,34 @@ class LayersPanel {
     } else {
       this.editor.$svgEditor.classList.remove('open')
     }
+    this.populateObjects()
+  }
+
+  populateObjects () {
+    if (!this.editor.$svgEditor.classList.contains('open')) {
+      this.objects = []
+      return
+    }
+    const canvas = this.editor.svgCanvas
+    const drawing = canvas.getCurrentDrawing()
+    const parent = canvas.getCurrentGroup() || drawing.getCurrentLayer()
+    const list = $id('objectlist')
+    this.objects = parent && drawing.getLayerVisibility(drawing.getCurrentLayerName())
+      ? canvas.getVisibleElements(parent).filter(el => el.getAttribute('display') !== 'none')
+      : []
+    const options = document.createDocumentFragment()
+    for (const el of this.objects) {
+      const label = el.querySelector(':scope > title')?.textContent || (el.id ? `${el.localName} #${el.id}` : el.localName)
+      options.append(new Option(label, el.id))
+    }
+    list.replaceChildren(options)
+    this.syncObjectSelection()
+  }
+
+  syncObjectSelection () {
+    if (!this.editor.$svgEditor.classList.contains('open')) return
+    const [first, second] = this.editor.svgCanvas.getSelectedElements()
+    $id('objectlist').selectedIndex = second ? -1 : this.objects.indexOf(first)
   }
 
   /**
@@ -283,6 +320,7 @@ class LayersPanel {
         })
         evt.currentTarget.parentNode.classList.add('layersel')
         self.editor.svgCanvas.setCurrentLayer(evt.currentTarget.textContent)
+        self.populateObjects()
         // run extension when different layer is selected from listener
         self.editor.svgCanvas.runExtensions(
           'layersChanged'
@@ -304,6 +342,7 @@ class LayersPanel {
         const vis = evt.currentTarget.classList.contains('layerinvis')
         self.editor.svgCanvas.setLayerVisibility(name, vis)
         evt.currentTarget.classList.toggle('layerinvis')
+        self.populateObjects()
         // run extension if layer visibility is changed from listener
         self.editor.svgCanvas.runExtensions(
           'layerVisChanged'
@@ -319,6 +358,7 @@ class LayersPanel {
       tlayer.innerHTML = '<td style="color:white">_</td><td/>'
       layerlist.append(tlayer)
     }
+    this.populateObjects()
     // run extension when layer panel is populated
     self.editor.svgCanvas.runExtensions(
       'layersChanged'

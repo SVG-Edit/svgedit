@@ -177,3 +177,30 @@ test('moves a selection from another layer into the active layer', async ({ page
   await page.locator('se-elix-alert-dialog').getByRole('button', { name: 'Ok', exact: true }).click()
   await expect(page.locator('#shape').locator('..').locator('title')).toHaveText('Destination')
 })
+
+test('selects overlapping objects in paint order on the active layer', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
+    <g class="layer"><title>Shapes</title>
+      <rect id="back" width="80" height="80"/>
+      <rect id="front" width="80" height="80"/>
+    </g>
+    <g class="layer"><title>Other</title><circle id="dot" cx="40" cy="40" r="30"/></g>
+  </svg>`)
+  await page.locator('div#sidepanel_handle').first().click()
+  const layers = page.locator('#layerlist td.layername')
+  await layers.getByText('Shapes', { exact: true }).click()
+  const list = page.locator('#objectlist')
+  await expect(list.locator('option')).toHaveText(['rect #front', 'rect #back'])
+  await list.selectOption('back')
+  expect(await page.evaluate(() => window.svgEditor.svgCanvas.getSelectedElements()[0].id)).toBe('back')
+
+  await page.locator('#front').click()
+  await expect(list).toHaveValue('front')
+  await layers.getByText('Other', { exact: true }).click()
+  await expect(list.locator('option')).toHaveText(['circle #dot'])
+  await toggleVisibilityFor(page, 'Other')
+  await expect(list.locator('option')).toHaveCount(0)
+  await toggleVisibilityFor(page, 'Other')
+  await expect(list.locator('option')).toHaveText(['circle #dot'])
+})
