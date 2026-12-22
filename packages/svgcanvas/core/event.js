@@ -1235,7 +1235,7 @@ const mouseDownEvent = (evt) => {
 
       // Resize bakes the scale into the geometry on release. Preview the same
       // stroke without changing the drawing's attributes or undo history.
-      if (mouseTarget instanceof SVGGeometryElement && !hasMatrixTransform(tlist)) {
+      if (mouseTarget.animate && mouseTarget instanceof SVGGeometryElement && !hasMatrixTransform(tlist)) {
         const style = getComputedStyle(mouseTarget)
         if (style.stroke !== 'none' && style.vectorEffect === 'none' && style.strokeWidth.endsWith('px')) {
           resizeStroke = mouseTarget.animate({
