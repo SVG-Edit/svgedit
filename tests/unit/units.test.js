@@ -102,6 +102,25 @@ describe('units', function () {
     assert.ok(result > 0)
   })
 
+  it('Test svgedit.units.convertToNum() with uppercase units', function () {
+    // isValidUnit accepts uppercase units, so converting them must not give NaN
+    assert.equal(units.isValidUnit('width', '10PX'), true)
+    assert.equal(units.convertToNum('width', '10PX'), 10)
+    assert.equal(units.convertToNum('width', '1IN'), 96)
+  })
+
+  it('Test svgedit.units.convertToNum() with x2/y2 percentages', function () {
+    // x2 is a horizontal attribute (width 800), y2 vertical (height 600)
+    assert.equal(units.convertToNum('x2', '50%'), 400)
+    assert.equal(units.convertToNum('y2', '50%'), 300)
+  })
+
+  it('Test svgedit.units.isValidUnit() rejects malformed numbers', function () {
+    assert.equal(units.isValidUnit('width', '1.2.3em'), false)
+    assert.equal(units.isValidUnit('width', '..em'), false)
+    assert.equal(units.isValidUnit('width', '1e3px'), true)
+  })
+
   it('Test svgedit.units.convertUnit() with pc', function () {
     const result = units.convertUnit(96, 'pc')
     assert.ok(result > 0)

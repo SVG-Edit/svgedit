@@ -10,8 +10,8 @@ import { error } from '../common/logger.js'
 
 const NSSVG = 'http://www.w3.org/2000/svg'
 
-const wAttrs = ['x', 'x1', 'cx', 'rx', 'width']
-const hAttrs = ['y', 'y1', 'cy', 'ry', 'height']
+const wAttrs = ['x', 'x1', 'x2', 'cx', 'rx', 'width']
+const hAttrs = ['y', 'y1', 'y2', 'cy', 'ry', 'height']
 const unitAttrs = ['r', 'radius', ...wAttrs, ...hAttrs]
 
 // Container of elements.
@@ -216,7 +216,8 @@ export const convertToNum = (attr, val) => {
     }
     return num * Math.sqrt((width * width) + (height * height)) / Math.sqrt(2)
   }
-  const unit = val.slice(-2)
+  // isValidUnit() accepts uppercase units, so normalize before lookup
+  const unit = val.slice(-2).toLowerCase()
   const num = val.slice(0, -2)
   // Note that this multiplication turns the string into a number
   return num * typeMap_[unit]
@@ -239,7 +240,7 @@ export const isValidUnit = (attr, val, selectedElement) => {
     // Not a number, check if it has a valid unit
     val = val.toLowerCase()
     return Object.keys(typeMap_).some((unit) => {
-      const re = new RegExp(`^-?[\\d\\.]+${unit}$`)
+      const re = new RegExp(`^[+-]?(\\d+\\.?\\d*|\\.\\d+)([eE][+-]?\\d+)?${unit}$`)
       return re.test(val)
     })
   }
