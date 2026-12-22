@@ -331,22 +331,20 @@ const svgToString = (elem, indent) => {
     if (elem.hasChildNodes()) {
       out.push('>')
       indent++
-      let bOneLine = false
+      // Whitespace inside <text> contributes to the drawing, including between spans.
+      const inText = Boolean(elem.closest('text'))
+      let bOneLine = inText
 
       for (let i = 0; i < childs.length; i++) {
         const child = childs.item(i)
         switch (child.nodeType) {
           case 1: // element node
-            out.push('\n')
-            out.push(svgCanvas.svgToString(child, indent))
+            if (!inText) out.push('\n')
+            out.push(svgCanvas.svgToString(child, inText ? 0 : indent))
             break
           case 3: {
             // text node
-            let str = child.nodeValue
-            // Do not trim values of <text> tags.
-            if (child.parentElement?.nodeName !== 'text') {
-              str = child.nodeValue.replace(/^\s+|\s+$/g, '')
-            }
+            const str = inText ? child.nodeValue : child.nodeValue.trim()
             if (str !== '') {
               bOneLine = true
               out.push(String(toXml(str)))
@@ -354,15 +352,13 @@ const svgToString = (elem, indent) => {
             break
           }
           case 4: // cdata node
-            out.push('\n')
-            out.push(new Array(indent + 1).join(' '))
+            if (!inText) out.push('\n', ' '.repeat(indent))
             out.push('<![CDATA[')
             out.push(child.nodeValue)
             out.push(']]>')
             break
           case 8: // comment
-            out.push('\n')
-            out.push(new Array(indent + 1).join(' '))
+            if (!inText) out.push('\n', ' '.repeat(indent))
             out.push('<!--')
             out.push(child.data)
             out.push('-->')
