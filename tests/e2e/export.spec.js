@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.js'
-import { openMainMenu, visitAndApproveStorage } from './helpers.js'
+import { openMainMenu, setSvgSource, visitAndApproveStorage } from './helpers.js'
 
 test.describe('Export', () => {
   test.beforeEach(async ({ page }) => {
@@ -9,6 +9,51 @@ test.describe('Export', () => {
   test('export button visible in menu', async ({ page }) => {
     await openMainMenu(page)
     await expect(page.locator('#tool_export')).toBeVisible()
+  })
+
+  test('saving keeps nested SVG artwork in a referenced symbol', async ({ page }) => {
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="160">
+      <defs>
+        <symbol id="tile">
+          <svg width="72" height="44"><rect width="72" height="44" fill="red"/></svg>
+        </symbol>
+        <svg id="unused"><rect width="12" height="12"/></svg>
+      </defs>
+      <use id="copy" x="28" y="38" href="#tile"/>
+    </svg>`)
+
+    const bounds = () => page.locator('#svgcontent #copy').evaluate(use => {
+      const { x, y, width, height } = use.getBBox()
+      return [x, y, width, height]
+    })
+    await expect(page.locator('#svgcontent defs > svg#unused')).toHaveCount(1)
+    expect(await bounds()).toEqual([28, 38, 72, 44])
+    const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+    expect(await bounds()).toEqual([28, 38, 72, 44])
+    expect(saved).not.toContain('id="unused"')
+    await setSvgSource(page, saved)
+    expect(await bounds()).toEqual([28, 38, 72, 44])
+  })
+
+  test('saving removes unused grouped SVGs but keeps artwork in a referenced group', async ({ page }) => {
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="160">
+      <defs>
+        <mask id="cutout"><svg width="72" height="44"><rect width="72" height="44" fill="white"/></svg></mask>
+        <g id="tile"><g><svg width="72" height="44"><rect width="72" height="44"/></svg></g></g>
+        <g><svg id="unused" width="12" height="12"><rect width="12" height="12"/></svg></g>
+      </defs>
+      <use id="copy" href="#tile" mask="url(#cutout)"/>
+    </svg>`)
+
+    const width = () => page.locator('#svgcontent #copy').evaluate(use => use.getBBox().width)
+    await expect(page.locator('#svgcontent defs g > svg#unused')).toHaveCount(1)
+    expect(await width()).toBe(72)
+    const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+    expect(saved).not.toContain('id="unused"')
+    expect(await width()).toBe(72)
+    await setSvgSource(page, saved)
+    await expect(page.locator('#svgcontent #cutout svg rect')).toHaveCount(1)
+    expect(await width()).toBe(72)
   })
 
   test('export dialog opens', async ({ page }) => {

@@ -123,6 +123,18 @@ describe('sanitize', function () {
     assert.equal(text.textContent, '  Hello  ')
   })
 
+  it('keeps spaces inside nested text spans', function () {
+    const text = createSvgElement('text')
+    const span = createSvgElement('tspan')
+    span.append(document.createTextNode('  +  '))
+    text.append('A', span, 'B')
+    svg.append(text)
+
+    sanitize.sanitizeSvg(text)
+
+    assert.equal(text.textContent, 'A  +  B')
+  })
+
   it('sanitizeSvg() removes unsupported elements but keeps children', function () {
     const unknown = createSvgElement('foo')
     const rect = createSvgElement('rect')
