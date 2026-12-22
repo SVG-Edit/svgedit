@@ -1239,6 +1239,8 @@ const removeUnusedDefElemsMethod = () => {
     'fill',
     'stroke',
     'filter',
+    'clip-path',
+    'mask',
     'marker-start',
     'marker-mid',
     'marker-end'
@@ -1266,6 +1268,16 @@ const removeUnusedDefElemsMethod = () => {
     }
   }
 
+  // A nested <svg> can paint as part of a referenced symbol, group or mask.
+  const hasReferencedAncestor = elem => {
+    let parent = elem.parentElement
+    while (parent && parent.localName !== 'defs') {
+      if (parent.id && defelemUses.includes(parent.id)) return true
+      parent = parent.parentElement
+    }
+    return false
+  }
+
   Array.prototype.forEach.call(defs, (def, i) => {
     const defelems = def.querySelectorAll(
       'linearGradient, radialGradient, filter, marker, svg, symbol'
@@ -1274,6 +1286,7 @@ const removeUnusedDefElemsMethod = () => {
     while (i--) {
       const defelem = defelems[i]
       const { id } = defelem
+      if (defelem.localName === 'svg' && hasReferencedAncestor(defelem)) continue
       if (!defelemUses.includes(id)) {
         // Not found, so remove (but remember)
         svgCanvas.setRemovedElements(id, defelem)
