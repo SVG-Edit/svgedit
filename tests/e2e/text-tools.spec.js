@@ -16,7 +16,10 @@ test.describe('Text tools', () => {
       await page.locator('#tool_source').click()
       await page.locator('#tool_source_save').click()
       expect(await page.locator('#formula').textContent()).toBe('H2O')
-      expect(await page.locator('#sumLabel').textContent()).toBe('A  +  B')
+      const label = page.locator('#sumLabel')
+      expect(await label.textContent()).toBe('A  +  B')
+      await expect(label).toHaveAttribute('xml:space', 'preserve')
+      expect(await label.evaluate(el => el.getNumberOfChars())).toBe(7)
     }
   })
 
