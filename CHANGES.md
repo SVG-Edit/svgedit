@@ -4,6 +4,7 @@
 - Fix: finish pending toolbar edits before a canvas click changes the selection.
 - Fix: keep nested SVG artwork in symbols when saving or viewing SVG source.
 - Fix: keep group contents intact when pressing Shift+Tab from the group label.
+- Fix: keep the correct page and import sizes when a viewBox contains leading spaces or tabs.
 - Fix: importing distinct SVG files keeps each drawing's own shapes and styles.
 - Fix: draw on the new layer after choosing New Image while editing a group.
 - Fix: the published SVG Canvas TypeScript declarations include `importSvgString`.

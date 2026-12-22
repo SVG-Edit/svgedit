@@ -269,7 +269,7 @@ export const sanitizeSvg = (node) => {
       const ref = getRefElem(getHref(node))
       if (ref) {
         const refViewBox = ref.getAttribute('viewBox')
-        const viewBoxParts = refViewBox ? refViewBox.split(/[\s,]+/).map(Number) : null
+        const viewBoxParts = refViewBox ? refViewBox.trim().split(/[\s,]+/).map(Number) : null
         const refWidth = Number(ref.getAttribute('width'))
         const refHeight = Number(ref.getAttribute('height'))
         if (!node.hasAttribute('width')) {
