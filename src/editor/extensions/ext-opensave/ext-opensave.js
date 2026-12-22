@@ -54,7 +54,9 @@ export default {
       if (input) input.value = ''
       if (!file?.type.includes('image')) return
 
-      const prompt = $id('se-prompt-dialog')
+      // Elix removes a closed dialog from the page. Give each import its own
+      // prompt so a cancelled read cannot insert an image or close a retry.
+      const prompt = document.createElement('se-prompt-dialog')
       prompt.title = this.i18next.t('notification.loadingImage')
       const finishImport = () => {
         // Setting close toggles the dialog, so don't reopen it after Cancel.
@@ -65,6 +67,7 @@ export default {
       reader.onabort = finishImport
       if (file.type.includes('svg')) {
         reader.onload = (ev) => {
+          if (!prompt.dialog.opened) return
           // imgImport.shiftKey (shift key pressed or not) will determine if import should preserve dimension)
           // Import and center-on-page are bundled into a single undoable step so that a
           // single undo fully reverses the import (see importSvgString `centerOnPage`).
@@ -77,6 +80,7 @@ export default {
       } else {
         // bitmap handling
         reader.onload = ({ target: { result } }) => {
+          if (!prompt.dialog.opened) return
           /**
               * Insert the new image until we know its dimensions.
               * @param {Float} imageWidth
@@ -109,6 +113,7 @@ export default {
           img.style.opacity = 0
           img.addEventListener('error', finishImport)
           img.addEventListener('load', () => {
+            if (!prompt.dialog.opened) return
             imgWidth = img.offsetWidth || img.naturalWidth || img.width
             imgHeight = img.offsetHeight || img.naturalHeight || img.height
             insertNewImage(imgWidth, imgHeight)
