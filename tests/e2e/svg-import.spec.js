@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures.js'
-import { visitAndApproveStorage } from './helpers.js'
+import { openMainMenu, visitAndApproveStorage } from './helpers.js'
 
 test('imports different SVG sources and reuses an identical source', async ({ page }) => {
   await visitAndApproveStorage(page)
@@ -36,3 +36,33 @@ test('drops cached imports whose symbols were undone', async ({ page }) => {
 
   expect(cached).toEqual({ undone: false, current: true })
 })
+
+for (const file of [
+  { name: 'notes.txt', mimeType: 'text/plain' },
+  { name: 'broken.png', mimeType: 'image/png' }
+]) {
+  test(`can import an SVG after choosing ${file.name}`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    const importFile = async payload => {
+      await openMainMenu(page)
+      const chooserPromise = page.waitForEvent('filechooser')
+      await page.locator('#tool_import').click()
+      const chooser = await chooserPromise
+      await chooser.setFiles(payload)
+    }
+
+    await importFile({ ...file, buffer: Buffer.from('not an image') })
+    await expect(page.locator('se-elix-alert-dialog')).toHaveCount(0)
+    await expect(page.locator('#svgcontent g.layer > image')).toHaveCount(0)
+    // Dismiss the menu and verify the loading dialog no longer blocks clicks.
+    await page.locator('#title_panel > p').click()
+
+    await importFile({
+      name: 'shape.svg',
+      mimeType: 'image/svg+xml',
+      buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="20" height="20"/></svg>')
+    })
+    await expect(page.locator('#svgcontent g.layer > use')).toHaveCount(1)
+    await expect(page.locator('se-elix-alert-dialog')).toHaveCount(0)
+  })
+}
