@@ -178,6 +178,7 @@ export const changeSelectedAttributeNoUndoMethod = (attr, newValue, elems) => {
   let i = elems.length
   const noXYElems = ['g', 'polyline', 'path']
   const affectsRotationCenter = BBOX_AFFECTING_ATTRS.has(attr)
+  const changed = new Set()
 
   while (i--) {
     let elem = elems[i]
@@ -234,18 +235,7 @@ export const changeSelectedAttributeNoUndoMethod = (attr, newValue, elems) => {
         (String(newValue).startsWith('url') || (['font-size', 'font-family', 'x', 'y'].includes(attr) && elem.textContent))) {
         elem = ffClone(elem)
       }
-      // Timeout needed for Opera & Firefox
-      // codedread: it is now possible for this to be called with elements
-      // that are not in the selectedElements array, we need to only request a
-      // selector if the element is in that array
-      if (selectedElements.includes(elem)) {
-        setTimeout(function () {
-          // Due to element replacement, this element may no longer
-          // be part of the DOM
-          if (!elem.parentNode) { return }
-          svgCanvas.selectorManager.requestSelector(elem).resize()
-        }, 0)
-      }
+      changed.add(elem)
       // Only recalculate rotation center for attributes that change element geometry.
       // Non-geometric attributes (stroke-width, fill, opacity, etc.) don't affect
       // the bbox center, so the rotation is already correct and must not be touched.
@@ -286,6 +276,22 @@ export const changeSelectedAttributeNoUndoMethod = (attr, newValue, elems) => {
       }
     } // if oldValue != newValue
   } // for each elem
+
+  // Explicit edits can include shapes outside the selection.
+  if (!changed.size) return
+  const toResize = selectedElements.filter(elem => changed.has(elem))
+  if (!toResize.length) return
+
+  // Defer for Firefox. A canvas press can change the selection before we run.
+  setTimeout(() => {
+    const selected = new Set(svgCanvas.getSelectedElements())
+    const active = toResize.filter(elem => elem.parentNode && selected.has(elem))
+    // Measure before writing outlines, as in moveSelectedElements.
+    const bounds = active.map(elem => utilsGetBBox(elem))
+    active.forEach((elem, i) => {
+      svgCanvas.selectorManager.requestSelector(elem, bounds[i]).resize(bounds[i])
+    })
+  }, 0)
 }
 
 /**

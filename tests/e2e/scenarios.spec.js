@@ -88,4 +88,60 @@ test.describe('Tool scenarios', () => {
     })
     await expect(page.locator('image[href="./images/logo.svg"]')).toBeVisible()
   })
+
+  test('a pending stroke width applies before Shift-click extends the selection', async ({ page }) => {
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
+      <rect id="first" x="80" y="120" width="120" height="80" stroke="black" stroke-width="2"/>
+      <rect id="second" x="300" y="120" width="120" height="80" stroke="black" stroke-width="4"/>
+    </svg>`)
+    const first = page.locator('#first')
+    const second = page.locator('#second')
+    await first.click()
+    const input = page.locator('#stroke_width input')
+    await input.fill('12')
+    await second.click({ modifiers: ['Shift'] })
+
+    await expect(input).not.toBeFocused()
+    const selected = await page.evaluate(() =>
+      window.svgEditor.svgCanvas.getSelectedElements().filter(Boolean).map(el => el.id).sort()
+    )
+    expect(selected).toEqual(['first', 'second'])
+    await expect(first).toHaveAttribute('stroke-width', '12')
+    await expect(second).toHaveAttribute('stroke-width', '4')
+    await page.locator('#tool_undo').click()
+    await expect(first).toHaveAttribute('stroke-width', '2')
+    await expect(second).toHaveAttribute('stroke-width', '4')
+  })
+
+  for (const shift of [false, true]) {
+    const gesture = shift ? 'Shift-click' : 'click'
+    test(`a pending opacity edit stays on the original shape on ${gesture}`, async ({ page }) => {
+      await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="500" height="265">
+        <rect id="first" x="55" y="90" width="110" height="90" fill="blue" opacity="0.8"/>
+        <rect id="second" x="270" y="90" width="110" height="90" fill="green" opacity="0.6"/>
+      </svg>`)
+      const first = page.locator('#first')
+      const second = page.locator('#second')
+      await first.click()
+      const input = page.locator('#opacity input')
+      await input.click()
+      await input.selectText()
+      await input.pressSequentially('25')
+      await expect(first).toHaveAttribute('opacity', '0.8')
+      await second.click({ modifiers: shift ? ['Shift'] : [] })
+
+      await expect(input).not.toBeFocused()
+      const selected = await page.evaluate(() =>
+        window.svgEditor.svgCanvas.getSelectedElements().filter(Boolean).map(el => el.id).sort()
+      )
+      expect(selected).toEqual(shift ? ['first', 'second'] : ['second'])
+      await expect(first).toHaveAttribute('opacity', '0.25')
+      await expect(second).toHaveAttribute('opacity', '0.6')
+      await expect(page.locator('[id^="selectedBox"]:visible')).toHaveCount(selected.length)
+      await page.locator('#tool_undo').click()
+      await expect(first).toHaveAttribute('opacity', '0.8')
+      await expect(second).toHaveAttribute('opacity', '0.6')
+      await expect(page.locator('[id^="selectedBox"]:visible')).toHaveCount(0)
+    })
+  }
 })

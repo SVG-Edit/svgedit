@@ -14,6 +14,41 @@ test.describe('Bulk selection regressions', () => {
     })
   })
 
+  test('a bulk stroke edit updates the existing outlines together', async ({ page }) => {
+    const { before, updates, undone, redone } = await page.evaluate(async () => {
+      const canvas = window.svgEditor.svgCanvas
+      const shapes = ['first', 'second', 'third'].map(id => document.getElementById(id))
+      for (const shape of shapes) {
+        shape.setAttribute('stroke', 'black')
+        shape.setAttribute('stroke-width', '2')
+      }
+      canvas.selectOnly([shapes[0], shapes[2]])
+      const widths = () => Array.from(document.querySelectorAll('[id^="selectedBox"]'),
+        el => el.getBoundingClientRect().width).filter(Boolean).sort((a, b) => a - b)
+      const strokes = () => shapes.map(el => el.getAttribute('stroke-width'))
+      const before = widths()
+      const updates = []
+      const observer = new MutationObserver(() => updates.push(widths()))
+      observer.observe(document.getElementById('selectorParentGroup'), {
+        subtree: true, attributes: true, attributeFilter: ['d']
+      })
+
+      // The middle shape also changes, but it must not acquire an outline.
+      canvas.changeSelectedAttribute('stroke-width', 12, shapes)
+      await new Promise(resolve => setTimeout(resolve, 0))
+      observer.disconnect()
+      canvas.undoMgr.undo()
+      const undone = strokes()
+      canvas.undoMgr.redo()
+      return { before, updates, undone, redone: strokes() }
+    })
+
+    expect(before).toHaveLength(2)
+    expect(updates).toEqual([before.map(width => width + 10)])
+    expect(undone).toEqual(['2', '2', '2'])
+    expect(redone).toEqual(['12', '12', '12'])
+  })
+
   test('moves existing selection outlines and restores shape positions through history', async ({ page }) => {
     const { before, moved, undone, redone } = await page.evaluate(() => {
       const canvas = window.svgEditor.svgCanvas
@@ -81,6 +116,19 @@ test.describe('Bulk selection regressions', () => {
     expect(moved.y - before.y).toBeCloseTo(10)
     expect(Math.abs(moved.dx)).toBeLessThan(3)
     expect(Math.abs(moved.dy)).toBeLessThan(3)
+  })
+
+  test('a deferred resize cannot bring back a cleared selection', async ({ page }) => {
+    await page.locator('#first').click()
+    await page.evaluate(async () => {
+      const canvas = window.svgEditor.svgCanvas
+      canvas.setOpacity(0.25)
+      canvas.clearSelection()
+      // Let the attribute change's scheduled resize run.
+      await new Promise(resolve => setTimeout(resolve, 0))
+    })
+    await expect(page.locator('#first')).toHaveAttribute('opacity', '0.25')
+    await expect(page.locator('[id^="selectedBox"]:visible')).toHaveCount(0)
   })
 
   test('reuses selection outlines when clearing and rebuilding selections', async ({ page }) => {
