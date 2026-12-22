@@ -26,7 +26,7 @@ test('cancelling the Open picker leaves the drawing and undo history intact', as
   expect(await undoCount()).toBe(before)
 })
 
-test('Save only reuses the opened file until New is confirmed', async ({ page }) => {
+const openOriginal = async page => {
   await page.addInitScript(() => {
     window.savedFiles = []
     const handle = name => ({
@@ -34,7 +34,10 @@ test('Save only reuses the opened file until New is confirmed', async ({ page })
       kind: 'file',
       getFile: async () => new File(['<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480"/>'], name),
       createWritable: async () => new WritableStream({
-        close () { window.savedFiles.push(name) }
+        close () {
+          window.savedFiles.push(name)
+          return window.pendingSave
+        }
       })
     })
     window.showOpenFilePicker = async () => [handle('original.svg')]
@@ -51,7 +54,11 @@ test('Save only reuses the opened file until New is confirmed', async ({ page })
     await title.click()
     await page.keyboard.press(key)
   }
+  return { title, savedFiles, shortcut }
+}
 
+test('Save only reuses the opened file until New is confirmed', async ({ page }) => {
+  const { title, savedFiles, shortcut } = await openOriginal(page)
   await shortcut('n')
   await respond(page, 'Cancel')
   await shortcut('s')
@@ -62,4 +69,22 @@ test('Save only reuses the opened file until New is confirmed', async ({ page })
   await expect(title).toHaveText('untitled.svg')
   await shortcut('s')
   await expect.poll(savedFiles).toEqual(['original.svg', 'new.svg'])
+})
+
+test('a Save finishing after New cannot restore the old title or destination', async ({ page }) => {
+  const { title, savedFiles, shortcut } = await openOriginal(page)
+  await page.evaluate(() => {
+    window.pendingSave = new Promise(resolve => { window.finishSave = resolve })
+  })
+  await shortcut('s')
+  await expect.poll(savedFiles).toEqual(['original.svg'])
+
+  await shortcut('n')
+  await respond(page, 'Ok')
+  await expect(title).toHaveText('untitled.svg')
+  await page.evaluate(() => window.finishSave())
+  expect.soft(await title.textContent()).toBe('untitled.svg')
+  await shortcut('s')
+  await expect.poll(savedFiles).toEqual(['original.svg', 'new.svg'])
+  await expect(title).toHaveText('new.svg')
 })
