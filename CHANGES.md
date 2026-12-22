@@ -15,6 +15,7 @@
 - Fix: save and undo new shapes immediately without including the editor's fade in the drawing.
 - Localization: clarify Hindi file prompts and translate clipboard conflict choices.
 - Docs: show how to configure the editor before initialization (#833)
+- Docs: show how to load the sample React extension and serve extension assets (#1088).
 
 ## 7.5.0
 - Feature: copy/paste across documents now carries the referenced definitions (symbols, gradients, filters, masks, clip paths, patterns) so pasted elements render correctly (#1104)
