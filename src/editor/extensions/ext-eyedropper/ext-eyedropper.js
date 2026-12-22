@@ -175,7 +175,8 @@ export default {
 
               if (currentStyle.strokeDashArray) {
                 change(target, 'stroke-dasharray', currentStyle.strokeDashArray)
-              } else {
+              } else if (target.hasAttribute('stroke-dasharray')) {
+                changes['stroke-dasharray'] = target.getAttribute('stroke-dasharray')
                 target.removeAttribute('stroke-dasharray')
               }
 
