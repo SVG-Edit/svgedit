@@ -35,6 +35,7 @@ export default {
   name,
   async init (_S) {
     let handle = null
+    let documentVersion = 0
     const svgEditor = this
     const { svgCanvas } = svgEditor
     const { $id, $click } = svgCanvas
@@ -232,18 +233,23 @@ export default {
         const b64Data = svgCanvas.encode64(svg)
         const blob = b64toBlob(b64Data, 'image/svg+xml')
         try {
+          const savingVersion = documentVersion
+          let savedHandle
           if (type === 'save' && handle !== null) {
             const throwIfExistingHandleNotGood = false
-            handle = await fileSave(blob, {
+            savedHandle = await fileSave(blob, {
               fileName: 'untitled.svg',
               extensions: ['.svg']
             }, handle, throwIfExistingHandleNotGood)
           } else {
-            handle = await fileSave(blob, {
+            savedHandle = await fileSave(blob, {
               fileName: svgEditor.title,
               extensions: ['.svg']
             })
           }
+          // A previous document's save may finish after New or Open.
+          if (savingVersion !== documentVersion) return
+          handle = savedHandle
           svgEditor.topPanel.updateTitle(handle.name)
           svgCanvas.runExtensions('onSavedDocument', {
             name: handle.name,
@@ -260,7 +266,7 @@ export default {
     return {
       name: svgEditor.i18next.t(`${name}:name`),
       afterClear () {
-        // A new document needs its own save destination.
+        documentVersion++
         handle = null
       },
       // The callback should be used to load the DOM with the appropriate UI items
