@@ -2,6 +2,7 @@
 
 ## Unreleased
 - Fix: finish pending toolbar edits before a canvas click changes the selection.
+- Fix: use the displayed image when both href and xlink:href are set during raster export.
 - Fix: keep nested SVG artwork in symbols when saving or viewing SVG source.
 - Fix: keep group contents intact when pressing Shift+Tab from the group label.
 - Fix: keep the correct page and import sizes when a viewBox contains leading spaces or tabs.

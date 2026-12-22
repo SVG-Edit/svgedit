@@ -6,6 +6,34 @@ test.describe('Export', () => {
     await visitAndApproveStorage(page)
   })
 
+  test('raster export prefers SVG 2 href over the XLink fallback', async ({ page }) => {
+    const pixel = (color) => `<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="${color}"/></svg>`
+    await page.route('**/fallback.svg', route => route.fulfill({ contentType: 'image/svg+xml', body: pixel('red') }))
+    await page.route('**/current.svg', route => route.fulfill({ contentType: 'image/svg+xml', body: pixel('blue') }))
+    const colors = await page.evaluate(async () => {
+      const canvas = window.svgEditor.svgCanvas
+      const root = canvas.getSvgContent()
+      for (const x of [0, 8]) {
+        const image = document.createElementNS(root.namespaceURI, 'image')
+        image.setAttribute('x', x)
+        image.setAttribute('width', 8)
+        image.setAttribute('height', 8)
+        image.setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', 'fallback.svg')
+        if (x === 0) image.setAttribute('href', 'current.svg')
+        root.append(image)
+      }
+      const result = await canvas.rasterExport('PNG', 1, '', { avoidEvent: true })
+      URL.revokeObjectURL(result.bloburl)
+      const png = new Image()
+      png.src = result.datauri
+      await png.decode()
+      const ctx = document.createElement('canvas').getContext('2d')
+      ctx.drawImage(png, 0, 0)
+      return [4, 12].map(x => Array.from(ctx.getImageData(x, 4, 1, 1).data))
+    })
+    expect(colors).toEqual([[0, 0, 255, 255], [255, 0, 0, 255]])
+  })
+
   test('export button visible in menu', async ({ page }) => {
     await openMainMenu(page)
     await expect(page.locator('#tool_export')).toBeVisible()
