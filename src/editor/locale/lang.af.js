@@ -18,7 +18,7 @@ export default {
   },
   ui: {
     toggle_stroke_tools: 'Show/hide more stroke tools',
-    palette_info: 'Klik om te verander vul kleur, verskuiwing klik om &#39;n beroerte kleur verander',
+    palette_info: 'Klik om die vulkleur te verander. Shift-klik om die lynkleur te verander.',
     zoom_level: 'Change zoom vlak',
     panel_action: 'Click to open side panel',
     quality: 'Quality:',
