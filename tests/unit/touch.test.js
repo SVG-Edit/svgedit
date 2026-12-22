@@ -62,7 +62,7 @@ describe('touch adapter', () => {
       preventDefault
     })
 
-    expect(preventDefault).toHaveBeenCalled()
+    expect(preventDefault).not.toHaveBeenCalled()
     expect(received).toEqual([{
       type: 'mousedown',
       clientX: 12,
@@ -93,6 +93,13 @@ describe('touch adapter', () => {
 
     expect(mouseDown).toBe(0)
 
+    svgroot.dispatch('touchstart', {
+      type: 'touchstart',
+      changedTouches: [{ target, clientX: 5, clientY: 6 }],
+      preventDefault: vi.fn()
+    })
+    expect(mouseDown).toBe(1)
+
     svgroot.dispatch('touchmove', {
       type: 'touchmove',
       changedTouches: [
@@ -104,7 +111,40 @@ describe('touch adapter', () => {
     expect(mouseMove).toBe(1)
   })
 
-  it('returns early on unknown event types', () => {
+  it('ends an active drag once when a second finger starts a pinch', () => {
+    const svgroot = createSvgRoot()
+    initTouch({ svgroot })
+    const target = document.createElement('div')
+    const events = []
+    for (const type of ['mousedown', 'mousemove', 'mouseup']) {
+      target.addEventListener(type, e => events.push([type, e.clientX]))
+    }
+    const a = { identifier: 0, target, clientX: 12 }
+    const b = { identifier: 1, target, clientX: 90 }
+    const send = (type, changedTouches, touches) => {
+      const preventDefault = vi.fn()
+      svgroot.dispatch(type, { type, changedTouches, touches, preventDefault })
+      return preventDefault
+    }
+
+    expect(send('touchstart', [a], [a])).not.toHaveBeenCalled()
+    expect(send('touchstart', [b], [a, b])).not.toHaveBeenCalled()
+    expect(send('touchmove', [b], [a, b])).not.toHaveBeenCalled()
+    send('touchend', [a], [b])
+    send('touchmove', [b], [b])
+    send('touchend', [b], [])
+    expect(events).toEqual([['mousedown', 12], ['mouseup', 12]])
+
+    send('touchstart', [b], [b])
+    send('touchcancel', [b], [])
+    expect(events.slice(2)).toEqual([['mousedown', 90], ['mouseup', 90]])
+
+    send('touchstart', [a], [a])
+    expect(send('touchend', [a], [])).toHaveBeenCalledOnce()
+    expect(events.slice(4)).toEqual([['mousedown', 12], ['mouseup', 12]])
+  })
+
+  it('ignores cancellation without an active touch', () => {
     const svgroot = createSvgRoot()
     initTouch({ svgroot })
     const target = document.createElement('div')
@@ -118,7 +158,7 @@ describe('touch adapter', () => {
       preventDefault
     })
 
-    expect(preventDefault).toHaveBeenCalled()
+    expect(preventDefault).not.toHaveBeenCalled()
     expect(mouseCount).toBe(0)
   })
 })
