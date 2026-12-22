@@ -725,6 +725,7 @@ class SvgCanvas {
 
   setZoom (value) {
     this.zoom = value
+    this.resizeStroke?.setZoom(value)
   }
 
   getImportIds (key) {

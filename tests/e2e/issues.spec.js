@@ -377,4 +377,29 @@ test.describe('Regression issues', () => {
     await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.undo())
     expect((await rect.boundingBox()).width).toBeCloseTo(before.width)
   })
+
+  test('issue 404: scaled stroke preview tracks zoom and clears on cancellation', async ({ page }) => {
+    await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
+      <g class="layer"><title>Layer 1</title>
+        <rect id="scaled" x="100" y="90" width="50" height="50" stroke="black" stroke-width="10"/>
+      </g>
+    </svg>`)
+    const rect = page.locator('#scaled')
+    await rect.evaluate(el => {
+      el.setAttribute('transform', 'matrix(2 0 0 2 0 0)')
+      window.svgEditor.svgCanvas.selectOnly([el], true)
+    })
+    await page.locator('#selectorGrip_resize_e').hover()
+    await page.mouse.down()
+    await expect(rect).toHaveCSS('stroke-width', '20px')
+    await page.evaluate(() => {
+      window.svgEditor.svgCanvas.setZoom(1.5)
+      window.svgEditor.updateCanvas(true)
+    })
+    await expect(rect).toHaveCSS('stroke-width', '30px')
+    await page.evaluate(() => window.dispatchEvent(new Event('touchcancel')))
+    await expect(rect).toHaveCSS('stroke-width', '10px')
+    await expect(rect).toHaveCSS('vector-effect', 'none')
+    await page.mouse.up()
+  })
 })
