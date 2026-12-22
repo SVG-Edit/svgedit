@@ -7,6 +7,7 @@
 - Fix: the published SVG Canvas TypeScript declarations include `importSvgString`.
 - Localization: clarify Hindi file prompts and translate clipboard conflict choices.
 - Docs: show how to configure the editor before initialization (#833)
+- Testing (UI): collect Playwright coverage from embedded editors.
 
 ## 7.5.0
 - Feature: copy/paste across documents now carries the referenced definitions (symbols, gradients, filters, masks, clip paths, patterns) so pasted elements render correctly (#1104)

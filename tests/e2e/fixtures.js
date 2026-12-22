@@ -2,18 +2,30 @@ import { test as base, expect } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
 
+export async function writeCoverage (frames, testInfo, dir) {
+  const { testId, repeatEachIndex, retry } = testInfo
+  for (const [index, frame] of frames.entries()) {
+    let coverage
+    try {
+      coverage = await frame.evaluate(() => globalThis.__coverage__ || null)
+    } catch (error) {
+      // A child frame can disappear after page.frames() takes its snapshot.
+      if (frame.isDetached()) continue
+      throw error
+    }
+    if (!coverage) continue
+
+    fs.mkdirSync(dir, { recursive: true })
+    const file = `playwright-${testId}-${repeatEachIndex}-${retry}-${index}.json`
+    fs.writeFileSync(path.join(dir, file), JSON.stringify(coverage))
+  }
+}
+
 // Playwright fixture that captures Istanbul coverage from instrumented builds.
 export const test = base.extend({
   page: async ({ page }, use, testInfo) => {
     await use(page)
-    const coverage = await page.evaluate(() => globalThis.__coverage__ || null)
-    if (!coverage) return
-
-    const nycDir = path.join(process.cwd(), '.nyc_output')
-    fs.mkdirSync(nycDir, { recursive: true })
-    const slug = testInfo.title.replace(/[^\w-]+/g, '_')
-    const file = path.join(nycDir, `playwright-${slug}.json`)
-    fs.writeFileSync(file, JSON.stringify(coverage))
+    await writeCoverage(page.frames(), testInfo, path.join(process.cwd(), '.nyc_output'))
   }
 })
 
