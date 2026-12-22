@@ -89,6 +89,40 @@ test.describe('Tool scenarios', () => {
     await expect(page.locator('image[href="./images/logo.svg"]')).toBeVisible()
   })
 
+  test('dragging rotated text commits the pending font size and moves the text', async ({ page }) => {
+    const errors = []
+    page.on('pageerror', error => errors.push(error.message))
+    await page.evaluate(() => window.svgEditor.setConfig({ gridSnapping: false }))
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
+      <text id="rotated-label" x="250" y="200" font-size="40" text-anchor="middle" transform="rotate(20 250 190)">Hello</text>
+    </svg>`)
+    const label = page.locator('#rotated-label')
+    await label.click()
+    const input = page.locator('#font_size input')
+    await input.click()
+    await input.selectText()
+    await input.pressSequentially('60')
+    await expect(input).toHaveValue('60')
+    await expect(label).not.toHaveAttribute('font-size', '60')
+
+    const box = await label.boundingBox()
+    const x = box.x + box.width / 2
+    const y = box.y + box.height / 2
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    // Measure after the font change so resizing alone cannot look like a drag.
+    const resized = await label.boundingBox()
+    await page.mouse.move(x + 30, y + 30, { steps: 5 })
+    await page.mouse.up()
+
+    expect(errors).toEqual([])
+    await expect(label).toHaveAttribute('font-size', '60')
+    expect(await label.evaluate(el => window.svgEditor.svgCanvas.getSelectedElements()[0] === el)).toBe(true)
+    const moved = await label.boundingBox()
+    expect(moved.x - resized.x).toBeCloseTo(30, 0)
+    expect(moved.y - resized.y).toBeCloseTo(30, 0)
+  })
+
   test('a pending stroke width applies before Shift-click extends the selection', async ({ page }) => {
     await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
       <rect id="first" x="80" y="120" width="120" height="80" stroke="black" stroke-width="2"/>
