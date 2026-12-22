@@ -6,6 +6,23 @@ test.describe('SVG core utilities', () => {
     await page.waitForFunction(() => Boolean(window.svgHarness))
   })
 
+  test('translated bounds include the translation before or after rotation', async ({ page }) => {
+    const boxes = await page.evaluate(() => {
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+      const rect = document.createElementNS(svg.namespaceURI, 'rect')
+      document.body.append(svg)
+      svg.append(rect)
+      rect.setAttribute('width', 30)
+      rect.setAttribute('height', 40)
+      return ['translate(0 100)', 'translate(0 100) rotate(90)', 'rotate(90) translate(0 100)'].map(transform => {
+        rect.setAttribute('transform', transform)
+        const { x, y, width, height } = window.svgHarness.utilities.getBBoxWithTransform(rect)
+        return [x, y, width, height].map(n => Math.round(n) || 0)
+      })
+    })
+    expect(boxes).toEqual([[0, 100, 30, 40], [-40, 100, 40, 30], [-140, 0, 40, 30]])
+  })
+
   test('units.convertAttrs appends base unit', async ({ page }) => {
     const attrs = await page.evaluate(() => {
       const { units } = window.svgHarness
