@@ -1001,14 +1001,21 @@ const mouseUpEvent = (evt) => {
       svgCanvas.selectOnly([element], true)
     }
     svgCanvas.addCommandToHistory(new InsertElementCommand(element))
-    svgCanvas.call('changed', [element])
 
     // Keep the preview fade out of the SVG. Save and Undo must see the
     // finished shape even if they run before the next frame.
     if (Number.isFinite(previewOpacity) && previewOpacity !== Number(opacity) &&
-        !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-      element.animate?.({ opacity: [previewOpacity, opacity] }, 200)
+        element.animate && !window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) {
+      const fade = element.animate({ opacity: [previewOpacity, opacity] }, 200)
+      // An edit from a changed listener or the toolbar must win over the fade.
+      const observer = new MutationObserver(() => {
+        observer.disconnect()
+        fade.cancel()
+      })
+      observer.observe(element, { attributeFilter: ['opacity', 'style'] })
+      fade.onfinish = fade.oncancel = () => observer.disconnect()
     }
+    svgCanvas.call('changed', [element])
   }
   svgCanvas.setStartTransform(null)
 }

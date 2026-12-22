@@ -39,6 +39,30 @@ test.describe('Regression issues', () => {
     await page.locator('#tool_redo').click()
   })
 
+  test('changing opacity during the preview fade takes effect immediately', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await page.evaluate(() => window.svgEditor.svgCanvas.setMode('rect'))
+    const box = await page.locator('#canvasBackground').boundingBox()
+    await page.mouse.move(box.x + 80, box.y + 70)
+    await page.mouse.down()
+    await page.mouse.move(box.x + 230, box.y + 180)
+    await page.evaluate(() => {
+      window.addEventListener('mouseup', () => {
+        const rect = document.querySelector('#svgcontent g.layer rect')
+        const [fade] = rect.getAnimations()
+        // Hold the fade in progress so time alone cannot make the test pass.
+        fade.pause()
+        fade.currentTime = 50
+        rect.setAttribute('opacity', '0.25')
+        queueMicrotask(() => {
+          window.editedOpacity = getComputedStyle(rect).opacity
+        })
+      }, { once: true })
+    })
+    await page.mouse.up()
+    expect(await page.evaluate(() => window.editedOpacity)).toBe('0.25')
+  })
+
   for (const opacity of [1, 0.4]) {
     test(`a new shape can be saved and undone immediately at ${opacity * 100}% opacity`, async ({ page }) => {
       await page.keyboard.press('r')
