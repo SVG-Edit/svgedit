@@ -1039,7 +1039,7 @@ const convertToGroup = (elem, batchCmd) => {
     const vb = elem.getAttribute('viewBox')
 
     if (vb) {
-      const nums = vb.split(/[ ,]+/)
+      const nums = vb.trim().split(/[\s,]+/)
       pos.x -= Number(nums[0])
       pos.y -= Number(nums[1])
     }

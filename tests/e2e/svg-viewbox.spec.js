@@ -34,3 +34,26 @@ test('equivalent viewBox separators give imports the same size', async ({ page }
   expect(plain.height).toBeGreaterThan(0)
   expect([commas, spaces, tab]).toEqual([plain, plain, plain])
 })
+
+test('breaking the link to an imported SVG keeps its viewBox origin', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    const imported = canvas.importSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="100" height="80" viewBox=" 20 10 100 80 ">
+      <rect x="20" y="10" width="100" height="80" fill="blue"/>
+    </svg>`, true, false, true)
+    canvas.selectOnly([imported])
+  })
+  const instance = page.locator('#svgcontent .layer > use')
+  await expect(instance).toBeVisible()
+  // The rectangle fills the viewport. Use its placement rather than the
+  // browser's bounding box for a <use> with a nonzero viewBox origin.
+  const before = await instance.evaluate(el => {
+    const { x, y } = new DOMPoint(el.x.baseVal.value, el.y.baseVal.value).matrixTransform(el.getScreenCTM())
+    return { x, y, width: 100, height: 80 }
+  })
+  await page.locator('#tool_unlink_use').click()
+  const artwork = page.locator('#svgcontent .layer > rect')
+  await expect(artwork).toBeVisible()
+  expect(await artwork.boundingBox()).toEqual(before)
+})
