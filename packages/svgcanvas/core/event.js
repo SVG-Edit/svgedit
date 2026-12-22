@@ -986,44 +986,36 @@ const mouseUpEvent = (evt) => {
 
     if (useUnit) { convertAttrs(element) }
 
-    let aniDur = 0.2
-    let cAni
-    const curShape = svgCanvas.getStyle()
-    const opacAni = svgCanvas.getOpacAni()
-    if (opacAni.beginElement && Number.parseFloat(element.getAttribute('opacity')) !== curShape.opacity) {
-      cAni = opacAni.cloneNode(true)
-      cAni.setAttribute('to', curShape.opacity)
-      cAni.setAttribute('dur', aniDur)
-      element.appendChild(cAni)
-      try {
-        // Fails in FF4 on foreignObject
-        cAni.beginElement()
-      } catch (e) { /* empty fn */ }
-    } else {
-      aniDur = 0
-    }
-
-    // Ideally this would be done on the endEvent of the animation,
-    // but that doesn't seem to be supported in Webkit
-    setTimeout(() => {
-      if (cAni) { cAni.remove() }
-      element.setAttribute('opacity', curShape.opacity)
-      element.setAttribute('style', 'pointer-events:inherit')
-      cleanupElement(element)
-      if (svgCanvas.getCurrentMode() === 'path') {
-        svgCanvas.pathActions.toEditMode(element)
-      } else if (svgCanvas.getCurConfig().selectNew) {
-        const modes = ['circle', 'ellipse', 'square', 'rect', 'fhpath', 'line', 'fhellipse', 'fhrect', 'star', 'polygon', 'shapelib']
-        if (modes.indexOf(svgCanvas.getCurrentMode()) !== -1 && !evt.altKey) {
-          svgCanvas.setMode('select')
-        }
-        svgCanvas.selectOnly([element], true)
+    const previewOpacity = Number.parseFloat(element.getAttribute('opacity'))
+    const { opacity } = svgCanvas.getStyle()
+    element.setAttribute('opacity', opacity)
+    element.setAttribute('style', 'pointer-events:inherit')
+    cleanupElement(element)
+    if (svgCanvas.getCurrentMode() === 'path') {
+      svgCanvas.pathActions.toEditMode(element)
+    } else if (svgCanvas.getCurConfig().selectNew) {
+      const modes = ['circle', 'ellipse', 'square', 'rect', 'fhpath', 'line', 'fhellipse', 'fhrect', 'star', 'polygon', 'shapelib']
+      if (modes.includes(svgCanvas.getCurrentMode()) && !evt.altKey) {
+        svgCanvas.setMode('select')
       }
-      // we create the insert command that is stored on the stack
-      // undo means to call cmd.unapply(), redo means to call cmd.apply()
-      svgCanvas.addCommandToHistory(new InsertElementCommand(element))
-      svgCanvas.call('changed', [element])
-    }, aniDur * 1000)
+      svgCanvas.selectOnly([element], true)
+    }
+    svgCanvas.addCommandToHistory(new InsertElementCommand(element))
+
+    // Keep the preview fade out of the SVG. Save and Undo must see the
+    // finished shape even if they run before the next frame.
+    if (Number.isFinite(previewOpacity) && previewOpacity !== Number(opacity) &&
+        element.animate && !window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) {
+      const fade = element.animate({ opacity: [previewOpacity, opacity] }, 200)
+      // An edit from a changed listener or the toolbar must win over the fade.
+      const observer = new MutationObserver(() => {
+        observer.disconnect()
+        fade.cancel()
+      })
+      observer.observe(element, { attributeFilter: ['opacity', 'style'] })
+      fade.onfinish = fade.oncancel = () => observer.disconnect()
+    }
+    svgCanvas.call('changed', [element])
   }
   svgCanvas.setStartTransform(null)
 }

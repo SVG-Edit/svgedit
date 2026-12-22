@@ -39,6 +39,65 @@ test.describe('Regression issues', () => {
     await page.locator('#tool_redo').click()
   })
 
+  test('changing opacity during the preview fade takes effect immediately', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await page.evaluate(() => window.svgEditor.svgCanvas.setMode('rect'))
+    const box = await page.locator('#canvasBackground').boundingBox()
+    await page.mouse.move(box.x + 80, box.y + 70)
+    await page.mouse.down()
+    await page.mouse.move(box.x + 230, box.y + 180)
+    await page.evaluate(() => {
+      window.addEventListener('mouseup', () => {
+        const rect = document.querySelector('#svgcontent g.layer rect')
+        const [fade] = rect.getAnimations()
+        // Hold the fade in progress so time alone cannot make the test pass.
+        fade.pause()
+        fade.currentTime = 50
+        rect.setAttribute('opacity', '0.25')
+        queueMicrotask(() => {
+          window.editedOpacity = getComputedStyle(rect).opacity
+        })
+      }, { once: true })
+    })
+    await page.mouse.up()
+    expect(await page.evaluate(() => window.editedOpacity)).toBe('0.25')
+  })
+
+  for (const opacity of [1, 0.4]) {
+    test(`a new shape can be saved and undone immediately at ${opacity * 100}% opacity`, async ({ page }) => {
+      await page.keyboard.press('r')
+      if (opacity !== 1) await page.evaluate(value => window.svgEditor.svgCanvas.setOpacity(value), opacity)
+      const box = await page.locator('#canvasBackground').boundingBox()
+      await page.mouse.move(box.x + 80, box.y + 70)
+      await page.mouse.down()
+      await page.mouse.move(box.x + 230, box.y + 180)
+      // Capture the result of mouseup itself, independent of the animation timer.
+      await page.evaluate(() => {
+        window.addEventListener('mouseup', () => {
+          const canvas = window.svgEditor.svgCanvas
+          window.onRelease = {
+            undo: canvas.undoMgr.getUndoStackSize(),
+            mode: canvas.getMode(),
+            selected: canvas.getSelectedElements()[0]?.localName,
+            xml: canvas.getSvgString()
+          }
+        }, { once: true })
+      })
+      await page.mouse.up()
+      await page.keyboard.press('Control+z')
+      const release = await page.evaluate(() => window.onRelease)
+      expect(release).toMatchObject({ undo: 1, mode: 'select', selected: 'rect' })
+      expect(release.xml).not.toContain('<animate')
+      const rect = page.locator('#svgcontent g.layer rect')
+      await expect(rect).toHaveCount(0)
+      await page.locator('#tool_redo').click()
+      await expect(rect).toHaveAttribute('width', '150')
+      await setSvgSource(page, release.xml)
+      await expect(rect).toHaveAttribute('height', '110')
+      await expect(rect).toHaveCSS('opacity', String(opacity))
+    })
+  }
+
   test('issue 407: ellipse rotation preserves center', async ({ page }) => {
     await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
       <g class="layer">
