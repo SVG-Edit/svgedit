@@ -906,7 +906,7 @@ const getIssues = () => {
 const convertImagesToBase64 = async svgElement => {
   const imageElements = svgElement.querySelectorAll('image')
   const promises = Array.from(imageElements).map(async img => {
-    const href = img.getAttribute('xlink:href') || img.getAttribute('href')
+    const href = getHref(img)
     if (href && !href.startsWith('data:')) {
       try {
         const response = await fetch(href)
