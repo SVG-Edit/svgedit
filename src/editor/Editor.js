@@ -892,7 +892,7 @@ class Editor extends EditorStartup {
    * @returns {void}
    */
   contextChanged (win, context) {
-    this.layersPanel.populateObjects()
+    this.layersPanel.populateObjects(context)
     let linkStr = ''
     if (context) {
       let str = ''

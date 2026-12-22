@@ -92,18 +92,26 @@ class LayersPanel {
     this.populateObjects()
   }
 
-  populateObjects () {
+  populateObjects (group = this.editor.svgCanvas.getCurrentGroup()) {
     if (!this.editor.$svgEditor.classList.contains('open')) {
       this.objects = []
       return
     }
     const canvas = this.editor.svgCanvas
     const drawing = canvas.getCurrentDrawing()
-    const parent = canvas.getCurrentGroup() || drawing.getCurrentLayer()
+    const parent = group || drawing.getCurrentLayer()
     const list = $id('objectlist')
-    this.objects = parent && drawing.getLayerVisibility(drawing.getCurrentLayerName())
-      ? canvas.getVisibleElements(parent).filter(el => el.getAttribute('display') !== 'none')
-      : []
+    this.objects = []
+    let visible = parent && drawing.getLayerVisibility(drawing.getCurrentLayerName())
+    for (let node = parent; visible && node !== canvas.getSvgContent(); node = node.parentElement) {
+      visible = node && getComputedStyle(node).display !== 'none'
+    }
+    if (visible) {
+      this.objects = canvas.getVisibleElements(parent).filter(el => {
+        const style = getComputedStyle(el)
+        return style.display !== 'none' && style.visibility === 'visible'
+      })
+    }
     const options = document.createDocumentFragment()
     for (const el of this.objects) {
       const label = el.querySelector(':scope > title')?.textContent || (el.id ? `${el.localName} #${el.id}` : el.localName)

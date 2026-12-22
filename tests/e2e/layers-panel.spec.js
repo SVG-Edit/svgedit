@@ -204,3 +204,22 @@ test('selects overlapping objects in paint order on the active layer', async ({ 
   await toggleVisibilityFor(page, 'Other')
   await expect(list.locator('option')).toHaveText(['circle #dot'])
 })
+
+test('lists visible children and restores the layer after leaving a group', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
+    <g class="layer"><title>Shapes</title>
+      <rect id="base" width="40" height="40"/>
+      <g id="group"><circle id="child" cx="90" cy="90" r="20"/></g>
+      <rect id="hidden" width="50" height="50"/>
+    </g>
+  </svg>`)
+  await page.addStyleTag({ content: '#hidden { visibility: hidden }' })
+  await page.locator('div#sidepanel_handle').first().click()
+  const options = page.locator('#objectlist option')
+  await expect(options).toHaveText(['g #group', 'rect #base'])
+  await page.evaluate(() => window.svgEditor.svgCanvas.setContext('group'))
+  await expect(options).toHaveText(['circle #child'])
+  await page.evaluate(() => window.svgEditor.svgCanvas.leaveContext())
+  await expect(options).toHaveText(['g #group', 'rect #base'])
+})
