@@ -1135,7 +1135,8 @@ const convertToGroup = (elem, batchCmd) => {
 
     svgCanvas.setUseData(g)
 
-    svgCanvas.convertGradients(isGecko() ? findDefs() : g, g)
+    const finishPaint = []
+    svgCanvas.convertGradients(isGecko() ? findDefs() : g, g, finishPaint)
 
     // recalculate dimensions on the top-level children so that unnecessary transforms
     // are removed
@@ -1165,6 +1166,7 @@ const convertToGroup = (elem, batchCmd) => {
       batchCmd.addSubCommand(cm)
     }
 
+    for (const convert of finishPaint) convert()
     return g
   } else {
     warn('Unexpected element to ungroup:', elem, 'selected-elem')
