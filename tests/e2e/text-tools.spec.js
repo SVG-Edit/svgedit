@@ -25,4 +25,32 @@ test.describe('Text tools', () => {
     await page.locator('#tool_bold').click()
     await page.locator('#tool_italic').click()
   })
+
+  test('Shift+Tab from a group label keeps the artwork intact', async ({ page }) => {
+    await setSvgSource(page, `<svg width="360" height="240" xmlns="http://www.w3.org/2000/svg">
+      <g id="sky"><title>Sky</title><rect id="blue" x="60" y="60" width="80" height="50" fill="blue"/></g>
+    </svg>`)
+    const shape = page.locator('#blue')
+    await shape.click()
+    const label = page.locator('#g_title input')
+    await expect(label).toHaveValue('Sky')
+    await label.press('Shift+Tab')
+    await expect(shape).toBeVisible()
+    await expect(page.locator('#sky title')).toHaveText('Sky')
+    await expect(label).not.toBeFocused()
+    await expect(page.locator('#text')).not.toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(label).toBeFocused()
+  })
+
+  test('double-clicking text still puts the caret in the drawing', async ({ page }) => {
+    await setSvgSource(page, `<svg width="360" height="240" xmlns="http://www.w3.org/2000/svg">
+      <text id="word" x="50" y="100" font-size="34">Sky</text>
+    </svg>`)
+    const word = page.locator('#word')
+    await word.dblclick()
+    await page.keyboard.press('Home')
+    await page.keyboard.type('Blue ')
+    await expect(word).toHaveText('Blue Sky')
+  })
 })
