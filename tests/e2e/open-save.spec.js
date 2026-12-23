@@ -155,3 +155,65 @@ test('opening a malformed SVG keeps the drawing, history and save target', async
   await shortcut('s')
   await expect.poll(savedFiles).toEqual(['original.svg'])
 })
+
+test('a late Open failure restores the drawing, history and save target', async ({ page }) => {
+  const { title, savedFiles, shortcut } = await openOriginal(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="260" height="120">
+    <rect id="kept" width="40" height="40"/>
+  </svg>`)
+  const state = () => page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    const { undoMgr } = canvas
+    return [
+      canvas.getSvgContent() === window.originalRoot,
+      canvas.getCurrentDrawing() === window.originalDrawing,
+      undoMgr.getUndoStackSize(), undoMgr.getRedoStackSize(),
+      canvas.contentW, canvas.contentH, canvas.getZoom()
+    ]
+  })
+  await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    window.originalRoot = canvas.getSvgContent()
+    window.originalDrawing = canvas.getCurrentDrawing()
+    window.originalHistory = canvas.undoMgr
+    canvas.setCurrentZoom(2)
+    window.svgEditor.updateCanvas()
+    const convert = canvas.convertGradients
+    canvas.convertGradients = () => {
+      canvas.convertGradients = convert
+      window.failedDuringOpen = true
+      throw new Error('Simulated SVG processing failure')
+    }
+    window.showOpenFilePicker = async () => [{
+      name: 'next.svg',
+      kind: 'file',
+      getFile: async () => new File(['<svg xmlns="http://www.w3.org/2000/svg" width="350" height="180"><circle id="incoming" r="5"/></svg>'], 'next.svg')
+    }]
+  })
+  const before = await state()
+  const open = async () => {
+    await openMainMenu(page)
+    await page.locator('#tool_open').click()
+    await respond(page, 'Ok')
+  }
+  await open()
+  await expect(page.locator('se-elix-alert-dialog')).toContainText('Unable to load SVG')
+  await respond(page, 'Ok')
+  expect(await page.evaluate(() => window.failedDuringOpen)).toBe(true)
+  await expect(title).toHaveText('original.svg')
+  expect.soft(await state()).toEqual(before)
+  expect.soft(await page.locator('#kept').count()).toBe(1)
+  expect.soft(await page.locator('#incoming').count()).toBe(0)
+  await shortcut('s')
+  await expect.poll(savedFiles).toEqual(['original.svg'])
+
+  await page.locator('#tool_undo').click()
+  await expect(page.locator('#kept')).toHaveCount(0)
+  await page.locator('#tool_redo').click()
+  await expect(page.locator('#kept')).toHaveCount(1)
+  await open()
+  await expect(title).toHaveText('next.svg')
+  expect(await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr === window.originalHistory)).toBe(true)
+  await expect(page.locator('#incoming')).toHaveCount(1)
+  await expect(page.locator('#kept')).toHaveCount(0)
+})
