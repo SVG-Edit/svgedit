@@ -1,0 +1,146 @@
+import SvgCanvas from '../../packages/svgcanvas/svgcanvas.js'
+
+// Saving takes gradients, filters, markers and symbols out of the drawing while
+// nothing uses them. Undo and redo have to bring back those they need.
+describe('undo and redo after a save', function () {
+  let svgCanvas
+
+  beforeEach(() => {
+    document.body.innerHTML = `<div id="svg_editor">
+      <div id="workarea"><div id="svgcanvas" style="visibility: hidden"></div></div>
+      <div id="tools_left"></div>
+    </div>`
+    svgCanvas = new SvgCanvas(
+      document.getElementById('svgcanvas'), {
+        canvas_expansion: 3,
+        dimensions: [640, 480],
+        initFill: { color: 'FF0000', opacity: 1 },
+        initStroke: { width: 5, color: '000000', opacity: 1 },
+        initOpacity: 1,
+        imgPath: '../editor/images',
+        langPath: 'locale/',
+        extPath: 'extensions/',
+        extensions: [],
+        initTool: 'select',
+        wireframe: false
+      }
+    )
+  })
+
+  const open = (defs, attributes) => {
+    svgCanvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="640" height="480">
+      <defs>${defs}</defs>
+      <g class="layer"><title>Layer 1</title><rect id="shape" ${attributes} width="50" height="50"/></g>
+    </svg>`)
+    svgCanvas.selectOnly([svgCanvas.getElement('shape')])
+  }
+  const save = () => svgCanvas.getSvgString()
+  const undo = () => svgCanvas.undoMgr.undo()
+  const redo = () => svgCanvas.undoMgr.redo()
+
+  const gradient = '<linearGradient id="gradient"><stop offset="0" stop-color="#f00"/></linearGradient>'
+
+  it('brings back a gradient that a color had replaced', function () {
+    open(gradient, 'fill="url(#gradient)"')
+    svgCanvas.changeSelectedAttribute('fill', '#0f0')
+    expect(save()).not.toContain('linearGradient')
+
+    undo()
+    expect(save()).toContain('<linearGradient id="gradient">')
+
+    redo()
+    expect(save()).not.toContain('linearGradient')
+    undo()
+    expect(save()).toContain('<linearGradient id="gradient">')
+  })
+
+  it('brings back a gradient that redo applies again', function () {
+    open(gradient, 'fill="#0f0"')
+    svgCanvas.changeSelectedAttribute('fill', 'url(#gradient)')
+    undo()
+    expect(save()).not.toContain('linearGradient')
+
+    redo()
+    expect(save()).toContain('<linearGradient id="gradient">')
+  })
+
+  it('brings back the gradient that another one takes its stops from', function () {
+    open(`${gradient}<linearGradient id="turned" xlink:href="#gradient" x2="0" y2="1"/>`, 'fill="url(#turned)"')
+    svgCanvas.deleteSelectedElements()
+    expect(save()).not.toContain('linearGradient')
+
+    undo()
+    const saved = save()
+    expect(saved).toContain('<linearGradient id="gradient">')
+    expect(saved).toContain('id="turned"')
+    expect(svgCanvas.getHref(svgCanvas.getElement('turned'))).toBe('#gradient')
+  })
+
+  it('follows a chain of gradients to its end', function () {
+    const chain = Array.from({ length: 20 }, (_, i) => `<linearGradient id="g${i}" xlink:href="#g${i + 1}"/>`)
+    open(`${chain.join('')}<linearGradient id="g20"/>`, 'fill="url(#g0)"')
+    svgCanvas.deleteSelectedElements()
+    expect(save()).not.toContain('linearGradient')
+
+    undo()
+    expect(save().match(/<linearGradient/g)).toHaveLength(21)
+  })
+
+  it('brings back a gradient whose id is no CSS identifier', function () {
+    open(gradient.replace('"gradient"', '"1:a.b"'), 'fill="#0f0"')
+    svgCanvas.changeSelectedAttribute('fill', 'url(#1:a.b)')
+    undo()
+    save()
+
+    // The editor's own look-up can't handle such an id, so only the restoring runs
+    const shape = svgCanvas.getElement('shape')
+    shape.setAttribute('fill', 'url(#1:a.b)')
+    svgCanvas.restoreRefElements(shape)
+    expect(save()).toContain('<linearGradient id="1:a.b">')
+  })
+
+  it('does not mix up two drawings that use the same id', function () {
+    open(gradient, 'fill="#0f0"')
+    save()
+
+    open('', 'fill="url(#gradient)"')
+    svgCanvas.deleteSelectedElements()
+    undo()
+    expect(save()).not.toContain('linearGradient')
+  })
+
+  it('brings back an imported drawing', function () {
+    const use = svgCanvas.importSvgString('<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><circle r="4"/></svg>')
+    svgCanvas.selectOnly([use])
+    svgCanvas.deleteSelectedElements()
+    expect(save()).not.toContain('<symbol')
+
+    undo()
+    const saved = save()
+    expect(saved).toContain('<symbol')
+    expect(saved).toContain('<circle')
+    const symbol = svgCanvas.getSvgContent().querySelector('symbol')
+    expect(svgCanvas.getHref(use)).toBe(`#${symbol.id}`)
+  })
+
+  it('brings back a filter before anything reacts to the change', function () {
+    open('<filter id="blur"><feGaussianBlur stdDeviation="2"/></filter>', 'filter="url(#blur)"')
+    svgCanvas.deleteSelectedElements()
+    save()
+    const found = []
+    svgCanvas.bind('changed', () => { found.push(Boolean(svgCanvas.getElement('blur'))) })
+
+    undo()
+    expect(new Set(found)).toEqual(new Set([true]))
+  })
+
+  it('leaves the drawing alone when a reference never existed', function () {
+    open('<filter><feGaussianBlur stdDeviation="2"/></filter>', 'fill="url(#missing)"')
+    save()
+    svgCanvas.deleteSelectedElements()
+    undo()
+    const saved = save()
+    expect(saved).not.toContain('undefined')
+    expect(saved).not.toContain('filter')
+  })
+})

@@ -49,6 +49,14 @@ export const getUndoManager = () => {
       } else if (eventType === EventTypes.AFTER_APPLY || eventType === EventTypes.AFTER_UNAPPLY) {
         const cmdType = cmd.type()
         const isApply = (eventType === EventTypes.AFTER_APPLY)
+        // Rebind the canvas before change listeners inspect the restored root.
+        if (cmd.sourceState && cmd.elem.parentNode === svgCanvas.getSvgRoot()) {
+          const { drawing, width, height } = cmd.sourceState
+          svgCanvas.setSvgContent(cmd.elem)
+          svgCanvas.current_drawing_ = drawing
+          svgCanvas.contentW = width
+          svgCanvas.contentH = height
+        }
         if (cmdType === 'ChangeElementCommand' && cmd.elem === svgCanvas.getSvgContent()) {
           const values = isApply ? cmd.newValues : cmd.oldValues
           if (values.width !== null && values.width !== undefined && values.width !== '') {
@@ -65,6 +73,9 @@ export const getUndoManager = () => {
           }
         }
         const elems = cmd.elements()
+        // An element can refer to a gradient or filter that saving took out in
+        // the meantime. Anything that reacts to the change may look for it.
+        elems.filter(elem => elem.isConnected).forEach(elem => svgCanvas.restoreRefElements(elem))
         svgCanvas.pathActions.clear()
         svgCanvas.call('changed', elems)
         if (cmdType === 'BatchCommand' && cmd.refreshUseData) {
@@ -77,13 +88,6 @@ export const getUndoManager = () => {
         } else if (cmdType === 'InsertElementCommand' || cmdType === 'RemoveElementCommand') {
           if (cmd.parent === svgCanvas.getSvgContent()) {
             draw.identifyLayers()
-          }
-          if (cmdType === 'InsertElementCommand') {
-            if (isApply) {
-              svgCanvas.restoreRefElements(cmd.elem)
-            }
-          } else if (!isApply) {
-            svgCanvas.restoreRefElements(cmd.elem)
           }
           if (cmd.elem?.tagName === 'use') {
             svgCanvas.setUseData(cmd.elem)
