@@ -1,27 +1,37 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
+- Fix: keep viewport updates and backgrounds separate when two SVG canvases share a page.
 - Fix: preserve percentage stroke widths on shapes in the drawing viewport during resize previews.
 - Fix: keep shared user-space linear gradients aligned when breaking a symbol link.
 - Fix (connector): preview new connectors and keep them attached to their shapes during grid-snapped drags.
 - Fix: finish pending toolbar edits before a canvas click changes the selection.
+- Fix: prefer href over xlink:href when opening or importing an SVG.
 - Fix: use the displayed image when both href and xlink:href are set during raster export.
 - Fix: keep nested SVG artwork in symbols when saving or viewing SVG source.
+- Fix: undo and redo bring back gradients, blurs and imported drawings that saving had removed while they were not in use.
 - Fix: include translations in bounding boxes when a rotation is also present.
+- Fix: make resize grips follow the pointer for untransformed shapes inside axis-aligned, positively scaled groups.
+- Fix: keep the shape of paths with arcs, horizontal, vertical or relative segments when they are resized or take over a group's transform.
 - Fix: keep group contents intact when pressing Shift+Tab from the group label.
 - Fix: keep the correct page and import sizes when a viewBox contains leading spaces or tabs.
 - Fix: undo a bitmap import in one step without undoing the previous edit.
 - Fix: importing distinct SVG files keeps each drawing's own shapes and styles.
 - Fix (opensave): preserve the canvas's configured coordinate precision when saving an SVG.
+- Fix: importing an SVG keeps the gradients and filters that its style sheet refers to.
 - Fix: restore the original dash pattern when undoing a solid stroke applied with the Eyedropper.
+- Fix: save the visible drawing and page size after undoing or redoing an SVG source edit.
 - Fix: draw on the new layer after choosing New Image while editing a group.
+- Fix: keep the current drawing, undo history and save destination when opening an SVG fails.
 - Fix: the published SVG Canvas TypeScript declarations include `importSvgString`.
 - Fix: prevent browser panning during pen drags on the drawing canvas.
 - Fix: save and undo new shapes immediately without including the editor's fade in the drawing.
 - Localization: clarify Hindi file prompts and translate clipboard conflict choices.
 - Fix: opening an SVG applies inline styles as browsers do, so repeated or `!important` declarations keep the right color.
+- Fix: opening or importing an SVG keeps the fill, stroke, opacity and font set on its root element, as icon sets do.
 - Docs: show how to configure the editor before initialization (#833)
 - Fix: keep drop shadows, lighting, blend modes and other filter settings when opening and saving SVG files.
+- Fix: keep gradients, filters and markers that only a style sheet refers to when saving, as in files from Illustrator.
 - Testing (UI): collect Playwright coverage from embedded editors.
 - Docs: show how to load the sample React extension and serve extension assets (#1088).
 

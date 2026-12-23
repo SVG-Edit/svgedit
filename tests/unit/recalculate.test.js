@@ -401,6 +401,21 @@ describe('recalculate', function () {
     assert.ok(cmd)
   })
 
+  it('recalculateDimensions() keeps the shape of a path turned by a matrix', () => {
+    setUp()
+
+    const path = document.createElementNS(NS.SVG, 'path')
+    path.setAttribute('d', 'M0 0 H40 V30 h-40 z')
+    path.setAttribute('transform', 'matrix(0,1,-1,0,50,0)')
+    svg.append(path)
+
+    const cmd = recalculate.recalculateDimensions(path)
+
+    assert.equal(path.getAttribute('d').trim(), 'M50,0 L50,40 L20,40 l0,-40 z')
+    assert.equal(path.hasAttribute('transform'), false)
+    assert.ok(cmd)
+  })
+
   it('recalculateDimensions() handles line with matrix transform', () => {
     setUp()
 

@@ -110,6 +110,27 @@ describe('Basic Module', function () {
   })
 
   describe('Import Module', function () {
+    it('keeps the active drawing and dimensions in sync with source history', function () {
+      const load = (w, h) => {
+        assert.ok(svgCanvas.setSvgString(`<svg xmlns="${svgns}" width="${w}" height="${h}"><rect width="10" height="10"/></svg>`))
+        return svgCanvas.getSvgContent()
+      }
+      const check = (expected, w, h) => {
+        const drawing = svgCanvas.getCurrentDrawing()
+        assert.ok(expected.isConnected)
+        assert.ok(svgCanvas.getSvgContent() === expected)
+        assert.ok(drawing.getSvgElem() === expected)
+        assert.ok(expected.contains(drawing.getCurrentLayer()))
+        assert.deepEqual([svgCanvas.contentW, svgCanvas.contentH], [w, h])
+      }
+      const first = load(220, 120)
+      const second = load(350, 160)
+      svgCanvas.undoMgr.undo()
+      check(first, 220, 120)
+      svgCanvas.undoMgr.redo()
+      check(second, 350, 160)
+    })
+
     it('Test setSvgString handles empty SVG', function () {
       const ok = svgCanvas.setSvgString(
         '<svg xmlns="' + svgns + '"></svg>'
