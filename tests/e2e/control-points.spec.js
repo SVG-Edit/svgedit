@@ -31,13 +31,15 @@ test.describe('Control points', () => {
     expect(d).not.toContain('NaN')
   })
 
-  test('smooth cubic segment outlines follow the painted curve after ungrouping', async ({ page }) => {
+  test('mixed relative and absolute cubic outlines follow the painted curve after ungrouping', async ({ page }) => {
     await setSvgSource(page, `<svg width="480" height="360" xmlns="http://www.w3.org/2000/svg">
       <g class="layer"><title>Layer 1</title><g id="group" transform="translate(25 15)">
-        <path id="wave" fill="red" d="m40 100 c0 -80 40 -80 40 0 s40 80 40 0 40 -80 40 0 v100 h-120z"/>
+        <path id="wave" fill="red" d="m40 100 c0 -80 40 -80 40 0 S120 180 120 100 s40 -80 40 0 v100 h-120z"/>
       </g></g>
     </svg>`)
     const path = page.locator('#wave')
+    // Loading a path normalizes both relative curve commands before node editing.
+    expect(await path.evaluate(el => [1, 2, 3].map(i => el.pathSegList.getItem(i).pathSegType))).toEqual([6, 16, 16])
     const screenPoint = (x, y) => path.evaluate((el, [x, y]) => {
       const p = new DOMPoint(x, y).matrixTransform(el.getScreenCTM())
       return { x: p.x, y: p.y }
@@ -74,5 +76,48 @@ test.describe('Control points', () => {
     // and the cubic that closes it. Neither curve supplies their first control.
     await expectOutlineMidpoint(page, 3, first)
     await expectOutlineMidpoint(page, 5, afterLine)
+  })
+
+  test('smooth cubic outlines refresh before releasing the pointer after changing the preceding segment', async ({ page }) => {
+    await setSvgSource(page, `<svg width="480" height="360" xmlns="http://www.w3.org/2000/svg">
+      <g class="layer"><title>Layer 1</title><path id="wave" fill="red"
+        d="M40 100 C40 20 80 20 80 100 S120 180 120 100 L120 200 L40 200Z"/>
+      </g></svg>`)
+    const path = page.locator('#wave')
+    const inside = await path.evaluate(el => {
+      const p = new DOMPoint(90, 185).matrixTransform(el.getScreenCTM())
+      return { x: p.x, y: p.y }
+    })
+    await page.mouse.dblclick(inside.x, inside.y)
+    await page.locator('#pathpointgrip_1').click({ force: true })
+    await page.locator('#seg_type select').selectOption('4')
+    expect(await path.evaluate(el => el.pathSegList.getItem(1).pathSegType)).toBe(4)
+
+    // A type edit changes S's implicit first control. The outline must match
+    // as soon as the next grip is pressed, not only after mouseup refreshes it.
+    const grip = await page.locator('#pathpointgrip_2').boundingBox()
+    await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2)
+    await page.mouse.down()
+    try {
+      const outline = page.locator('#segline_2')
+      await expect(outline).toBeVisible()
+      const expected = await path.evaluate(el => {
+        const m = el.getScreenCTM()
+        // The first segment is now a 40-unit straight line. Read the actual
+        // following S length by measuring the original path through that segment.
+        const scratch = document.createElementNS(el.namespaceURI, 'path')
+        scratch.setAttribute('d', 'M40 100 L80 100 S120 180 120 100')
+        const p = el.getPointAtLength(40 + (scratch.getTotalLength() - 40) / 2).matrixTransform(m)
+        return { x: p.x, y: p.y }
+      })
+      const actual = await outline.evaluate(el => {
+        const p = el.getPointAtLength(el.getTotalLength() / 2).matrixTransform(el.getScreenCTM())
+        return { x: p.x, y: p.y }
+      })
+      expect(actual.x).toBeCloseTo(expected.x, 0)
+      expect(actual.y).toBeCloseTo(expected.y, 0)
+    } finally {
+      await page.mouse.up()
+    }
   })
 })
