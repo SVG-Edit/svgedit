@@ -128,21 +128,23 @@ To support old browsers, you may need to use an older version of the package. Ho
 
 ## Sample extension based on React
 
-A sample React component was used to build a SVGEdit extension.
+The [React example](packages/react-test) adds a Hello World button to the
+editor. To try it in this checkout:
 
-To activate:
+1. From the repository root, run `npm ci` and `npm run build`. The build
+   produces `packages/react-test/dist/react-test.js`.
+2. In [the editor's startup page](src/editor/index.html), set the
+   `userExtensions` option before `svgEditor.init()`:
 
-- "npm run build" from the extension folder "src/editor/react-extensions/react-test" in order to create the bundle for the extension.
-- modify "index.html" to activate the extension as a `userExtensions`
+   ```js
+   userExtensions: [{ pathName: '/packages/react-test/dist/react-test.js' }]
+   ```
 
-```javascript
-svgEditor.setConfig({
-          allowInitialUserOverride: true,
-          extensions: [],
-          noDefaultExtensions: false,
-          userExtensions: ['./react-extensions/react-test/dist/react-test.js']
-        })
-```
+3. Run `npm start` and open <http://localhost:8000/src/editor/index.html>.
+   Select the new Hello World button in the left toolbar, then click the canvas.
+
+If you host an extension with its own images or data files, see
+[Serving extension assets](docs/tutorials/ExtensionDocs.md#serving-extension-assets).
 
 ## Further reading and more information
 

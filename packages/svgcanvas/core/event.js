@@ -9,7 +9,7 @@ import {
   preventClickDefault, setHref, getBBox
 } from './utilities.js'
 import {
-  convertAttrs
+  convertAttrs, convertToNum
 } from './units.js'
 import {
   transformPoint, hasMatrixTransform, getMatrix, snapToAngle, getTransformList
@@ -35,12 +35,20 @@ const previewResizeStroke = (canvas, target) => {
   canvas.resizeStroke?.cancel()
   if (!target.animate || !(target instanceof SVGGeometryElement)) return
   const style = getComputedStyle(target)
-  if (style.stroke === 'none' || style.vectorEffect !== 'none' || !style.strokeWidth.endsWith('px')) return
+  if (style.stroke === 'none' || style.vectorEffect !== 'none') return
+  // Percentage lengths use the viewport's normalized diagonal. The canvas
+  // converter uses the drawing viewport, so don't use it for nested viewports.
+  const widthValue = style.strokeWidth
+  let strokeWidth
+  if (widthValue.endsWith('px')) strokeWidth = parseFloat(widthValue)
+  else if (widthValue.endsWith('%') && target.viewportElement === canvas.getSvgContent()) {
+    strokeWidth = convertToNum('stroke-width', widthValue)
+  } else return
 
   const { a, b, c, d } = target.getScreenCTM()
   const scale = Math.hypot(a, b)
   if (Math.abs(scale - Math.hypot(c, d)) > 1e-6 || Math.abs(a * c + b * d) > 1e-6) return
-  const width = parseFloat(style.strokeWidth) * scale / canvas.getZoom()
+  const width = strokeWidth * scale / canvas.getZoom()
   const frame = zoom => ({ vectorEffect: 'non-scaling-stroke', strokeWidth: `${width * zoom}px` })
   const animation = target.animate(frame(canvas.getZoom()), { fill: 'forwards' })
   const controller = new AbortController()
