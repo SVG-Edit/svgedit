@@ -241,6 +241,49 @@ test.describe('Regression issues', () => {
     expect(Number(widthPx)).toBeGreaterThan(0)
   })
 
+  test('issue 462: a resize inside a scaled group follows the grip at zoom', async ({ page }) => {
+    await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
+      <g class="layer"><title>Layer 1</title>
+        <g transform="translate(30 20) scale(2 1.5)">
+          <rect id="box" x="50" y="50" width="60" height="40" fill="blue"/>
+        </g>
+      </g>
+    </svg>`)
+    await page.evaluate(() => {
+      const editor = window.svgEditor
+      editor.setConfig({ gridSnapping: false })
+      editor.svgCanvas.setZoom(1.5)
+      editor.updateCanvas(true)
+    })
+
+    const box = page.locator('#box')
+    await box.dblclick()
+    await box.click()
+    expect(await box.evaluate(el => window.svgEditor.svgCanvas.getCurrentGroup() === el.parentElement)).toBe(true)
+    const before = await box.boundingBox()
+    const grip = await page.locator('#selectorGrip_resize_se').boundingBox()
+    const x = grip.x + grip.width / 2
+    const y = grip.y + grip.height / 2
+    const check = async (dx, dy) => {
+      const bounds = await box.boundingBox()
+      expect(bounds.x).toBeCloseTo(before.x, 0)
+      expect(bounds.y).toBeCloseTo(before.y, 0)
+      expect(bounds.width).toBeCloseTo(before.width + dx, 0)
+      expect(bounds.height).toBeCloseTo(before.height + dy, 0)
+    }
+
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + 60, y + 30, { steps: 4 })
+    await check(60, 30)
+    await page.mouse.up()
+    await check(60, 30)
+    await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.undo())
+    await check(0, 0)
+    await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.redo())
+    await check(60, 30)
+  })
+
   test('issue 462: dragging inside a transformed group follows the pointer', async ({ page }) => {
     await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
       <g class="layer">

@@ -303,6 +303,17 @@ const mouseMoveEvent = (evt) => {
         width = snapToGrid(width)
       }
 
+      // The grip moves in drawing units, but an untransformed child's box is
+      // in group units. Only divide when the axes still point the same way.
+      const groupCTM = svgCanvas.getCurrentGroup?.()?.getScreenCTM()
+      if (groupCTM && !svgCanvas.getStartTransform()) {
+        const { a, b, c, d } = svgCanvas.getrootSctm().multiply(groupCTM)
+        if (b === 0 && c === 0 && a > 0 && d > 0) {
+          dx /= a
+          dy /= d
+        }
+      }
+
       // if rotated, adjust the dx,dy values
       angle = getRotationAngle(selected)
       if (angle) {
