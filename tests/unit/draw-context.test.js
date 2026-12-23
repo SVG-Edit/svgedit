@@ -55,6 +55,19 @@ describe('draw context', () => {
     expect(calls.length).toBe(0)
   })
 
+  it('reports leaving a group with no siblings exactly once', () => {
+    sibling.remove()
+    draw.setContext(editGroup)
+    draw.leaveContext()
+    draw.leaveContext()
+
+    expect(currentGroup).toBe(null)
+    expect(calls).toStrictEqual([
+      { event: 'contextset', arg: editGroup },
+      { event: 'contextset', arg: null }
+    ])
+  })
+
   it('handles non-numeric opacity and restores it', () => {
     draw.setContext(editGroup)
 

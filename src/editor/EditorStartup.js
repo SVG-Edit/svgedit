@@ -405,13 +405,14 @@ class EditorStartup {
       if (e.target.matches('button, select, input:not(#text), se-spin-input')) {
         inp = e.composedPath()[0]
         this.uiContext = 'toolbars'
-        this.workarea.addEventListener('mousedown', unfocus)
+        // Commit to the original selection before the canvas handles the press.
+        this.workarea.addEventListener('mousedown', unfocus, true)
       }
     }, true)
     this.$svgEditor.addEventListener('blur', (e) => {
       if (e.composedPath()[0] === inp) {
         this.uiContext = 'canvas'
-        this.workarea.removeEventListener('mousedown', unfocus)
+        this.workarea.removeEventListener('mousedown', unfocus, true)
         inp = undefined
         // Go back to selecting text if in textedit mode
         if (this.svgCanvas.getMode() === 'textedit') {

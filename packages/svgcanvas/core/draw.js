@@ -1106,6 +1106,8 @@ export const leaveContext = () => {
       dataStorage.remove(elem, 'orig_opac')
     }
     disabledElems = []
+  }
+  if (len || svgCanvas.getCurrentGroup()) {
     svgCanvas.clearSelection(true)
     svgCanvas.call('contextset', null)
   }

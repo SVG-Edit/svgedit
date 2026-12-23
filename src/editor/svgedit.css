@@ -48,6 +48,8 @@
 }
 
 #svgroot {
+  /* Keep single-pointer drawing gestures on the canvas. */
+  touch-action: pinch-zoom;
   user-select: none;
   position: absolute;
   top: 0;
@@ -123,6 +125,12 @@ hr {
   display: flex;
   justify-content: center;
   align-items: center;
+}
+
+#objectsLabel, #objectlist {
+  display: block;
+  width: 132px;
+  margin-top: 4px;
 }
 
 #layerlist {

@@ -356,7 +356,9 @@ export const walkTreePost = (elem, cbFn) => {
  * @returns {string|null} String with just the URL, like "someFile.svg#foo"
  */
 export const getUrlFromAttr = (attrVal) => {
-  if (!attrVal?.startsWith('url(')) return null
+  // CSS function names are case-insensitive
+  const head = attrVal?.slice(0, 5).toLowerCase()
+  if (!head?.startsWith('url(')) return null
 
   const patterns = [
     { start: 'url("', end: '"', offset: 5 },
@@ -365,7 +367,7 @@ export const getUrlFromAttr = (attrVal) => {
   ]
 
   for (const { start, end, offset } of patterns) {
-    if (attrVal.startsWith(start)) {
+    if (head.startsWith(start)) {
       const endIndex = attrVal.indexOf(end, offset + 1)
       return endIndex > 0 ? attrVal.substring(offset, endIndex) : null
     }
@@ -947,9 +949,11 @@ export const getBBoxWithTransform = (
   if (!bb) return null
 
   const transformAttr = elem.getAttribute?.('transform') ?? ''
-  const hasMatrixAttr = transformAttr.includes('matrix(')
-  if (transformAttr.includes('rotate(') && !hasMatrixAttr) {
-    const nums = transformAttr.match(/-?\d*\.?\d+/g)?.map(Number) || []
+  // A rotation about a point can be handled directly. For a list of
+  // transforms, preserve the order by using the composed matrix below.
+  const rotation = transformAttr.match(/^\s*rotate\s*\(([^()]*)\)\s*$/)
+  if (rotation) {
+    const nums = rotation[1].match(/-?\d*\.?\d+(?:e[+-]?\d+)?/gi)?.map(Number) || []
     const [angle = 0, cx = 0, cy = 0] = nums
     const rad = angle * Math.PI / 180
     const cos = Math.cos(rad)
@@ -985,18 +989,11 @@ export const getBBoxWithTransform = (
       })
       const xs = rotatedPts.map(p => p.x)
       const ys = rotatedPts.map(p => p.y)
-      let rotatedBBox = {
+      const rotatedBBox = {
         x: Math.min(...xs),
         y: Math.min(...ys),
         width: Math.max(...xs) - Math.min(...xs),
         height: Math.max(...ys) - Math.min(...ys)
-      }
-      const matrixMatch = transformAttr.match(/matrix\(([^)]+)\)/)
-      if (matrixMatch) {
-        const vals = matrixMatch[1].split(/[,\s]+/).filter(Boolean).map(Number)
-        const e = vals[4] ?? 0
-        const f = vals[5] ?? 0
-        rotatedBBox = { ...rotatedBBox, x: rotatedBBox.x + e, y: rotatedBBox.y + f }
       }
       const isRightAngle = Math.abs(angle % 90) < 0.001
       if (tag !== 'path' && isRightAngle && typeof addSVGElementsFromJson === 'function') {

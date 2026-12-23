@@ -725,6 +725,7 @@ class SvgCanvas {
 
   setZoom (value) {
     this.zoom = value
+    this.resizeStroke?.setZoom(value)
   }
 
   getImportIds (key) {
@@ -877,6 +878,7 @@ class SvgCanvas {
   clear () {
     this.call('beforeClear')
     this.pathActions.clear()
+    if (this.getCurrentGroup()) this.leaveContext()
     this.clearSelection()
     // clear the svgcontent node
     this.clearSvgContentElement()

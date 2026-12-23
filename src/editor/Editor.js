@@ -664,6 +664,7 @@ class Editor extends EditorStartup {
    * @returns {void}
    */
   selectedChanged (win, elems) {
+    this.layersPanel.syncObjectSelection()
     const mode = this.svgCanvas.getMode()
     if (mode === 'select') {
       this.leftPanel.clickSelect()
@@ -737,6 +738,7 @@ class Editor extends EditorStartup {
    * @returns {void}
    */
   elementChanged (win, elems) {
+    this.layersPanel.populateObjects()
     const mode = this.svgCanvas.getMode()
     if (mode === 'select') {
       this.leftPanel.clickSelect()
@@ -890,6 +892,7 @@ class Editor extends EditorStartup {
    * @returns {void}
    */
   contextChanged (win, context) {
+    this.layersPanel.populateObjects(context)
     let linkStr = ''
     if (context) {
       let str = ''

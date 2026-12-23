@@ -1,12 +1,23 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
+- Fix (connector): preview new connectors and keep them attached to their shapes during grid-snapped drags.
+- Fix: finish pending toolbar edits before a canvas click changes the selection.
+- Fix: use the displayed image when both href and xlink:href are set during raster export.
 - Fix: keep nested SVG artwork in symbols when saving or viewing SVG source.
+- Fix: include translations in bounding boxes when a rotation is also present.
 - Fix: keep group contents intact when pressing Shift+Tab from the group label.
+- Fix: keep the correct page and import sizes when a viewBox contains leading spaces or tabs.
 - Fix: importing distinct SVG files keeps each drawing's own shapes and styles.
+- Fix: restore the original dash pattern when undoing a solid stroke applied with the Eyedropper.
+- Fix: draw on the new layer after choosing New Image while editing a group.
 - Fix: the published SVG Canvas TypeScript declarations include `importSvgString`.
+- Fix: prevent browser panning during pen drags on the drawing canvas.
+- Fix: save and undo new shapes immediately without including the editor's fade in the drawing.
 - Localization: clarify Hindi file prompts and translate clipboard conflict choices.
+- Fix: opening an SVG applies inline styles as browsers do, so repeated or `!important` declarations keep the right color.
 - Docs: show how to configure the editor before initialization (#833)
+- Fix: keep drop shadows, lighting, blend modes and other filter settings when opening and saving SVG files.
 - Testing (UI): collect Playwright coverage from embedded editors.
 
 ## 7.5.0

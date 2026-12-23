@@ -41,6 +41,8 @@ const {
   BatchCommand
 } = history
 
+const opacityAttributes = new Set(['opacity', 'fill-opacity', 'stroke-opacity', 'stop-opacity', 'flood-opacity'])
+
 let svgCanvas = null
 
 /**
@@ -274,8 +276,8 @@ const svgToString = (elem, indent) => {
           if (attr.localName === 'd') {
             attrVal = svgCanvas.pathActions.convertPath(elem, true)
           }
-          // Properly parse attribute value if it is a number!
-          if (!isNaN(attrVal) && !isNaN(parseFloat(attrVal))) {
+          // Rounding opacity like a coordinate can turn a visible shape transparent.
+          if (!opacityAttributes.has(attr.localName) && !isNaN(attrVal) && !isNaN(parseFloat(attrVal))) {
             attrVal = shortFloat(attrVal)
           } else if (unitRe.test(attrVal)) {
             attrVal = shortFloat(attrVal) + unit
@@ -544,7 +546,7 @@ const setSvgString = (xmlString, preventUndo) => {
     // determine proper size
     if (content.getAttribute('viewBox')) {
       const viBox = content.getAttribute('viewBox')
-      const vb = viBox.split(/[ ,]+/)
+      const vb = viBox.trim().split(/[\s,]+/)
       const vbWidth = Number(vb[2])
       const vbHeight = Number(vb[3])
       if (Number.isFinite(vbWidth)) {
@@ -689,7 +691,7 @@ const importSvgString = (xmlString, preserveDimension, doNotUseExisting, centerO
       const innerh = convertToNum('height', svg.getAttribute('height'))
       const innervb = svg.getAttribute('viewBox')
       // if no explicit viewbox, create one out of the width and height
-      const vb = innervb ? innervb.split(/[ ,]+/) : [0, 0, innerw, innerh]
+      const vb = innervb ? innervb.trim().split(/[\s,]+/) : [0, 0, innerw, innerh]
       for (j = 0; j < 4; ++j) {
         vb[j] = Number(vb[j])
       }
@@ -904,7 +906,7 @@ const getIssues = () => {
 const convertImagesToBase64 = async svgElement => {
   const imageElements = svgElement.querySelectorAll('image')
   const promises = Array.from(imageElements).map(async img => {
-    const href = img.getAttribute('xlink:href') || img.getAttribute('href')
+    const href = getHref(img)
     if (href && !href.startsWith('data:')) {
       try {
         const response = await fetch(href)

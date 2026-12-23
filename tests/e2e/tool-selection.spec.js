@@ -6,6 +6,19 @@ test.describe('Tool selection', () => {
     await visitAndApproveStorage(page)
   })
 
+  test('canvas drags draw without handing panning to the browser', async ({ page }) => {
+    await page.locator('#tools_rect').click()
+    const canvas = page.locator('#svgroot')
+    await expect(canvas).toHaveCSS('touch-action', 'pinch-zoom')
+    await expect(page.locator('#workarea')).toHaveCSS('touch-action', 'auto')
+    const box = await page.locator('#canvasBackground').boundingBox()
+    await page.mouse.move(box.x + 100, box.y + 100)
+    await page.mouse.down()
+    await page.mouse.move(box.x + 160, box.y + 140)
+    await page.mouse.up()
+    await expect(page.locator('#svgcontent g rect')).toHaveCount(1)
+  })
+
   test('clicking the canvas blurs a dynamically added spin input', async ({ page }) => {
     await page.locator('.svg_editor').evaluate((editor) => {
       const spinInput = document.createElement('se-spin-input')
@@ -76,4 +89,22 @@ test.describe('Tool selection', () => {
     await rectTool.click()
     await expect(rectTool).toHaveAttribute('pressed', /./)
   })
+})
+
+test('disabled stroke tools explain how to restore a stroke from the palette', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  const palette = page.locator('#palette #js-se-palette')
+  const tools = ['#tool_line', '#tool_fhpath'].map(id => page.locator(id))
+  const titles = await Promise.all(tools.map(tool => tool.locator('div').getAttribute('title')))
+  await palette.locator('[data-rgb="none"]').click({ modifiers: ['Shift'] })
+  for (const tool of tools) {
+    await expect(tool).toHaveAttribute('disabled', 'true')
+    await expect(tool.locator('div')).toHaveAttribute('title', /shift-click to change stroke color/i)
+  }
+
+  await palette.locator('[data-rgb="#ff0000"]').click({ modifiers: ['Shift'] })
+  for (const [index, tool] of tools.entries()) {
+    await expect(tool).not.toHaveAttribute('disabled')
+    await expect(tool.locator('div')).toHaveAttribute('title', titles[index])
+  }
 })
