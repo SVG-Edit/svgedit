@@ -12,7 +12,7 @@ import {
   convertAttrs, convertToNum
 } from './units.js'
 import {
-  transformPoint, hasMatrixTransform, getMatrix, snapToAngle, getTransformList
+  transformPoint, hasMatrixTransform, getMatrix, snapToAngle, getTransformList, NEAR_ZERO
 } from './math.js'
 import { withStartTransform } from './recalculate.js'
 import * as draw from './draw.js'
@@ -28,6 +28,19 @@ const {
 
 let svgCanvas = null
 let moveSelectionThresholdReached = false
+
+// Only an untransformed child can use its parent's axes for the grip delta.
+// Capture them before adding the temporary resize transforms. A link wrapper
+// may contribute its own scale between the edited group and the child.
+const getGroupResizeScale = (canvas, target) => {
+  if (!canvas.getCurrentGroup?.() || canvas.getStartTransform()) return null
+  const { transform, translate, rotate, scale } = getComputedStyle(target)
+  if ([transform, translate, rotate, scale].some(value => value && value !== 'none')) return null
+  const parentCTM = target.parentElement.getScreenCTM()
+  if (!parentCTM) return null
+  const m = canvas.getrootSctm().multiply(parentCTM)
+  return m.a > 0 && m.d > 0 && Math.abs(m.b) <= NEAR_ZERO * m.a && Math.abs(m.c) <= NEAR_ZERO * m.d ? m : null
+}
 
 // Keep the temporary resize transform out of the stroke without editing SVG
 // attributes. A single width can represent uniform scale, but not skew.
@@ -309,6 +322,11 @@ const mouseMoveEvent = (evt) => {
         dy = snapToGrid(dy)
         height = snapToGrid(height)
         width = snapToGrid(width)
+      }
+
+      if (svgCanvas.groupResizeScale) {
+        dx /= svgCanvas.groupResizeScale.a
+        dy /= svgCanvas.groupResizeScale.d
       }
 
       // if rotated, adjust the dx,dy values
@@ -1056,6 +1074,7 @@ const mouseUpEvent = (evt) => {
     }
     svgCanvas.call('changed', [element])
   }
+  svgCanvas.groupResizeScale = null
   svgCanvas.setStartTransform(null)
 }
 
@@ -1261,6 +1280,7 @@ const mouseDownEvent = (evt) => {
       }
       svgCanvas.setInitBbox(bb)
 
+      svgCanvas.groupResizeScale = getGroupResizeScale(svgCanvas, mouseTarget)
       previewResizeStroke(svgCanvas, mouseTarget)
 
       // append three dummy transforms to the tlist so that
