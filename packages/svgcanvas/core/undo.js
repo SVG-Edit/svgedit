@@ -49,6 +49,14 @@ export const getUndoManager = () => {
       } else if (eventType === EventTypes.AFTER_APPLY || eventType === EventTypes.AFTER_UNAPPLY) {
         const cmdType = cmd.type()
         const isApply = (eventType === EventTypes.AFTER_APPLY)
+        // Rebind the canvas before change listeners inspect the restored root.
+        if (cmd.sourceState && cmd.elem.parentNode === svgCanvas.getSvgRoot()) {
+          const { drawing, width, height } = cmd.sourceState
+          svgCanvas.setSvgContent(cmd.elem)
+          svgCanvas.current_drawing_ = drawing
+          svgCanvas.contentW = width
+          svgCanvas.contentH = height
+        }
         if (cmdType === 'ChangeElementCommand' && cmd.elem === svgCanvas.getSvgContent()) {
           const values = isApply ? cmd.newValues : cmd.oldValues
           if (values.width !== null && values.width !== undefined && values.width !== '') {
