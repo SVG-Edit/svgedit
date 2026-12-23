@@ -60,8 +60,8 @@ export const init = (canvas) => {
   svgCanvas.addToSelection = addToSelectionMethod
   svgCanvas.getIntersectionList = getIntersectionListMethod
   canvas.runExtensions = createRunExtensions(canvas)
-  svgCanvas.groupSvgElem = groupSvgElem
-  svgCanvas.prepareSvg = prepareSvg
+  canvas.groupSvgElem = createGroupSvgElem(canvas)
+  canvas.prepareSvg = createPrepareSvg(canvas)
   svgCanvas.recalculateAllSelectedDimensions = recalculateAllSelectedDimensions
   svgCanvas.setRotationAngle = setRotationAngle
 }
@@ -73,19 +73,21 @@ export const init = (canvas) => {
  * @type {module:draw.DrawCanvasInit#clearSelection|module:path.EditorContext#clearSelection}
  * @fires module:selection.SvgCanvas#event:selected
  */
-const clearSelectionMethod = (noCall) => {
-  const selectedElements = svgCanvas.getSelectedElements()
+// Document loads and history replay supply their owner explicitly. Keep
+// ordinary selection changes paired with addToSelection on the active canvas.
+const clearSelectionMethod = (noCall, canvas = svgCanvas) => {
+  const selectedElements = canvas.getSelectedElements()
   selectedElements.forEach((elem) => {
     if (!elem) {
       return
     }
 
-    svgCanvas.selectorManager.releaseSelector(elem)
+    canvas.selectorManager.releaseSelector(elem)
   })
-  svgCanvas?.setEmptySelectedElements()
+  canvas?.setEmptySelectedElements()
 
   if (!noCall) {
-    svgCanvas.call('selected', svgCanvas.getSelectedElements())
+    canvas.call('selected', canvas.getSelectedElements())
   }
 }
 
@@ -95,8 +97,8 @@ const clearSelectionMethod = (noCall) => {
  * @type {module:path.EditorContext#addToSelection}
  * @fires module:selection.SvgCanvas#event:selected
  */
-const addToSelectionMethod = (elemsToAdd, showGrips) => {
-  const selectedElements = svgCanvas.getSelectedElements()
+const addToSelectionMethod = (elemsToAdd, showGrips, canvas = svgCanvas) => {
+  const selectedElements = canvas.getSelectedElements()
   if (!elemsToAdd.length) {
     return
   }
@@ -145,7 +147,7 @@ const addToSelectionMethod = (elemsToAdd, showGrips) => {
       // only the first selectedBBoxes element is ever used in the codebase these days
       // if (j === 0) selectedBBoxes[0] = utilsGetBBox(elem);
       firstNull++
-      const sel = svgCanvas.selectorManager.requestSelector(elem, bboxes.get(elem))
+      const sel = canvas.selectorManager.requestSelector(elem, bboxes.get(elem))
 
       if (selectedElements.length > 1) {
         sel.showGrips(false)
@@ -155,10 +157,10 @@ const addToSelectionMethod = (elemsToAdd, showGrips) => {
   if (!selectedElements.length) {
     return
   }
-  svgCanvas.call('selected', selectedElements)
+  canvas.call('selected', selectedElements)
 
   if (selectedElements.length === 1) {
-    svgCanvas.selectorManager
+    canvas.selectorManager
       .requestSelector(selectedElements[0])
       .showGrips(showGrips)
   }
@@ -396,13 +398,13 @@ const getIntersectionListMethod = (rect) => {
  * @param {Element} elem - SVG element to wrap
  * @returns {void}
  */
-const groupSvgElem = (elem) => {
-  const dataStorage = svgCanvas.getDataStorage()
+const createGroupSvgElem = canvas => (elem) => {
+  const dataStorage = canvas.getDataStorage()
   const g = document.createElementNS(NS.SVG, 'g')
   elem.replaceWith(g)
   g.appendChild(elem)
   dataStorage.put(g, 'gsvg', elem)
-  g.id = svgCanvas.getNextId()
+  g.id = canvas.getNextId()
 }
 
 /**
@@ -411,15 +413,15 @@ const groupSvgElem = (elem) => {
  * @param {XMLDocument} newDoc - The SVG DOM document
  * @returns {void}
  */
-const prepareSvg = (newDoc) => {
-  svgCanvas.sanitizeSvg(newDoc.documentElement)
+const createPrepareSvg = canvas => (newDoc) => {
+  canvas.sanitizeSvg(newDoc.documentElement)
 
   // convert paths into absolute commands
   const paths = [...newDoc.getElementsByTagNameNS(NS.SVG, 'path')]
   paths.forEach((path) => {
-    const convertedPath = svgCanvas.pathActions.convertPath(path)
+    const convertedPath = canvas.pathActions.convertPath(path, false, canvas.getRoundDigits())
     path.setAttribute('d', convertedPath)
-    svgCanvas.pathActions.fixEnd(path)
+    canvas.pathActions.fixEnd(path)
   })
 }
 

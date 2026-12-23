@@ -30,10 +30,10 @@ let svgCanvas = null
 */
 export const init = (canvas) => {
   svgCanvas = canvas
-  canvas.undoMgr = getUndoManager()
+  canvas.undoMgr = getUndoManager(canvas)
 }
 
-export const getUndoManager = () => {
+export const getUndoManager = (canvas = svgCanvas) => {
   return new UndoManager({
     /**
      * @param {string} eventType One of the HistoryEvent types
@@ -45,64 +45,64 @@ export const getUndoManager = () => {
       const EventTypes = HistoryEventTypes
       // TODO: handle setBlurOffsets.
       if (eventType === EventTypes.BEFORE_UNAPPLY || eventType === EventTypes.BEFORE_APPLY) {
-        svgCanvas.clearSelection()
+        canvas.clearSelection(false, canvas)
       } else if (eventType === EventTypes.AFTER_APPLY || eventType === EventTypes.AFTER_UNAPPLY) {
         const cmdType = cmd.type()
         const isApply = (eventType === EventTypes.AFTER_APPLY)
         // Rebind the canvas before change listeners inspect the restored root.
-        if (cmd.sourceState && cmd.elem.parentNode === svgCanvas.getSvgRoot()) {
+        if (cmd.sourceState && cmd.elem.parentNode === canvas.getSvgRoot()) {
           const { drawing, width, height } = cmd.sourceState
-          svgCanvas.setSvgContent(cmd.elem)
-          svgCanvas.current_drawing_ = drawing
-          svgCanvas.contentW = width
-          svgCanvas.contentH = height
+          canvas.setSvgContent(cmd.elem)
+          canvas.current_drawing_ = drawing
+          canvas.contentW = width
+          canvas.contentH = height
         }
-        if (cmdType === 'ChangeElementCommand' && cmd.elem === svgCanvas.getSvgContent()) {
+        if (cmdType === 'ChangeElementCommand' && cmd.elem === canvas.getSvgContent()) {
           const values = isApply ? cmd.newValues : cmd.oldValues
           if (values.width !== null && values.width !== undefined && values.width !== '') {
             const newContentW = Number(values.width)
             if (Number.isFinite(newContentW) && newContentW > 0) {
-              svgCanvas.contentW = newContentW
+              canvas.contentW = newContentW
             }
           }
           if (values.height !== null && values.height !== undefined && values.height !== '') {
             const newContentH = Number(values.height)
             if (Number.isFinite(newContentH) && newContentH > 0) {
-              svgCanvas.contentH = newContentH
+              canvas.contentH = newContentH
             }
           }
         }
         const elems = cmd.elements()
         // An element can refer to a gradient or filter that saving took out in
         // the meantime. Anything that reacts to the change may look for it.
-        elems.filter(elem => elem.isConnected).forEach(elem => svgCanvas.restoreRefElements(elem))
-        svgCanvas.pathActions.clear()
-        svgCanvas.call('changed', elems)
+        elems.filter(elem => elem.isConnected).forEach(elem => canvas.restoreRefElements(elem))
+        if (canvas === svgCanvas) canvas.pathActions.clear()
+        canvas.call('changed', elems)
         if (cmdType === 'BatchCommand' && cmd.refreshUseData) {
-          svgCanvas.setUseData(svgCanvas.getSvgContent())
+          canvas.setUseData(canvas.getSvgContent())
         } else if (cmdType === 'MoveElementCommand') {
           const parent = isApply ? cmd.newParent : cmd.oldParent
-          if (parent === svgCanvas.getSvgContent()) {
-            draw.identifyLayers()
+          if (parent === canvas.getSvgContent()) {
+            draw.identifyLayers(canvas)
           }
         } else if (cmdType === 'InsertElementCommand' || cmdType === 'RemoveElementCommand') {
-          if (cmd.parent === svgCanvas.getSvgContent()) {
-            draw.identifyLayers()
+          if (cmd.parent === canvas.getSvgContent()) {
+            draw.identifyLayers(canvas)
           }
           if (cmd.elem?.tagName === 'use') {
-            svgCanvas.setUseData(cmd.elem)
+            canvas.setUseData(cmd.elem)
           }
         } else if (cmdType === 'ChangeElementCommand') {
           // if we are changing layer names, re-identify all layers
           if (cmd.elem.tagName === 'title' &&
-            cmd.elem.parentNode.parentNode === svgCanvas.getSvgContent()
+            cmd.elem.parentNode.parentNode === canvas.getSvgContent()
           ) {
-            draw.identifyLayers()
+            draw.identifyLayers(canvas)
           }
           const values = isApply ? cmd.newValues : cmd.oldValues
           // If stdDeviation was changed, update the blur.
           if (values.stdDeviation) {
-            svgCanvas.setBlurOffsets(cmd.elem.parentNode, values.stdDeviation)
+            canvas.setBlurOffsets(cmd.elem.parentNode, values.stdDeviation)
           }
           if (cmd.elem.tagName === 'text') {
             const [dx, dy] = [cmd.newValues.x - cmd.oldValues.x,

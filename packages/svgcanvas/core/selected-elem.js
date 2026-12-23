@@ -59,7 +59,7 @@ export const init = canvas => {
   svgCanvas.moveUpDownSelected = moveUpDownSelected // Moves the select element up or down the stack, based on the visibly
   svgCanvas.moveSelectedElements = moveSelectedElements // Moves selected elements on the X/Y axis.
   svgCanvas.cloneSelectedElements = cloneSelectedElements // Create deep DOM copies (clones) of all selected elements and move them slightly
-  svgCanvas.alignSelectedElements = alignSelectedElements // Aligns selected elements.
+  canvas.alignSelectedElements = alignSelectedElements.bind(null, canvas) // Aligns selected elements.
   canvas.updateCanvas = createUpdateCanvas(canvas)
   svgCanvas.cycleElement = cycleElement // Select the next/previous element within the current layer.
   svgCanvas.deleteSelectedElements = deleteSelectedElements // Removes all selected elements from the DOM and adds the change to the history
@@ -198,7 +198,9 @@ const moveUpDownSelected = dir => {
  * @returns {BatchCommand|void} Batch command for the move
  */
 
-const moveSelectedElements = (dx, dy, undoable = true) => {
+const moveSelectedElements = (dx, dy, undoable = true) => moveOnCanvas(svgCanvas, dx, dy, undoable)
+
+const moveOnCanvas = (svgCanvas, dx, dy, undoable) => {
   const selectedElements = svgCanvas.getSelectedElements()
   const zoom = svgCanvas.getZoom()
   // if undoable is not sent, default to true
@@ -340,7 +342,7 @@ const cloneSelectedElements = (x, y) => {
  * @returns {Command|undefined} The batch command describing the move, or `undefined`
  * if nothing moved
  */
-const alignSelectedElements = (type, relativeTo, undoable = true) => {
+const alignSelectedElements = (svgCanvas, type, relativeTo, undoable = true) => {
   const selectedElements = svgCanvas.getSelectedElements()
   const bboxes = [] // angles = [];
   const len = selectedElements.length
@@ -415,7 +417,7 @@ const alignSelectedElements = (type, relativeTo, undoable = true) => {
     [dx, dy] = _getNormalDistances(type, selectedElements, bboxes, minx, maxx, miny, maxy)
   }
 
-  return moveSelectedElements(dx, dy, undoable)
+  return moveOnCanvas(svgCanvas, dx, dy, undoable)
 }
 
 /**

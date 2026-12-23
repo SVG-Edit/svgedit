@@ -196,3 +196,140 @@ test('saving a newer canvas keeps the selected path point on the first one', asy
   })
   expect(result).toEqual({ before: [1], attached: [1], detached: [1], unchanged: true })
 })
+
+test('loading an earlier canvas keeps its references and history separate', async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const drawing = (width, color) => `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="80">
+      <defs><rect id="tile" width="30" height="30" fill="${color}"/></defs>
+      <use href="#tile"/>
+    </svg>`
+    const a = window.makeCanvas('a', [160, 80])
+    a.setSvgString(drawing(160, 'red'))
+    a.selectOnly([a.getSvgContent().querySelector('use')], true)
+    const b = window.makeCanvas('b', [90, 80])
+    b.setSvgString(drawing(90, 'blue'))
+    const tile = b.getSvgContent().querySelector('use')
+    b.selectOnly([tile], true)
+    const other = b.getSvgRoot().outerHTML
+    const events = []
+    a.bind('sourcechanged', () => events.push('a'))
+    b.bind('sourcechanged', () => events.push('b'))
+    const read = () => {
+      const content = a.getSvgContent()
+      const ref = a.getDataStorage().get(content.querySelector('use'), 'ref')
+      return [
+        a.getResolution().w, ref?.getAttribute('fill'), content.contains(ref) && a.getElement('tile') === ref,
+        a.undoMgr.getUndoStackSize(), b.undoMgr.getUndoStackSize(),
+        !a.getSelectedElements().length && b.getSelectedElements()[0] === tile && b.getSvgRoot().outerHTML === other
+      ]
+    }
+    const loaded = a.setSvgString(drawing(230, 'green'))
+    const changed = read()
+    a.undoMgr.undo()
+    const undone = read()
+    a.undoMgr.redo()
+    return { loaded, events, changed, undone, redone: read() }
+  })
+  const changed = [230, 'green', true, 2, 1, true]
+  expect(result).toEqual({
+    loaded: true, events: ['a'], changed, undone: [160, 'red', true, 1, 1, true], redone: changed
+  })
+})
+
+test('opening a new document only resets the requested canvas', async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const drawing = id => `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="80">
+      <path id="${id}" d="M10,10 L30,10"/>
+    </svg>`
+    const a = window.makeCanvas('a', [160, 80])
+    a.setSvgString(drawing('old'))
+    a.pathActions.toEditMode(a.getSvgContent().querySelector('path'))
+    const b = window.makeCanvas('b', [90, 80])
+    b.setSvgString(drawing('other'))
+    b.pathActions.toEditMode(b.getSvgContent().querySelector('path'))
+    const other = b.getSvgRoot().outerHTML
+    const original = a.getSvgContent()
+    const open = () => a.setSvgString(drawing('new'), { resetDocument: true })
+    const convert = a.convertGradients
+    a.convertGradients = () => { throw new Error('Failed to process the new drawing') }
+    const failed = [open(), a.getSvgContent() === original, a.undoMgr.getUndoStackSize(), a.getCurrentMode()]
+    a.convertGradients = convert
+    const loaded = open()
+    const cleared = a.getCurrentMode() === 'select' && !a.getSvgRoot().querySelector('#pathpointgrip_container')
+    const read = () => [
+      a.getSvgContent().querySelector('path')?.id || null,
+      b.getCurrentMode(), b.getSvgRoot().outerHTML === other
+    ]
+    const changed = read()
+    a.undoMgr.undo()
+    const undone = read()
+    a.undoMgr.redo()
+    return { failed, loaded, cleared, changed, undone, redone: read() }
+  })
+  const changed = ['new', 'pathedit', true]
+  expect(result).toEqual({
+    failed: [false, true, 1, 'pathedit'],
+    loaded: true,
+    cleared: true,
+    changed,
+    undone: [null, 'pathedit', true],
+    redone: changed
+  })
+})
+
+test('percentage dimensions use the loading canvas’s precision without adding paths to the other canvas', async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const a = window.makeCanvas('a', [160, 80])
+    a.setSvgOption('round_digits', 3)
+    const b = window.makeCanvas('b', [90, 80])
+    b.setSvgOption('round_digits', 0)
+    const other = b.getSvgRoot().outerHTML
+    const loaded = a.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%">
+      <rect width="20.375" height="10.5" transform="rotate(90 20 20)"/>
+    </svg>`)
+    return [loaded, a.getResolution(), b.getSvgRoot().outerHTML === other]
+  })
+  expect(result).toEqual([true, { w: 40, h: 20.375, zoom: 1 }, true])
+})
+
+test('import and its history belong to the requested canvas', async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const a = window.makeCanvas('a', [160, 100])
+    const b = window.makeCanvas('b', [90, 80])
+    const other = b.getSvgRoot().outerHTML
+    const read = () => [!!a.getSvgContent().querySelector('use'), !!a.getSvgContent().querySelector('symbol'),
+      a.undoMgr.getUndoStackSize(), b.undoMgr.getUndoStackSize(), b.getSvgRoot().outerHTML === other]
+    const xml = '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%"><rect width="40" height="20"/></svg>'
+    const use = a.importSvgString(xml, false, false, true)
+    const scale = Number(a.getImportIds(xml).xform.match(/scale\(([^)]+)\)/)[1])
+    const selected = a.getSelectedElements()[0] === use && !b.getSelectedElements().length
+    const imported = read()
+    a.undoMgr.undo()
+    const undone = read()
+    a.undoMgr.redo()
+    return [scale, selected, imported, undone, read()]
+  })
+  const imported = [true, true, 1, 0, true]
+  expect(result).toEqual([100 / 3 / 160, true, imported, [false, false, 0, 0, true], imported])
+})
+
+for (const event of ['beforeClear', 'sourcechanged', 'afterClear']) {
+  test('Open stays consistent when ' + event + ' throws', async ({ page }) => {
+    const state = await page.evaluate(event => {
+      const canvas = window.makeCanvas('a', [160, 100])
+      const drawing = id => `<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect id="${id}" width="40" height="20"/></svg>`
+      canvas.setSvgString(drawing('old'))
+      canvas.selectOnly([canvas.getSvgContent().querySelector('rect')])
+      let destination = 'old'
+      canvas.bind('afterClear', () => {
+        destination = 'new'
+        if (event === 'afterClear') throw new Error(event)
+      })
+      if (event !== 'afterClear') canvas.bind(event, () => { throw new Error(event) })
+      const loaded = canvas.setSvgString(drawing('new'), { resetDocument: true })
+      return [loaded, canvas.getSvgContent().querySelector('rect').id,
+        canvas.getSelectedElements().map(el => el.id), destination]
+    }, event)
+    expect(state).toEqual(event === 'beforeClear' ? [false, 'old', ['old'], 'old'] : [true, 'new', [], 'new'])
+  })
+}

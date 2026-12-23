@@ -198,16 +198,17 @@ export const convertAttrs = (element) => {
 * @function module:units.convertToNum
 * @param {string} attr - Name of the attribute associated with the value
 * @param {string} val - Attribute value to convert
+* @param {object} [container] - Canvas supplying the viewport for percentages
 * @returns {Float} The converted number
 */
-export const convertToNum = (attr, val) => {
+export const convertToNum = (attr, val, container = elementContainer_) => {
   // Return a number if that's what it already is
   if (!isNaN(val)) { return val - 0 }
   if (val.substr(-1) === '%') {
     // Deal with percentage, depends on attribute
     const num = val.substr(0, val.length - 1) / 100
-    const width = elementContainer_.getWidth()
-    const height = elementContainer_.getHeight()
+    const width = container.getWidth()
+    const height = container.getHeight()
 
     if (wAttrs.includes(attr)) {
       return num * width

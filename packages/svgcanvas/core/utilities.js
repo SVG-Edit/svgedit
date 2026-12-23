@@ -399,8 +399,7 @@ export let setHref = (elem, val) => {
  * @function module:utilities.findDefs
  * @returns {SVGDefsElement} The document's `<defs>` element, creating it first if necessary
  */
-export const findDefs = () => {
-  const svgElement = svgCanvas.getSvgContent()
+export const findDefs = (svgElement = svgCanvas.getSvgContent()) => {
   const existingDefs = svgElement.getElementsByTagNameNS(NS.SVG, 'defs')
 
   if (existingDefs.length > 0) {
@@ -1075,9 +1074,10 @@ const getStrokeOffsetForBBox = elem => {
  * @param {Element[]} elems - Array with DOM elements to check
  * @param {module:utilities.EditorContext#addSVGElementsFromJson} addSVGElementsFromJson - Function to add the path element to the current layer. See canvas.addSVGElementsFromJson
  * @param {module:path.pathActions} pathActions - If a transform exists, pathActions.resetOrientation() is used. See: canvas.pathActions.
+ * @param {Integer} [digits] - Rounding precision of the drawing
  * @returns {module:utilities.BBoxObject|module:math.TransformedBox|DOMRect} A single bounding box object
  */
-export const getStrokedBBox = (elems, addSVGElementsFromJson, pathActions) => {
+export const getStrokedBBox = (elems, addSVGElementsFromJson, pathActions, digits) => {
   if (!elems || !elems.length) {
     return false
   }
@@ -1133,10 +1133,10 @@ export const getStrokedBBox = (elems, addSVGElementsFromJson, pathActions) => {
     })
   }
 
-  fullBb.x = shortFloat(minX)
-  fullBb.y = shortFloat(minY)
-  fullBb.width = shortFloat(maxX - minX)
-  fullBb.height = shortFloat(maxY - minY)
+  fullBb.x = shortFloat(minX, digits)
+  fullBb.y = shortFloat(minY, digits)
+  fullBb.width = shortFloat(maxX - minX, digits)
+  fullBb.height = shortFloat(maxY - minY, digits)
   return fullBb
 }
 
@@ -1148,9 +1148,9 @@ export const getStrokedBBox = (elems, addSVGElementsFromJson, pathActions) => {
  * @param {Element} parentElement - The parent DOM element to search within
  * @returns {Element[]} All "visible" elements.
  */
-export const getVisibleElements = parentElement => {
+export const getVisibleElements = (parentElement, canvas = svgCanvas) => {
   if (!parentElement) {
-    const svgContent = svgCanvas.getSvgContent()
+    const svgContent = canvas.getSvgContent()
     for (let i = 0; i < svgContent.children.length; i++) {
       if (svgContent.children[i].getBBox) {
         const bbox = svgContent.children[i].getBBox()
@@ -1186,15 +1186,19 @@ export const getVisibleElements = parentElement => {
  * @param {Element[]} elems - Array with DOM elements to check
  * @returns {module:utilities.BBoxObject} A single bounding box object
  */
-export const getStrokedBBoxDefaultVisible = elems => {
+export const getStrokedBBoxDefaultVisible = (elems, canvas = svgCanvas) => {
   if (!elems) {
-    elems = getVisibleElements()
+    elems = getVisibleElements(undefined, canvas)
   }
-  return getStrokedBBox(
-    elems,
-    svgCanvas.addSVGElementsFromJson,
-    svgCanvas.pathActions
-  )
+  // Measurement paths are inserted next to their source by getBBoxOfElementAsPath.
+  // The shared JSON helper would also add them to the most recent canvas.
+  const createPath = ({ attr }) => {
+    const path = document.createElementNS(NS.SVG, 'path')
+    assignAttributes(path, attr)
+    return path
+  }
+  return getStrokedBBox(elems, canvas === svgCanvas ? canvas.addSVGElementsFromJson : createPath,
+    canvas.pathActions, canvas.getRoundDigits())
 }
 
 /**

@@ -113,9 +113,8 @@ export class Selector {
   * @param {boolean} show - Indicates whether grips should be shown or not
   * @returns {void}
   */
-  showGrips (show) {
+  showGrips (show, mgr = selectModule.getSelectorManager()) {
     const bShow = show ? 'inline' : 'none'
-    const mgr = selectModule.getSelectorManager()
     if (show) {
       this.updateGrips()
     }
@@ -123,7 +122,7 @@ export class Selector {
     const elem = this.selectedElement
     this.hasGrips = show
     if (elem && show) {
-      this.selectorGroup.append(selectModule.getSelectorManager().selectorGripsGroup)
+      this.selectorGroup.append(mgr.selectorGripsGroup)
       Selector.updateGripCursors(getRotationAngle(elem))
     }
   }
@@ -512,7 +511,7 @@ export class SelectorManager {
       sel.locked = false
       this.firstFreeSelector = Math.min(this.firstFreeSelector, sel.id)
       sel.selectedElement = null
-      sel.showGrips(false)
+      sel.showGrips(false, this)
 
       try {
         sel.selectorGroup.setAttribute('display', 'none')
