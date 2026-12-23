@@ -1,7 +1,6 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
-- Fix: keep the current drawing, undo history and save destination when Open cannot parse an SVG.
 - Fix: preserve percentage stroke widths on shapes in the drawing viewport during resize previews.
 - Fix: keep shared user-space linear gradients aligned when breaking a symbol link.
 - Fix (connector): preview new connectors and keep them attached to their shapes during grid-snapped drags.
@@ -20,6 +19,7 @@
 - Fix: save and undo new shapes immediately without including the editor's fade in the drawing.
 - Localization: clarify Hindi file prompts and translate clipboard conflict choices.
 - Fix: opening an SVG applies inline styles as browsers do, so repeated or `!important` declarations keep the right color.
+- Fix: keep the current drawing, undo history and save destination when opening an SVG fails.
 - Docs: show how to configure the editor before initialization (#833)
 - Fix: keep drop shadows, lighting, blend modes and other filter settings when opening and saving SVG files.
 - Testing (UI): collect Playwright coverage from embedded editors.
