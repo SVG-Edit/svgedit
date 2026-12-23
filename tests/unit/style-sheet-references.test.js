@@ -61,6 +61,14 @@ describe('references from style sheets', function () {
     expect(saved).not.toContain('linearGradient')
   })
 
+  it.each(['filter="url(#blur)"', 'style="filter:url(#blur)"'])('keeps a filter that only the root refers to with %s', function (attribute) {
+    svgCanvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" ${attribute}>
+      <defs>${definitions}</defs><path d="M10 10H90V90z"/></svg>`)
+    const saved = svgCanvas.getSvgString()
+    expect(saved).toContain('id="blur"')
+    expect(saved).not.toContain('linearGradient')
+  })
+
   it('copes with a style sheet full of unfinished references', function () {
     const start = performance.now()
     expect(save('url(#'.repeat(50000))).not.toContain('linearGradient')
