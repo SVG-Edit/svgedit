@@ -1,0 +1,65 @@
+import SvgCanvas from '../../packages/svgcanvas/svgcanvas.js'
+
+// Importing gives every element a new id. A style sheet in the file refers to
+// them too: Illustrator and others write `.cls-1{fill:url(#linear-gradient)}`.
+describe('importing an SVG with a style sheet', function () {
+  let svgCanvas
+
+  beforeEach(() => {
+    document.body.innerHTML = `<div id="svg_editor">
+      <div id="workarea"><div id="svgcanvas" style="visibility: hidden"></div></div>
+      <div id="tools_left"></div>
+    </div>`
+    svgCanvas = new SvgCanvas(
+      document.getElementById('svgcanvas'), {
+        canvas_expansion: 3,
+        dimensions: [640, 480],
+        initFill: { color: 'FF0000', opacity: 1 },
+        initStroke: { width: 5, color: '000000', opacity: 1 },
+        initOpacity: 1,
+        imgPath: '../editor/images',
+        langPath: 'locale/',
+        extPath: 'extensions/',
+        extensions: [],
+        initTool: 'select',
+        wireframe: false
+      }
+    )
+  })
+
+  const importWithStyle = css => {
+    svgCanvas.importSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">
+      <style>${css}</style>
+      <linearGradient id="linear-gradient"><stop offset="0" stop-color="#f00"/></linearGradient>
+      <circle id="dot" class="cls-1" r="9"/>
+      <rect id="fff" class="fff" width="9" height="9"/>
+    </svg>`)
+    const symbol = svgCanvas.getSvgContent().querySelector('symbol')
+    return {
+      css: symbol.querySelector('style').textContent,
+      gradient: symbol.querySelector('linearGradient').id,
+      dot: symbol.querySelector('circle').id,
+      square: symbol.querySelector('rect').id
+    }
+  }
+
+  it.each([
+    ['fill:url(#linear-gradient)', id => `fill:url(#${id})`],
+    ["fill:url('#linear-gradient') #000", id => `fill:url('#${id}') #000`],
+    ['fill: URL( "#linear-gradient" )', id => `fill: URL( "#${id}" )`]
+  ])('updates the reference in %s', function (declaration, expected) {
+    const { css, gradient } = importWithStyle(`.cls-1{${declaration}}`)
+    expect(gradient).not.toBe('linear-gradient')
+    expect(css).toBe(`.cls-1{${expected(gradient)}}`)
+  })
+
+  it('updates ids in selectors', function () {
+    const { css, dot, square } = importWithStyle('g > #dot.cls-1, #fff { stroke: red } @media print { #dot { fill: none } }')
+    expect(css).toBe(`g > #${dot}.cls-1, #${square} { stroke: red } @media print { #${dot} { fill: none } }`)
+  })
+
+  it('leaves colors, classes and unknown ids alone', function () {
+    const style = '.fff{fill:#fff;stroke:#dot}.cls-1{filter:url(#missing);cursor:url(image.svg#dot)}#other{fill:#FFF}'
+    expect(importWithStyle(style).css).toBe(style)
+  })
+})

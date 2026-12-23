@@ -1081,6 +1081,22 @@ const exportPDF = (
   })
 }
 /**
+ * Gives the ids in a style sheet their new names, in selectors and in `url(#id)`.
+ * @function module:svg-exec.renameIdsInStyleSheet
+ * @param {string} css
+ * @param {PlainObject<string, string>} newIds - New ids by their old ones
+ * @returns {string}
+ */
+const renameIdsInStyleSheet = (css, newIds) =>
+  css.replace(/#([\w-]+)/g, (hash, id, index) => {
+    if (!Object.hasOwn(newIds, id)) return hash
+    const inUrl = /url\(\s*["']?$/i.test(css.slice(0, index))
+    const inSelector = css.slice(index).match(/[{}]/)?.[0] === '{'
+    // Anything else is a color, even if an element is called `fff`
+    return inUrl || inSelector ? `#${newIds[id]}` : hash
+  })
+
+/**
  * Ensure each element has a unique ID.
  * @function module:svgcanvas.SvgCanvas#uniquifyElems
  * @param {Element} g - The parent element of the tree to give unique IDs
@@ -1154,6 +1170,7 @@ const uniquifyElemsMethod = g => {
   })
 
   // in ids, we now have a map of ids, elements and attributes, let's re-identify
+  const newIds = {}
   for (const oldid in ids) {
     if (!oldid) {
       continue
@@ -1164,6 +1181,7 @@ const uniquifyElemsMethod = g => {
 
       // assign element its new id
       elem.id = newid
+      newIds[oldid] = newid
 
       // remap all url() attributes
       const { attrs } = ids[oldid]
@@ -1181,6 +1199,10 @@ const uniquifyElemsMethod = g => {
         svgCanvas.setHref(hreffer, '#' + newid)
       }
     }
+  }
+
+  for (const style of g.getElementsByTagName('style')) {
+    style.textContent = renameIdsInStyleSheet(style.textContent, newIds)
   }
 }
 
