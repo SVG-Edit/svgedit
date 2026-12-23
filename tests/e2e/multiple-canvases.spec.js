@@ -107,7 +107,7 @@ test('saving one canvas uses its drawing and precision without ending a path edi
       const loaded = canvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="100">
         <defs><linearGradient id="${id}-paint"/><linearGradient id="${id}-unused"/></defs>
         <rect id="${id}-box" x="1.23" width="40" height="20" fill="url(#${id}-paint)"/>
-        <path d="M1.23,4 L11.23,4"/>
+        <path d="M1.23,4 L11.23,4 A12.34,24.56 37.4567 0 1 31.23,24"/>
       </svg>`)
       if (!loaded) throw new Error('Could not load ' + id)
       canvas.setSvgOption('round_digits', digits)
@@ -123,21 +123,23 @@ test('saving one canvas uses its drawing and precision without ending a path edi
         path: svg.querySelector('path').getAttribute('d')
       }
     }
-    const a = make('a', 160, 2, 'in')
+    const a = make('a', 160, 3, 'in')
     const b = make('b', 90, 1)
     b.pathActions.toEditMode(b.getSvgContent().querySelector('path'))
     const first = read(a.getSvgString())
+    const live = a.getSvgContent().querySelector('path').pathSegList.getItem(2).angle
     const mode = b.getCurrentMode()
     const unused = [a, b].map(canvas => !!canvas.getSvgContent().querySelector('[id$="-unused"]'))
     const second = read(b.getSvgString())
-    return { first, mode, unused, second, again: read(a.svgCanvasToString()) }
+    return { first, live, mode, unused, second, again: read(a.svgCanvasToString()) }
   })
-  const first = { width: '1.67in', box: ['a-box', '1.23', 'url(#a-paint)'], gradients: ['a-paint'], path: 'm1.23,4l10,0' }
+  const first = { width: '1.667in', box: ['a-box', '1.23', 'url(#a-paint)'], gradients: ['a-paint'], path: 'm1.23,4l10,0a12.34,24.56 37.457 0 1 20,20' }
   expect(result).toEqual({
     first,
+    live: 37.4567,
     mode: 'pathedit',
     unused: [true, true],
-    second: { width: '90', box: ['b-box', '1.2', 'url(#b-paint)'], gradients: ['b-paint'], path: 'm1.2,4l10,0' },
+    second: { width: '90', box: ['b-box', '1.2', 'url(#b-paint)'], gradients: ['b-paint'], path: 'm1.2,4l10,0a12.3,24.6 37.5 0 1 20,20' },
     again: first
   })
 })
@@ -165,12 +167,13 @@ test('saving an earlier canvas omits an unfinished path and temporary group dimm
     return {
       opacity: saved.querySelector('#neighbor')?.getAttribute('opacity'),
       circleOpacity: saved.querySelector('circle')?.getAttribute('opacity'),
+      pointerEvents: saved.querySelector('#neighbor').style.pointerEvents,
       paths: saved.querySelectorAll('path').length,
       editing: a.getCurrentGroup() === group && root.contains(draft) && a.getDrawnPath() === draft,
       dimmed: Number(dimmed) < 0.8 && neighbor.getAttribute('opacity') === dimmed
     }
   })
-  expect(result).toEqual({ opacity: '0.8', circleOpacity: null, paths: 0, editing: true, dimmed: true })
+  expect(result).toEqual({ opacity: '0.8', circleOpacity: null, pointerEvents: '', paths: 0, editing: true, dimmed: true })
 })
 
 test('saving a newer canvas keeps the selected path point on the first one', async ({ page }) => {
@@ -185,7 +188,11 @@ test('saving a newer canvas keeps the selected path point on the first one', asy
     const before = edit.selected_pts.slice()
     edit.selectPt(1)
     b.getSvgString()
-    return { before, after: edit.selected_pts }
+    const attached = edit.selected_pts.slice()
+    a.getSvgRoot().remove()
+    const other = b.getSvgRoot().outerHTML
+    b.getSvgString()
+    return { before, attached, detached: edit.selected_pts, unchanged: b.getSvgRoot().outerHTML === other }
   })
-  expect(result).toEqual({ before: [1], after: [1] })
+  expect(result).toEqual({ before: [1], attached: [1], detached: [1], unchanged: true })
 })

@@ -182,7 +182,8 @@ export const convertPath = (pth, toRel, digits) => {
           letter = 'A'
         }
         d += pathDSegment(letter, [[seg.r1, seg.r2]], [
-          seg.angle,
+          // Opening a drawing also converts paths, but into absolute commands.
+          toRel && digits !== undefined ? shortFloat(seg.angle, digits) : seg.angle,
           (seg.largeArcFlag ? 1 : 0),
           (seg.sweepFlag ? 1 : 0)
         ], [x, y])
@@ -873,7 +874,7 @@ class PathActions {
       this.toSelectMode()
     }
     // A cached path can still be in use on another canvas.
-    if (path && (!path.elem.isConnected || svgCanvas.getSvgRoot().contains(path.elem))) {
+    if (path && svgCanvas.getSvgRoot().contains(path.elem)) {
       path.init().show(false)
     }
   }
