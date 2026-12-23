@@ -291,4 +291,60 @@ describe('sanitize', function () {
 
     assert.ok(svg.querySelector('rect'))
   })
+
+  it('sanitizeSvg() keeps how the root of a file is painted', function () {
+    // As in icon sets such as Feather, whose shapes have no attributes of their own
+    const attributes = {
+      color: '#f00',
+      fill: 'none',
+      'fill-opacity': '0.5',
+      stroke: 'currentColor',
+      'stroke-dasharray': '4 2',
+      'stroke-dashoffset': '1',
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round',
+      'stroke-miterlimit': '10',
+      'stroke-opacity': '0.5',
+      'stroke-width': '2',
+      opacity: '0.5',
+      'font-family': 'serif',
+      'font-size': '20',
+      'text-anchor': 'middle'
+    }
+    const root = createSvgElement('svg')
+    Object.entries(attributes).forEach(([name, value]) => root.setAttribute(name, value))
+    root.setAttribute('onload', 'alert(1)')
+    svg.append(root)
+
+    sanitize.sanitizeSvg(root)
+    assert.deepEqual(Object.fromEntries([...root.attributes].map(({ name, value }) => [name, value])), attributes)
+  })
+
+  it('sanitizeSvg() keeps how a style attribute paints the root', function () {
+    const root = createSvgElement('svg')
+    root.setAttribute('style', 'color:#00f;fill:none;stroke:#f00;font-weight:bold')
+    svg.append(root)
+
+    sanitize.sanitizeSvg(root)
+    assert.equal(root.getAttribute('color'), '#00f')
+    assert.equal(root.getAttribute('fill'), 'none')
+    assert.equal(root.getAttribute('stroke'), '#f00')
+    assert.equal(root.getAttribute('font-weight'), 'bold')
+    assert.equal(root.hasAttribute('style'), false)
+  })
+
+  it('sanitizeSvg() keeps the color that currentColor stands for', function () {
+    const g = createSvgElement('g')
+    g.setAttribute('color', '#f00')
+    const path = createSvgElement('path')
+    path.setAttribute('stroke', 'currentColor')
+    path.setAttribute('style', 'color:#00f')
+    g.append(path)
+    svg.append(g)
+
+    sanitize.sanitizeSvg(g)
+    assert.equal(g.getAttribute('color'), '#f00')
+    assert.equal(path.getAttribute('color'), '#00f')
+    assert.equal(path.getAttribute('stroke'), 'currentColor')
+  })
 })
