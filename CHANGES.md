@@ -1,6 +1,7 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
+- Fix: keep shared user-space linear gradients aligned when breaking a symbol link.
 - Fix (connector): preview new connectors and keep them attached to their shapes during grid-snapped drags.
 - Fix: finish pending toolbar edits before a canvas click changes the selection.
 - Fix: use the displayed image when both href and xlink:href are set during raster export.
@@ -8,6 +9,7 @@
 - Fix: include translations in bounding boxes when a rotation is also present.
 - Fix: keep group contents intact when pressing Shift+Tab from the group label.
 - Fix: keep the correct page and import sizes when a viewBox contains leading spaces or tabs.
+- Fix: undo a bitmap import in one step without undoing the previous edit.
 - Fix: importing distinct SVG files keeps each drawing's own shapes and styles.
 - Fix: restore the original dash pattern when undoing a solid stroke applied with the Eyedropper.
 - Fix: draw on the new layer after choosing New Image while editing a group.
@@ -18,6 +20,7 @@
 - Fix: opening an SVG applies inline styles as browsers do, so repeated or `!important` declarations keep the right color.
 - Docs: show how to configure the editor before initialization (#833)
 - Fix: keep drop shadows, lighting, blend modes and other filter settings when opening and saving SVG files.
+- Testing (UI): collect Playwright coverage from embedded editors.
 - Docs: show how to load the sample React extension and serve extension assets (#1088).
 
 ## 7.5.0
