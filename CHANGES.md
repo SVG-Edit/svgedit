@@ -8,6 +8,7 @@
 - Fix: include translations in bounding boxes when a rotation is also present.
 - Fix: keep group contents intact when pressing Shift+Tab from the group label.
 - Fix: keep the correct page and import sizes when a viewBox contains leading spaces or tabs.
+- Fix: undo a bitmap import in one step without undoing the previous edit.
 - Fix: importing distinct SVG files keeps each drawing's own shapes and styles.
 - Fix: restore the original dash pattern when undoing a solid stroke applied with the Eyedropper.
 - Fix: draw on the new layer after choosing New Image while editing a group.
