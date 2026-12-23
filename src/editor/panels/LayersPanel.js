@@ -14,6 +14,7 @@ class LayersPanel {
     this.objects = []
     this.updateContextPanel = editor.topPanel.updateContextPanel.bind(editor.topPanel)
     this.editor = editor
+    this.fadedLayers = new Map()
   }
 
   /**
@@ -302,25 +303,25 @@ class LayersPanel {
    * @returns {void}
    */
   toggleHighlightLayer (layerNameToHighlight) {
-    let i
-    const curNames = []
-    const numLayers = this.editor.svgCanvas.getCurrentDrawing().getNumLayers()
-    for (i = 0; i < numLayers; i++) {
-      curNames[i] = this.editor.svgCanvas.getCurrentDrawing().getLayerName(i)
-    }
+    // Give faded layers back the opacity they have in the drawing
+    this.fadedLayers.forEach((opacity, layer) => {
+      if (opacity === null) {
+        layer.removeAttribute('opacity')
+      } else {
+        layer.setAttribute('opacity', opacity)
+      }
+    })
+    this.fadedLayers.clear()
+    if (!layerNameToHighlight) return
 
-    if (layerNameToHighlight) {
-      curNames.forEach((curName) => {
-        if (curName !== layerNameToHighlight) {
-          this.editor.svgCanvas
-            .getCurrentDrawing()
-            .setLayerOpacity(curName, 0.5)
-        }
-      })
-    } else {
-      curNames.forEach((curName) => {
-        this.editor.svgCanvas.getCurrentDrawing().setLayerOpacity(curName, 1.0)
-      })
+    const drawing = this.editor.svgCanvas.getCurrentDrawing()
+    for (let i = 0; i < drawing.getNumLayers(); i++) {
+      const name = drawing.getLayerName(i)
+      if (name !== layerNameToHighlight) {
+        const layer = drawing.getLayerByName(name)
+        this.fadedLayers.set(layer, layer.getAttribute('opacity'))
+        drawing.setLayerOpacity(name, drawing.getLayerOpacity(name) * 0.5)
+      }
     }
   }
 
@@ -328,6 +329,8 @@ class LayersPanel {
    * @returns {void}
    */
   populateLayers () {
+    // The rows are replaced below, so their mouseout may never come
+    this.toggleHighlightLayer()
     this.editor.svgCanvas.clearSelection()
     const self = this
     const layerlist = $id('layerlist').querySelector('tbody')
