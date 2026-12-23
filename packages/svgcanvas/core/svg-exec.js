@@ -1296,13 +1296,110 @@ const removeUnusedDefElemsMethod = () => {
 
   return numRemoved
 }
+
+// A shared gradient needs a separate bounding-box transform for each distinct
+// set of bounds. Keep the source as the template so stops and unrelated users
+// (including references from other gradients) keep their original definition.
+const convertSharedLinearGradient = (grad, users, paintRoot, deferred) => {
+  const attrs = ['x1', 'y1', 'x2', 'y2']
+  let endpoints = attrs.map(attr => Number(grad.getAttribute(attr)))
+  const [x1, y1, x2, y2] = endpoints
+  const span = Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1))
+  let toUserSpace
+  if (span > 0 && Number.isFinite(span)) {
+    // Give the fill picker editable coordinates in [0, 1]. Undo this change
+    // of units inside the gradient transform, before the source transform.
+    // One scale for both axes preserves diagonal gradients' stop lines.
+    const x = Math.min(x1, x2)
+    const y = Math.min(y1, y2)
+    endpoints = [(x1 - x) / span, (y1 - y) / span, (x2 - x) / span, (y2 - y) / span]
+    toUserSpace = `translate(${x} ${y}) scale(${span})`
+  }
+  const snapshots = []
+  for (const user of users) {
+    if (!paintRoot.contains(user)) continue
+    try {
+      const before = deferred ? user.getScreenCTM() : null
+      if (!deferred || before) snapshots.push({ user, before })
+    } catch {
+      // Some SVG nodes (for example an unresolved use) have no usable geometry.
+    }
+  }
+
+  const convert = () => {
+    const byTransform = new Map()
+    for (const { user, before } of snapshots) {
+      let mapping
+      try {
+        const box = utilsGetBBox(user)
+        if (!box?.width || !box.height) continue
+        mapping = `matrix(${1 / box.width} 0 0 ${1 / box.height} ${-box.x / box.width} ${-box.y / box.height})`
+        if (before) {
+          // Map the old local coordinates into the shape's final coordinate
+          // system. Unlink may have baked a reflection or skew into its geometry.
+          const after = user.getScreenCTM()
+          if (!after) continue
+          const delta = after.inverse().multiply(before)
+          const values = [delta.a, delta.b, delta.c, delta.d, delta.e, delta.f]
+          if (!values.every(Number.isFinite)) continue
+          mapping += ' matrix(' + values.join(' ') + ')'
+        }
+      } catch {
+        // Leave this reference intact rather than aborting an undoable unlink.
+        continue
+      }
+
+      let derived = byTransform.get(mapping)
+      if (!derived) {
+        derived = grad.ownerDocument.createElementNS(NS.SVG, 'linearGradient')
+        derived.id = svgCanvas.getNextId()
+        svgCanvas.setHref(derived, '#' + grad.id)
+        derived.setAttribute('gradientUnits', 'objectBoundingBox')
+        attrs.forEach((attr, i) => derived.setAttribute(attr, endpoints[i]))
+        derived.setAttribute('gradientTransform', [mapping, grad.getAttribute('gradientTransform'), toUserSpace].filter(Boolean).join(' '))
+        grad.after(derived)
+        byTransform.set(mapping, derived)
+      }
+      for (const attr of ['fill', 'stroke']) {
+        if (user.getAttribute(attr) === `url(#${grad.id})`) user.setAttribute(attr, `url(#${derived.id})`)
+      }
+    }
+  }
+  if (deferred) deferred.push(convert)
+  else convert()
+}
+
+// The attribute query below does not see paints supplied by CSS or inherited
+// from an ancestor. Index those references once before normalizing a source.
+const getIndirectPaintRefs = content => {
+  const refs = new Set()
+  for (const shape of content.querySelectorAll(svgCanvas.getVisElems())) {
+    const style = shape.ownerDocument.defaultView.getComputedStyle(shape)
+    for (const attr of ['fill', 'stroke']) {
+      const url = svgCanvas.getUrlFromAttr(style.getPropertyValue(attr))
+      const hash = url?.lastIndexOf('#') ?? -1
+      if (hash < 0) continue
+      const ref = url.slice(hash)
+      if (shape.getAttribute(attr) !== `url(${ref})`) refs.add(ref)
+    }
+  }
+  for (const gradient of content.querySelectorAll('linearGradient, radialGradient')) {
+    const href = getHref(gradient)
+    if (href) refs.add(href)
+  }
+  return refs
+}
+
 /**
  * Converts gradients from userSpaceOnUse to objectBoundingBox.
  * @function module:svgcanvas.SvgCanvas#convertGradients
- * @param {Element} elem
+ * @param {Element} elem - Subtree containing gradient definitions.
+ * @param {Element} [paintRoot] - Subtree whose shared paint should be converted; defaults to the drawing.
+ * @param {Function[]} [deferred] - Collects shared paint conversions to run after normalizing unlink geometry.
  * @returns {void}
  */
-const convertGradientsMethod = elem => {
+const convertGradientsMethod = (elem, paintRoot, deferred) => {
+  let indirectPaintRefs
   let elems = elem.querySelectorAll('linearGradient, radialGradient')
   if (!elems.length && isWebkit()) {
     // Bug in webkit prevents regular *Gradient selector search
@@ -1313,10 +1410,25 @@ const convertGradientsMethod = elem => {
   Array.prototype.forEach.call(elems, grad => {
     if (grad.getAttribute('gradientUnits') === 'userSpaceOnUse') {
       const svgContent = svgCanvas.getSvgContent()
-      // TODO: Support more than one element with this ref by duplicating parent grad
       let fillStrokeElems = svgContent.querySelectorAll(
         '[fill="url(#' + grad.id + ')"],[stroke="url(#' + grad.id + ')"]'
       )
+      // An inherited or percentage coordinate needs its viewport to resolve.
+      // Apply this conversion only to directly specified, absolute coordinates.
+      if (grad.localName === 'linearGradient' &&
+        !getHref(grad) && ['x1', 'y1', 'x2', 'y2'].every(attr => {
+        const value = grad.getAttribute(attr)?.trim()
+        return value && Number.isFinite(Number(value))
+      })) {
+        // On document load, keep the original normalized endpoints for a single
+        // independent paint: the fill picker edits those endpoints directly.
+        // An unlink still needs the final bounds after geometry is transformed.
+        if (paintRoot || fillStrokeElems.length !== 1 ||
+          (indirectPaintRefs ??= getIndirectPaintRefs(svgContent)).has('#' + grad.id)) {
+          convertSharedLinearGradient(grad, fillStrokeElems, paintRoot || svgContent, deferred)
+          return
+        }
+      }
       if (!fillStrokeElems.length) {
         const tmpFillStrokeElems = svgContent.querySelectorAll(
           '[*|href="#' + grad.id + '"]'
@@ -1342,12 +1454,18 @@ const convertGradientsMethod = elem => {
           }
         }
       }
-      // get object's bounding box
-      const bb = utilsGetBBox(fillStrokeElems[0])
+      if (!fillStrokeElems.length) return
+      let bb
+      try {
+        bb = utilsGetBBox(fillStrokeElems[0])
+      } catch {
+        // Some elements (e.g. an unresolved use) have no measurable geometry.
+        return
+      }
 
       // This will occur if the element is inside a <defs> or a <symbol>,
       // in which we shouldn't need to convert anyway.
-      if (!bb) {
+      if (!bb || !bb.width || !bb.height) {
         return
       }
       if (grad.tagName === 'linearGradient') {
@@ -1402,9 +1520,6 @@ const convertGradientsMethod = elem => {
           grad.removeAttribute('gradientTransform')
         }
 
-        if (!bb.width || !bb.height) {
-          return
-        }
         grad.setAttribute('cx', (cx - bb.x) / bb.width)
         grad.setAttribute('cy', (cy - bb.y) / bb.height)
         grad.setAttribute('fx', (fx - bb.x) / bb.width)
