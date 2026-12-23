@@ -20,6 +20,7 @@
 - Fix: restore the original dash pattern when undoing a solid stroke applied with the Eyedropper.
 - Fix: save the visible drawing and page size after undoing or redoing an SVG source edit.
 - Fix: draw on the new layer after choosing New Image while editing a group.
+- Fix: keep the current drawing, undo history and save destination when opening an SVG fails.
 - Fix: the published SVG Canvas TypeScript declarations include `importSvgString`.
 - Fix: prevent browser panning during pen drags on the drawing canvas.
 - Fix: save and undo new shapes immediately without including the editor's fade in the drawing.

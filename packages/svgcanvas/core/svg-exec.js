@@ -388,16 +388,18 @@ const svgToString = (elem, indent) => {
  * This function sets the current drawing as the input SVG XML.
  * @function module:svgcanvas.SvgCanvas#setSvgString
  * @param {string} xmlString - The SVG as XML text.
- * @param {boolean} [preventUndo=false] - Indicates if we want to do the
- * changes without adding them to the undo stack - e.g. for initializing a
- * drawing on page load.
+ * @param {boolean|PlainObject} [options=false] A boolean still means preventUndo.
+ * @param {boolean} [options.preventUndo] Skip recording the source change.
+ * @param {boolean} [options.resetDocument] Open a new document with fresh history.
  * @fires module:svgcanvas.SvgCanvas#event:setnonce
  * @fires module:svgcanvas.SvgCanvas#event:unsetnonce
  * @fires module:svgcanvas.SvgCanvas#event:changed
  * @returns {boolean} This function returns `false` if the set was
  *     unsuccessful, `true` otherwise.
  */
-const setSvgString = (xmlString, preventUndo) => {
+const setSvgString = (xmlString, options = false) => {
+  const { preventUndo, resetDocument } = typeof options === 'boolean' ? { preventUndo: options } : options
+  let rollback
   const curConfig = svgCanvas.getCurConfig()
   const dataStorage = svgCanvas.getDataStorage()
   try {
@@ -411,6 +413,39 @@ const setSvgString = (xmlString, preventUndo) => {
     }
 
     svgCanvas.prepareSvg(newDoc)
+
+    if (resetDocument) {
+      // Processing needs a live SVG (e.g. for bounding boxes). Keep the original
+      // nodes and history intact until the incoming drawing is ready.
+      const current = svgCanvas.getSvgContent()
+      const { nextSibling } = current
+      const root = svgCanvas.getSvgRoot()
+      const drawing = svgCanvas.getCurrentDrawing()
+      const { undoMgr, contentW, contentH } = svgCanvas
+      const zoom = svgCanvas.getZoom()
+      // EditorStartup retains the manager for its unsaved-changes check.
+      const { undoStack, undoStackPointer } = undoMgr
+      rollback = () => {
+        svgCanvas.getSvgContent().remove()
+        root.insertBefore(current, nextSibling?.parentNode === root ? nextSibling : null)
+        svgCanvas.setSvgContent(current)
+        svgCanvas.current_drawing_ = drawing
+        undoMgr.undoStack = undoStack
+        undoMgr.undoStackPointer = undoStackPointer
+        svgCanvas.contentW = contentW
+        svgCanvas.contentH = contentH
+        svgCanvas.setZoom(zoom)
+      }
+
+      // A successful Open can be undone to a blank page, never to the old file.
+      const blank = current.cloneNode(false)
+      current.replaceWith(blank)
+      svgCanvas.setSvgContent(blank)
+      undoMgr.resetUndoStack()
+      svgCanvas.clearSvgContentElement()
+      svgCanvas.current_drawing_ = new draw.Drawing(blank)
+      svgCanvas.getCurrentDrawing().createLayer()
+    }
 
     const batchCmd = new BatchCommand('Change Source')
 
@@ -575,7 +610,9 @@ const setSvgString = (xmlString, preventUndo) => {
     }
 
     // identify layers
-    draw.identifyLayers()
+    // Leave the old group context only when the Open succeeds.
+    if (resetDocument) svgCanvas.getCurrentDrawing().identifyLayers()
+    else draw.identifyLayers()
 
     // Give ID for any visible layer children missing one
     const chiElems = content.children
@@ -628,16 +665,30 @@ const setSvgString = (xmlString, preventUndo) => {
       new ChangeElementCommand(svgCanvas.getSvgRoot(), changes)
     )
 
+    if (resetDocument) {
+      svgCanvas.call('beforeClear')
+      svgCanvas.pathActions.clear()
+      if (svgCanvas.getCurrentGroup()) draw.leaveContext()
+      svgCanvas.undoMgr.resetUndoStack()
+    }
+
     // reset zoom
     svgCanvas.setZoom(1)
 
     svgCanvas.clearSelection()
     pathModule.clearData()
+    if (resetDocument) {
+      svgCanvas.selectorManager.initGroup()
+      svgCanvas.rubberBox = svgCanvas.selectorManager.getRubberBandBox()
+    }
     svgCanvas.getSvgRoot().append(svgCanvas.selectorManager.selectorParentGroup)
 
     if (!preventUndo) svgCanvas.addCommandToHistory(batchCmd)
     svgCanvas.call('sourcechanged', [svgCanvas.getSvgContent()])
+    // Only now may extensions forget the previous save destination.
+    if (resetDocument) svgCanvas.call('afterClear')
   } catch (e) {
+    rollback?.()
     error('Error setting SVG string', e, 'svg-exec')
     return false
   }
