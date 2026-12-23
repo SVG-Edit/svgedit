@@ -21,6 +21,7 @@
 - Fix: keep the correct page and import sizes when a viewBox contains leading spaces or tabs.
 - Fix: undo a bitmap import in one step without undoing the previous edit.
 - Fix: importing distinct SVG files keeps each drawing's own shapes and styles.
+- Fix (opensave): preserve the canvas's configured coordinate precision when saving an SVG.
 - Fix: importing an SVG keeps the gradients and filters that its style sheet refers to.
 - Fix: restore the original dash pattern when undoing a solid stroke applied with the Eyedropper.
 - Fix: save the visible drawing and page size after undoing or redoing an SVG source edit.

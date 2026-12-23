@@ -216,20 +216,9 @@ export default {
       if (editingsource) {
         svgEditor.saveSourceEditor()
       } else {
-        // In the future, more options can be provided here
-        const saveOpts = {
-          images: svgEditor.configObj.pref('img_save'),
-          round_digits: 2
-        }
         // remove the selected outline before serializing
         svgCanvas.clearSelection()
-        // Update save options if provided
-        if (saveOpts) {
-          const saveOptions = svgCanvas.mergeDeep(svgCanvas.getSvgOption(), saveOpts)
-          for (const [key, value] of Object.entries(saveOptions)) {
-            svgCanvas.setSvgOption(key, value)
-          }
-        }
+        svgCanvas.setSvgOption('images', svgEditor.configObj.pref('img_save'))
         svgCanvas.setSvgOption('apply', true)
 
         // no need for doctype, see https://jwatt.org/svg/authoring/#doctype-declaration
