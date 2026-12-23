@@ -130,7 +130,7 @@ export default class SvgCanvas {
   getSvgContent(): SVGSVGElement
   getSvgRoot(): SVGSVGElement
   getSvgString(): string
-  setSvgString(xmlString: string, preventUndo?: boolean, resetDocument?: boolean): boolean
+  setSvgString(xmlString: string, options?: boolean | { preventUndo?: boolean, resetDocument?: boolean }): boolean
   /** Imports SVG into the current drawing and returns the inserted element, or null on failure. */
   importSvgString(
     xmlString: string,
