@@ -527,6 +527,14 @@ const findDuplicateGradient = (grad) => {
       if (diff) { continue }
     }
 
+    // The same coordinates paint differently under another transform, unit or spread
+    const sharedAttrs = { gradientTransform: '', gradientUnits: 'objectBoundingBox', spreadMethod: 'pad' }
+    if (getHref(grad) !== getHref(og) || Object.entries(sharedAttrs).some(([attr, initial]) => (
+      (grad.getAttribute(attr) || initial) !== (og.getAttribute(attr) || initial)
+    ))) {
+      continue
+    }
+
     // else could be a duplicate, iterate through stops
     const stops = grad.getElementsByTagNameNS(NS.SVG, 'stop')
     const ostops = og.getElementsByTagNameNS(NS.SVG, 'stop')
