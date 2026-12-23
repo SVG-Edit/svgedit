@@ -1,5 +1,36 @@
 import { expect, test } from './fixtures.js'
-import { openMainMenu, visitAndApproveStorage } from './helpers.js'
+import { openMainMenu, setSvgSource, visitAndApproveStorage } from './helpers.js'
+
+for (const action of ['SVG Source', 'Import']) {
+  test(`${action} prefers href and keeps xlink:href as a fallback when saving`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="80" height="40">
+      <defs>
+        <symbol id="current"><circle cx="20" cy="20" r="16" fill="blue"/></symbol>
+        <symbol id="legacy"><rect width="40" height="40" fill="red"/></symbol>
+      </defs>
+      <use href="#current" xlink:href="#legacy"/>
+      <use x="40" xlink:href="#legacy"/>
+    </svg>`
+    if (action === 'SVG Source') {
+      await setSvgSource(page, svg)
+    } else {
+      await page.evaluate(svg => window.svgEditor.svgCanvas.importSvgString(svg, true), svg)
+    }
+
+    const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+    expect(saved).not.toContain('xlink:href')
+    const pixels = await page.evaluate(async source => {
+      const image = new Image()
+      image.src = 'data:image/svg+xml,' + encodeURIComponent(source)
+      await image.decode()
+      const ctx = document.createElement('canvas').getContext('2d')
+      ctx.drawImage(image, 0, 0)
+      return [20, 60].map(x => Array.from(ctx.getImageData(x, 20, 1, 1).data))
+    }, saved)
+    expect(pixels).toEqual([[0, 0, 255, 255], [255, 0, 0, 255]])
+  })
+}
 
 test('imports different SVG sources and reuses an identical source', async ({ page }) => {
   await visitAndApproveStorage(page)

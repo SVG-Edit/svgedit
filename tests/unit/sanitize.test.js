@@ -120,6 +120,33 @@ describe('sanitize', function () {
     assert.equal(image.hasAttributeNS(NS.XLINK, 'href'), false)
   })
 
+  it.each([
+    ['#current', '#legacy', '#current'],
+    ['#current', '', '#current'],
+    ['other.svg#gradient', '#legacy', null]
+  ])('sanitizeSvg() prefers href="%s" over xlink:href="%s" on a gradient', function (href, xlinkHref, expected) {
+    const gradient = createSvgElement('linearGradient')
+    gradient.setAttributeNS(NS.XLINK, 'xlink:href', xlinkHref)
+    gradient.setAttribute('href', href)
+    svg.append(gradient)
+
+    sanitize.sanitizeSvg(gradient)
+
+    assert.equal(gradient.getAttribute('href'), expected)
+    assert.equal(gradient.hasAttributeNS(NS.XLINK, 'href'), false)
+  })
+
+  it('sanitizeSvg() removes a use with an empty href even when xlink:href is set', function () {
+    const use = createSvgElement('use')
+    use.setAttribute('href', '')
+    use.setAttributeNS(NS.XLINK, 'xlink:href', '#legacy')
+    svg.append(use)
+
+    sanitize.sanitizeSvg(use)
+
+    assert.equal(use.parentNode, null)
+  })
+
   it('sanitizeSvg() drops non-local hrefs on local-only elements', function () {
     const gradient = createSvgElement('linearGradient')
     gradient.setAttribute('href', 'http://example.com/grad')

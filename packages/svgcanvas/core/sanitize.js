@@ -309,10 +309,10 @@ export const sanitizeSvg = (node) => {
       }
     }
 
-    // If legacy xlink:href is present but href is missing, mirror it to href for modern browsers
+    // SVG 2 gives href precedence even when it is empty.
     const xlinkHref = node.getAttributeNS(NS.XLINK, 'href')
-    if (xlinkHref) {
-      node.setAttribute('href', xlinkHref)
+    if (xlinkHref !== null) {
+      if (!node.hasAttribute('href')) setHref(node, xlinkHref)
       node.removeAttributeNS(NS.XLINK, 'href')
     }
 
