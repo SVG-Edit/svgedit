@@ -126,3 +126,94 @@ test('Save without file handles uses the document name until New', async ({ page
   expect(await downloadName()).toBe('untitled.svg')
   expect(errors).toEqual([])
 })
+
+test('opening a malformed SVG keeps the drawing, history and save target', async ({ page }) => {
+  const { title, savedFiles, shortcut } = await openOriginal(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
+    <rect id="drawing" x="40" y="40" width="100" height="100"/>
+  </svg>`)
+  await expect(page.locator('#drawing')).toHaveCount(1)
+  const undoCount = () => page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.getUndoStackSize())
+  const before = await undoCount()
+  expect(before).toBeGreaterThan(0)
+  await page.evaluate(() => {
+    window.showOpenFilePicker = async () => [{
+      name: 'broken.svg',
+      kind: 'file',
+      getFile: async () => new File(['<svg xmlns="http://www.w3.org/2000/svg"><g>'], 'broken.svg', { type: 'image/svg+xml' })
+    }]
+  })
+
+  await openMainMenu(page)
+  await page.locator('#tool_open').click()
+  await respond(page, 'Ok') // Confirm opening another file.
+  await expect(page.locator('se-elix-alert-dialog')).toContainText('Unable to load SVG')
+  await respond(page, 'Ok')
+  await expect(title).toHaveText('original.svg')
+  expect.soft(await page.locator('#drawing').count()).toBe(1)
+  expect.soft(await undoCount()).toBe(before)
+  await shortcut('s')
+  await expect.poll(savedFiles).toEqual(['original.svg'])
+})
+
+test('a late Open failure restores the drawing, history and save target', async ({ page }) => {
+  const { title, savedFiles, shortcut } = await openOriginal(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="260" height="120">
+    <rect id="kept" width="40" height="40"/>
+  </svg>`)
+  const state = () => page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    const { undoMgr } = canvas
+    return [
+      canvas.getSvgContent() === window.originalRoot,
+      canvas.getCurrentDrawing() === window.originalDrawing,
+      undoMgr.getUndoStackSize(), undoMgr.getRedoStackSize(),
+      canvas.contentW, canvas.contentH, canvas.getZoom()
+    ]
+  })
+  await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    window.originalRoot = canvas.getSvgContent()
+    window.originalDrawing = canvas.getCurrentDrawing()
+    window.originalHistory = canvas.undoMgr
+    canvas.setCurrentZoom(2)
+    window.svgEditor.updateCanvas()
+    const convert = canvas.convertGradients
+    canvas.convertGradients = () => {
+      canvas.convertGradients = convert
+      window.failedDuringOpen = true
+      throw new Error('Simulated SVG processing failure')
+    }
+    window.showOpenFilePicker = async () => [{
+      name: 'next.svg',
+      kind: 'file',
+      getFile: async () => new File(['<svg xmlns="http://www.w3.org/2000/svg" width="350" height="180"><circle id="incoming" r="5"/></svg>'], 'next.svg')
+    }]
+  })
+  const before = await state()
+  const open = async () => {
+    await openMainMenu(page)
+    await page.locator('#tool_open').click()
+    await respond(page, 'Ok')
+  }
+  await open()
+  await expect(page.locator('se-elix-alert-dialog')).toContainText('Unable to load SVG')
+  await respond(page, 'Ok')
+  expect(await page.evaluate(() => window.failedDuringOpen)).toBe(true)
+  await expect(title).toHaveText('original.svg')
+  expect.soft(await state()).toEqual(before)
+  expect.soft(await page.locator('#kept').count()).toBe(1)
+  expect.soft(await page.locator('#incoming').count()).toBe(0)
+  await shortcut('s')
+  await expect.poll(savedFiles).toEqual(['original.svg'])
+
+  await page.locator('#tool_undo').click()
+  await expect(page.locator('#kept')).toHaveCount(0)
+  await page.locator('#tool_redo').click()
+  await expect(page.locator('#kept')).toHaveCount(1)
+  await open()
+  await expect(title).toHaveText('next.svg')
+  expect(await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr === window.originalHistory)).toBe(true)
+  await expect(page.locator('#incoming')).toHaveCount(1)
+  await expect(page.locator('#kept')).toHaveCount(0)
+})

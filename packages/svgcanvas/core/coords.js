@@ -14,6 +14,7 @@ import {
   findDefs
 } from './utilities.js'
 import {
+  NEAR_ZERO,
   isIdentity,
   transformPoint,
   transformListToTransform,
@@ -69,6 +70,58 @@ const pathMap = [
 const CLOSEPATH_TYPE = pathMap.indexOf('z')
 
 /**
+ * Applies the linear part of a matrix, which is what relative coordinates need.
+ * @function module:coords.transformVector
+ * @param {Float} x - The x component
+ * @param {Float} y - The y component
+ * @param {SVGMatrix} m - Matrix to apply
+ * @returns {module:math.XYObject}
+ */
+const transformVector = (x, y, m) => ({
+  x: m.a * x + m.c * y,
+  y: m.b * x + m.d * y
+})
+
+/**
+ * Applies a matrix to the ellipse of an arc segment. A scaled or skewed
+ * ellipse has its axes in new directions unless they are those of the scaling.
+ * @function module:coords.remapArcEllipse
+ * @param {object} seg - Arc segment with r1, r2 and angle, which are updated
+ * @param {SVGMatrix} m - Matrix to apply
+ * @returns {void}
+ */
+const remapArcEllipse = (seg, m) => {
+  const { r1, r2 } = seg
+  const degrees = Number(seg.angle) || 0
+  const keepsAxes = m.b === 0 && m.c === 0 &&
+    (Math.abs(m.a) === Math.abs(m.d) || degrees % 180 === 0)
+  if (keepsAxes) {
+    seg.r1 = Math.abs(m.a * r1)
+    seg.r2 = Math.abs(m.d * r2)
+    if (m.a * m.d < 0) seg.angle = -degrees
+    return
+  }
+  // Two radii of the original ellipse, at right angles to each other, and the
+  // angle from the first one to a point farthest from or nearest to the center
+  const radians = degrees * Math.PI / 180
+  const u = transformVector(r1 * Math.cos(radians), r1 * Math.sin(radians), m)
+  const v = transformVector(-r2 * Math.sin(radians), r2 * Math.cos(radians), m)
+  const dot = u.x * v.x + u.y * v.y
+  const uu = u.x ** 2 + u.y ** 2
+  const vv = v.x ** 2 + v.y ** 2
+  // Compared with the size of the ellipse, as the radii can be tiny themselves
+  const t = Math.abs(dot) > NEAR_ZERO * (uu + vv) ? Math.atan2(2 * dot, uu - vv) / 2 : 0
+  const cos = Math.cos(t)
+  const sin = Math.sin(t)
+  const axis = { x: u.x * cos + v.x * sin, y: u.y * cos + v.y * sin }
+  seg.r1 = Math.hypot(axis.x, axis.y)
+  seg.r2 = Math.hypot(v.x * cos - u.x * sin, v.y * cos - u.y * sin)
+  // Half a turn makes no difference to an ellipse
+  const angle = Math.atan2(axis.y, axis.x) * 180 / Math.PI
+  seg.angle = angle > 90 ? angle - 180 : angle <= -90 ? angle + 180 : angle
+}
+
+/**
  * Applies coordinate changes to an element based on the given matrix.
  * @function module:coords.remapElement
  * @param {Element} selected - The DOM element to remap
@@ -78,6 +131,7 @@ const CLOSEPATH_TYPE = pathMap.indexOf('z')
  */
 export const remapElement = (selected, changes, m) => {
   const remap = (x, y) => transformPoint(x, y, m)
+  const remapVector = (x, y) => transformVector(x, y, m)
   const scalew = (w) => m.a * w
   const scaleh = (h) => m.d * h
   const doSnapping =
@@ -88,10 +142,14 @@ export const remapElement = (selected, changes, m) => {
     (m.e !== 0 || m.f !== 0) &&
     isIdentity({ a: m.a, b: m.b, c: m.c, d: m.d, e: 0, f: 0 })
 
+  // A move can bake an existing scale into the rectangle. Apply that scale,
+  // but snap only the position. Resize handles don't set dragStartTransforms.
+  const keepSize = movingRect || (selected.tagName === 'rect' && svgCanvas.dragStartTransforms?.has(selected))
+
   const finishUp = () => {
     if (doSnapping) {
       for (const [attr, value] of Object.entries(changes)) {
-        if (movingRect && (attr === 'width' || attr === 'height')) continue
+        if (keepSize && (attr === 'width' || attr === 'height')) continue
         changes[attr] = snapToGrid(value)
       }
     }
@@ -384,64 +442,40 @@ export const remapElement = (selected, changes, m) => {
         }
       }
 
-      const firstseg = changes.d[0]
-      let currentpt
-      if (len > 0) {
-        currentpt = remap(firstseg.x, firstseg.y)
-        changes.d[0].x = currentpt.x
-        changes.d[0].y = currentpt.y
-      }
-      for (let i = 1; i < len; ++i) {
-        const seg = changes.d[i]
+      // Where the pen and the start of the subpath are in the original path
+      let pen = { x: 0, y: 0 }
+      let subpathStart = pen
+      changes.d.forEach((seg, i) => {
         const { type } = seg
-        // If absolute or first segment, remap x, y, x1, y1, x2, y2
-        if (type % 2 === 0) {
-          const thisx = seg.x !== undefined ? seg.x : currentpt.x // For V commands
-          const thisy = seg.y !== undefined ? seg.y : currentpt.y // For H commands
-          const pt = remap(thisx, thisy)
-          seg.x = pt.x
-          seg.y = pt.y
-          if (seg.x1 !== undefined && seg.y1 !== undefined) {
-            const pt1 = remap(seg.x1, seg.y1)
-            seg.x1 = pt1.x
-            seg.y1 = pt1.y
-          }
-          if (seg.x2 !== undefined && seg.y2 !== undefined) {
-            const pt2 = remap(seg.x2, seg.y2)
-            seg.x2 = pt2.x
-            seg.y2 = pt2.y
-          }
-          if (type === 10) {
-            seg.r1 = Math.abs(scalew(seg.r1))
-            seg.r2 = Math.abs(scaleh(seg.r2))
-            if (shouldToggleArcSweep) {
-              seg.sweepFlag = Number(seg.sweepFlag) ? 0 : 1
-              if (typeof seg.angle === 'number') {
-                seg.angle = -seg.angle
-              }
-            }
-          }
-        } else {
-          // For relative segments, scale x, y, x1, y1, x2, y2
-          if (seg.x !== undefined) seg.x = scalew(seg.x)
-          if (seg.y !== undefined) seg.y = scaleh(seg.y)
-          if (seg.x1 !== undefined) seg.x1 = scalew(seg.x1)
-          if (seg.y1 !== undefined) seg.y1 = scaleh(seg.y1)
-          if (seg.x2 !== undefined) seg.x2 = scalew(seg.x2)
-          if (seg.y2 !== undefined) seg.y2 = scaleh(seg.y2)
-          if (type === 11) {
-            seg.r1 = Math.abs(scalew(seg.r1))
-            seg.r2 = Math.abs(scaleh(seg.r2))
-            if (shouldToggleArcSweep) {
-              seg.sweepFlag = Number(seg.sweepFlag) ? 0 : 1
-              if (typeof seg.angle === 'number') {
-                seg.angle = -seg.angle
-              }
-            }
-          }
+        if (type === CLOSEPATH_TYPE) {
+          pen = subpathStart
+          return
         }
-      }
-
+        // The first point of a path is absolute, even after a lowercase m
+        const isRelative = i > 0 && type % 2 === 1
+        const remapPoint = isRelative ? remapVector : remap
+        const x = seg.x ?? (isRelative ? 0 : pen.x) // For V commands
+        const y = seg.y ?? (isRelative ? 0 : pen.y) // For H commands
+        const start = pen
+        pen = isRelative ? { x: pen.x + x, y: pen.y + y } : { x, y }
+        if (type === 2 || type === 3) subpathStart = pen
+        ;({ x: seg.x, y: seg.y } = remapPoint(x, y))
+        if (seg.x1 !== undefined && seg.y1 !== undefined) {
+          ;({ x: seg.x1, y: seg.y1 } = remapPoint(seg.x1, seg.y1))
+        }
+        if (seg.x2 !== undefined && seg.y2 !== undefined) {
+          ;({ x: seg.x2, y: seg.y2 } = remapPoint(seg.x2, seg.y2))
+        }
+        if (type >= 12 && type <= 15) {
+          // H and V can only stay what they are while the line stays level or upright
+          const line = remapVector(pen.x - start.x, pen.y - start.y)
+          const drift = type <= 13 ? line.y : line.x
+          if (Math.abs(drift) > NEAR_ZERO) seg.type = isRelative ? 5 : 4
+        } else if (type === 10 || type === 11) {
+          remapArcEllipse(seg, m)
+          if (shouldToggleArcSweep) seg.sweepFlag = Number(seg.sweepFlag) ? 0 : 1
+        }
+      })
       let dstr = ''
       const newPathData = []
       changes.d.forEach(seg => {
