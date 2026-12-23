@@ -278,6 +278,42 @@ test('reorders adjacent objects in Layers even when they do not overlap', async 
   expect(await top()).toBe('front')
 })
 
+for (const [action, selected] of [['Bring Forward', 'back'], ['Send Backward', 'front']]) {
+  test(`${action} keeps hidden siblings in their original slots`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await page.addStyleTag({ content: '#hidden { visibility: hidden }' })
+    await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
+      <g class="layer"><title>Shapes</title>
+        <rect id="back" width="80" height="80"/>
+        <rect id="omitted" width="80" height="80" display="none"/>
+        <rect id="hidden" width="80" height="80"/>
+        <rect id="front" width="80" height="80"/>
+      </g>
+    </svg>`)
+    await page.locator('div#sidepanel_handle').click()
+    const list = page.locator('#objectlist')
+    const order = () => page.locator('#svgcontent .layer > rect').evaluateAll(nodes => nodes.map(node => node.id))
+    const before = ['back', 'omitted', 'hidden', 'front']
+    const after = ['front', 'omitted', 'hidden', 'back']
+    expect(await order()).toEqual(before)
+    await expect(list.locator('option')).toHaveText(['rect #front', 'rect #back'])
+    await list.selectOption(selected)
+    await page.getByRole('button', { name: action, exact: true }).click()
+    expect(await order()).toEqual(after)
+    await expect(list).toHaveValue(selected)
+    await expect(list.locator('option')).toHaveText(['rect #back', 'rect #front'])
+    await page.locator('#tool_undo').click()
+    expect(await order()).toEqual(before)
+    await page.locator('#tool_redo').click()
+    expect(await order()).toEqual(after)
+    await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+    expect(await order()).toEqual(after)
+    await list.selectOption(selected)
+    await page.locator(selected === 'back' ? '#object_down' : '#object_up').click()
+    expect(await order()).toEqual(before)
+  })
+}
+
 test('moving a linked shape keeps the link around it', async ({ page }) => {
   const list = await openObjectList(page, `
     <a id="link" href="drawing.svg"><rect id="shape" width="80" height="80"/></a>

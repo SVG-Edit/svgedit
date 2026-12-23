@@ -154,9 +154,22 @@ class LayersPanel {
     // The list is front to back, the reverse of SVG paint order.
     const { parentNode, nextSibling } = object
     if (!parentNode || neighbor.parentNode !== parentNode) return
+    const adjacent = step < 0 ? object.nextElementSibling === neighbor : neighbor.nextElementSibling === object
+    const { MoveElementCommand, BatchCommand } = canvas.history
     parentNode.insertBefore(object, step < 0 ? neighbor.nextSibling : neighbor)
-    canvas.addCommandToHistory(new canvas.history.MoveElementCommand(object, nextSibling, parentNode))
-    canvas.call('changed', [object])
+    const move = new MoveElementCommand(object, nextSibling, parentNode)
+    if (adjacent) {
+      canvas.addCommandToHistory(move)
+    } else {
+      // Swap the two listed objects so skipped siblings keep their slots.
+      const batch = new BatchCommand(move.getText())
+      batch.addSubCommand(move)
+      const neighborNext = neighbor.nextSibling
+      parentNode.insertBefore(neighbor, nextSibling)
+      batch.addSubCommand(new MoveElementCommand(neighbor, neighborNext, parentNode))
+      canvas.addCommandToHistory(batch)
+    }
+    canvas.call('changed', adjacent ? [object] : [object, neighbor])
   }
 
   /**
