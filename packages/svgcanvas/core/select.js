@@ -427,7 +427,7 @@ export class SelectorManager {
     this.selectorGripsGroup.append(this.rotateGrip)
     dataStorage.put(this.rotateGrip, 'type', 'rotate')
 
-    if (document.getElementById('canvasBackground')) { return }
+    if (svgCanvas.getSvgRoot().querySelector(':scope > #canvasBackground')) { return }
 
     const [width, height] = svgCanvas.curConfig.dimensions
     const canvasbg = svgCanvas.createSVGElement({
