@@ -391,13 +391,15 @@ const svgToString = (elem, indent) => {
  * @param {boolean} [preventUndo=false] - Indicates if we want to do the
  * changes without adding them to the undo stack - e.g. for initializing a
  * drawing on page load.
+ * @param {boolean} [resetDocument=false] - Clear the previous drawing and history
+ * only once the new SVG has been parsed and prepared.
  * @fires module:svgcanvas.SvgCanvas#event:setnonce
  * @fires module:svgcanvas.SvgCanvas#event:unsetnonce
  * @fires module:svgcanvas.SvgCanvas#event:changed
  * @returns {boolean} This function returns `false` if the set was
  *     unsuccessful, `true` otherwise.
  */
-const setSvgString = (xmlString, preventUndo) => {
+const setSvgString = (xmlString, preventUndo, resetDocument = false) => {
   const curConfig = svgCanvas.getCurConfig()
   const dataStorage = svgCanvas.getDataStorage()
   try {
@@ -411,6 +413,9 @@ const setSvgString = (xmlString, preventUndo) => {
     }
 
     svgCanvas.prepareSvg(newDoc)
+
+    // Open starts a new document. Source edits keep the existing undo history.
+    if (resetDocument) svgCanvas.clear()
 
     const batchCmd = new BatchCommand('Change Source')
 
