@@ -59,7 +59,7 @@ export const init = (canvas) => {
   svgCanvas.clearSelection = clearSelectionMethod
   svgCanvas.addToSelection = addToSelectionMethod
   svgCanvas.getIntersectionList = getIntersectionListMethod
-  svgCanvas.runExtensions = runExtensionsMethod
+  canvas.runExtensions = createRunExtensions(canvas)
   svgCanvas.groupSvgElem = groupSvgElem
   svgCanvas.prepareSvg = prepareSvg
   svgCanvas.recalculateAllSelectedDimensions = recalculateAllSelectedDimensions
@@ -269,13 +269,13 @@ const getMouseTargetMethod = (evt) => {
  * @returns {GenericArray<module:svgcanvas.ExtensionStatus>|module:svgcanvas.ExtensionStatus|false} See {@tutorial ExtensionDocs} on the ExtensionStatus.
  */
 /* eslint-enable max-len */
-const runExtensionsMethod = (
+const createRunExtensions = canvas => (
   action,
   vars,
   returnArray
 ) => {
   let result = returnArray ? [] : false
-  for (const [name, ext] of Object.entries(svgCanvas.getExtensions())) {
+  for (const [name, ext] of Object.entries(canvas.getExtensions())) {
     if (typeof vars === 'function') {
       vars = vars(name) // ext, action
     }
