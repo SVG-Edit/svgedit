@@ -264,4 +264,43 @@ describe('sanitize', function () {
 
     assert.ok(svg.querySelector('rect'))
   })
+
+  it('sanitizeSvg() keeps how the root of a file is painted', function () {
+    // As in icon sets such as Feather, whose shapes have no attributes of their own
+    const attributes = {
+      fill: 'none',
+      'fill-opacity': '0.5',
+      stroke: 'currentColor',
+      'stroke-dasharray': '4 2',
+      'stroke-dashoffset': '1',
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round',
+      'stroke-miterlimit': '10',
+      'stroke-opacity': '0.5',
+      'stroke-width': '2',
+      opacity: '0.5',
+      'font-family': 'serif',
+      'font-size': '20',
+      'text-anchor': 'middle'
+    }
+    const root = createSvgElement('svg')
+    Object.entries(attributes).forEach(([name, value]) => root.setAttribute(name, value))
+    root.setAttribute('onload', 'alert(1)')
+    svg.append(root)
+
+    sanitize.sanitizeSvg(root)
+    assert.deepEqual(Object.fromEntries([...root.attributes].map(({ name, value }) => [name, value])), attributes)
+  })
+
+  it('sanitizeSvg() keeps how a style attribute paints the root', function () {
+    const root = createSvgElement('svg')
+    root.setAttribute('style', 'fill:none;stroke:#f00;font-weight:bold')
+    svg.append(root)
+
+    sanitize.sanitizeSvg(root)
+    assert.equal(root.getAttribute('fill'), 'none')
+    assert.equal(root.getAttribute('stroke'), '#f00')
+    assert.equal(root.getAttribute('font-weight'), 'bold')
+    assert.equal(root.hasAttribute('style'), false)
+  })
 })
