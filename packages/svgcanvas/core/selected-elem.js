@@ -840,6 +840,16 @@ const clonePushedGroupTransform = xform => {
   return clone
 }
 
+// The attributes of a group that its children inherit
+const inheritedAttributes = [
+  'clip-rule', 'color', 'fill', 'fill-opacity', 'fill-rule', 'font-family',
+  'font-size', 'font-style', 'font-weight', 'letter-spacing', 'marker-end',
+  'marker-mid', 'marker-start', 'stroke', 'stroke-dasharray',
+  'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin',
+  'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'text-anchor',
+  'visibility', 'word-spacing'
+]
+
 /**
  * Pushes all appropriate parent group properties down to its children, then
  * removes them from the group.
@@ -857,12 +867,11 @@ const pushGroupProperty = (g, undoable) => {
 
   const batchCmd = new BatchCommand('Push group properties')
 
-  // TODO: get all fill/stroke properties from the group that we are about to destroy
-  // "fill", "fill-opacity", "fill-rule", "stroke", "stroke-dasharray", "stroke-dashoffset",
-  // "stroke-linecap", "stroke-linejoin", "stroke-miterlimit", "stroke-opacity",
-  // "stroke-width"
-  // and then for each child, if they do not have the attribute (or the value is 'inherit')
-  // then set the child's attribute
+  // Children lose what they inherit from the group, so give it to those that
+  // don't have a value of their own.
+  const inherited = inheritedAttributes
+    .map(name => [name, g.style?.getPropertyValue(name) || g.getAttribute(name)?.trim()])
+    .filter(([, value]) => value && value !== 'inherit')
 
   const gattrs = {
     filter: g.getAttribute('filter'),
@@ -878,6 +887,20 @@ const pushGroupProperty = (g, undoable) => {
 
     if (elem.nodeType !== 1) {
       continue
+    }
+
+    // Before the transform, which can be written into the size of a stroke or text
+    if (inherited.length && !/^(title|desc|metadata|defs)$/.test(elem.localName)) {
+      const oldValues = {}
+      for (const [name, value] of inherited) {
+        const own = elem.style?.getPropertyValue(name) || elem.getAttribute(name)?.trim()
+        if (own && own !== 'inherit') continue
+        oldValues[name] = elem.getAttribute(name)
+        elem.setAttribute(name, value)
+      }
+      if (undoable && Object.keys(oldValues).length) {
+        batchCmd.addSubCommand(new ChangeElementCommand(elem, oldValues))
+      }
     }
 
     if (gattrs.opacity !== null && gattrs.opacity !== 1) {

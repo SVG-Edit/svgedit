@@ -1,6 +1,7 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
+- Fix: keep the fill, stroke and font that shapes inherit from a group when ungrouping it.
 - Fix: preserve percentage stroke widths on shapes in the drawing viewport during resize previews.
 - Fix: keep shared user-space linear gradients aligned when breaking a symbol link.
 - Fix (connector): preview new connectors and keep them attached to their shapes during grid-snapped drags.

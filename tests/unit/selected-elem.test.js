@@ -269,6 +269,38 @@ describe('selected-elem', () => {
     expect(svgCanvas.getSvgContent().querySelector('#use-no-href')).toBeTruthy()
   })
 
+  it('gives children the style they inherited from the group during ungroup', () => {
+    const group = svgCanvas.addSVGElementsFromJson({
+      element: 'g',
+      attr: { id: 'ungroup-styled', fill: 'none', stroke: 'blue', 'stroke-width': 6 }
+    })
+    const plain = svgCanvas.addSVGElementsFromJson({
+      element: 'rect',
+      attr: { id: 'ungroup-plain', width: 30, height: 40 }
+    })
+    const own = svgCanvas.addSVGElementsFromJson({
+      element: 'rect',
+      attr: { id: 'ungroup-own', width: 30, height: 40, fill: 'yellow', stroke: 'inherit', style: 'stroke-width: 2' }
+    })
+    // Both get default paint when they are created
+    for (const name of ['fill', 'stroke', 'stroke-width']) plain.removeAttribute(name)
+    own.removeAttribute('stroke-width')
+    group.append(plain, own)
+    const style = elem => ['fill', 'stroke', 'stroke-width'].map(name => elem.getAttribute(name))
+    const before = [style(plain), style(own)]
+
+    svgCanvas.selectOnly([group], true)
+    svgCanvas.ungroupSelectedElement()
+
+    expect(plain.parentNode).not.toBe(group)
+    expect(style(plain)).toEqual(['none', 'blue', '6'])
+    expect(style(own)).toEqual(['yellow', 'blue', null])
+
+    svgCanvas.undoMgr.undo()
+    expect(plain.parentNode).toBe(group)
+    expect([style(plain), style(own)]).toEqual(before)
+  })
+
   it('normalizes transforms pushed to a child group during ungroup', () => {
     const group = svgCanvas.addSVGElementsFromJson({
       element: 'g',
