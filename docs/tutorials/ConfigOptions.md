@@ -55,6 +55,14 @@ svgEditor.init()
 If you use `iife-index.html`, keep its existing constructor and put the
 same options in its `setConfig()` call.
 
+#### Rounding coordinates on save
+
+After the canvas is initialized, use its save option to change coordinate
+precision: `svgEditor.svgCanvas.setSvgOption('round_digits', 4)`. With
+this setting, Save and Save As write a rectangle's x coordinate of
+`90.123456` as `90.1235`. The default is two decimal places. This is a
+canvas option, not a URL parameter or an Editor Preferences control.
+
 #### Overwrite configuration
 
 For programmatic config setting, one may optionally pass (another)

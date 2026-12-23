@@ -12,6 +12,7 @@
 - Fix: keep the correct page and import sizes when a viewBox contains leading spaces or tabs.
 - Fix: undo a bitmap import in one step without undoing the previous edit.
 - Fix: importing distinct SVG files keeps each drawing's own shapes and styles.
+- Fix (opensave): preserve the canvas's configured coordinate precision when saving an SVG.
 - Fix: restore the original dash pattern when undoing a solid stroke applied with the Eyedropper.
 - Fix: draw on the new layer after choosing New Image while editing a group.
 - Fix: the published SVG Canvas TypeScript declarations include `importSvgString`.

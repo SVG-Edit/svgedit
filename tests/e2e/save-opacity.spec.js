@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { test, expect } from './fixtures.js'
 import { openMainMenu, setSvgSource, visitAndApproveStorage } from './helpers.js'
 
-test('Save As preserves fractional opacity while rounding coordinates', async ({ page }) => {
+test.beforeEach(async ({ page }) => {
   // Remove inherited picker APIs too so the test always uses the download fallback.
   await page.addInitScript(() => {
     for (let owner = window; owner; owner = Object.getPrototypeOf(owner)) {
@@ -12,6 +12,17 @@ test('Save As preserves fractional opacity while rounding coordinates', async ({
     }
   })
   await visitAndApproveStorage(page)
+})
+
+const downloadSvg = async (page, button) => {
+  await openMainMenu(page)
+  const downloading = page.waitForEvent('download')
+  await page.locator(button).click()
+  const file = await downloading
+  return readFile(await file.path(), 'utf8')
+}
+
+test('Save As preserves fractional opacity while rounding coordinates', async ({ page }) => {
   await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
     <g class="layer"><title>Layer 1</title>
       <rect id="shape" x="90.1234" y="90" width="100" height="100" fill="red"
@@ -25,15 +36,25 @@ test('Save As preserves fractional opacity while rounding coordinates', async ({
   await field.press('Enter')
   await expect(shape).toHaveAttribute('opacity', '0.004')
 
-  await openMainMenu(page)
-  const downloading = page.waitForEvent('download')
-  await page.locator('#tool_save_as').click()
-  const file = await downloading
-  const source = await readFile(await file.path(), 'utf8')
+  const source = await downloadSvg(page, '#tool_save_as')
   await page.reload()
   await setSvgSource(page, source)
   await expect(shape).toHaveAttribute('x', '90.12')
   await expect(shape).toHaveAttribute('opacity', '0.004')
   await expect(shape).toHaveAttribute('fill-opacity', '0.375')
   await expect(shape).toHaveAttribute('stroke-opacity', '0.005')
+})
+
+test('Save As and Save respect the canvas coordinate precision', async ({ page }) => {
+  await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
+    <rect id="shape" x="90.123456" y="90" width="100" height="100"/>
+  </svg>`)
+  for (const [button, digits, expectedX] of [['#tool_save_as', 4, '90.1235'], ['#tool_save', 0, '90']]) {
+    await page.evaluate(digits => window.svgEditor.svgCanvas.setSvgOption('round_digits', digits), digits)
+    const source = await downloadSvg(page, button)
+    const x = await page.evaluate(svg => new DOMParser().parseFromString(svg, 'image/svg+xml')
+      .getElementById('shape').getAttribute('x'), source)
+    expect(x).toBe(expectedX)
+    expect(await page.evaluate(() => window.svgEditor.svgCanvas.getRoundDigits())).toBe(digits)
+  }
 })
