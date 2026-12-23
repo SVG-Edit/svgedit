@@ -57,12 +57,31 @@ export const init = canvas => {
   svgCanvas.uniquifyElems = uniquifyElemsMethod
   svgCanvas.setUseData = setUseDataMethod
   svgCanvas.convertGradients = convertGradientsMethod
-  svgCanvas.removeUnusedDefElems = removeUnusedDefElemsMethod // remove DOM elements inside the `<defs>` if they are notreferred to,
-  svgCanvas.svgCanvasToString = svgCanvasToString // Main function to set up the SVG content for output.
-  svgCanvas.svgToString = svgToString // Sub function ran on each SVG element to convert it to a string as desired.
+  canvas.removeUnusedDefElems = () => removeUnusedDefElems(canvas, canvas.getSvgContent())
+  canvas.svgCanvasToString = createSvgCanvasToString(canvas)
+  canvas.svgToString = createSvgToString(canvas)
   svgCanvas.embedImage = embedImage // Converts a given image file to a data URL when possibl
   svgCanvas.rasterExport = rasterExport // Generates a PNG (or JPG, BMP, WEBP) Data URL based on the current image
   svgCanvas.exportPDF = exportPDF // Generates a PDF based on the current image, then calls "exportedPDF"
+}
+
+// The path and group tools still operate on the last canvas initialized.
+// Reproduce their save cleanup on a copy without disturbing either live edit.
+const copyForSave = canvas => {
+  const content = canvas.getSvgContent()
+  const copy = content.cloneNode(true)
+  if (canvas.getCurrentGroup()) {
+    const storage = canvas.getDataStorage()
+    const copies = copy.querySelectorAll('[opacity]')
+    content.querySelectorAll('[opacity]').forEach((elem, i) => {
+      const original = storage.get(elem, 'orig_opac')
+      if (original === null) copies[i].removeAttribute('opacity')
+      else if (original !== undefined) copies[i].setAttribute('opacity', original)
+    })
+  }
+  const draft = canvas.getDrawnPath()
+  if (draft && content.contains(draft)) copy.getElementById(draft.id)?.remove()
+  return copy
 }
 
 /**
@@ -70,30 +89,31 @@ export const init = canvas => {
  * @function module:svgcanvas.SvgCanvas#svgCanvasToString
  * @returns {string} The SVG image for output
  */
-const svgCanvasToString = () => {
-  // keep calling it until there are none to remove
-  while (svgCanvas.removeUnusedDefElems() > 0) {} // eslint-disable-line no-empty
+const createSvgCanvasToString = canvas => () => {
+  const ownsTools = canvas === svgCanvas
+  const content = ownsTools ? canvas.getSvgContent() : copyForSave(canvas)
+  while (removeUnusedDefElems(canvas, content) > 0) {} // eslint-disable-line no-empty
 
-  svgCanvas.pathActions.clear(true)
+  if (ownsTools) canvas.pathActions.clear(true)
 
   // Keep SVG-Edit comment on top
-  const childNodesElems = svgCanvas.getSvgContent().childNodes
+  const childNodesElems = content.childNodes
   childNodesElems.forEach((node, i) => {
     if (i && node.nodeType === 8 && node.data.includes('Created with')) {
-      svgCanvas.getSvgContent().firstChild.before(node)
+      content.firstChild.before(node)
     }
   })
 
   // Move out of in-group editing mode
-  if (svgCanvas.getCurrentGroup()) {
+  if (ownsTools && canvas.getCurrentGroup()) {
     draw.leaveContext()
-    svgCanvas.selectOnly([svgCanvas.getCurrentGroup()])
+    canvas.selectOnly([canvas.getCurrentGroup()])
   }
 
   const nakedSvgs = []
 
   // Unwrap gsvg if it has no special attributes (only id and style)
-  const gsvgElems = svgCanvas.getSvgContent().querySelectorAll('g[data-gsvg]')
+  const gsvgElems = content.querySelectorAll('g[data-gsvg]')
   Array.prototype.forEach.call(gsvgElems, element => {
     const attrs = element.attributes
     let len = attrs.length
@@ -109,12 +129,12 @@ const svgCanvasToString = () => {
       element.replaceWith(svg)
     }
   })
-  const output = svgCanvas.svgToString(svgCanvas.getSvgContent(), 0)
+  const output = canvas.svgToString(content, 0)
 
   // Rewrap gsvg
-  if (nakedSvgs.length) {
+  if (ownsTools && nakedSvgs.length) {
     Array.prototype.forEach.call(nakedSvgs, el => {
-      svgCanvas.groupSvgElem(el)
+      canvas.groupSvgElem(el)
     })
   }
 
@@ -128,9 +148,10 @@ const svgCanvasToString = () => {
  * @param {Integer} indent - Number of spaces to indent this tag
  * @returns {string} The given element as an SVG tag
  */
-const svgToString = (elem, indent) => {
-  const curConfig = svgCanvas.getCurConfig()
-  const nsMap = svgCanvas.getNsMap()
+const createSvgToString = canvas => (elem, indent) => {
+  const digits = canvas.getRoundDigits()
+  const curConfig = canvas.getCurConfig()
+  const nsMap = canvas.getNsMap()
   const out = []
   const unit = curConfig.baseUnit
   const unitRe = new RegExp(`^-?[\\d\\.]+${unit}$`)
@@ -147,7 +168,7 @@ const svgToString = (elem, indent) => {
     out.push(elem.localName)
     if (elem.id === 'svgcontent') {
       // Process root element separately
-      const res = svgCanvas.getResolution()
+      const res = canvas.getResolution()
 
       let vb = ''
       // TODO: Allow this by dividing all values by current baseVal
@@ -169,8 +190,8 @@ const svgToString = (elem, indent) => {
         out.push(` viewBox="${vb}" xmlns="${NS.SVG}"`)
       } else {
         if (unit !== 'px') {
-          res.w = convertUnit(res.w, unit) + unit
-          res.h = convertUnit(res.h, unit) + unit
+          res.w = convertUnit(res.w, unit, digits) + unit
+          res.h = convertUnit(res.h, unit, digits) + unit
         }
         out.push(
           ' width="' + res.w + '" height="' + res.h + '" xmlns="' + NS.SVG + '"'
@@ -274,24 +295,23 @@ const svgToString = (elem, indent) => {
           }
           out.push(' ')
           if (attr.localName === 'd') {
-            attrVal = svgCanvas.pathActions.convertPath(elem, true)
+            attrVal = canvas.pathActions.convertPath(elem, true, digits)
           }
           // Rounding opacity like a coordinate can turn a visible shape transparent.
           if (!opacityAttributes.has(attr.localName) && !isNaN(attrVal) && !isNaN(parseFloat(attrVal))) {
-            attrVal = shortFloat(attrVal)
+            attrVal = shortFloat(attrVal, digits)
           } else if (unitRe.test(attrVal)) {
-            attrVal = shortFloat(attrVal) + unit
+            attrVal = shortFloat(attrVal, digits) + unit
           }
 
           // Embed images when saving
           if (
-            svgCanvas.getSvgOptionApply() &&
+            canvas.getSvgOptionApply() &&
             elem.nodeName === 'image' &&
             attr.localName === 'href' &&
-            svgCanvas.getSvgOptionImages() &&
-            svgCanvas.getSvgOptionImages() === 'embed'
+            canvas.getSvgOptionImages() === 'embed'
           ) {
-            const img = svgCanvas.getEncodableImages(attrVal)
+            const img = canvas.getEncodableImages(attrVal)
             if (img) {
               attrVal = img
             }
@@ -342,7 +362,7 @@ const svgToString = (elem, indent) => {
         switch (child.nodeType) {
           case 1: // element node
             if (!inText) out.push('\n')
-            out.push(svgCanvas.svgToString(child, inText ? 0 : indent))
+            out.push(canvas.svgToString(child, inText ? 0 : indent))
             break
           case 3: {
             // text node
@@ -1307,8 +1327,8 @@ const setUseDataMethod = parent => {
  * @function module:svgcanvas.SvgCanvas#removeUnusedDefElems
  * @returns {Integer} The number of elements that were removed
  */
-const removeUnusedDefElemsMethod = () => {
-  const defs = svgCanvas.getSvgContent().getElementsByTagNameNS(NS.SVG, 'defs')
+const removeUnusedDefElems = (canvas, svgContent) => {
+  const defs = svgContent.getElementsByTagNameNS(NS.SVG, 'defs')
   if (!defs || !defs.length) {
     return 0
   }
@@ -1330,7 +1350,6 @@ const removeUnusedDefElemsMethod = () => {
   const alen = attrs.length
 
   // The root can refer to a filter or mask as well
-  const svgContent = svgCanvas.getSvgContent()
   const allEls = [svgContent, ...svgContent.getElementsByTagNameNS(NS.SVG, '*')]
   const allLen = allEls.length
 
@@ -1339,7 +1358,7 @@ const removeUnusedDefElemsMethod = () => {
   for (i = 0; i < allLen; i++) {
     const el = allEls[i]
     for (j = 0; j < alen; j++) {
-      const ref = svgCanvas.getUrlFromAttr(el.getAttribute(attrs[j]))
+      const ref = canvas.getUrlFromAttr(el.getAttribute(attrs[j]))
       if (ref) {
         defelemUses.push(ref.substr(1))
       }
@@ -1379,8 +1398,8 @@ const removeUnusedDefElemsMethod = () => {
       const { id } = defelem
       if (defelem.localName === 'svg' && hasReferencedAncestor(defelem)) continue
       if (!defelemUses.includes(id)) {
-        // Not found, so remove (but remember)
-        svgCanvas.setRemovedElements(id, defelem)
+        // Only live definitions belong in the undo cache.
+        if (svgContent === canvas.getSvgContent()) canvas.setRemovedElements(id, defelem)
         defelem.remove()
         numRemoved++
       }

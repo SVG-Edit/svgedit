@@ -117,16 +117,16 @@ export const getTypeMap = () => {
 *
 * @function module:units.shortFloat
 * @param {string|Float|module:units.CompareNumbers} val - The value (or Array of two numbers) to be rounded
+* @param {Integer} [digits] - Precision of the canvas being saved
 * @returns {Float|string} If a string/number was given, returns a Float. If an array, return a string
 * with comma-separated floats
 */
-export const shortFloat = (val) => {
-  const digits = elementContainer_.getRoundDigits()
+export const shortFloat = (val, digits = elementContainer_.getRoundDigits()) => {
   if (!isNaN(val)) {
     return Number(Number(val).toFixed(digits))
   }
   if (Array.isArray(val)) {
-    return `${shortFloat(val[0])},${shortFloat(val[1])}`
+    return `${shortFloat(val[0], digits)},${shortFloat(val[1], digits)}`
   }
   return Number.parseFloat(val).toFixed(digits) - 0
 }
@@ -136,14 +136,15 @@ export const shortFloat = (val) => {
 * @function module:units.convertUnit
 * @param {string|Float} val
 * @param {"em"|"ex"|"in"|"cm"|"mm"|"pt"|"pc"|"px"|"%"} [unit]
+* @param {Integer} [digits] - Precision of the canvas being saved
 * @returns {Float}
 */
-export const convertUnit = (val, unit) => {
+export const convertUnit = (val, unit, digits) => {
   unit = unit || elementContainer_.getBaseUnit()
   // baseVal.convertToSpecifiedUnits(unitNumMap[unit]);
   // const val = baseVal.valueInSpecifiedUnits;
   // baseVal.convertToSpecifiedUnits(1);
-  return shortFloat(val / typeMap_[unit])
+  return shortFloat(val / typeMap_[unit], digits)
 }
 
 /**

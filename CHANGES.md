@@ -3,6 +3,7 @@
 ## Unreleased
 - Fix: keep the fill, stroke and font that shapes inherit from a group when ungrouping it.
 - Fix (polystar): keep a polygon in place when its number of sides changes, and undo the change in one step.
+- Fix: save the right drawing when several SVG canvases share a page.
 - Fix: keep viewport updates and backgrounds separate when two SVG canvases share a page.
 - Fix: preserve percentage stroke widths on shapes in the drawing viewport during resize previews.
 - Fix: keep shared user-space linear gradients aligned when breaking a symbol link.
