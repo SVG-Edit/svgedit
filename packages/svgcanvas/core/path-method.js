@@ -521,7 +521,15 @@ export const getSegSelectorMethod = (seg, update) => {
     }
     segLine.setAttribute('transform', transform)
     replacePathSegMethod(2, 0, [prev.item.x, prev.item.y], segLine)
-    replacePathSegMethod(seg.type, 1, ptObjToArrMethod(seg.type, seg.item), segLine)
+    // Path editing uses absolute commands (prepareSvg normalizes imported paths).
+    const previous = seg.path.segs[index - 1]?.item
+    if (seg.type === 16 && (previous?.pathSegType === 6 || previous?.pathSegType === 16)) {
+      // The outline starts with M, so an S cannot reflect the preceding C or S itself.
+      const { x, y, x2, y2 } = seg.item
+      replacePathSegMethod(6, 1, [x, y, 2 * previous.x - previous.x2, 2 * previous.y - previous.y2, x2, y2], segLine)
+    } else {
+      replacePathSegMethod(seg.type, 1, ptObjToArrMethod(seg.type, seg.item), segLine)
+    }
   }
   return segLine
 }
@@ -624,6 +632,15 @@ export class Segment {
           this.type = this.item.pathSegType
         }
         getControlPointsMethod(this)
+      }
+      if (full) {
+        // A local edit can change the reflected control of the next S even
+        // when its own nodes have not moved. Refresh its cached outline now,
+        // before the next grip is selected; don't wrap across subpaths.
+        const following = this.path?.segs[this.index + 1]
+        if (following?.type === 16 && following.ptgrip) {
+          getSegSelectorMethod(following, true)
+        }
       }
       // this.segsel.setAttribute('display', y ? 'inline' : 'none');
     }
