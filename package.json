@@ -4,6 +4,7 @@
   "description": "Powerful SVG-Editor for your browser ",
   "main": "dist/editor/Editor.js",
   "module": "dist/editor/Editor.js",
+  "types": "Editor.d.mts",
   "directories": {
     "doc": "docs",
     "example": "examples",
@@ -18,7 +19,8 @@
   ],
   "scripts": {
     "lint": "standard .",
-    "pretest": "npm run lint",
+    "test:types": "tsc -p tests/types/editor",
+    "pretest": "npm run lint && npm run test:types",
     "test": "vitest run --coverage && node scripts/run-e2e.mjs",
     "build": "vite build packages/svgcanvas && vite build packages/react-test && vite build",
     "postbuild": "node scripts/copy-static.mjs && node scripts/build-extensions.mjs",
@@ -104,6 +106,7 @@
     "remark-lint-ordered-list-marker-value": "4.0.1",
     "rimraf": "6.1.6",
     "standard": "17.1.2",
+    "typescript": "5.9.3",
     "vite": "^8.4.5",
     "vite-plugin-istanbul": "^9.0.1",
     "vite-plugin-string": "^1.2.3",

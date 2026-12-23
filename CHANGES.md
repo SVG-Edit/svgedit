@@ -17,6 +17,7 @@
 - Fix: the published SVG Canvas TypeScript declarations include `importSvgString`.
 - Fix: prevent browser panning during pen drags on the drawing canvas.
 - Fix: save and undo new shapes immediately without including the editor's fade in the drawing.
+- Enhancement: provide TypeScript declarations for embedding the editor from the svgedit package.
 - Localization: clarify Hindi file prompts and translate clipboard conflict choices.
 - Fix: opening an SVG applies inline styles as browsers do, so repeated or `!important` declarations keep the right color.
 - Docs: show how to configure the editor before initialization (#833)

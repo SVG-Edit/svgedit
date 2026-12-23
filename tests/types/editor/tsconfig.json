@@ -1,0 +1,12 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "noEmit": true,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "target": "es2022",
+    "types": [],
+    "paths": { "svgedit": ["../../.."] }
+  },
+  "files": ["editor.mts"]
+}
