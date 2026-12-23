@@ -64,10 +64,10 @@ export const getUndoManager = () => {
             }
           }
         }
-        // The element can refer to a gradient or filter that saving took out in
-        // the meantime. Anything that reacts to the change may look for it.
-        if (cmd.elem?.isConnected) svgCanvas.restoreRefElements(cmd.elem)
         const elems = cmd.elements()
+        // An element can refer to a gradient or filter that saving took out in
+        // the meantime. Anything that reacts to the change may look for it.
+        elems.filter(elem => elem.isConnected).forEach(elem => svgCanvas.restoreRefElements(elem))
         svgCanvas.pathActions.clear()
         svgCanvas.call('changed', elems)
         if (cmdType === 'BatchCommand' && cmd.refreshUseData) {

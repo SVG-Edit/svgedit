@@ -73,6 +73,44 @@ describe('undo and redo after a save', function () {
     const saved = save()
     expect(saved).toContain('<linearGradient id="gradient">')
     expect(saved).toContain('id="turned"')
+    expect(svgCanvas.getHref(svgCanvas.getElement('turned'))).toBe('#gradient')
+  })
+
+  it('follows a long chain of gradients', function () {
+    const chain = Array.from({ length: 3000 }, (_, i) => `<linearGradient id="g${i}" xlink:href="#g${i + 1}"/>`)
+    open(`${chain.join('')}<linearGradient id="g3000"/>`, 'fill="url(#g0)"')
+    const gradients = [...svgCanvas.getSvgContent().getElementsByTagName('linearGradient')]
+    svgCanvas.deleteSelectedElements()
+    gradients.forEach(gradient => {
+      svgCanvas.setRemovedElements(gradient.id, gradient)
+      gradient.remove()
+    })
+
+    undo()
+    expect(gradients.every(gradient => gradient.isConnected)).toBe(true)
+  })
+
+  it('brings back a gradient whose id is no CSS identifier', function () {
+    open(gradient.replace('"gradient"', '"1:a.b"'), 'fill="#0f0"')
+    svgCanvas.changeSelectedAttribute('fill', 'url(#1:a.b)')
+    undo()
+    save()
+
+    // The editor's own look-up can't handle such an id, so only the restoring runs
+    const shape = svgCanvas.getElement('shape')
+    shape.setAttribute('fill', 'url(#1:a.b)')
+    svgCanvas.restoreRefElements(shape)
+    expect(save()).toContain('<linearGradient id="1:a.b">')
+  })
+
+  it('does not mix up two drawings that use the same id', function () {
+    open(gradient, 'fill="#0f0"')
+    save()
+
+    open('', 'fill="url(#gradient)"')
+    svgCanvas.deleteSelectedElements()
+    undo()
+    expect(save()).not.toContain('linearGradient')
   })
 
   it('brings back an imported drawing', function () {
@@ -85,6 +123,8 @@ describe('undo and redo after a save', function () {
     const saved = save()
     expect(saved).toContain('<symbol')
     expect(saved).toContain('<circle')
+    const symbol = svgCanvas.getSvgContent().querySelector('symbol')
+    expect(svgCanvas.getHref(use)).toBe(`#${symbol.id}`)
   })
 
   it('brings back a filter before anything reacts to the change', function () {
