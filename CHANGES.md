@@ -8,12 +8,12 @@
 - Fix: use the displayed image when both href and xlink:href are set during raster export.
 - Fix: keep nested SVG artwork in symbols when saving or viewing SVG source.
 - Fix: include translations in bounding boxes when a rotation is also present.
-- Fix: save the visible drawing and page size after undoing or redoing an SVG source edit.
 - Fix: keep group contents intact when pressing Shift+Tab from the group label.
 - Fix: keep the correct page and import sizes when a viewBox contains leading spaces or tabs.
 - Fix: undo a bitmap import in one step without undoing the previous edit.
 - Fix: importing distinct SVG files keeps each drawing's own shapes and styles.
 - Fix: restore the original dash pattern when undoing a solid stroke applied with the Eyedropper.
+- Fix: save the visible drawing and page size after undoing or redoing an SVG source edit.
 - Fix: draw on the new layer after choosing New Image while editing a group.
 - Fix: the published SVG Canvas TypeScript declarations include `importSvgString`.
 - Fix: prevent browser panning during pen drags on the drawing canvas.
