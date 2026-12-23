@@ -241,13 +241,13 @@ test.describe('Regression issues', () => {
     expect(Number(widthPx)).toBeGreaterThan(0)
   })
 
-  test('issue 462: a resize inside a scaled group follows the grip at zoom', async ({ page }) => {
+  const checkGroupResize = async (page, { link = false, group = 'translate(30 20) scale(2 1.5)', css = '', preview = true } = {}) => {
+    const rect = '<rect id="box" x="50" y="50" width="60" height="40" fill="blue"/>'
     await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
-      <g class="layer"><title>Layer 1</title>
-        <g transform="translate(30 20) scale(2 1.5)">
-          <rect id="box" x="50" y="50" width="60" height="40" fill="blue"/>
-        </g>
-      </g>
+      ${css && `<style>#box { ${css} }</style>`}
+      <g class="layer"><title>Layer 1</title><g id="edited" transform="${group}">
+        ${link ? `<a transform="scale(1.25 0.75)">${rect}</a>` : rect}
+      </g></g>
     </svg>`)
     await page.evaluate(() => {
       const editor = window.svgEditor
@@ -259,7 +259,7 @@ test.describe('Regression issues', () => {
     const box = page.locator('#box')
     await box.dblclick()
     await box.click()
-    expect(await box.evaluate(el => window.svgEditor.svgCanvas.getCurrentGroup() === el.parentElement)).toBe(true)
+    expect(await box.evaluate(el => window.svgEditor.svgCanvas.getCurrentGroup() === el.closest('#edited'))).toBe(true)
     const before = await box.boundingBox()
     const grip = await page.locator('#selectorGrip_resize_se').boundingBox()
     const x = grip.x + grip.width / 2
@@ -275,13 +275,35 @@ test.describe('Regression issues', () => {
     await page.mouse.move(x, y)
     await page.mouse.down()
     await page.mouse.move(x + 60, y + 30, { steps: 4 })
-    await check(60, 30)
+    if (preview) await check(60, 30)
     await page.mouse.up()
     await check(60, 30)
     await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.undo())
     await check(0, 0)
     await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.redo())
     await check(60, 30)
+  }
+
+  test('issue 462: a resize inside a scaled group follows the grip at zoom', async ({ page }) => {
+    await checkGroupResize(page)
+  })
+
+  test('issue 462: resizing a linked child accounts for the link scale', async ({ page }) => {
+    await checkGroupResize(page, { link: true })
+  })
+
+  test('issue 462: negligible matrix roundoff preserves axis-aligned resizing', async ({ page }) => {
+    await checkGroupResize(page, { group: 'matrix(2 2e-16 -3e-16 1.5 30 20)' })
+  })
+
+  test('issue 462: a CSS-transformed child stays on the existing resize path', async ({ page }) => {
+    // The child's CSS scale cancels its parent's scale on screen.
+    // The shorthand overrides the temporary SVG transform during preview.
+    await checkGroupResize(page, { css: 'transform: scale(0.5, 0.6666666666667)', preview: false })
+  })
+
+  test('issue 462: an individual CSS scale stays on the existing resize path', async ({ page }) => {
+    await checkGroupResize(page, { css: 'scale: 0.5 0.6666666666667' })
   })
 
   test('issue 462: dragging inside a transformed group follows the pointer', async ({ page }) => {
