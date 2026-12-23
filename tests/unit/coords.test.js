@@ -542,6 +542,23 @@ describe('coords', function () {
     )
   })
 
+  it('Applies a tiny turn to long lines and large arcs', function () {
+    const tinyTurn = [1, 1e-10, 0, 1]
+    assert.equal(
+      remapPath('M0 0 H1000000 h-1000000 h0 V5 v5', tinyTurn),
+      'M0,0 L1000000,0.0001 l-1000000,-0.0001 h0 V5 v5'
+    )
+    const angle = Number(remapPath('M0 0 A4e6 1e6 0 0 1 5e6 0', tinyTurn).split(/[ ,]+/)[4])
+    assert.closeTo(angle, 1e-10 * 180 / Math.PI, 1e-9)
+  })
+
+  it('Keeps H and V in spite of rounding errors in the matrix', function () {
+    assert.equal(
+      remapPath('M10 20 H30 V50 h-5 v5 z', [1, 1e-16, -1e-16, 1]).replace(/[HhVv]/g, ' $&').match(/[a-z]/gi).join(''),
+      'MHVhvz'
+    )
+  })
+
   it('Applies a skew to relative curves', function () {
     assert.equal(
       remapPath('m10 10 c1 2 3 4 5 6 s1 2 3 4 q1 2 3 4 t5 6', [1, 0, 2, 1]),

@@ -93,7 +93,7 @@ const transformVector = (x, y, m) => ({
 const remapArcEllipse = (seg, m) => {
   const { r1, r2 } = seg
   const degrees = Number(seg.angle) || 0
-  const keepsAxes = Math.abs(m.b) <= NEAR_ZERO && Math.abs(m.c) <= NEAR_ZERO &&
+  const keepsAxes = m.b === 0 && m.c === 0 &&
     (Math.abs(m.a) === Math.abs(m.d) || degrees % 180 === 0)
   if (keepsAxes) {
     seg.r1 = Math.abs(m.a * r1)
@@ -438,8 +438,6 @@ export const remapElement = (selected, changes, m) => {
         }
       }
 
-      // H and V can only stay what they are while the axes keep their directions
-      const isOffAxis = Math.abs(m.b) > NEAR_ZERO || Math.abs(m.c) > NEAR_ZERO
       // Where the pen and the start of the subpath are in the original path
       let pen = { x: 0, y: 0 }
       let subpathStart = pen
@@ -454,6 +452,7 @@ export const remapElement = (selected, changes, m) => {
         const remapPoint = isRelative ? remapVector : remap
         const x = seg.x ?? (isRelative ? 0 : pen.x) // For V commands
         const y = seg.y ?? (isRelative ? 0 : pen.y) // For H commands
+        const start = pen
         pen = isRelative ? { x: pen.x + x, y: pen.y + y } : { x, y }
         if (type === 2 || type === 3) subpathStart = pen
         ;({ x: seg.x, y: seg.y } = remapPoint(x, y))
@@ -463,8 +462,11 @@ export const remapElement = (selected, changes, m) => {
         if (seg.x2 !== undefined && seg.y2 !== undefined) {
           ;({ x: seg.x2, y: seg.y2 } = remapPoint(seg.x2, seg.y2))
         }
-        if (type >= 12 && type <= 15 && isOffAxis) {
-          seg.type = isRelative ? 5 : 4
+        if (type >= 12 && type <= 15) {
+          // H and V can only stay what they are while the line stays level or upright
+          const line = remapVector(pen.x - start.x, pen.y - start.y)
+          const drift = type <= 13 ? line.y : line.x
+          if (Math.abs(drift) > NEAR_ZERO) seg.type = isRelative ? 5 : 4
         } else if (type === 10 || type === 11) {
           remapArcEllipse(seg, m)
           if (shouldToggleArcSweep) seg.sweepFlag = Number(seg.sweepFlag) ? 0 : 1
