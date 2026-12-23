@@ -776,20 +776,6 @@ const importSvgString = (xmlString, preserveDimension, doNotUseExisting, centerO
       ts = `translate(0) ${ts} translate(0)`
 
       symbol = svgCanvas.getDOMDocument().createElementNS(NS.SVG, 'symbol')
-      const defs = findDefs()
-
-      if (isGecko()) {
-        // Move all gradients into root for Firefox, workaround for this bug:
-        // https://bugzilla.mozilla.org/show_bug.cgi?id=353575
-        // TODO: Make this properly undo-able.
-        const elements = svg.querySelectorAll(
-          'linearGradient, radialGradient, pattern'
-        )
-        Array.prototype.forEach.call(elements, el => {
-          defs.appendChild(el)
-        })
-      }
-
       while (svg.firstChild) {
         const first = svg.firstChild
         symbol.append(first)
@@ -1493,6 +1479,7 @@ const getIndirectPaintRefs = content => {
  */
 const convertGradientsMethod = (elem, paintRoot, deferred) => {
   let indirectPaintRefs
+  let originalFocus
   let elems = elem.querySelectorAll('linearGradient, radialGradient')
   if (!elems.length && isWebkit()) {
     // Bug in webkit prevents regular *Gradient selector search
@@ -1595,8 +1582,26 @@ const convertGradientsMethod = (elem, paintRoot, deferred) => {
         let cx = getNum(grad.getAttribute('cx'), 0.5)
         let cy = getNum(grad.getAttribute('cy'), 0.5)
         let r = getNum(grad.getAttribute('r'), 0.5)
-        let fx = getNum(grad.getAttribute('fx'), cx)
-        let fy = getNum(grad.getAttribute('fy'), cy)
+        // A template might already have been converted to bounding-box units.
+        // Keep its original values, including missing coordinates and zeroes.
+        let fx = grad.getAttribute('fx')
+        let fy = grad.getAttribute('fy')
+        originalFocus ??= new Map()
+        originalFocus.set(grad, { fx, fy })
+        let href = getHref(grad)
+        let seen
+        while ((fx === null || fy === null) && href?.startsWith('#')) {
+          const source = svgContent.getElementById(href.slice(1))
+          seen ??= new Set([grad])
+          if (source?.localName !== 'radialGradient' || seen.has(source)) break
+          seen.add(source)
+          const original = originalFocus.get(source)
+          fx ??= original ? original.fx : source.getAttribute('fx')
+          fy ??= original ? original.fy : source.getAttribute('fy')
+          href = getHref(source)
+        }
+        fx = getNum(fx ?? cx, cx)
+        fy = getNum(fy ?? cy, cy)
 
         // If has transform, convert
         const tlist = getTransformList(grad)

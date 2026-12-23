@@ -1121,8 +1121,10 @@ const convertToGroup = (elem, batchCmd) => {
       g.append(clone)
     }
 
-    // Duplicate the gradients for Gecko, since they weren't included in the <symbol>
-    if (isGecko()) {
+    // Firefox moves paint to the root when opening a document. Newly imported
+    // symbols already carry their own paint and can be converted in place.
+    const rootPaint = isGecko() && !g.querySelector('linearGradient, radialGradient, pattern')
+    if (rootPaint) {
       const svgElement = findDefs()
       const gradients = svgElement.querySelectorAll(
         'linearGradient,radialGradient,pattern'
@@ -1141,7 +1143,7 @@ const convertToGroup = (elem, batchCmd) => {
     svgCanvas.uniquifyElems(g)
 
     // Put the dupe gradients back into <defs> (after uniquifying them)
-    if (isGecko()) {
+    if (rootPaint) {
       const svgElement = findDefs()
       const elements = g.querySelectorAll(
         'linearGradient,radialGradient,pattern'
@@ -1173,7 +1175,7 @@ const convertToGroup = (elem, batchCmd) => {
     svgCanvas.setUseData(g)
 
     const finishPaint = []
-    svgCanvas.convertGradients(isGecko() ? findDefs() : g, g, finishPaint)
+    svgCanvas.convertGradients(rootPaint ? findDefs() : g, g, finishPaint)
 
     // recalculate dimensions on the top-level children so that unnecessary transforms
     // are removed
