@@ -1,0 +1,48 @@
+import { test, expect } from './fixtures.js'
+import { setSvgSource, visitAndApproveStorage } from './helpers.js'
+
+test('Save follows Undo and Redo of an SVG source edit', async ({ page }) => {
+  await page.addInitScript(() => {
+    delete window.showOpenFilePicker
+    delete window.showSaveFilePicker
+    delete HTMLInputElement.prototype.showPicker
+  })
+  await visitAndApproveStorage(page)
+  const source = (width, color) => `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="120">
+    <g class="layer"><title>Page ${width}</title>
+      <rect id="tile" x="10" y="10" width="40" height="40" fill="${color}"/>
+    </g>
+  </svg>`
+  await setSvgSource(page, source(220, '#ff0000'))
+  await setSvgSource(page, source(350, '#0000ff'))
+
+  await page.locator('#sidepanel_handle').first().click()
+  await page.evaluate(() => {
+    window.svgEditor.svgCanvas.setCurrentZoom(2)
+    window.svgEditor.updateCanvas()
+  })
+
+  const checkSave = async (width, color) => {
+    await expect(page.locator('#tile')).toBeVisible()
+    await expect(page.locator('#tile')).toHaveAttribute('fill', color)
+    await expect.soft(page.locator('#layerlist tbody tr.layer td.layername')).toHaveText([`Page ${width}`])
+    expect.soft(await page.evaluate(() => window.svgEditor.svgCanvas.getZoom())).toBe(2)
+    await expect.soft(page.locator('#svgcontent')).toHaveAttribute('width', String(Number(width) * 2))
+    await page.locator('#title_panel > p').click()
+    const pending = page.waitForEvent('download')
+    await page.keyboard.press('s')
+    const file = await pending
+    const chunks = []
+    for await (const chunk of await file.createReadStream()) chunks.push(chunk)
+    const saved = await page.evaluate(text => {
+      const doc = new DOMParser().parseFromString(text, 'image/svg+xml')
+      return [doc.documentElement.getAttribute('width'), doc.querySelector('#tile')?.getAttribute('fill')]
+    }, Buffer.concat(chunks).toString())
+    expect.soft(saved).toEqual([width, color])
+  }
+
+  await page.locator('#tool_undo').click()
+  await checkSave('220', '#ff0000')
+  await page.locator('#tool_redo').click()
+  await checkSave('350', '#0000ff')
+})
