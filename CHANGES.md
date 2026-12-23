@@ -20,6 +20,7 @@
 - Localization: clarify Hindi file prompts and translate clipboard conflict choices.
 - Fix: opening an SVG applies inline styles as browsers do, so repeated or `!important` declarations keep the right color.
 - Docs: show how to configure the editor before initialization (#833)
+- Fix (markers): bring a line back when undoing a middle marker, and keep its dashes, caps and rotation when adding one.
 - Fix: keep drop shadows, lighting, blend modes and other filter settings when opening and saving SVG files.
 - Testing (UI): collect Playwright coverage from embedded editors.
 - Docs: show how to load the sample React extension and serve extension assets (#1088).

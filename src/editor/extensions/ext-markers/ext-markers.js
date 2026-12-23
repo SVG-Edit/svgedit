@@ -167,27 +167,24 @@ export default {
       const { id } = elem
 
       const midPt = (' ' + ((x1 + x2) / 2) + ',' + ((y1 + y2) / 2) + ' ')
+      // Keep the transform, dashes, markers and any other styling of the line
+      const attr = {}
+      for (const { name, value } of elem.attributes) {
+        if (!['id', 'x1', 'y1', 'x2', 'y2'].includes(name)) { attr[name] = value }
+      }
       const pline = addElem({
         element: 'polyline',
         attr: {
+          ...attr,
           points: (x1 + ',' + y1 + midPt + x2 + ',' + y2),
-          stroke: elem.getAttribute('stroke'),
-          'stroke-width': elem.getAttribute('stroke-width'),
-          fill: 'none',
-          opacity: elem.getAttribute('opacity') || 1
+          fill: 'none'
         }
-      })
-      mtypes.forEach((pos) => { // get any existing marker definitions
-        const nam = 'marker-' + pos
-        const m = elem.getAttribute(nam)
-        if (m) { pline.setAttribute(nam, elem.getAttribute(nam)) }
       })
 
       const batchCmd = new BatchCommand()
-      batchCmd.addSubCommand(new RemoveElementCommand(elem, elem.parentNode))
-      batchCmd.addSubCommand(new InsertElementCommand(pline))
-
       elem.insertAdjacentElement('afterend', pline)
+      batchCmd.addSubCommand(new InsertElementCommand(pline))
+      batchCmd.addSubCommand(new RemoveElementCommand(elem, elem.nextSibling, elem.parentNode))
       elem.remove()
       svgCanvas.clearSelection()
       pline.id = id
