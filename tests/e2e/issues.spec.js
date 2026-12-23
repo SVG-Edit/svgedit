@@ -61,6 +61,32 @@ test.describe('Regression issues', () => {
     await expect(rect).toBeVisible()
   })
 
+  test('issue 1106: dragging a scaled rectangle keeps its rendered size', async ({ page }) => {
+    await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
+      <g class="layer">
+        <title>Layer 1</title>
+        <rect id="thin" x="50" y="50" width="48" height="1" transform="scale(2)" fill="red"/>
+      </g>
+    </svg>`)
+    await page.evaluate(() => {
+      window.svgEditor.svgCanvas.setConfig({ gridSnapping: true, snappingStep: 10, baseUnit: 'px' })
+    })
+    const rect = page.locator('#thin')
+    const before = await rect.boundingBox()
+    await page.mouse.move(before.x + 25, before.y + 1)
+    await page.mouse.down()
+    await page.mouse.move(before.x + 25, before.y + 23, { steps: 5 })
+    await page.mouse.up()
+    const after = await rect.boundingBox()
+    expect(after.y - before.y).toBeCloseTo(20, 1)
+    expect(after.width).toBeCloseTo(before.width, 1)
+    expect(after.height).toBeCloseTo(before.height, 1)
+    await page.locator('#tool_undo').click()
+    expect(await rect.boundingBox()).toEqual(before)
+    await page.locator('#tool_redo').click()
+    expect(await rect.boundingBox()).toEqual(after)
+  })
+
   test('issue 359: undo/redo on simple rect', async ({ page }) => {
     await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
       <g class="layer">
