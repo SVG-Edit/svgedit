@@ -166,6 +166,11 @@ class SvgCanvas {
 
     this.curConfig = {
       // Default configuration options
+      initFill: { color: 'FF0000', opacity: 1 },
+      initStroke: { color: '000000', width: 5, opacity: 1 },
+      initOpacity: 1,
+      text: { stroke_width: 0, font_size: 24, font_family: 'Serif' },
+      baseUnit: 'px',
       show_outside_canvas: true,
       selectNew: true,
       dimensions: [640, 480]

@@ -94,6 +94,8 @@ export interface HistoryEventHandler {
 }
 
 export interface UndoManager {
+  undo(): void
+  redo(): void
   getUndoStackSize(): number
   getRedoStackSize(): number
   getNextUndoCommandText(): string
@@ -192,8 +194,6 @@ export default class SvgCanvas {
   
   // Undo/Redo
   undoMgr: UndoManager
-  undo(): void
-  redo(): void
   
   // Events
   call(event: string, args?: any[]): void

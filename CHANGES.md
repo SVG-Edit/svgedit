@@ -3,6 +3,7 @@
 ## Unreleased
 - Fix (polystar): keep a polygon in place when its number of sides changes, and undo the change in one step.
 - Fix: keep viewport updates and backgrounds separate when two SVG canvases share a page.
+- Fix: allow standalone SvgCanvas instances to start without explicit paint settings.
 - Fix: preserve percentage stroke widths on shapes in the drawing viewport during resize previews.
 - Fix: keep shared user-space linear gradients aligned when breaking a symbol link.
 - Fix (connector): preview new connectors and keep them attached to their shapes during grid-snapped drags.
