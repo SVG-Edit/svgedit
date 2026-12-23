@@ -1,6 +1,7 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
+- Fix: save the right drawing when several SVG canvases share a page.
 - Fix: keep viewport updates and backgrounds separate when two SVG canvases share a page.
 - Fix: preserve percentage stroke widths on shapes in the drawing viewport during resize previews.
 - Fix: keep shared user-space linear gradients aligned when breaking a symbol link.

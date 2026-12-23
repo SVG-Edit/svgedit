@@ -36,9 +36,11 @@ export const init = (canvas) => {
  * @function module:path.convertPath
  * @param {SVGPathElement} pth - the path to convert
  * @param {boolean} toRel - true of convert to relative
+ * @param {Integer} [digits] - Precision of the canvas being saved
  * @returns {string}
  */
-export const convertPath = (pth, toRel) => {
+export const convertPath = (pth, toRel, digits) => {
+  const pathDSegment = createPathDSegment(digits)
   const { pathSegList } = pth
   const len = pathSegList.numberOfItems
   let curx = 0; let cury = 0
@@ -217,11 +219,11 @@ export const convertPath = (pth, toRel) => {
  * @param {Integer[]} [lastPoint] - x,y point
  * @returns {string}
  */
-const pathDSegment = (letter, points, morePoints, lastPoint) => {
+const createPathDSegment = digits => (letter, points, morePoints, lastPoint) => {
   const parts = [
-    letter + points.map(pnt => shortFloat(pnt)).join(' '),
+    letter + points.map(pnt => shortFloat(pnt, digits)).join(' '),
     morePoints ? morePoints.join(' ') : null,
-    lastPoint ? shortFloat(lastPoint) : null
+    lastPoint ? shortFloat(lastPoint, digits) : null
   ].filter(Boolean)
   return parts.join(' ')
 }
@@ -870,7 +872,10 @@ class PathActions {
     } else if (svgCanvas.getCurrentMode() === 'pathedit') {
       this.toSelectMode()
     }
-    if (path) { path.init().show(false) }
+    // A cached path can still be in use on another canvas.
+    if (path && (!path.elem.isConnected || svgCanvas.getSvgRoot().contains(path.elem))) {
+      path.init().show(false)
+    }
   }
 
   /**
@@ -1248,8 +1253,8 @@ class PathActions {
   * @function module:path.pathActions.convertPath
   * @see module:path.convertPath
   */
-  convertPath (pth, toRel) {
-    return convertPath(pth, toRel)
+  convertPath (pth, toRel, digits) {
+    return convertPath(pth, toRel, digits)
   }
 }
 
