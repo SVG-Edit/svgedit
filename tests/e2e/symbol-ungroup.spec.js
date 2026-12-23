@@ -274,3 +274,80 @@ test('a radial gradient keeps its inherited focus when its center is different',
   await expect(page.locator('#light')).toHaveAttribute('fx', '0')
   await expect(page.locator('#light')).toHaveAttribute('fy', '0.2')
 })
+
+test('radial gradients inherit the center before defaulting the focus', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg width="200" height="200" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <radialGradient id="base" gradientUnits="userSpaceOnUse" cx="30" cy="40" r="80"><stop stop-color="red"/></radialGradient>
+      <radialGradient id="light" href="#base" gradientUnits="userSpaceOnUse"/>
+    </defs>
+    <rect width="100" height="100" fill="url(#light)"/>
+  </svg>`)
+  expect(await page.locator('#light').evaluate(el => ['cx', 'cy', 'fx', 'fy', 'r'].map(k => el.getAttribute(k))))
+    .toEqual(['0.3', '0.4', '0.3', '0.4', '0.8'])
+})
+
+test('unlink keeps local paint and paint referenced outside the symbol', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg width="300" height="200" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <radialGradient id="external" gradientUnits="userSpaceOnUse" cx="50" cy="50" fx="20" fy="30" r="50">
+        <stop stop-color="red"/><stop offset="1" stop-color="blue"/>
+      </radialGradient>
+      <symbol id="tile" width="100" height="100" viewBox="0 0 100 100">
+        <rect width="100" height="100" fill="url(#external)"/>
+      </symbol>
+    </defs>
+    <use id="instance" href="#tile" x="100" y="50"/>
+  </svg>`)
+  // An imported symbol can bring its own paint into an existing drawing.
+  await page.evaluate(() => {
+    const svg = window.svgEditor.svgCanvas.getSvgContent()
+    const tile = svg.getElementById('tile')
+    const external = svg.getElementById('external')
+    for (const [name, value] of Object.entries({ gradientUnits: 'userSpaceOnUse', cx: 50, cy: 50, fx: 20, fy: 30, r: 50 })) {
+      external.setAttribute(name, value)
+    }
+    const local = document.createElementNS(svg.namespaceURI, 'radialGradient')
+    local.id = 'local'
+    local.setAttribute('href', '#external')
+    local.setAttribute('gradientUnits', 'userSpaceOnUse')
+    tile.prepend(local)
+    tile.querySelector('rect').setAttribute('stroke', 'url(#local)')
+  })
+  await page.locator('#instance').click()
+  await page.locator('#tool_unlink_use').click()
+  const result = await page.locator('#svgcontent .layer rect').evaluate(rect => {
+    const svg = window.svgEditor.svgCanvas.getSvgContent()
+    return ['fill', 'stroke'].map(attr => {
+      const paint = svg.getElementById(rect.getAttribute(attr).slice(5, -1))
+      return ['cx', 'fx', 'fy'].map(k => paint.getAttribute(k))
+    })
+  })
+  expect(result).toEqual([['0.5', '0.2', '0.3'], ['0.5', '0.2', '0.3']])
+  await expect(page.locator('#external')).toHaveAttribute('fx', '20')
+  expect(await page.evaluate(() => window.svgEditor.svgCanvas.getSelectedElements().map(el => el.localName))).toEqual(['rect'])
+})
+
+test('a later conversion inherits user coordinates even after its template was normalized', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg width="300" height="200" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <radialGradient id="source" gradientUnits="userSpaceOnUse" cx="50" cy="50" fx="20" fy="30" r="50">
+        <stop stop-color="red"/><stop offset="1" stop-color="blue"/>
+      </radialGradient>
+      <radialGradient id="late" href="#source" gradientUnits="userSpaceOnUse" cx="50" cy="50" r="50"/>
+    </defs>
+    <rect width="100" height="100" fill="url(#source)"/>
+    <rect id="target" width="50" height="50"/>
+  </svg>`)
+  const result = await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    const svg = canvas.getSvgContent()
+    svg.getElementById('target').setAttribute('fill', 'url(#late)')
+    canvas.convertGradients(svg)
+    return ['source', 'late'].map(id => svg.getElementById(id).getAttribute('fx'))
+  })
+  expect(result).toEqual(['0.2', '0.4'])
+})

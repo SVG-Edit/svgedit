@@ -30,7 +30,6 @@ import {
   getRotationCenterFromRotateTransform
 } from './math.js'
 import { recalculateDimensions, withStartTransform } from './recalculate.js'
-import { isGecko } from '../common/browser.js'
 import { getParents } from '../common/util.js'
 import { createClipboardPayload } from './clipboard.js'
 
@@ -1121,17 +1120,28 @@ const convertToGroup = (elem, batchCmd) => {
       g.append(clone)
     }
 
-    // Firefox moves paint to the root when opening a document. Newly imported
-    // symbols already carry their own paint and can be converted in place.
-    const rootPaint = isGecko() && !g.querySelector('linearGradient, radialGradient, pattern')
-    if (rootPaint) {
-      const svgElement = findDefs()
-      const gradients = svgElement.querySelectorAll(
-        'linearGradient,radialGradient,pattern'
-      )
-      for (let i = 0, im = gradients.length; im > i; i++) {
-        g.appendChild(gradients[i].cloneNode(true))
+    // A symbol can mix its own paint with definitions from the drawing.
+    // Copy referenced paint into the group before IDs and units change.
+    const refs = new Set()
+    for (const node of g.querySelectorAll('[fill], [stroke], linearGradient, radialGradient, pattern')) {
+      for (const attr of ['fill', 'stroke']) {
+        const url = svgCanvas.getUrlFromAttr(node.getAttribute(attr))
+        if (url?.startsWith('#')) refs.add(url.slice(1))
       }
+      const href = getHref(node)
+      if (href?.startsWith('#')) refs.add(href.slice(1))
+    }
+    let defs
+    for (const id of refs) {
+      const paint = svgContent.getElementById(id)
+      if (!paint?.matches('linearGradient, radialGradient, pattern') || elem.contains(paint)) continue
+      if (!defs) {
+        defs = svgCanvas.getDOMDocument().createElementNS(NS.SVG, 'defs')
+        g.prepend(defs)
+      }
+      defs.append(paint.cloneNode(true))
+      const href = getHref(paint)
+      if (href?.startsWith('#')) refs.add(href.slice(1))
     }
 
     if (ts) {
@@ -1141,17 +1151,6 @@ const convertToGroup = (elem, batchCmd) => {
     const parent = elem.parentNode
 
     svgCanvas.uniquifyElems(g)
-
-    // Put the dupe gradients back into <defs> (after uniquifying them)
-    if (rootPaint) {
-      const svgElement = findDefs()
-      const elements = g.querySelectorAll(
-        'linearGradient,radialGradient,pattern'
-      )
-      for (let i = 0, im = elements.length; im > i; i++) {
-        svgElement.appendChild(elements[i])
-      }
-    }
 
     // now give the g itself a new id
     g.id = svgCanvas.getNextId()
@@ -1175,7 +1174,7 @@ const convertToGroup = (elem, batchCmd) => {
     svgCanvas.setUseData(g)
 
     const finishPaint = []
-    svgCanvas.convertGradients(rootPaint ? findDefs() : g, g, finishPaint)
+    svgCanvas.convertGradients(g, g, finishPaint)
 
     // recalculate dimensions on the top-level children so that unnecessary transforms
     // are removed
@@ -1265,9 +1264,8 @@ const ungroupSelectedElement = () => {
 
     const parent = g.parentNode
     const anchor = g.nextSibling
-    const children = new Array(g.childNodes.length)
+    const children = []
 
-    let i = 0
     while (g.firstChild) {
       const elem = g.firstChild
       const oldNextSibling = elem.nextSibling
@@ -1283,7 +1281,8 @@ const ungroupSelectedElement = () => {
         continue
       }
 
-      children[i++] = parent.insertBefore(elem, anchor)
+      parent.insertBefore(elem, anchor)
+      if (elem.localName !== 'defs') children.push(elem)
       batchCmd.addSubCommand(
         new MoveElementCommand(elem, oldNextSibling, oldParent)
       )

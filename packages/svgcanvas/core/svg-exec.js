@@ -1479,13 +1479,32 @@ const getIndirectPaintRefs = content => {
  */
 const convertGradientsMethod = (elem, paintRoot, deferred) => {
   let indirectPaintRefs
-  let originalFocus
   let elems = elem.querySelectorAll('linearGradient, radialGradient')
   if (!elems.length && isWebkit()) {
     // Bug in webkit prevents regular *Gradient selector search
     elems = Array.prototype.filter.call(elem.querySelectorAll('*'), curThis => {
       return curThis.tagName.includes('Gradient')
     })
+  }
+  // Resolve templates before changing their units. Some dependents have no
+  // measurable shape until a later unlink, when the template may be outside it.
+  for (const grad of elems) {
+    if (grad.localName !== 'radialGradient' || grad.getAttribute('gradientUnits') !== 'userSpaceOnUse') continue
+    let href = getHref(grad)
+    if (!href?.startsWith('#')) continue
+    const seen = new Set([grad])
+    const missing = new Set(['cx', 'cy', 'r', 'fx', 'fy'].filter(key => !grad.hasAttribute(key)))
+    while (missing.size && href?.startsWith('#')) {
+      const source = (elem.localName === 'svg' ? elem : elem.ownerSVGElement)?.getElementById(href.slice(1))
+      if (source?.localName !== 'radialGradient' || seen.has(source)) break
+      seen.add(source)
+      for (const key of missing) {
+        if (!source.hasAttribute(key)) continue
+        grad.setAttribute(key, source.getAttribute(key))
+        missing.delete(key)
+      }
+      href = getHref(source)
+    }
   }
   Array.prototype.forEach.call(elems, grad => {
     if (grad.getAttribute('gradientUnits') === 'userSpaceOnUse') {
@@ -1582,26 +1601,8 @@ const convertGradientsMethod = (elem, paintRoot, deferred) => {
         let cx = getNum(grad.getAttribute('cx'), 0.5)
         let cy = getNum(grad.getAttribute('cy'), 0.5)
         let r = getNum(grad.getAttribute('r'), 0.5)
-        // A template might already have been converted to bounding-box units.
-        // Keep its original values, including missing coordinates and zeroes.
-        let fx = grad.getAttribute('fx')
-        let fy = grad.getAttribute('fy')
-        originalFocus ??= new Map()
-        originalFocus.set(grad, { fx, fy })
-        let href = getHref(grad)
-        let seen
-        while ((fx === null || fy === null) && href?.startsWith('#')) {
-          const source = svgContent.getElementById(href.slice(1))
-          seen ??= new Set([grad])
-          if (source?.localName !== 'radialGradient' || seen.has(source)) break
-          seen.add(source)
-          const original = originalFocus.get(source)
-          fx ??= original ? original.fx : source.getAttribute('fx')
-          fy ??= original ? original.fy : source.getAttribute('fy')
-          href = getHref(source)
-        }
-        fx = getNum(fx ?? cx, cx)
-        fy = getNum(fy ?? cy, cy)
+        let fx = getNum(grad.getAttribute('fx') ?? cx, cx)
+        let fy = getNum(grad.getAttribute('fy') ?? cy, cy)
 
         // If has transform, convert
         const tlist = getTransformList(grad)
