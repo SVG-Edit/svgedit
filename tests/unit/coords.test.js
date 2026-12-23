@@ -520,6 +520,20 @@ describe('coords', function () {
     }
   })
 
+  it.each([
+    ['tiny', 4e-7, 1.5e-7],
+    ['huge', 4e6, 1.5e6],
+    ['negative', -40, 15]
+  ])('Keeps the shape of rotated arcs with %s radii', function (_, rx, ry) {
+    const [p, q, r] = ellipseShape(rx, ry, 30)
+    const values = remapPath(`M0 0 A${rx} ${ry} 30 1 0 30 20`, [2, 0, 0, 1])
+      .split('A')[1].split(/[ ,]+/).map(Number)
+    const expected = [4 * p, 2 * q, r]
+    ellipseShape(...values.slice(0, 3)).forEach((value, i) => {
+      assert.closeTo(value / (rx * rx), expected[i] / (rx * rx), 1e-9)
+    })
+  })
+
   it('Turns H and V into lines when the matrix turns the path', function () {
     const quarterTurn = [0, 1, -1, 0, 100, 0]
     assert.equal(

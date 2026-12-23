@@ -107,8 +107,10 @@ const remapArcEllipse = (seg, m) => {
   const u = transformVector(r1 * Math.cos(radians), r1 * Math.sin(radians), m)
   const v = transformVector(-r2 * Math.sin(radians), r2 * Math.cos(radians), m)
   const dot = u.x * v.x + u.y * v.y
-  const difference = u.x ** 2 + u.y ** 2 - v.x ** 2 - v.y ** 2
-  const t = Math.abs(dot) > NEAR_ZERO ? Math.atan2(2 * dot, difference) / 2 : 0
+  const uu = u.x ** 2 + u.y ** 2
+  const vv = v.x ** 2 + v.y ** 2
+  // Compared with the size of the ellipse, as the radii can be tiny themselves
+  const t = Math.abs(dot) > NEAR_ZERO * (uu + vv) ? Math.atan2(2 * dot, uu - vv) / 2 : 0
   const cos = Math.cos(t)
   const sin = Math.sin(t)
   const axis = { x: u.x * cos + v.x * sin, y: u.y * cos + v.y * sin }
