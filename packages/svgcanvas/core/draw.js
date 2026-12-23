@@ -25,8 +25,8 @@ const RandomizeModes = {
   NEVER_RANDOMIZE: 2
 }
 let randIds = RandomizeModes.LET_DOCUMENT_DECIDE
-// Array with current disabled elements (for in-group editing)
-let disabledElems = []
+// Siblings dimmed while editing a group, per canvas.
+const disabledByCanvas = new WeakMap()
 
 /**
  * Get a HistoryRecordingService.
@@ -827,9 +827,9 @@ export const init = canvas => {
  * @function module:draw.identifyLayers
  * @returns {void}
  */
-export const identifyLayers = () => {
-  leaveContext()
-  svgCanvas.getCurrentDrawing().identifyLayers()
+export const identifyLayers = (canvas = svgCanvas) => {
+  leaveContext(canvas)
+  canvas.getCurrentDrawing().identifyLayers()
 }
 
 /**
@@ -1090,9 +1090,10 @@ export const mergeAllLayers = hrService => {
  * @fires module:svgcanvas.SvgCanvas#event:contextset
  * @returns {void}
  */
-export const leaveContext = () => {
+export const leaveContext = (canvas = svgCanvas) => {
+  const disabledElems = disabledByCanvas.get(canvas) || []
   const len = disabledElems.length
-  const dataStorage = svgCanvas.getDataStorage()
+  const dataStorage = canvas.getDataStorage()
   if (len) {
     for (let i = 0; i < len; i++) {
       const elem = disabledElems[i]
@@ -1105,13 +1106,13 @@ export const leaveContext = () => {
       elem.setAttribute('style', 'pointer-events: inherit')
       dataStorage.remove(elem, 'orig_opac')
     }
-    disabledElems = []
+    disabledByCanvas.delete(canvas)
   }
-  if (len || svgCanvas.getCurrentGroup()) {
-    svgCanvas.clearSelection(true)
-    svgCanvas.call('contextset', null)
+  if (len || canvas.getCurrentGroup()) {
+    canvas.clearSelection(true, canvas)
+    canvas.call('contextset', null)
   }
-  svgCanvas.setCurrentGroup(null)
+  canvas.setCurrentGroup(null)
 }
 
 /**
@@ -1175,8 +1176,8 @@ export const setContext = elem => {
     const opac = Number.isFinite(parsedOpacity) ? parsedOpacity : 1
     curthis.setAttribute('opacity', opac * 0.33)
     curthis.setAttribute('style', 'pointer-events: none')
-    disabledElems.push(curthis)
   })
+  disabledByCanvas.set(svgCanvas, siblings)
   svgCanvas.clearSelection()
   svgCanvas.call('contextset', svgCanvas.getCurrentGroup())
 }

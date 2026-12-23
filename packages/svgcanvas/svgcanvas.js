@@ -948,7 +948,7 @@ class SvgCanvas {
           const removed = this.removedElements.get(id)
           // The same id can mean something else in another drawing
           if (removed?.drawing !== drawing || this.svgroot.getElementById(id)) continue
-          findDefs().append(removed.elem)
+          findDefs(drawing).append(removed.elem)
           this.removedElements.delete(id)
           queue.push(removed.elem)
         }
@@ -1317,10 +1317,10 @@ class SvgCanvas {
   initializeSvgCanvasMethods () {
     this.getJsonFromSvgElements = getJsonFromSvgElements
     this.addSVGElementsFromJson = addSVGElementsFromJson
-    this.clearSvgContentElement = clearSvgContentElementInit
+    this.clearSvgContentElement = () => clearSvgContentElementInit(this)
     this.textActions = textActionsMethod
-    this.getStrokedBBox = getStrokedBBoxDefaultVisible
-    this.getVisibleElements = getVisibleElements
+    this.getStrokedBBox = elems => getStrokedBBoxDefaultVisible(elems, this)
+    this.getVisibleElements = parent => getVisibleElements(parent, this)
     this.stringToHTML = stringToHTML
     this.insertChildAtIndex = insertChildAtIndex
     this.getClosest = getClosest
@@ -1331,13 +1331,13 @@ class SvgCanvas {
     this.transformListToTransform = transformListToTransform
     this.convertToNum = convertToNum
     this.convertUnit = convertUnit
-    this.findDefs = findDefs
+    this.findDefs = () => findDefs(this.svgContent)
     this.getUrlFromAttr = getUrlFromAttr
     this.getHref = getHref
     this.setHref = setHref
     this.getBBox = utilsGetBBox
     this.getRotationAngle = getRotationAngle
-    this.getElement = getElement
+    this.getElement = id => this.svgroot.getElementById(id)
     this.getRefElem = getRefElem
     this.assignAttributes = assignAttributes
     this.cleanupElement = cleanupElement
@@ -1345,7 +1345,7 @@ class SvgCanvas {
     this.recalculateDimensions = recalculateDimensions
     this.sanitizeSvg = sanitizeSvg
     this.pasteElements = pasteElementsMethod // Remembers the current selected elements on the clipboard.
-    this.identifyLayers = draw.identifyLayers
+    this.identifyLayers = () => draw.identifyLayers(this)
     this.createLayer = draw.createLayer
     this.cloneLayer = draw.cloneLayer
     this.deleteCurrentLayer = draw.deleteCurrentLayer
@@ -1357,7 +1357,7 @@ class SvgCanvas {
     this.moveSelectedToLayer = draw.moveSelectedToLayer
     this.mergeLayer = draw.mergeLayer
     this.mergeAllLayers = draw.mergeAllLayers
-    this.leaveContext = draw.leaveContext
+    this.leaveContext = () => draw.leaveContext(this)
     this.setContext = draw.setContext
     this.changeSelectedAttributeNoUndo = changeSelectedAttributeNoUndoMethod // This function makes the changes to the elements. It does not add the change to the history stack.
     this.changeSelectedAttribute = changeSelectedAttributeMethod // Change the given/selected element and add the original value to the history stack.

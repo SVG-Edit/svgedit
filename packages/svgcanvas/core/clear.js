@@ -17,10 +17,10 @@ export const init = (canvas) => {
   svgCanvas = canvas
 }
 
-export const clearSvgContentElementInit = () => {
-  const curConfig = svgCanvas.getCurConfig()
+export const clearSvgContentElementInit = (canvas = svgCanvas) => {
+  const curConfig = canvas.getCurConfig()
   const { dimensions } = curConfig
-  const el = svgCanvas.getSvgContent()
+  const el = canvas.getSvgContent()
   // empty
   while (el.firstChild) { el.removeChild(el.firstChild) }
 
@@ -33,7 +33,7 @@ export const clearSvgContentElementInit = () => {
     }
   }
 
-  const pel = svgCanvas.getSvgRoot()
+  const pel = canvas.getSvgRoot()
   el.setAttribute('id', 'svgcontent')
   el.setAttribute('width', dimensions[0])
   el.setAttribute('height', dimensions[1])
@@ -48,6 +48,6 @@ export const clearSvgContentElementInit = () => {
   }
 
   // TODO: make this string optional and set by the client
-  const comment = svgCanvas.getDOMDocument().createComment(' Created with SVG-edit - https://github.com/SVG-Edit/svgedit')
+  const comment = canvas.getDOMDocument().createComment(' Created with SVG-edit - https://github.com/SVG-Edit/svgedit')
   el.append(comment)
 }
