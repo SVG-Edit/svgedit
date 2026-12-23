@@ -10,6 +10,7 @@
 - Fix: use the displayed image when both href and xlink:href are set during raster export.
 - Fix: keep nested SVG artwork in symbols when saving or viewing SVG source.
 - Fix: include translations in bounding boxes when a rotation is also present.
+- Fix: keep the shape of paths with arcs, horizontal, vertical or relative segments when they are resized or take over a group's transform.
 - Fix: keep group contents intact when pressing Shift+Tab from the group label.
 - Fix: keep the correct page and import sizes when a viewBox contains leading spaces or tabs.
 - Fix: undo a bitmap import in one step without undoing the previous edit.
