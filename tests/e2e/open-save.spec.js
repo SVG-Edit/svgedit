@@ -126,3 +126,32 @@ test('Save without file handles uses the document name until New', async ({ page
   expect(await downloadName()).toBe('untitled.svg')
   expect(errors).toEqual([])
 })
+
+test('opening a malformed SVG keeps the drawing, history and save target', async ({ page }) => {
+  const { title, savedFiles, shortcut } = await openOriginal(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
+    <rect id="drawing" x="40" y="40" width="100" height="100"/>
+  </svg>`)
+  await expect(page.locator('#drawing')).toHaveCount(1)
+  const undoCount = () => page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.getUndoStackSize())
+  const before = await undoCount()
+  expect(before).toBeGreaterThan(0)
+  await page.evaluate(() => {
+    window.showOpenFilePicker = async () => [{
+      name: 'broken.svg',
+      kind: 'file',
+      getFile: async () => new File(['<svg xmlns="http://www.w3.org/2000/svg"><g>'], 'broken.svg', { type: 'image/svg+xml' })
+    }]
+  })
+
+  await openMainMenu(page)
+  await page.locator('#tool_open').click()
+  await respond(page, 'Ok') // Confirm opening another file.
+  await expect(page.locator('se-elix-alert-dialog')).toContainText('Unable to load SVG')
+  await respond(page, 'Ok')
+  await expect(title).toHaveText('original.svg')
+  expect.soft(await page.locator('#drawing').count()).toBe(1)
+  expect.soft(await undoCount()).toBe(before)
+  await shortcut('s')
+  await expect.poll(savedFiles).toEqual(['original.svg'])
+})
