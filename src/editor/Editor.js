@@ -330,12 +330,12 @@ class Editor extends EditorStartup {
    * @param {string} str SVG string
    * @param {PlainObject} [opts={}]
    * @param {boolean} [opts.noAlert]
-   * @param {boolean} [opts.resetDocument] Start a new document after parsing.
+   * @param {boolean} [opts.resetDocument] Start a new document on successful Open.
    * @throws {Error} Upon failure to load SVG
    * @returns {void}
    */
   loadSvgString (str, { noAlert, resetDocument } = {}) {
-    const success = this.svgCanvas.setSvgString(str, false, resetDocument) !== false
+    const success = this.svgCanvas.setSvgString(str, { resetDocument }) !== false
     if (success) {
       this.updateCanvas()
       return
