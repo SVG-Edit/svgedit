@@ -268,6 +268,7 @@ describe('sanitize', function () {
   it('sanitizeSvg() keeps how the root of a file is painted', function () {
     // As in icon sets such as Feather, whose shapes have no attributes of their own
     const attributes = {
+      color: '#f00',
       fill: 'none',
       'fill-opacity': '0.5',
       stroke: 'currentColor',
@@ -294,13 +295,29 @@ describe('sanitize', function () {
 
   it('sanitizeSvg() keeps how a style attribute paints the root', function () {
     const root = createSvgElement('svg')
-    root.setAttribute('style', 'fill:none;stroke:#f00;font-weight:bold')
+    root.setAttribute('style', 'color:#00f;fill:none;stroke:#f00;font-weight:bold')
     svg.append(root)
 
     sanitize.sanitizeSvg(root)
+    assert.equal(root.getAttribute('color'), '#00f')
     assert.equal(root.getAttribute('fill'), 'none')
     assert.equal(root.getAttribute('stroke'), '#f00')
     assert.equal(root.getAttribute('font-weight'), 'bold')
     assert.equal(root.hasAttribute('style'), false)
+  })
+
+  it('sanitizeSvg() keeps the color that currentColor stands for', function () {
+    const g = createSvgElement('g')
+    g.setAttribute('color', '#f00')
+    const path = createSvgElement('path')
+    path.setAttribute('stroke', 'currentColor')
+    path.setAttribute('style', 'color:#00f')
+    g.append(path)
+    svg.append(g)
+
+    sanitize.sanitizeSvg(g)
+    assert.equal(g.getAttribute('color'), '#f00')
+    assert.equal(path.getAttribute('color'), '#00f')
+    assert.equal(path.getAttribute('stroke'), 'currentColor')
   })
 })

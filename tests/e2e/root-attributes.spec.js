@@ -3,7 +3,7 @@ import { openMainMenu, setSvgSource, visitAndApproveStorage } from './helpers.js
 
 // As in icon sets such as Feather: the shapes take their paint from the root
 const icon = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"
-  fill="none" stroke="#ff0000" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/></svg>`
+  color="#ff0000" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/></svg>`
 
 const paint = shape => shape.evaluate(element => {
   const { fill, stroke, strokeWidth, strokeLinecap } = getComputedStyle(element)
@@ -17,7 +17,7 @@ test('an opened icon keeps the paint of its root element', async ({ page }) => {
   expect(await paint(page.locator('#svgcontent circle'))).toEqual(expected)
 
   await page.locator('#tool_source').click()
-  await expect(page.locator('#svg_source_textarea')).toHaveValue(/<svg [^>]*stroke="#ff0000"[^>]*fill="none"/)
+  await expect(page.locator('#svg_source_textarea')).toHaveValue(/<svg (?=[^>]*color="#ff0000")(?=[^>]*stroke="currentColor")[^>]*fill="none"/)
 })
 
 test('an imported icon keeps the paint of its root element', async ({ page }) => {
