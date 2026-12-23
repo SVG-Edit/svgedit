@@ -14,6 +14,7 @@ import {
   isIdentity,
   matrixMultiply,
   transformPoint,
+  transformBox,
   transformListToTransform,
   rectsIntersect,
   getTransformList,
@@ -364,19 +365,31 @@ const getIntersectionListMethod = (rect) => {
     rubberBBox.height = rect.height
   }
 
-  const resultList = []
-  if (svgCanvas.getCurBBoxes().length === 0) {
-    // Cache all bboxes
-    svgCanvas.setCurBBoxes(getVisibleElementsAndBBoxes(parent))
-  }
-  let i = svgCanvas.getCurBBoxes().length
-  while (i--) {
-    const curBBoxes = svgCanvas.getCurBBoxes()
-    if (!rubberBBox.width) {
-      continue
+  if (!rubberBBox.width) return []
+
+  // Stacking commands pass a box in the parent's coordinates. Only cache
+  // boxes for a drag, where the rubber band is in drawing coordinates.
+  let boxes = rect ? getVisibleElementsAndBBoxes(parent) : svgCanvas.getCurBBoxes()
+  if (!rect && !boxes.length) {
+    boxes = getVisibleElementsAndBBoxes(parent)
+    const groupCTM = svgCanvas.getCurrentGroup()?.getScreenCTM()
+    const matrix = groupCTM && svgCanvas.getrootSctm().multiply(groupCTM)
+    if (matrix && !isIdentity(matrix)) {
+      for (const item of boxes) {
+        if (!item.bbox) continue
+        const { x, y, width, height } = item.bbox
+        item.bbox = transformBox(x, y, width, height, matrix).aabox
+      }
     }
-    if (curBBoxes[i].bbox && rectsIntersect(rubberBBox, curBBoxes[i].bbox)) {
-      resultList.push(curBBoxes[i].elem)
+    svgCanvas.setCurBBoxes(boxes)
+  }
+
+  const resultList = []
+  let i = boxes.length
+  while (i--) {
+    const { elem, bbox } = boxes[i]
+    if (bbox && rectsIntersect(rubberBBox, bbox)) {
+      resultList.push(elem)
     }
   }
 

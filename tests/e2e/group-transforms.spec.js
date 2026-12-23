@@ -375,3 +375,50 @@ test.describe('Group transform preservation', () => {
     }
   })
 })
+
+for (const [transform, zoom] of [['translate(160 0)', 1], ['translate(100 20) scale(1.5)', 1.25]]) {
+  test(`drag selection matches a click inside a group with ${transform}`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
+      <g class="layer"><title>Shapes</title>
+        <g id="pair" transform="${transform}">
+          <rect id="target" x="40" y="80" width="60" height="60" fill="red"/>
+          <rect id="other" x="200" y="80" width="60" height="60" fill="blue"/>
+        </g>
+      </g>
+    </svg>`)
+    await page.evaluate(zoom => {
+      window.svgEditor.svgCanvas.setZoom(zoom)
+      window.svgEditor.updateCanvas(true)
+    }, zoom)
+    const target = page.locator('#target')
+    await target.dblclick()
+    await expect(page.locator('#cur_context_panel')).toContainText('pair')
+    const selected = () => page.evaluate(() =>
+      window.svgEditor.svgCanvas.getSelectedElements().map(el => el.id))
+    await target.click()
+    expect(await selected()).toEqual(['target'])
+    const outline = page.locator('[id^="selectedBox"]:visible')
+    await expect(outline).toHaveCount(1)
+    const clickBox = await outline.boundingBox()
+
+    const drag = async (x, y, width, height, expected) => {
+      await page.mouse.move(x, y)
+      await page.mouse.down()
+      await page.mouse.move(x + width, y + height, { steps: 4 })
+      expect(await selected()).toEqual(expected)
+      await page.mouse.up()
+      expect(await selected()).toEqual(expected)
+    }
+    const { x, y, width, height } = await target.boundingBox()
+    // The blue rectangle's local bounds overlap the red one's drawing bounds.
+    await drag(x - 15, y - 15, width + 30, height + 30, ['target'])
+    await expect(outline).toHaveCount(1)
+    expect(await outline.boundingBox()).toEqual(clickBox)
+
+    await drag(x + width + 20, y, 25, 25, [])
+    await expect(outline).toHaveCount(0)
+    await drag(x + width + 15, y + height + 15, -width - 30, -height - 30, ['target'])
+    expect(await outline.boundingBox()).toEqual(clickBox)
+  })
+}
