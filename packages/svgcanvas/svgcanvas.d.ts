@@ -148,7 +148,10 @@ export default class SvgCanvas {
   setZoom(zoomLevel: number): void
   
   // Element manipulation
+  /** Move by a zoom-adjusted offset along the parent axes. */
   moveSelectedElements(dx: number, dy: number, undoable?: boolean): void
+  /** Move through SVG group transforms in document units, ignoring zoom and snapping. A nested SVG viewport or singular parent cancels the move. */
+  moveSelectedElementsInDocument(dx: number, dy: number, undoable?: boolean): HistoryCommand | undefined
   deleteSelectedElements(): void
   cutSelectedElements(): void
   copySelectedElements(): void

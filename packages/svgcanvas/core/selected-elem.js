@@ -24,6 +24,7 @@ import {
   getFeGaussianBlur
 } from './utilities.js'
 import {
+  getMatrix,
   matrixMultiply,
   transformListToTransform,
   getTransformList,
@@ -59,6 +60,7 @@ export const init = canvas => {
   svgCanvas.moveToBottomSelectedElement = moveToBottomSelectedElem // Repositions the selected element to the top in the DOM to appear under other elements
   svgCanvas.moveUpDownSelected = moveUpDownSelected // Moves the select element up or down the stack, based on the visibly
   svgCanvas.moveSelectedElements = moveSelectedElements // Moves selected elements on the X/Y axis.
+  canvas.moveSelectedElementsInDocument = (dx, dy, undoable = true) => moveInDocument(canvas, dx, dy, undoable)
   svgCanvas.cloneSelectedElements = cloneSelectedElements // Create deep DOM copies (clones) of all selected elements and move them slightly
   svgCanvas.alignSelectedElements = alignSelectedElements // Aligns selected elements.
   canvas.updateCanvas = createUpdateCanvas(canvas)
@@ -247,10 +249,68 @@ const moveSelectedElements = (dx, dy, undoable = true) => {
       }
     }
   })
+  return finishMove(svgCanvas, selectedElements, batchCmd, undoable)
+}
+
+// Use the SVG transforms directly. A screen CTM can include the editor's
+// zoom differently on the drawing and its children in Firefox.
+const moveInDocument = (canvas, dx, dy, undoable) => {
+  if (!Number.isFinite(dx) || !Number.isFinite(dy) || (!dx && !dy)) return
+  const selected = new Set(canvas.getSelectedElements().filter(Boolean))
+  if (!selected.size) return
+  const root = canvas.getSvgContent()
+  const offsets = new Map([[root, { x: dx, y: dy }]])
+  const moves = []
+  // Resolve each parent once, before changing any selected element.
+  for (const elem of selected) {
+    if (elem === root || !elem.transform?.baseVal) return
+    const parents = []
+    let node = elem.parentNode
+    while (!offsets.has(node) && !selected.has(node)) {
+      if (!node || node.localName === 'svg') return
+      parents.push(node)
+      node = node.parentNode
+    }
+    if (selected.has(node)) continue // Its selected ancestor will move it.
+    let offset = offsets.get(node)
+    while (parents.length) {
+      const parent = parents.pop()
+      if (parent.transform?.baseVal.numberOfItems) {
+        // Invert only the linear part. Translations don't affect a vector.
+        const { a, b, c, d } = getMatrix(parent)
+        const det = a * d - b * c
+        if (!det) return
+        const { x, y } = offset
+        offset = { x: (d * x - c * y) / det, y: (a * y - b * x) / det }
+      }
+      offsets.set(parent, offset)
+    }
+    // Coalesce consecutive moves and check the final SVG float before writing.
+    const list = elem.transform.baseVal
+    const first = list.numberOfItems && list.getItem(0)
+    const shift = first && first.type === SVGTransform.SVG_TRANSFORM_TRANSLATE ? first : null
+    const x = offset.x + (shift?.matrix.e ?? 0)
+    const y = offset.y + (shift?.matrix.f ?? 0)
+    if (!Number.isFinite(Math.fround(x)) || !Number.isFinite(Math.fround(y))) return
+    moves.push({ elem, shift, x, y })
+  }
+
+  const batch = new BatchCommand('position')
+  for (const { elem, shift, x, y } of moves) {
+    const transform = elem.getAttribute('transform')
+    const translation = shift || root.createSVGTransform()
+    translation.setTranslate(x, y)
+    if (!shift) elem.transform.baseVal.insertItemBefore(translation, 0)
+    batch.addSubCommand(new ChangeElementCommand(elem, { transform }))
+  }
+  return finishMove(canvas, canvas.getSelectedElements(), batch, undoable)
+}
+
+const finishMove = (canvas, selectedElements, batchCmd, undoable) => {
   const selectorBounds = selectedElements.map(selected => selected ? utilsGetBBox(selected) : null)
   selectedElements.forEach((selected, i) => {
     if (selected) {
-      svgCanvas
+      canvas
         .gettingSelectorManager()
         .requestSelector(selected, selectorBounds[i])
         .resize(selectorBounds[i])
@@ -258,9 +318,9 @@ const moveSelectedElements = (dx, dy, undoable = true) => {
   })
   if (!batchCmd.isEmpty()) {
     if (undoable) {
-      svgCanvas.addCommandToHistory(batchCmd)
+      canvas.addCommandToHistory(batchCmd)
     }
-    svgCanvas.call('changed', selectedElements)
+    canvas.call('changed', selectedElements)
     return batchCmd
   }
   return undefined
