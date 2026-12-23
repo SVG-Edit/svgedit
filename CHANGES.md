@@ -5,6 +5,7 @@
 - Fix: keep shared user-space linear gradients aligned when breaking a symbol link.
 - Fix (connector): preview new connectors and keep them attached to their shapes during grid-snapped drags.
 - Fix: finish pending toolbar edits before a canvas click changes the selection.
+- Fix: prefer href over xlink:href when opening or importing an SVG.
 - Fix: use the displayed image when both href and xlink:href are set during raster export.
 - Fix: keep nested SVG artwork in symbols when saving or viewing SVG source.
 - Fix: include translations in bounding boxes when a rotation is also present.
