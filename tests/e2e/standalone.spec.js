@@ -37,6 +37,24 @@ test('a standalone canvas can edit, undo, redo and save without an editor config
   })
 })
 
+test('standalone defaults survive omitted and undefined options', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const SvgCanvas = (await import('./svgcanvas.js')).default
+    const canvas = new SvgCanvas(document.getElementById('drawing'), {
+      gridSnapping: true,
+      initFill: { color: undefined, opacity: 0 },
+      text: { font_size: undefined }
+    })
+    const image = new Image()
+    image.src = canvas.getLastGoodImgUrl()
+    await image.decode()
+    const cursor = canvas.getSvgRoot().querySelector('#selectorGrip_rotate').style.cursor
+    return [canvas.getSnappingStep(), image.naturalWidth, cursor, canvas.getColor('fill'),
+      canvas.getStyle().fill_opacity, canvas.getCurConfig().text.font_size]
+  })
+  expect(result).toEqual([10, 64, 'crosshair', '#FF0000', 0, 24])
+})
+
 test('partial paint settings override only the supplied values', async ({ page }) => {
   const style = await page.evaluate(async () => {
     const SvgCanvas = (await import('./svgcanvas.js')).default

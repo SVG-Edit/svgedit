@@ -21,14 +21,15 @@ export const findPos = (obj) => {
 export const isObject = (item) =>
   item && typeof item === 'object' && !Array.isArray(item)
 
-export const mergeDeep = (target, source) => {
+export const mergeDeep = (target, source, skipUndefined = false) => {
   const output = { ...target }
 
   if (isObject(target) && isObject(source)) {
     for (const key of Object.keys(source)) {
+      if (skipUndefined && source[key] === undefined) continue
       if (isObject(source[key])) {
         output[key] = key in target
-          ? mergeDeep(target[key], source[key])
+          ? mergeDeep(target[key], source[key], skipUndefined)
           : source[key]
       } else {
         output[key] = source[key]
