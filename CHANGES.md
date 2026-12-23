@@ -2,6 +2,7 @@
 
 ## Unreleased
 - Fix: save the right drawing when several SVG canvases share a page.
+- Fix (polystar): keep a polygon in place when its number of sides changes, and undo the change in one step.
 - Fix: keep viewport updates and backgrounds separate when two SVG canvases share a page.
 - Fix: preserve percentage stroke widths on shapes in the drawing viewport during resize previews.
 - Fix: keep shared user-space linear gradients aligned when breaking a symbol link.
@@ -12,6 +13,8 @@
 - Fix: keep nested SVG artwork in symbols when saving or viewing SVG source.
 - Fix: undo and redo bring back gradients, blurs and imported drawings that saving had removed while they were not in use.
 - Fix: include translations in bounding boxes when a rotation is also present.
+- Feature: move objects forward or backward one row in the Layers panel.
+- Fix: make resize grips follow the pointer for untransformed shapes inside axis-aligned, positively scaled groups.
 - Fix: keep the shape of paths with arcs, horizontal, vertical or relative segments when they are resized or take over a group's transform.
 - Fix: keep group contents intact when pressing Shift+Tab from the group label.
 - Fix: keep the correct page and import sizes when a viewBox contains leading spaces or tabs.

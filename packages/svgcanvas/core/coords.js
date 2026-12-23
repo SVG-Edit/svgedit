@@ -142,10 +142,14 @@ export const remapElement = (selected, changes, m) => {
     (m.e !== 0 || m.f !== 0) &&
     isIdentity({ a: m.a, b: m.b, c: m.c, d: m.d, e: 0, f: 0 })
 
+  // A move can bake an existing scale into the rectangle. Apply that scale,
+  // but snap only the position. Resize handles don't set dragStartTransforms.
+  const keepSize = movingRect || (selected.tagName === 'rect' && svgCanvas.dragStartTransforms?.has(selected))
+
   const finishUp = () => {
     if (doSnapping) {
       for (const [attr, value] of Object.entries(changes)) {
-        if (movingRect && (attr === 'width' || attr === 'height')) continue
+        if (keepSize && (attr === 'width' || attr === 'height')) continue
         changes[attr] = snapToGrid(value)
       }
     }
