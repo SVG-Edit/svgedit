@@ -12,6 +12,8 @@ import { warn } from '../common/logger.js'
 
 const REVERSE_NS = getReverseNS()
 const FONT_ATTRIBUTES = ['font-family', 'font-size', 'font-stretch', 'font-style', 'font-weight']
+// Attributes that every filter primitive accepts
+const FILTER_PRIMITIVE_ATTRIBUTES = ['color-interpolation-filters', 'height', 'result', 'width', 'x', 'y']
 
 // Todo: Split out into core attributes, presentation attributes, etc. so consistent
 /**
@@ -29,15 +31,15 @@ const svgWhiteList_ = {
   defs: [],
   desc: [],
   ellipse: ['clip-path', 'clip-rule', 'cx', 'cy', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'mask', 'opacity', 'requiredFeatures', 'rx', 'ry', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage'],
-  feBlend: ['in', 'in2'],
-  feColorMatrix: ['in', 'type', 'value', 'result', 'values'],
-  feComposite: ['in', 'operator', 'result', 'in2'],
-  feFlood: ['flood-color', 'in', 'result', 'flood-opacity'],
-  feGaussianBlur: ['color-interpolation-filters', 'in', 'requiredFeatures', 'stdDeviation', 'result'],
-  feMerge: [],
+  feBlend: [...FILTER_PRIMITIVE_ATTRIBUTES, 'in', 'in2', 'mode'],
+  feColorMatrix: [...FILTER_PRIMITIVE_ATTRIBUTES, 'in', 'type', 'value', 'values'],
+  feComposite: [...FILTER_PRIMITIVE_ATTRIBUTES, 'in', 'operator', 'in2', 'k1', 'k2', 'k3', 'k4'],
+  feFlood: [...FILTER_PRIMITIVE_ATTRIBUTES, 'flood-color', 'in', 'flood-opacity'],
+  feGaussianBlur: [...FILTER_PRIMITIVE_ATTRIBUTES, 'in', 'requiredFeatures', 'stdDeviation', 'edgeMode'],
+  feMerge: [...FILTER_PRIMITIVE_ATTRIBUTES],
   feMergeNode: ['in'],
-  feMorphology: ['in', 'operator', 'radius'],
-  feOffset: ['dx', 'in', 'dy', 'result'],
+  feMorphology: [...FILTER_PRIMITIVE_ATTRIBUTES, 'in', 'operator', 'radius'],
+  feOffset: [...FILTER_PRIMITIVE_ATTRIBUTES, 'dx', 'in', 'dy'],
   filter: ['color-interpolation-filters', 'filterRes', 'filterUnits', 'height', 'href', 'primitiveUnits', 'requiredFeatures', 'width', 'x', 'xlink:href', 'y'],
   foreignObject: ['font-size', 'height', 'opacity', 'requiredFeatures', 'width', 'x', 'y'],
   g: [...FONT_ATTRIBUTES, 'clip-path', 'clip-rule', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'mask', 'opacity', 'requiredFeatures', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'text-anchor'],
@@ -68,17 +70,22 @@ const svgWhiteList_ = {
   tspan: [...FONT_ATTRIBUTES, 'clip-path', 'clip-rule', 'dx', 'dy', 'alignment-baseline', 'dominant-baseline', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'mask', 'opacity', 'requiredFeatures', 'rotate', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'text-anchor', 'textLength', 'x', 'xml:space', 'y'],
   use: ['clip-path', 'clip-rule', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'height', 'href', 'mask', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'width', 'x', 'xlink:href', 'y', 'overflow'],
   // Filter Primitives
-  feComponentTransfer: ['in', 'result'],
+  feComponentTransfer: [...FILTER_PRIMITIVE_ATTRIBUTES, 'in'],
   feFuncR: ['type', 'tableValues', 'slope', 'intercept', 'amplitude', 'exponent', 'offset'],
   feFuncG: ['type', 'tableValues', 'slope', 'intercept', 'amplitude', 'exponent', 'offset'],
   feFuncB: ['type', 'tableValues', 'slope', 'intercept', 'amplitude', 'exponent', 'offset'],
   feFuncA: ['type', 'tableValues', 'slope', 'intercept', 'amplitude', 'exponent', 'offset'],
-  feConvolveMatrix: ['in', 'order', 'kernelMatrix', 'divisor', 'bias', 'targetX', 'targetY', 'edgeMode', 'kernelUnitLength', 'preserveAlpha'],
-  feDiffuseLighting: ['in', 'surfaceScale', 'diffuseConstant', 'kernelUnitLength', 'lighting-color'],
-  feSpecularLighting: ['in', 'surfaceScale', 'specularConstant', 'specularExponent', 'kernelUnitLength', 'lighting-color'],
-  feDisplacementMap: ['in', 'in2', 'scale', 'xChannelSelector', 'yChannelSelector'],
-  feTurbulence: ['baseFrequency', 'numOctaves', 'result', 'seed', 'stitchTiles', 'type'],
-  feTile: ['in'],
+  feConvolveMatrix: [...FILTER_PRIMITIVE_ATTRIBUTES, 'in', 'order', 'kernelMatrix', 'divisor', 'bias', 'targetX', 'targetY', 'edgeMode', 'kernelUnitLength', 'preserveAlpha'],
+  feDiffuseLighting: [...FILTER_PRIMITIVE_ATTRIBUTES, 'in', 'surfaceScale', 'diffuseConstant', 'kernelUnitLength', 'lighting-color'],
+  feSpecularLighting: [...FILTER_PRIMITIVE_ATTRIBUTES, 'in', 'surfaceScale', 'specularConstant', 'specularExponent', 'kernelUnitLength', 'lighting-color'],
+  feDisplacementMap: [...FILTER_PRIMITIVE_ATTRIBUTES, 'in', 'in2', 'scale', 'xChannelSelector', 'yChannelSelector'],
+  feTurbulence: [...FILTER_PRIMITIVE_ATTRIBUTES, 'baseFrequency', 'numOctaves', 'seed', 'stitchTiles', 'type'],
+  feTile: [...FILTER_PRIMITIVE_ATTRIBUTES, 'in'],
+  feDropShadow: [...FILTER_PRIMITIVE_ATTRIBUTES, 'dx', 'dy', 'flood-color', 'flood-opacity', 'in', 'stdDeviation'],
+  // Light sources
+  feDistantLight: ['azimuth', 'elevation'],
+  fePointLight: ['x', 'y', 'z'],
+  feSpotLight: ['limitingConeAngle', 'pointsAtX', 'pointsAtY', 'pointsAtZ', 'specularExponent', 'x', 'y', 'z'],
 
   // MathML Elements
   annotation: ['encoding'],
@@ -152,6 +159,78 @@ for (const [elt, atts] of Object.entries(svgWhiteList_)) {
 }
 
 /**
+ * Splits an inline style into declarations. Semicolons inside quotes or parentheses
+ * are kept, and comments outside quotes are dropped.
+ * @param {string} style
+ * @returns {string[]}
+ */
+const splitDeclarations = (style) => {
+  const parts = []
+  let current = ''
+  let quote = ''
+  let depth = 0
+  for (let i = 0; i < style.length; i++) {
+    const char = style[i]
+    if (char === '\\') {
+      current += char + (style[++i] ?? '')
+      continue
+    }
+    if (quote) {
+      if (char === quote) quote = ''
+    } else if (char === '/' && style[i + 1] === '*') {
+      const end = style.indexOf('*/', i + 2)
+      if (end === -1) break // an unclosed comment runs to the end of the style
+      i = end + 1
+      continue
+    } else if (char === '"' || char === "'") {
+      quote = char
+    } else if (char === '(') {
+      depth++
+    } else if (char === ')') {
+      depth = Math.max(0, depth - 1)
+    } else if (char === ';' && depth === 0) {
+      parts.push(current)
+      current = ''
+      continue
+    }
+    current += char
+  }
+  parts.push(current)
+  return parts
+}
+
+/**
+ * Resolves an inline style to one value per property, following the CSS cascade:
+ * later declarations win, unless an earlier one is `!important`. The `!important`
+ * flag is dropped because it is not valid in a presentation attribute.
+ * @param {string} style
+ * @returns {Map<string, {value: string, important: boolean, valid: boolean}>}
+ */
+const parseStyleDeclarations = (style) => {
+  const isValid = (name, value) => globalThis.CSS?.supports?.(name, value) ?? true
+  const declarations = new Map()
+  splitDeclarations(style).forEach((declaration) => {
+    const colon = declaration.indexOf(':')
+    if (colon === -1) return
+    const name = declaration.slice(0, colon).trim().toLowerCase()
+    const rawValue = declaration.slice(colon + 1).trim()
+    const value = rawValue.replace(/\s*!\s*important$/i, '')
+    if (!name || !value) return
+
+    const important = value !== rawValue
+    const valid = isValid(name, value)
+    const previous = declarations.get(name)
+    if (previous) {
+      // A browser ignores values it does not understand, so a valid one always wins.
+      if (previous.valid && !valid) return
+      if (previous.valid === valid && previous.important && !important) return
+    }
+    declarations.set(name, { value, important, valid })
+  })
+  return declarations
+}
+
+/**
 * Sanitizes the input node and its children.
 * It only keeps what is allowed from our whitelist defined above.
 * @function module:sanitize.sanitizeSvg
@@ -219,17 +298,13 @@ export const sanitizeSvg = (node) => {
 
       // For the style attribute, rewrite it in terms of XML presentational attributes
       if (attrName === 'style') {
-        const props = attr.value.split(';')
-        let p = props.length
-        while (p--) {
-          const [name, val] = props[p].split(':')
-          const styleAttrName = (name || '').trim()
-          const styleAttrVal = (val || '').trim()
-          // Now check that this attribute is supported
-          if (allowedAttrs.includes(styleAttrName)) {
-            node.setAttribute(styleAttrName, styleAttrVal)
+        parseStyleDeclarations(attr.value).forEach(({ value, valid }, name) => {
+          // Now check that this attribute is supported, and do not let a value the
+          // browser would ignore replace an existing attribute
+          if (allowedAttrs.includes(name) && (valid || !node.hasAttribute(name))) {
+            node.setAttribute(name, value)
           }
-        }
+        })
         node.removeAttribute('style')
       }
     }

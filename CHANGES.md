@@ -15,7 +15,9 @@
 - Fix: prevent browser panning during pen drags on the drawing canvas.
 - Fix: save and undo new shapes immediately without including the editor's fade in the drawing.
 - Localization: clarify Hindi file prompts and translate clipboard conflict choices.
+- Fix: opening an SVG applies inline styles as browsers do, so repeated or `!important` declarations keep the right color.
 - Docs: show how to configure the editor before initialization (#833)
+- Fix: keep drop shadows, lighting, blend modes and other filter settings when opening and saving SVG files.
 - Docs: show how to load the sample React extension and serve extension assets (#1088).
 
 ## 7.5.0

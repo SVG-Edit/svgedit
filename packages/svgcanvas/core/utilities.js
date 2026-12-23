@@ -356,7 +356,9 @@ export const walkTreePost = (elem, cbFn) => {
  * @returns {string|null} String with just the URL, like "someFile.svg#foo"
  */
 export const getUrlFromAttr = (attrVal) => {
-  if (!attrVal?.startsWith('url(')) return null
+  // CSS function names are case-insensitive
+  const head = attrVal?.slice(0, 5).toLowerCase()
+  if (!head?.startsWith('url(')) return null
 
   const patterns = [
     { start: 'url("', end: '"', offset: 5 },
@@ -365,7 +367,7 @@ export const getUrlFromAttr = (attrVal) => {
   ]
 
   for (const { start, end, offset } of patterns) {
-    if (attrVal.startsWith(start)) {
+    if (head.startsWith(start)) {
       const endIndex = attrVal.indexOf(end, offset + 1)
       return endIndex > 0 ? attrVal.substring(offset, endIndex) : null
     }
