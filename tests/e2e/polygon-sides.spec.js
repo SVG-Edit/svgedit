@@ -33,6 +33,23 @@ test('changing the number of sides keeps the polygon in place', async ({ page })
     await sides.fill(value)
     await sides.press('Enter')
     await expect(polygon).toHaveAttribute('sides', value)
+    // The first vertex is repeated to close the outline
+    expect(await polygon.evaluate((element) => element.points.length)).toBe(Number(value) + 1)
+    const { x, y } = await centerOf(polygon)
+    expect(x).toBeCloseTo(200, 1)
+    expect(y).toBeCloseTo(200, 1)
+  }
+})
+
+test('a fractional number of sides is rounded', async ({ page }) => {
+  const polygon = page.locator('#shape')
+  const sides = page.locator('#polySides input')
+
+  for (const [value, rounded] of [['5.4', '5'], ['6.5', '7'], ['4', '4']]) {
+    await sides.fill(value)
+    await sides.press('Enter')
+    await expect(polygon).toHaveAttribute('sides', rounded)
+    await expect(sides).toHaveValue(rounded)
     const { x, y } = await centerOf(polygon)
     expect(x).toBeCloseTo(200, 1)
     expect(y).toBeCloseTo(200, 1)
@@ -48,6 +65,7 @@ test('one undo restores the number of sides and the outline', async ({ page }) =
   await sides.press('Enter')
   await expect(polygon).toHaveAttribute('sides', '6')
   const changed = await polygon.getAttribute('points')
+  expect(changed).not.toBe(squarePoints)
   expect(await undoSize(page)).toBe(before + 1)
 
   await page.locator('#tool_undo').click()

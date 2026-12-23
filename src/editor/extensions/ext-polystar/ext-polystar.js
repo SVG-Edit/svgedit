@@ -27,7 +27,7 @@ export default {
   async init () {
     const svgEditor = this
     const { svgCanvas } = svgEditor
-    const { ChangeElementCommand } = svgCanvas.history
+    const { BatchCommand, ChangeElementCommand } = svgCanvas.history
     const addToHistory = (cmd) => { svgCanvas.undoMgr.addCommandToHistory(cmd) }
     const { $id, $click } = svgCanvas
     let selElems
@@ -201,7 +201,10 @@ export default {
           setAttr('radialshift', event.target.value)
         })
         $id('polySides').addEventListener('change', (event) => {
-          const sides = event.target.value
+          // A fraction would leave a gap in the outline
+          const sides = Math.round(event.target.value)
+          event.target.value = sides
+          const batchCmd = new BatchCommand('Change polygon sides')
           let i = selElems.length
           while (i--) {
             const elem = selElems[i]
@@ -211,7 +214,9 @@ export default {
               // The spin input can report the same value more than once
               if (oldSides === String(sides)) continue
               // The first vertex is repeated at the end to close the outline, so leave it out of the center
-              const vertices = Array.from(elem.points).slice(0, Number(oldSides))
+              const vertices = Array.from(elem.points)
+              const [first, last] = [vertices[0], vertices.at(-1)]
+              if (vertices.length > 1 && Math.hypot(first.x - last.x, first.y - last.y) < 0.01) vertices.pop()
               const cx = vertices.reduce((sum, { x }) => sum + x, 0) / vertices.length
               const cy = vertices.reduce((sum, { y }) => sum + y, 0) / vertices.length
               const edg = elem.getAttribute('edge')
@@ -226,10 +231,13 @@ export default {
               }
               elem.setAttribute('sides', sides)
               elem.setAttribute('points', points)
-              addToHistory(new ChangeElementCommand(elem, { sides: oldSides, points: oldPoints }))
+              batchCmd.addSubCommand(new ChangeElementCommand(elem, { sides: oldSides, points: oldPoints }))
               svgCanvas.selectorManager.requestSelector(elem).resize()
-              svgCanvas.call('changed', [elem])
             }
+          }
+          if (!batchCmd.isEmpty()) {
+            addToHistory(batchCmd)
+            svgCanvas.call('changed', selElems)
           }
         })
       },
