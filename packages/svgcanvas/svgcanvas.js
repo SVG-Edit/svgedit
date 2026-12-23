@@ -928,27 +928,26 @@ class SvgCanvas {
     this.undoMgr.addCommandToHistory(cmd)
   }
 
+  /**
+  * Puts back the gradients, filters, markers and symbols that an element needs
+  * and `removeUnusedDefElems()` took out while nothing used them.
+  * @param {Element} elem - Element whose references, and those of its content, are looked up
+  * @returns {void}
+  */
   restoreRefElements (elem) {
-    // Look for missing reference elements, restore any found
-    const attrs = {}
-    refAttrs.forEach((item, _) => {
-      attrs[item] = elem.getAttribute(item)
-    })
-    Object.values(attrs).forEach(val => {
-      if (val?.startsWith('url(')) {
-        const id = getUrlFromAttr(val).slice(1)
-        const ref = getElement(id)
-        if (!ref) {
-          findDefs().append(this.removedElements[id])
-          delete this.removedElements[id]
-        }
-      }
-    })
-    const childs = elem.getElementsByTagName('*')
-
-    if (childs.length) {
-      for (let i = 0, l = childs.length; i < l; i++) {
-        this.restoreRefElements(childs[i])
+    if (!Object.keys(this.removedElements).length) return
+    for (const el of [elem, ...elem.getElementsByTagName('*')]) {
+      const refs = refAttrs.map(attr => getUrlFromAttr(el.getAttribute(attr)))
+      // A <use>, or a gradient that takes its stops from another one
+      refs.push(getHref(el))
+      for (const ref of refs) {
+        if (!ref?.startsWith('#')) continue
+        const id = ref.slice(1)
+        if (!Object.hasOwn(this.removedElements, id) || getElement(id)) continue
+        const removed = this.removedElements[id]
+        findDefs().append(removed)
+        delete this.removedElements[id]
+        this.restoreRefElements(removed)
       }
     }
   }

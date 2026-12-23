@@ -64,6 +64,9 @@ export const getUndoManager = () => {
             }
           }
         }
+        // The element can refer to a gradient or filter that saving took out in
+        // the meantime. Anything that reacts to the change may look for it.
+        if (cmd.elem?.isConnected) svgCanvas.restoreRefElements(cmd.elem)
         const elems = cmd.elements()
         svgCanvas.pathActions.clear()
         svgCanvas.call('changed', elems)
@@ -77,13 +80,6 @@ export const getUndoManager = () => {
         } else if (cmdType === 'InsertElementCommand' || cmdType === 'RemoveElementCommand') {
           if (cmd.parent === svgCanvas.getSvgContent()) {
             draw.identifyLayers()
-          }
-          if (cmdType === 'InsertElementCommand') {
-            if (isApply) {
-              svgCanvas.restoreRefElements(cmd.elem)
-            }
-          } else if (!isApply) {
-            svgCanvas.restoreRefElements(cmd.elem)
           }
           if (cmd.elem?.tagName === 'use') {
             svgCanvas.setUseData(cmd.elem)
