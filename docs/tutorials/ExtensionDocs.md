@@ -14,6 +14,31 @@ To configure which extensions load at startup, call
 creates the editor. See [Setting options programmatically]{@tutorial ConfigOptions}
 for the initialization order.
 
+## Serving extension assets
+
+A `userExtensions` entry tells the editor which JavaScript module to import.
+It does not copy the extension's files to your web server. Deploy the build
+output, including any separately emitted images or data files, with its
+directory structure intact.
+
+For example, if you serve a palette extension and its swatches under
+`/addons/palette/`, the host page can give the extension both URLs:
+
+```js
+svgEditor.setConfig({
+  userExtensions: [{
+    pathName: '/addons/palette/palette.js',
+    config: { swatchesUrl: '/addons/palette/swatches.json' }
+  }]
+})
+```
+
+The extension's `init({ swatchesUrl })` can then call `fetch(swatchesUrl)`
+even when the editor page lives in a different directory. If a bundle
+provides a relative asset filename instead, resolve it against the extension
+module's `import.meta.url`, not the editor page. Assets inlined in the bundle
+do not need a separate file on the server.
+
 ## Basic format
 
 This is the general format for an extension:
