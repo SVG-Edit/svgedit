@@ -201,39 +201,34 @@ export default {
           setAttr('radialshift', event.target.value)
         })
         $id('polySides').addEventListener('change', (event) => {
-          setAttr('sides', event.target.value)
           const sides = event.target.value
           let i = selElems.length
           while (i--) {
             const elem = selElems[i]
-            if (elem.hasAttribute('edge')) {
+            if (elem?.hasAttribute('edge') && elem.points) {
               const oldSides = elem.getAttribute('sides')
               const oldPoints = elem.getAttribute('points')
-              let xpos = 0
-              let ypos = 0
-              if (elem.points) {
-                const list = elem.points
-                const len = list.numberOfItems
-                for (let i = 0; i < len; ++i) {
-                  const pt = list.getItem(i)
-                  xpos += parseFloat(pt.x)
-                  ypos += parseFloat(pt.y)
-                }
-                const cx = xpos / len
-                const cy = ypos / len
-                const edg = elem.getAttribute('edge')
-                const inradius = (edg / 2) * cot(Math.PI / sides)
-                const circumradius = inradius * sec(Math.PI / sides)
-                let points = ''
-                for (let s = 0; sides >= s; s++) {
-                  const angle = (2.0 * Math.PI * s) / sides
-                  const x = circumradius * Math.cos(angle) + cx
-                  const y = circumradius * Math.sin(angle) + cy
-                  points += x + ',' + y + ' '
-                }
-                elem.setAttribute('points', points)
-                addToHistory(new ChangeElementCommand(elem, { sides: oldSides, points: oldPoints }))
+              // The spin input can report the same value more than once
+              if (oldSides === String(sides)) continue
+              // The first vertex is repeated at the end to close the outline, so leave it out of the center
+              const vertices = Array.from(elem.points).slice(0, Number(oldSides))
+              const cx = vertices.reduce((sum, { x }) => sum + x, 0) / vertices.length
+              const cy = vertices.reduce((sum, { y }) => sum + y, 0) / vertices.length
+              const edg = elem.getAttribute('edge')
+              const inradius = (edg / 2) * cot(Math.PI / sides)
+              const circumradius = inradius * sec(Math.PI / sides)
+              let points = ''
+              for (let s = 0; sides >= s; s++) {
+                const angle = (2.0 * Math.PI * s) / sides
+                const x = circumradius * Math.cos(angle) + cx
+                const y = circumradius * Math.sin(angle) + cy
+                points += x + ',' + y + ' '
               }
+              elem.setAttribute('sides', sides)
+              elem.setAttribute('points', points)
+              addToHistory(new ChangeElementCommand(elem, { sides: oldSides, points: oldPoints }))
+              svgCanvas.selectorManager.requestSelector(elem).resize()
+              svgCanvas.call('changed', [elem])
             }
           }
         })
