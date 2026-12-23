@@ -97,8 +97,8 @@ const clearSelectionMethod = (noCall, canvas = svgCanvas) => {
  * @type {module:path.EditorContext#addToSelection}
  * @fires module:selection.SvgCanvas#event:selected
  */
-const addToSelectionMethod = (elemsToAdd, showGrips) => {
-  const selectedElements = svgCanvas.getSelectedElements()
+const addToSelectionMethod = (elemsToAdd, showGrips, canvas = svgCanvas) => {
+  const selectedElements = canvas.getSelectedElements()
   if (!elemsToAdd.length) {
     return
   }
@@ -147,7 +147,7 @@ const addToSelectionMethod = (elemsToAdd, showGrips) => {
       // only the first selectedBBoxes element is ever used in the codebase these days
       // if (j === 0) selectedBBoxes[0] = utilsGetBBox(elem);
       firstNull++
-      const sel = svgCanvas.selectorManager.requestSelector(elem, bboxes.get(elem))
+      const sel = canvas.selectorManager.requestSelector(elem, bboxes.get(elem))
 
       if (selectedElements.length > 1) {
         sel.showGrips(false)
@@ -157,10 +157,10 @@ const addToSelectionMethod = (elemsToAdd, showGrips) => {
   if (!selectedElements.length) {
     return
   }
-  svgCanvas.call('selected', selectedElements)
+  canvas.call('selected', selectedElements)
 
   if (selectedElements.length === 1) {
-    svgCanvas.selectorManager
+    canvas.selectorManager
       .requestSelector(selectedElements[0])
       .showGrips(showGrips)
   }

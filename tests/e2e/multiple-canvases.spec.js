@@ -291,3 +291,45 @@ test('percentage dimensions use the loading canvas’s precision without adding 
   })
   expect(result).toEqual([true, { w: 40, h: 20.375, zoom: 1 }, true])
 })
+
+test('import and its history belong to the requested canvas', async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const a = window.makeCanvas('a', [160, 100])
+    const b = window.makeCanvas('b', [90, 80])
+    const other = b.getSvgRoot().outerHTML
+    const read = () => [!!a.getSvgContent().querySelector('use'), !!a.getSvgContent().querySelector('symbol'),
+      a.undoMgr.getUndoStackSize(), b.undoMgr.getUndoStackSize(), b.getSvgRoot().outerHTML === other]
+    const xml = '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%"><rect width="40" height="20"/></svg>'
+    const use = a.importSvgString(xml, false, false, true)
+    const scale = Number(a.getImportIds(xml).xform.match(/scale\(([^)]+)\)/)[1])
+    const selected = a.getSelectedElements()[0] === use && !b.getSelectedElements().length
+    const imported = read()
+    a.undoMgr.undo()
+    const undone = read()
+    a.undoMgr.redo()
+    return [scale, selected, imported, undone, read()]
+  })
+  const imported = [true, true, 1, 0, true]
+  expect(result).toEqual([100 / 3 / 160, true, imported, [false, false, 0, 0, true], imported])
+})
+
+for (const event of ['beforeClear', 'sourcechanged', 'afterClear']) {
+  test('Open stays consistent when ' + event + ' throws', async ({ page }) => {
+    const state = await page.evaluate(event => {
+      const canvas = window.makeCanvas('a', [160, 100])
+      const drawing = id => `<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect id="${id}" width="40" height="20"/></svg>`
+      canvas.setSvgString(drawing('old'))
+      canvas.selectOnly([canvas.getSvgContent().querySelector('rect')])
+      let destination = 'old'
+      canvas.bind('afterClear', () => {
+        destination = 'new'
+        if (event === 'afterClear') throw new Error(event)
+      })
+      if (event !== 'afterClear') canvas.bind(event, () => { throw new Error(event) })
+      const loaded = canvas.setSvgString(drawing('new'), { resetDocument: true })
+      return [loaded, canvas.getSvgContent().querySelector('rect').id,
+        canvas.getSelectedElements().map(el => el.id), destination]
+    }, event)
+    expect(state).toEqual(event === 'beforeClear' ? [false, 'old', ['old'], 'old'] : [true, 'new', [], 'new'])
+  })
+}

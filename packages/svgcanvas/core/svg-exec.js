@@ -12,7 +12,6 @@ import { error } from '../common/logger.js'
 import {
   text2xml,
   cleanupElement,
-  findDefs,
   setHref,
   getHref,
   preventClickDefault,
@@ -52,7 +51,7 @@ let svgCanvas = null
 export const init = canvas => {
   svgCanvas = canvas
   canvas.setSvgString = createSetSvgString(canvas)
-  svgCanvas.importSvgString = importSvgString
+  canvas.importSvgString = createImportSvgString(canvas)
   canvas.uniquifyElems = createUniquifyElems(canvas)
   canvas.setUseData = createSetUseData(canvas)
   canvas.convertGradients = createConvertGradients(canvas)
@@ -712,9 +711,19 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
     canvas.getSvgRoot().append(canvas.selectorManager.selectorParentGroup)
 
     if (!preventUndo) canvas.addCommandToHistory(batchCmd)
-    canvas.call('sourcechanged', [canvas.getSvgContent()])
-    // Only now may extensions forget the previous save destination.
-    if (resetDocument) canvas.call('afterClear')
+    // Open is committed. Rolling back after an extension has already changed
+    // its save destination would pair the old drawing with the new file.
+    if (resetDocument) {
+      for (const event of ['sourcechanged', 'afterClear']) {
+        try {
+          canvas.call(event, event === 'sourcechanged' ? [canvas.getSvgContent()] : undefined)
+        } catch (e) {
+          error('Error notifying ' + event, e, 'svg-exec')
+        }
+      }
+    } else {
+      canvas.call('sourcechanged', [canvas.getSvgContent()])
+    }
   } catch (e) {
     rollback?.()
     error('Error setting SVG string', e, 'svg-exec')
@@ -743,7 +752,8 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
  * arbitrary transform lists, but makes some assumptions about how the transform list
  * was obtained
  */
-const importSvgString = (xmlString, preserveDimension, doNotUseExisting, centerOnPage = false) => {
+const createImportSvgString = svgCanvas => (xmlString, preserveDimension, doNotUseExisting, centerOnPage = false) => {
+  const { findDefs } = svgCanvas
   const dataStorage = svgCanvas.getDataStorage()
   let j
   let ts
@@ -771,8 +781,8 @@ const importSvgString = (xmlString, preserveDimension, doNotUseExisting, centerO
 
       svgCanvas.uniquifyElems(svg)
 
-      const innerw = convertToNum('width', svg.getAttribute('width'))
-      const innerh = convertToNum('height', svg.getAttribute('height'))
+      const innerw = convertToNum('width', svg.getAttribute('width'), svgCanvas)
+      const innerh = convertToNum('height', svg.getAttribute('height'), svgCanvas)
       const innervb = svg.getAttribute('viewBox')
       // if no explicit viewbox, create one out of the width and height
       const vb = innervb ? innervb.trim().split(/[\s,]+/) : [0, 0, innerw, innerh]
@@ -847,7 +857,7 @@ const importSvgString = (xmlString, preserveDimension, doNotUseExisting, centerO
       svgCanvas.getCurrentDrawing().getCurrentLayer()
     ).append(useEl)
     batchCmd.addSubCommand(new InsertElementCommand(useEl))
-    svgCanvas.clearSelection()
+    svgCanvas.clearSelection(false, svgCanvas)
 
     if (!preserveDimension) {
       useEl.setAttribute('transform', ts)
@@ -855,7 +865,7 @@ const importSvgString = (xmlString, preserveDimension, doNotUseExisting, centerO
     }
     dataStorage.put(useEl, 'symbol', symbol)
     dataStorage.put(useEl, 'ref', symbol)
-    svgCanvas.addToSelection([useEl])
+    svgCanvas.addToSelection([useEl], undefined, svgCanvas)
 
     // Center the imported element on the page as part of this same batch, so the
     // whole import stays a single undoable step. Doing the alignment here (instead
