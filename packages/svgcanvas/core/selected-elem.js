@@ -61,7 +61,7 @@ export const init = canvas => {
   svgCanvas.moveSelectedElements = moveSelectedElements // Moves selected elements on the X/Y axis.
   svgCanvas.cloneSelectedElements = cloneSelectedElements // Create deep DOM copies (clones) of all selected elements and move them slightly
   svgCanvas.alignSelectedElements = alignSelectedElements // Aligns selected elements.
-  svgCanvas.updateCanvas = updateCanvas // Updates the editor canvas width/height/position after a zoom has occurred.
+  canvas.updateCanvas = createUpdateCanvas(canvas)
   svgCanvas.cycleElement = cycleElement // Select the next/previous element within the current layer.
   svgCanvas.deleteSelectedElements = deleteSelectedElements // Removes all selected elements from the DOM and adds the change to the history
   svgCanvas.flipSelectedElements = flipSelectedElements // Flips selected elements horizontally or vertically
@@ -1272,32 +1272,34 @@ const ungroupSelectedElement = () => {
  * @fires module:svgcanvas.SvgCanvas#event:ext_canvasUpdated
  * @returns {module:svgcanvas.CanvasInfo}
  */
-const updateCanvas = (w, h) => {
-  svgCanvas.getSvgRoot().setAttribute('width', w)
-  svgCanvas.getSvgRoot().setAttribute('height', h)
-  const zoom = svgCanvas.getZoom()
-  const bg = document.getElementById('canvasBackground')
-  const oldX = Number(svgCanvas.getSvgContent().getAttribute('x'))
-  const oldY = Number(svgCanvas.getSvgContent().getAttribute('y'))
-  const x = (w - svgCanvas.contentW * zoom) / 2
-  const y = (h - svgCanvas.contentH * zoom) / 2
+const createUpdateCanvas = canvas => (w, h) => {
+  const root = canvas.getSvgRoot()
+  const content = canvas.getSvgContent()
+  root.setAttribute('width', w)
+  root.setAttribute('height', h)
+  const zoom = canvas.getZoom()
+  const bg = root.querySelector(':scope > #canvasBackground')
+  const oldX = Number(content.getAttribute('x'))
+  const oldY = Number(content.getAttribute('y'))
+  const x = (w - canvas.contentW * zoom) / 2
+  const y = (h - canvas.contentH * zoom) / 2
 
-  assignAttributes(svgCanvas.getSvgContent(), {
-    width: svgCanvas.contentW * zoom,
-    height: svgCanvas.contentH * zoom,
+  assignAttributes(content, {
+    width: canvas.contentW * zoom,
+    height: canvas.contentH * zoom,
     x,
     y,
-    viewBox: `0 0 ${svgCanvas.contentW} ${svgCanvas.contentH}`
+    viewBox: `0 0 ${canvas.contentW} ${canvas.contentH}`
   })
 
   assignAttributes(bg, {
-    width: svgCanvas.getSvgContent().getAttribute('width'),
-    height: svgCanvas.getSvgContent().getAttribute('height'),
+    width: content.getAttribute('width'),
+    height: content.getAttribute('height'),
     x,
     y
   })
 
-  const bgImg = getElement('background_image')
+  const bgImg = bg.querySelector('#background_image')
   if (bgImg) {
     assignAttributes(bgImg, {
       width: '100%',
@@ -1305,7 +1307,7 @@ const updateCanvas = (w, h) => {
     })
   }
 
-  svgCanvas.selectorManager.selectorParentGroup.setAttribute(
+  canvas.selectorManager.selectorParentGroup.setAttribute(
     'transform',
     `translate(${x},${y})`
   )
@@ -1321,7 +1323,7 @@ const updateCanvas = (w, h) => {
    * @property {Integer} d_x
    * @property {Integer} d_y
    */
-  svgCanvas.runExtensions(
+  canvas.runExtensions(
     'canvasUpdated',
     /**
      * @type {module:svgcanvas.SvgCanvas#event:ext_canvasUpdated}

@@ -8,7 +8,7 @@ import Paint from './paint.js'
 import { NS } from './namespaces.js'
 import {
   getVisibleElements, getStrokedBBoxDefaultVisible, findDefs,
-  walkTree, getHref, setHref, getElement
+  walkTree, getHref, setHref
 } from './utilities.js'
 import {
   convertToNum
@@ -51,11 +51,11 @@ export const init = (canvas) => {
   svgCanvas.removeHyperlink = removeHyperlinkMethod
   svgCanvas.setSegType = setSegTypeMethod // Sets the new segment type to the selected segment(s).
   svgCanvas.setStrokeWidth = setStrokeWidthMethod // Sets the stroke width for the current selected elements.
-  svgCanvas.getResolution = getResolutionMethod // The current dimensions and zoom level in an object
+  canvas.getResolution = createGetResolution(canvas)
   svgCanvas.getTitle = getTitleMethod // the current group/SVG's title contents or `undefined` if no element
   svgCanvas.setGroupTitle = setGroupTitleMethod // Sets the group/SVG's title content.
   svgCanvas.setStrokeAttr = setStrokeAttrMethod // Set the given stroke-related attribute the given value for selected elements.
-  svgCanvas.setBackground = setBackgroundMethod // Set the background of the editor (NOT the actual document).
+  canvas.setBackground = createSetBackground(canvas)
   svgCanvas.setDocumentTitle = setDocumentTitleMethod // Adds/updates a title element for the document with the given name.
   svgCanvas.getEditorNS = getEditorNSMethod // Returns the editor's namespace URL, optionally adding it to the root element.
   svgCanvas.setResolution = setResolutionMethod // Changes the document's dimensions to the given size.
@@ -70,10 +70,10 @@ export const init = (canvas) => {
 * @function module:elem-get-set.SvgCanvas#getResolution
 * @returns {DimensionsAndZoom} The current dimensions and zoom level in an object
 */
-const getResolutionMethod = () => {
-  const zoom = svgCanvas.getZoom()
-  const w = svgCanvas.getSvgContent().getAttribute('width') / zoom
-  const h = svgCanvas.getSvgContent().getAttribute('height') / zoom
+const createGetResolution = canvas => () => {
+  const zoom = canvas.getZoom()
+  const w = canvas.getSvgContent().getAttribute('width') / zoom
+  const h = canvas.getSvgContent().getAttribute('height') / zoom
 
   return {
     w,
@@ -1149,18 +1149,18 @@ const setSegTypeMethod = (newType) => {
 * @param {string} url - URL or path to image to use
 * @returns {void}
 */
-const setBackgroundMethod = (color, url) => {
-  const bg = getElement('canvasBackground')
+const createSetBackground = canvas => (color, url) => {
+  const bg = canvas.getSvgRoot().querySelector(':scope > #canvasBackground')
   if (!bg) { return }
   const border = bg.querySelector('rect')
   if (!border) { return }
-  let bgImg = getElement('background_image')
-  let bgPattern = getElement('background_pattern')
+  let bgImg = bg.querySelector('#background_image')
+  let bgPattern = bg.querySelector('#background_pattern')
   border.setAttribute('fill', color === 'chessboard' ? '#fff' : color)
   if (color === 'chessboard') {
     if (!bgPattern) {
-      bgPattern = svgCanvas.getDOMDocument().createElementNS(NS.SVG, 'foreignObject')
-      svgCanvas.assignAttributes(bgPattern, {
+      bgPattern = canvas.getDOMDocument().createElementNS(NS.SVG, 'foreignObject')
+      canvas.assignAttributes(bgPattern, {
         id: 'background_pattern',
         width: '100%',
         height: '100%',
@@ -1168,7 +1168,7 @@ const setBackgroundMethod = (color, url) => {
         style: 'pointer-events:none'
       })
       const div = document.createElement('div')
-      svgCanvas.assignAttributes(div, {
+      canvas.assignAttributes(div, {
         style: 'pointer-events:none;width:100%;height:100%;' +
           'background-image:url(data:image/gif;base64,' +
           'R0lGODlhEAAQAIAAAP///9bW1iH5BAAAAAAALAAAAAAQABAAAAIfjG+' +
@@ -1182,8 +1182,8 @@ const setBackgroundMethod = (color, url) => {
   }
   if (url) {
     if (!bgImg) {
-      bgImg = svgCanvas.getDOMDocument().createElementNS(NS.SVG, 'image')
-      svgCanvas.assignAttributes(bgImg, {
+      bgImg = canvas.getDOMDocument().createElementNS(NS.SVG, 'image')
+      canvas.assignAttributes(bgImg, {
         id: 'background_image',
         width: '100%',
         height: '100%',

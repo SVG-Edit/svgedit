@@ -173,8 +173,7 @@ export default {
           mimeTypes: ['image/*']
         })
         const svgContent = await blob.text()
-        svgCanvas.clear()
-        await svgEditor.loadSvgString(svgContent)
+        await svgEditor.loadSvgString(svgContent, { resetDocument: true })
         svgEditor.updateCanvas()
         handle = blob.handle
         svgEditor.topPanel.updateTitle(blob.name)
