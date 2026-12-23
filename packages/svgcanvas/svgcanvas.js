@@ -105,6 +105,7 @@ const refAttrs = [
   'stroke'
 ]
 
+const DEFAULT_ROUND_DIGITS = 2
 const THRESHOLD_DIST = 0.8
 const STEP_COUNT = 10
 const CLIPBOARD_ID = 'svgedit_clipboard'
@@ -126,7 +127,7 @@ class SvgCanvas {
     const { pathActions } = pathModule
 
     // initialize class variables
-    this.saveOptions = { round_digits: 2 } // Object with save options
+    this.saveOptions = { round_digits: DEFAULT_ROUND_DIGITS } // Object with save options
     this.importIds = new WeakMap() // Imported symbols by drawing and SVG source
     this.extensions = {} // Object to contain all included extensions
     this.removedElements = new Map() // Deleted reference elements and their drawings, by id
@@ -385,7 +386,8 @@ class SvgCanvas {
   }
 
   getRoundDigits () {
-    return this.saveOptions.round_digits
+    const digits = this.saveOptions.round_digits
+    return Number.isInteger(digits) && digits >= 0 && digits <= 100 ? digits : DEFAULT_ROUND_DIGITS
   }
 
   getSnappingStep () {

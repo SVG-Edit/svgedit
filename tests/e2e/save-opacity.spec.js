@@ -49,9 +49,12 @@ test('Save As preserves fractional opacity while rounding coordinates', async ({
 // can prompt or throttle when a page requests multiple file downloads.
 for (const [command, button, digits, expectedX] of [
   ['Save As', '#tool_save_as', 4, '90.1235'],
-  ['Save', '#tool_save', 0, '90']
+  ['Save', '#tool_save', 0, '90'],
+  ['Save', '#tool_save', -1, '90.12'],
+  ['Save As', '#tool_save_as', 101, '90.12'],
+  ['Save As', '#tool_save_as', 3.5, '90.12']
 ]) {
-  test(`${command} preserves a canvas coordinate precision of ${digits}`, async ({ page }) => {
+  test(`${command} writes x="${expectedX}" when round_digits is ${digits}`, async ({ page }) => {
     await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
       <rect id="shape" x="90.123456" y="90" width="100" height="100"/>
     </svg>`)
@@ -60,6 +63,6 @@ for (const [command, button, digits, expectedX] of [
     const x = await page.evaluate(svg => new DOMParser().parseFromString(svg, 'image/svg+xml')
       .getElementById('shape').getAttribute('x'), source)
     expect(x).toBe(expectedX)
-    expect(await page.evaluate(() => window.svgEditor.svgCanvas.getRoundDigits())).toBe(digits)
+    expect(await page.evaluate(() => window.svgEditor.svgCanvas.getSvgOption().round_digits)).toBe(digits)
   })
 }
