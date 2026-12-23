@@ -9,6 +9,7 @@
 - Fix: prefer href over xlink:href when opening or importing an SVG.
 - Fix: use the displayed image when both href and xlink:href are set during raster export.
 - Fix: keep nested SVG artwork in symbols when saving or viewing SVG source.
+- Fix: undo and redo bring back gradients, blurs and imported drawings that saving had removed while they were not in use.
 - Fix: include translations in bounding boxes when a rotation is also present.
 - Fix: keep the shape of paths with arcs, horizontal, vertical or relative segments when they are resized or take over a group's transform.
 - Fix: keep group contents intact when pressing Shift+Tab from the group label.

@@ -129,7 +129,7 @@ class SvgCanvas {
     this.saveOptions = { round_digits: 2 } // Object with save options
     this.importIds = new WeakMap() // Imported symbols by drawing and SVG source
     this.extensions = {} // Object to contain all included extensions
-    this.removedElements = {} // Map of deleted reference elements
+    this.removedElements = new Map() // Deleted reference elements and their drawings, by id
     this.started = false // Boolean indicating whether or not a draw action has been this.started
     this.startTransform = null // String with an element's initial transform attribute value
     this.currentMode = 'select' // String indicating the current editor mode
@@ -748,7 +748,7 @@ class SvgCanvas {
   }
 
   setRemovedElements (key, value) {
-    this.removedElements[key] = value
+    this.removedElements.set(key, { elem: value, drawing: this.svgContent })
   }
 
   setSvgContent (value) {
@@ -928,27 +928,30 @@ class SvgCanvas {
     this.undoMgr.addCommandToHistory(cmd)
   }
 
+  /**
+  * Puts back the gradients, filters, markers and symbols that an element needs
+  * and `removeUnusedDefElems()` took out while nothing used them.
+  * @param {Element} elem - Element whose references, and those of its content, are looked up
+  * @returns {void}
+  */
   restoreRefElements (elem) {
-    // Look for missing reference elements, restore any found
-    const attrs = {}
-    refAttrs.forEach((item, _) => {
-      attrs[item] = elem.getAttribute(item)
-    })
-    Object.values(attrs).forEach(val => {
-      if (val?.startsWith('url(')) {
-        const id = getUrlFromAttr(val).slice(1)
-        const ref = getElement(id)
-        if (!ref) {
-          findDefs().append(this.removedElements[id])
-          delete this.removedElements[id]
+    const drawing = elem.closest('#svgcontent')
+    // Restored elements can refer to other removed ones, so they join the queue
+    const queue = [elem]
+    for (const next of queue) {
+      for (const el of [next, ...next.getElementsByTagName('*')]) {
+        const refs = refAttrs.map(attr => getUrlFromAttr(el.getAttribute(attr)))
+        // A <use>, or a gradient that takes its stops from another one
+        refs.push(getHref(el))
+        for (const ref of refs) {
+          const id = ref?.startsWith('#') ? ref.slice(1) : null
+          const removed = this.removedElements.get(id)
+          // The same id can mean something else in another drawing
+          if (removed?.drawing !== drawing || this.svgroot.getElementById(id)) continue
+          findDefs().append(removed.elem)
+          this.removedElements.delete(id)
+          queue.push(removed.elem)
         }
-      }
-    })
-    const childs = elem.getElementsByTagName('*')
-
-    if (childs.length) {
-      for (let i = 0, l = childs.length; i < l; i++) {
-        this.restoreRefElements(childs[i])
       }
     }
   }
