@@ -10,7 +10,8 @@ export async function writeCoverage (frames, testInfo, dir) {
       coverage = await frame.evaluate(() => globalThis.__coverage__ || null)
     } catch (error) {
       // A child frame can disappear after page.frames() takes its snapshot.
-      if (frame.isDetached()) continue
+      // A getter can also throw just before its frame detaches.
+      if (frame.isDetached() && error.message === 'frame.evaluate: Frame was detached') continue
       throw error
     }
     if (!coverage) continue
