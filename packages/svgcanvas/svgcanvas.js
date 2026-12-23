@@ -167,15 +167,24 @@ class SvgCanvas {
 
     this.curConfig = {
       // Default configuration options
+      initFill: { color: 'FF0000', opacity: 1 },
+      initStroke: { color: '000000', width: 5, opacity: 1 },
+      initOpacity: 1,
+      text: { stroke_width: 0, font_size: 24, font_family: 'Serif' },
+      baseUnit: 'px',
+      snappingStep: 10,
       show_outside_canvas: true,
       selectNew: true,
       dimensions: [640, 480]
     }
     // Update config with new one if given
     if (config) {
-      this.curConfig = SvgCanvas.mergeDeep(this.curConfig, config)
+      this.curConfig = SvgCanvas.mergeDeep(this.curConfig, config, true)
     }
-    this.lastGoodImgUrl = `${this.curConfig.imgPath}/logo.svg` // String with image URL of last loadable image
+    // Standalone consumers don't necessarily serve the editor's assets.
+    this.lastGoodImgUrl = this.curConfig.imgPath === undefined
+      ? 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="48"><rect width="64" height="48" fill="#ddd"/><path d="M4 44L24 16L36 32L46 22L60 44Z" fill="#888"/></svg>')
+      : `${this.curConfig.imgPath}/logo.svg`
     const { dimensions } = this.curConfig // Array with width/height of canvas
 
     // "document" element associated with the container (same as window.document using default svg-editor.js)
