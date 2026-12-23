@@ -131,6 +131,40 @@ test.describe('Group transform preservation', () => {
     expect(groupTransform).not.toContain('translate')
   })
 
+  test('an important inline matrix keeps the group editable', async ({ page }) => {
+    await page.evaluate(() => {
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
+        <style>#other, .icon { transform: scale(2) }</style>
+        <g style="transform:matrix(0.8,0.6,-0.6,0.8,60,50) !important">
+          <rect id="plate" width="80" height="40" fill="red"/>
+        </g>
+      </svg>`
+      window.svgEditor.loadSvgString(svg, { resetDocument: true })
+      const canvas = window.svgEditor.svgCanvas
+      canvas.selectOnly([canvas.getSvgContent().getElementById('plate').parentNode])
+    })
+    const plate = page.locator('#plate')
+    const before = await plate.boundingBox()
+    expect(before.width).toBeCloseTo(88)
+    expect(before.height).toBeCloseTo(80)
+
+    await page.keyboard.press('ArrowRight')
+    const moved = await plate.boundingBox()
+    expect.soft(moved.x - before.x).toBeCloseTo(10)
+    expect.soft(moved.y).toBeCloseTo(before.y)
+
+    await page.locator('#angle').evaluate(el => {
+      const input = el.shadowRoot.querySelector('elix-number-spin-box')
+      input.value = '90'
+      input.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    const rotated = await plate.boundingBox()
+    expect(rotated.width).toBeCloseTo(before.height)
+    expect(rotated.height).toBeCloseTo(before.width)
+    expect(rotated.x + rotated.width / 2).toBeCloseTo(moved.x + moved.width / 2)
+    expect(rotated.y + rotated.height / 2).toBeCloseTo(moved.y + moved.height / 2)
+  })
+
   test('rotation followed by movement preserves both transforms', async ({ page }) => {
     await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480">
       <g id="testGroup" transform="translate(200,150)">

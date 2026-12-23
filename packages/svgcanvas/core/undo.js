@@ -104,7 +104,7 @@ export const getUndoManager = (canvas = svgCanvas) => {
           if (values.stdDeviation) {
             canvas.setBlurOffsets(cmd.elem.parentNode, values.stdDeviation)
           }
-          if (cmd.elem.tagName === 'text') {
+          if (cmd.elem.tagName === 'text' && ('x' in values || 'y' in values)) {
             const [dx, dy] = [cmd.newValues.x - cmd.oldValues.x,
               cmd.newValues.y - cmd.oldValues.y]
 

@@ -71,3 +71,32 @@ test('a connector follows its shape during a grid-snapped drag', async ({ page }
     await page.mouse.up()
   }
 })
+
+test('a connector follows its shape during a document move', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" xmlns:se="http://svg-edit.googlecode.com" viewBox="0 0 640 480">
+    <polyline id="conn_line" se:connector="left right" points="100,100 140,100 180,100" fill="none" stroke="black"/>
+    <circle id="left" cx="80" cy="100" r="20" fill="red"/>
+    <circle id="right" cx="200" cy="100" r="20" fill="blue"/>
+  </svg>`)
+  const positions = await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    const circle = document.getElementById('right')
+    canvas.selectOnly([circle])
+    const start = circle.getBoundingClientRect().x
+    const read = () => {
+      const line = document.getElementById('conn_line')
+      const end = line.points.getItem(2).matrixTransform(line.getScreenCTM()).x
+      return [circle.getBoundingClientRect().x - start, end - start]
+    }
+    canvas.moveSelectedElementsInDocument(30, 0)
+    const moved = read()
+    canvas.undoMgr.undo()
+    const undone = read()
+    canvas.undoMgr.redo()
+    return [moved, undone, read()]
+  })
+  for (const [i, pair] of positions.entries()) {
+    for (const delta of pair) expect(delta).toBeCloseTo(i === 1 ? 0 : 30, 0)
+  }
+})

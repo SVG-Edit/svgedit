@@ -17,6 +17,7 @@
 - Fix: keep nested SVG artwork in symbols when saving or viewing SVG source.
 - Fix: undo and redo bring back gradients, blurs and imported drawings that saving had removed while they were not in use.
 - Fix: include translations in bounding boxes when a rotation is also present.
+- Feature: move selected objects in SVG document units independently of zoom and grid snapping.
 - Feature: move objects forward or backward one row in the Layers panel.
 - Fix: drag-select the shapes inside the selection box when editing a transformed group.
 - Fix: make resize grips follow the pointer for untransformed shapes inside axis-aligned, positively scaled groups.

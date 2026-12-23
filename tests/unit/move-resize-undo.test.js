@@ -63,6 +63,25 @@ describe('Issue 1090/1086: move then resize then undo', function () {
     )
   })
 
+  it('preserves positioned and relative text spans when undoing a document move', () => {
+    svgCanvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100">
+      <text id="label" x="20" y="30"><tspan x="20" y="30">A</tspan><tspan dy="8">B</tspan></text>
+    </svg>`)
+    const label = svgCanvas.getElement('label')
+    svgCanvas.selectOnly([label])
+    expect(label.children).toHaveLength(2)
+    const spans = label.innerHTML
+    const original = label.getAttribute('transform')
+    expect(svgCanvas.moveSelectedElementsInDocument(10, 5)).toBeDefined()
+    const { e, f } = getTransformList(label).getItem(0).matrix
+    expect([e, f]).toEqual([10, 5])
+    svgCanvas.undoMgr.undo()
+    expect(label.getAttribute('transform')).toBe(original)
+    expect(label.innerHTML).toBe(spans)
+    svgCanvas.undoMgr.redo()
+    expect(label.innerHTML).toBe(spans)
+  })
+
   function fakeEvt (x, y, target) {
     return {
       button: 0,

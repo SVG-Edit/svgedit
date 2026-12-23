@@ -678,7 +678,8 @@ export default {
           const start = getElement(dataStorage.get(elem, 'c_start'))
           updateConnectors([start])
         } else {
-          updateConnectors(svgCanvas.getSelectedElements())
+          // Undo and redo clear the selection before dispatching the change.
+          updateConnectors(opts.elems)
         }
       },
       IDsUpdated (input) {

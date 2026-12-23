@@ -230,6 +230,32 @@ const parseStyleDeclarations = (style) => {
   return declarations
 }
 
+// An SVG being opened has no active stylesheets yet. Parse their transform
+// selectors once, only if the drawing contains an important inline matrix.
+const transformMatcher = root => {
+  const selectors = []
+  const collect = rules => {
+    for (const rule of rules) {
+      if (rule.selectorText && rule.style?.transform) selectors.push(rule.selectorText)
+      if (rule.cssRules) collect(rule.cssRules)
+    }
+  }
+  for (const style of root.querySelectorAll('style')) {
+    if (!globalThis.CSSStyleSheet?.prototype.replaceSync) return () => true
+    const sheet = new CSSStyleSheet()
+    sheet.replaceSync(style.textContent)
+    collect(sheet.cssRules)
+  }
+  return elem => selectors.some(selector => {
+    try {
+      return elem.matches(selector)
+    } catch {
+      // A sheet can declare namespace prefixes that matches() cannot resolve.
+      return true
+    }
+  })
+}
+
 /**
 * Sanitizes the input node and its children.
 * It only keeps what is allowed from our whitelist defined above.
@@ -238,6 +264,10 @@ const parseStyleDeclarations = (style) => {
 * @returns {void}
 */
 export const sanitizeSvg = (node) => {
+  sanitizeNode(node, { root: node })
+}
+
+const sanitizeNode = (node, context) => {
   // Cleanup text nodes
   if (node.nodeType === 3) { // 3 === TEXT_NODE
     // Spaces in nested spans and text paths are part of the text.
@@ -298,14 +328,24 @@ export const sanitizeSvg = (node) => {
 
       // For the style attribute, rewrite it in terms of XML presentational attributes
       if (attrName === 'style') {
-        parseStyleDeclarations(attr.value).forEach(({ value, valid }, name) => {
+        const declarations = parseStyleDeclarations(attr.value)
+        node.removeAttribute('style')
+        declarations.forEach(({ value, valid, important }, name) => {
           // Now check that this attribute is supported, and do not let a value the
           // browser would ignore replace an existing attribute
           if (allowedAttrs.includes(name) && (valid || !node.hasAttribute(name))) {
+            // Keep the inline override only where a stylesheet would win on reopen.
+            // Otherwise the editor needs an editable SVG transform attribute.
+            if (name === 'transform' && important && valid && /^matrix\([\d.,eE+\s-]+\)$/.test(value)) {
+              context.matchesTransform ??= transformMatcher(context.root)
+              if (context.matchesTransform(node)) {
+                node.style.setProperty(name, value, 'important')
+                return
+              }
+            }
             node.setAttribute(name, value)
           }
         })
-        node.removeAttribute('style')
       }
     }
 
@@ -374,7 +414,7 @@ export const sanitizeSvg = (node) => {
 
     // recurse to children
     i = node.childNodes.length
-    while (i--) { sanitizeSvg(node.childNodes.item(i)) }
+    while (i--) { sanitizeNode(node.childNodes.item(i), context) }
   // else (element not supported), remove it
   } else {
     // remove all children from this node and insert them before this node
@@ -390,6 +430,6 @@ export const sanitizeSvg = (node) => {
 
     // call sanitizeSvg on each of those children
     let i = children.length
-    while (i--) { sanitizeSvg(children[i]) }
+    while (i--) { sanitizeNode(children[i], context) }
   }
 }
