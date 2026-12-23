@@ -1,6 +1,18 @@
 import { test, expect } from './fixtures.js'
 import { setSvgSource, visitAndApproveStorage } from './helpers.js'
 
+async function expectOutlineMidpoint (page, index, midpoint) {
+  await page.locator(`#pathpointgrip_${index}`).click({ force: true })
+  const outline = page.locator(`#segline_${index}`)
+  await expect(outline).toBeVisible()
+  const point = await outline.evaluate(el => {
+    const p = el.getPointAtLength(el.getTotalLength() / 2).matrixTransform(el.getScreenCTM())
+    return { x: p.x, y: p.y }
+  })
+  expect(point.x).toBeCloseTo(midpoint.x, 0)
+  expect(point.y).toBeCloseTo(midpoint.y, 0)
+}
+
 test.describe('Control points', () => {
   test.beforeEach(async ({ page }) => {
     await visitAndApproveStorage(page)
@@ -17,5 +29,50 @@ test.describe('Control points', () => {
     const d = await page.locator('#svg_1').getAttribute('d')
     expect(d).toBeTruthy()
     expect(d).not.toContain('NaN')
+  })
+
+  test('smooth cubic segment outlines follow the painted curve after ungrouping', async ({ page }) => {
+    await setSvgSource(page, `<svg width="480" height="360" xmlns="http://www.w3.org/2000/svg">
+      <g class="layer"><title>Layer 1</title><g id="group" transform="translate(25 15)">
+        <path id="wave" fill="red" d="m40 100 c0 -80 40 -80 40 0 s40 80 40 0 40 -80 40 0 v100 h-120z"/>
+      </g></g>
+    </svg>`)
+    const path = page.locator('#wave')
+    const screenPoint = (x, y) => path.evaluate((el, [x, y]) => {
+      const p = new DOMPoint(x, y).matrixTransform(el.getScreenCTM())
+      return { x: p.x, y: p.y }
+    }, [x, y])
+    const inside = await screenPoint(90, 185)
+    // These symmetric cubics reach their highest or lowest point halfway along.
+    const midpoints = [await screenPoint(100, 160), await screenPoint(140, 40)]
+    await page.mouse.click(inside.x, inside.y)
+    await page.locator('#tool_ungroup').click()
+    await expect(page.locator('#group')).toHaveCount(0)
+    await page.locator('#canvasBackground').click({ force: true })
+    await page.mouse.dblclick(inside.x, inside.y)
+    const d = await path.getAttribute('d')
+    for (const [i, midpoint] of midpoints.entries()) {
+      await expectOutlineMidpoint(page, i + 2, midpoint)
+    }
+    expect(await path.getAttribute('d')).toBe(d)
+  })
+
+  test('smooth cubic outlines reset after a move or a straight line', async ({ page }) => {
+    await setSvgSource(page, `<svg width="480" height="360" xmlns="http://www.w3.org/2000/svg">
+      <g class="layer"><title>Layer 1</title><path id="loops" fill="red"
+        d="M20 40C20 20 50 20 50 40 M80 100S110 110 140 120L140 170S110 160 80 150C30 150 30 100 80 100Z"/>
+      </g></svg>`)
+    const path = page.locator('#loops')
+    const [inside, first, afterLine] = await path.evaluate(el =>
+      [[100, 125], [110, 110], [110, 160]].map(([x, y]) => {
+        const p = new DOMPoint(x, y).matrixTransform(el.getScreenCTM())
+        return { x: p.x, y: p.y }
+      })
+    )
+    await page.mouse.dblclick(inside.x, inside.y)
+    // Both S commands trace straight lines, despite the cubic before the subpath
+    // and the cubic that closes it. Neither curve supplies their first control.
+    await expectOutlineMidpoint(page, 3, first)
+    await expectOutlineMidpoint(page, 5, afterLine)
   })
 })
