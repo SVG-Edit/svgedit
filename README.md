@@ -97,15 +97,27 @@ V7 is changing significantly the way to integrate and customize SVGEdit. You can
   const svgEditor = new Editor(document.getElementById('container'))
   /* set the configuration */
   svgEditor.setConfig({
-          allowInitialUserOverride: true,
           extensions: [],
           noDefaultExtensions: false,
           userExtensions: []
-  })
+  }, { allowInitialUserOverride: true })
   /* initialize the Editor */
   svgEditor.init()
 </script>
 </html>
+```
+
+TypeScript applications using a browser bundler can import the same constructor
+from `svgedit`. The package types cover configuring and starting the editor,
+loading a drawing, and using `svgCanvas` (which is `null` before initialization).
+They do not describe internal UI panels or extension implementation details.
+
+To set a tracing image or change canvas-only options, wait for initialization:
+
+```ts
+await svgEditor.init()
+svgEditor.setBackground('#fff', 'tracing.png')
+svgEditor.svgCanvas?.setConfig({ show_outside_canvas: false, selectNew: false })
 ```
 
 ## I want to build my own svg editor
