@@ -388,16 +388,18 @@ const svgToString = (elem, indent) => {
  * This function sets the current drawing as the input SVG XML.
  * @function module:svgcanvas.SvgCanvas#setSvgString
  * @param {string} xmlString - The SVG as XML text.
- * @param {boolean} [preventUndo=false] - Indicates if we want to do the
- * changes without adding them to the undo stack - e.g. for initializing a
- * drawing on page load.
+ * @param {boolean|PlainObject} [options=false] A boolean still means preventUndo.
+ * @param {boolean} [options.preventUndo] Skip recording the source change.
+ * @param {boolean} [options.resetDocument] Open a new document with fresh history.
  * @fires module:svgcanvas.SvgCanvas#event:setnonce
  * @fires module:svgcanvas.SvgCanvas#event:unsetnonce
  * @fires module:svgcanvas.SvgCanvas#event:changed
  * @returns {boolean} This function returns `false` if the set was
  *     unsuccessful, `true` otherwise.
  */
-const setSvgString = (xmlString, preventUndo) => {
+const setSvgString = (xmlString, options = false) => {
+  const { preventUndo, resetDocument } = typeof options === 'boolean' ? { preventUndo: options } : options
+  let rollback
   const curConfig = svgCanvas.getCurConfig()
   const dataStorage = svgCanvas.getDataStorage()
   try {
@@ -412,16 +414,54 @@ const setSvgString = (xmlString, preventUndo) => {
 
     svgCanvas.prepareSvg(newDoc)
 
+    if (resetDocument) {
+      // Processing needs a live SVG (e.g. for bounding boxes). Keep the original
+      // nodes and history intact until the incoming drawing is ready.
+      const current = svgCanvas.getSvgContent()
+      const { nextSibling } = current
+      const root = svgCanvas.getSvgRoot()
+      const drawing = svgCanvas.getCurrentDrawing()
+      const { undoMgr, contentW, contentH } = svgCanvas
+      const zoom = svgCanvas.getZoom()
+      // EditorStartup retains the manager for its unsaved-changes check.
+      const { undoStack, undoStackPointer } = undoMgr
+      rollback = () => {
+        svgCanvas.getSvgContent().remove()
+        root.insertBefore(current, nextSibling?.parentNode === root ? nextSibling : null)
+        svgCanvas.setSvgContent(current)
+        svgCanvas.current_drawing_ = drawing
+        undoMgr.undoStack = undoStack
+        undoMgr.undoStackPointer = undoStackPointer
+        svgCanvas.contentW = contentW
+        svgCanvas.contentH = contentH
+        svgCanvas.setZoom(zoom)
+      }
+
+      // A successful Open can be undone to a blank page, never to the old file.
+      const blank = current.cloneNode(false)
+      current.replaceWith(blank)
+      svgCanvas.setSvgContent(blank)
+      undoMgr.resetUndoStack()
+      svgCanvas.clearSvgContentElement()
+      svgCanvas.current_drawing_ = new draw.Drawing(blank)
+      svgCanvas.getCurrentDrawing().createLayer()
+    }
+
     const batchCmd = new BatchCommand('Change Source')
 
-    // remove old svg document
-    const { nextSibling } = svgCanvas.getSvgContent()
-
-    svgCanvas.getSvgContent().remove()
-    const oldzoom = svgCanvas.getSvgContent()
-    batchCmd.addSubCommand(
-      new RemoveElementCommand(oldzoom, nextSibling, svgCanvas.getSvgRoot())
-    )
+    // A source edit swaps the entire SVG. Keep each root's drawing and
+    // unzoomed dimensions with the command that can put it back.
+    const recordSource = cmd => {
+      cmd.sourceState = {
+        drawing: svgCanvas.getCurrentDrawing(),
+        width: svgCanvas.contentW,
+        height: svgCanvas.contentH
+      }
+      batchCmd.addSubCommand(cmd)
+    }
+    const previous = svgCanvas.getSvgContent()
+    recordSource(new RemoveElementCommand(previous, previous.nextSibling, svgCanvas.getSvgRoot()))
+    previous.remove()
 
     // set new svg document
     // If DOM3 adoptNode() available, use it. Otherwise fall back to DOM2 importNode()
@@ -570,7 +610,9 @@ const setSvgString = (xmlString, preventUndo) => {
     }
 
     // identify layers
-    draw.identifyLayers()
+    // Leave the old group context only when the Open succeeds.
+    if (resetDocument) svgCanvas.getCurrentDrawing().identifyLayers()
+    else draw.identifyLayers()
 
     // Give ID for any visible layer children missing one
     const chiElems = content.children
@@ -614,7 +656,7 @@ const setSvgString = (xmlString, preventUndo) => {
     svgCanvas.contentW = attrs.width
     svgCanvas.contentH = attrs.height
 
-    batchCmd.addSubCommand(new InsertElementCommand(svgCanvas.getSvgContent()))
+    recordSource(new InsertElementCommand(content))
     // update root to the correct size
     const width = content.getAttribute('width')
     const height = content.getAttribute('height')
@@ -623,16 +665,30 @@ const setSvgString = (xmlString, preventUndo) => {
       new ChangeElementCommand(svgCanvas.getSvgRoot(), changes)
     )
 
+    if (resetDocument) {
+      svgCanvas.call('beforeClear')
+      svgCanvas.pathActions.clear()
+      if (svgCanvas.getCurrentGroup()) draw.leaveContext()
+      svgCanvas.undoMgr.resetUndoStack()
+    }
+
     // reset zoom
     svgCanvas.setZoom(1)
 
     svgCanvas.clearSelection()
     pathModule.clearData()
+    if (resetDocument) {
+      svgCanvas.selectorManager.initGroup()
+      svgCanvas.rubberBox = svgCanvas.selectorManager.getRubberBandBox()
+    }
     svgCanvas.getSvgRoot().append(svgCanvas.selectorManager.selectorParentGroup)
 
     if (!preventUndo) svgCanvas.addCommandToHistory(batchCmd)
     svgCanvas.call('sourcechanged', [svgCanvas.getSvgContent()])
+    // Only now may extensions forget the previous save destination.
+    if (resetDocument) svgCanvas.call('afterClear')
   } catch (e) {
+    rollback?.()
     error('Error setting SVG string', e, 'svg-exec')
     return false
   }
@@ -1081,6 +1137,28 @@ const exportPDF = (
   })
 }
 /**
+ * Gives the ids in a style sheet their new names, in selectors and in `url(#id)`.
+ * @function module:svg-exec.renameIdsInStyleSheet
+ * @param {string} css
+ * @param {PlainObject<string, string>} newIds - New ids by their old ones
+ * @returns {string}
+ */
+const renameIdsInStyleSheet = (css, newIds) => {
+  const rename = (match, start, id) => {
+    if (!id) return match
+    const oldId = id.trim().replace(/\\(.)/g, '$1')
+    return Object.hasOwn(newIds, oldId) ? start + newIds[oldId] : match
+  }
+  // Only what comes right before a brace is a selector. In front of a semicolon,
+  // `#fff` is a color, even if an element has that id. Quoted text stays as it is.
+  return css.replace(/([^{};]+)(\{?)/g, (match, text, brace) =>
+    brace && !text.trimStart().startsWith('@')
+      ? text.replace(/"[^"]*"|'[^']*'|(#)((?:[\w-]|[^\0-\x7f]|\\.)+)/g, rename) + brace
+      : match
+  ).replace(/(url\(\s*["']?#)([^"')]+)/gi, rename)
+}
+
+/**
  * Ensure each element has a unique ID.
  * @function module:svgcanvas.SvgCanvas#uniquifyElems
  * @param {Element} g - The parent element of the tree to give unique IDs
@@ -1154,6 +1232,7 @@ const uniquifyElemsMethod = g => {
   })
 
   // in ids, we now have a map of ids, elements and attributes, let's re-identify
+  const newIds = {}
   for (const oldid in ids) {
     if (!oldid) {
       continue
@@ -1164,6 +1243,7 @@ const uniquifyElemsMethod = g => {
 
       // assign element its new id
       elem.id = newid
+      newIds[oldid] = newid
 
       // remap all url() attributes
       const { attrs } = ids[oldid]
@@ -1181,6 +1261,10 @@ const uniquifyElemsMethod = g => {
         svgCanvas.setHref(hreffer, '#' + newid)
       }
     }
+  }
+
+  for (const style of g.getElementsByTagName('style')) {
+    style.textContent = renameIdsInStyleSheet(style.textContent, newIds)
   }
 }
 
@@ -1245,7 +1329,9 @@ const removeUnusedDefElemsMethod = () => {
   ]
   const alen = attrs.length
 
-  const allEls = svgCanvas.getSvgContent().getElementsByTagNameNS(NS.SVG, '*')
+  // The root can refer to a filter or mask as well
+  const svgContent = svgCanvas.getSvgContent()
+  const allEls = [svgContent, ...svgContent.getElementsByTagNameNS(NS.SVG, '*')]
   const allLen = allEls.length
 
   let i
@@ -1263,6 +1349,13 @@ const removeUnusedDefElemsMethod = () => {
     const href = getHref(el)
     if (href && href.startsWith('#')) {
       defelemUses.push(href.substr(1))
+    }
+  }
+
+  // Drawing programs often refer to gradients from a style sheet instead
+  for (const { textContent } of svgContent.querySelectorAll('style')) {
+    for (const [, id] of textContent.matchAll(/url\(\s*["']?#([^"')]+)/gi)) {
+      defelemUses.push(id.trim())
     }
   }
 
