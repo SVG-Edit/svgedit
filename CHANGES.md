@@ -20,6 +20,7 @@
 - Fix: opening an SVG applies inline styles as browsers do, so repeated or `!important` declarations keep the right color.
 - Docs: show how to configure the editor before initialization (#833)
 - Fix: keep drop shadows, lighting, blend modes and other filter settings when opening and saving SVG files.
+- Testing (UI): collect Playwright coverage from embedded editors.
 
 ## 7.5.0
 - Feature: copy/paste across documents now carries the referenced definitions (symbols, gradients, filters, masks, clip paths, patterns) so pasted elements render correctly (#1104)
