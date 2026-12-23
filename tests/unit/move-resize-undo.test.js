@@ -71,8 +71,12 @@ describe('Issue 1090/1086: move then resize then undo', function () {
     svgCanvas.selectOnly([label])
     expect(label.children).toHaveLength(2)
     const spans = label.innerHTML
+    const original = label.getAttribute('transform')
     expect(svgCanvas.moveSelectedElementsInDocument(10, 5)).toBeDefined()
+    const { e, f } = getTransformList(label).getItem(0).matrix
+    expect([e, f]).toEqual([10, 5])
     svgCanvas.undoMgr.undo()
+    expect(label.getAttribute('transform')).toBe(original)
     expect(label.innerHTML).toBe(spans)
     svgCanvas.undoMgr.redo()
     expect(label.innerHTML).toBe(spans)

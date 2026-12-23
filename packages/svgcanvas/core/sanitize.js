@@ -298,14 +298,20 @@ export const sanitizeSvg = (node) => {
 
       // For the style attribute, rewrite it in terms of XML presentational attributes
       if (attrName === 'style') {
-        parseStyleDeclarations(attr.value).forEach(({ value, valid }, name) => {
+        const declarations = parseStyleDeclarations(attr.value)
+        node.removeAttribute('style')
+        declarations.forEach(({ value, valid, important }, name) => {
           // Now check that this attribute is supported, and do not let a value the
           // browser would ignore replace an existing attribute
           if (allowedAttrs.includes(name) && (valid || !node.hasAttribute(name))) {
-            node.setAttribute(name, value)
+            // A presentation attribute would lose to the same stylesheet on reopen.
+            if (name === 'transform' && important && valid && /^matrix\([\d.,eE+\s-]+\)$/.test(value)) {
+              node.style.setProperty(name, value, 'important')
+            } else {
+              node.setAttribute(name, value)
+            }
           }
         })
-        node.removeAttribute('style')
       }
     }
 

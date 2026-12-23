@@ -24,7 +24,6 @@ import {
   getFeGaussianBlur
 } from './utilities.js'
 import {
-  getMatrix,
   matrixMultiply,
   transformListToTransform,
   getTransformList,
@@ -275,9 +274,21 @@ const moveInDocument = (canvas, dx, dy, undoable) => {
     let offset = offsets.get(node)
     while (parents.length) {
       const parent = parents.pop()
-      if (parent.transform?.baseVal.numberOfItems) {
-        // Invert only the linear part. Translations don't affect a vector.
-        const { a, b, c, d } = getMatrix(parent)
+      // The computed transform includes CSS overrides. Avoid the editor's
+      // near-zero rounding here, since an invertible scale may be tiny.
+      const transform = getComputedStyle(parent).transform
+      const list = parent.transform?.baseVal
+      let matrix
+      if (transform && transform !== 'none') {
+        matrix = new DOMMatrix(transform)
+        if (!matrix.is2D) return
+      } else if (list?.numberOfItems && parent.getCTM) {
+        // WebKit reports "none" for SVG attributes too. Use the rendered
+        // parent transform so an explicit CSS reset still wins.
+        matrix = parent.parentNode.getCTM().inverse().multiply(parent.getCTM())
+      }
+      if (matrix) {
+        const { a, b, c, d } = matrix
         const det = a * d - b * c
         if (!det) return
         const { x, y } = offset
@@ -287,21 +298,51 @@ const moveInDocument = (canvas, dx, dy, undoable) => {
     }
     // Coalesce consecutive moves and check the final SVG float before writing.
     const list = elem.transform.baseVal
+    const css = getComputedStyle(elem).transform
+    const matrix = css && css !== 'none' ? new DOMMatrix(css) : null
+    if (matrix && !matrix.is2D) return
     const first = list.numberOfItems && list.getItem(0)
     const shift = first && first.type === SVGTransform.SVG_TRANSFORM_TRANSLATE ? first : null
     const x = offset.x + (shift?.matrix.e ?? 0)
     const y = offset.y + (shift?.matrix.f ?? 0)
     if (!Number.isFinite(Math.fround(x)) || !Number.isFinite(Math.fround(y))) return
-    moves.push({ elem, shift, x, y })
+    const before = css === 'none' ? elem.getCTM?.() : null
+    moves.push({ elem, shift, x, y, css, matrix, before, offset, transform: elem.getAttribute('transform') })
   }
 
   const batch = new BatchCommand('position')
   for (const { elem, shift, x, y } of moves) {
-    const transform = elem.getAttribute('transform')
     const translation = shift || root.createSVGTransform()
-    translation.setTranslate(x, y)
+    // Chromium clamps large translate() lengths under tiny parent scales.
+    if (Math.max(Math.abs(x), Math.abs(y)) >= 2 ** 25) {
+      const matrix = root.createSVGMatrix()
+      matrix.e = x
+      matrix.f = y
+      translation.setMatrix(matrix)
+    } else translation.setTranslate(x, y)
     if (!shift) elem.transform.baseVal.insertItemBefore(translation, 0)
-    batch.addSubCommand(new ChangeElementCommand(elem, { transform }))
+  }
+  // A stylesheet can override even a nonempty SVG transform list. Read the
+  // results together before writing any overrides to avoid repeated layout.
+  for (const move of moves) {
+    const after = move.before && move.elem.getCTM()
+    move.overridden = after
+      ? after.e === move.before.e && after.f === move.before.f
+      : move.matrix && getComputedStyle(move.elem).transform === move.css
+  }
+  for (const { elem, overridden, transform, matrix, offset } of moves) {
+    if (overridden) {
+      if (transform === null) elem.removeAttribute('transform')
+      else elem.setAttribute('transform', transform)
+      const style = elem.getAttribute('style')
+      const moved = matrix || new DOMMatrix()
+      moved.e += offset.x
+      moved.f += offset.y
+      elem.style.setProperty('transform', moved.toString(), 'important')
+      batch.addSubCommand(new ChangeElementCommand(elem, { style }))
+    } else {
+      batch.addSubCommand(new ChangeElementCommand(elem, { transform }))
+    }
   }
   return finishMove(canvas, canvas.getSelectedElements(), batch, undoable)
 }

@@ -148,3 +148,63 @@ test('repeated moves translate a selected group and child only once', async ({ p
   })
   expect(result).toEqual([2, 15, 15, 1, false, 0])
 })
+
+test('document moves respect CSS transforms and small invertible scales', async ({ page }) => {
+  const runs = await page.evaluate(async () => {
+    const SvgCanvas = (await import('./svgcanvas.js')).default
+    const canvas = new SvgCanvas(document.getElementById('drawing'))
+    canvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">
+      <g class="layer"><title>Drawing</title>
+        <text x="20" y="30"><tspan x="20" y="30">A</tspan><tspan dy="8">B</tspan></text>
+        <g transform="scale(2)"><rect width="10" height="10"/></g>
+        <g id="scaled"><rect width="10" height="10"/></g>
+        <g transform="scale(0.00000000001 1)"><rect width="10" height="10"/></g>
+      </g></svg>`)
+    const root = canvas.getSvgContent()
+    const [reset, target, tiny] = root.querySelectorAll('rect')
+    reset.parentNode.style.setProperty('transform', 'none', 'important')
+    reset.style.setProperty('transform', 'none', 'important')
+    target.parentNode.style.transform = 'scale(2)'
+    target.style.transform = 'translateX(10px)'
+    return [root.querySelector('text'), reset, target, tiny].map(elem => {
+      canvas.selectOnly([elem])
+      const start = elem.getBoundingClientRect().x
+      const delta = () => elem.getBoundingClientRect().x - start
+      canvas.moveSelectedElementsInDocument(20, 0)
+      const moved = delta()
+      canvas.undoMgr.undo()
+      const undone = delta()
+      canvas.undoMgr.redo()
+      return [moved, undone, delta()]
+    })
+  })
+  for (const [moved, undone, redone] of runs) {
+    expect(moved).toBeCloseTo(20)
+    expect(undone).toBeCloseTo(0)
+    expect(redone).toBeCloseTo(20)
+  }
+})
+
+test('a stylesheet overriding an SVG transform keeps the move on reopen', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const SvgCanvas = (await import('./svgcanvas.js')).default
+    const canvas = new SvgCanvas(document.getElementById('drawing'))
+    canvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">
+      <style>#box { transform: translateX(10px) !important }</style>
+      <rect id="box" transform="translate(4)" width="10" height="10"/>
+    </svg>`)
+    const box = () => canvas.getSvgContent().getElementById('box')
+    const x = () => box().getBoundingClientRect().x
+    const start = x()
+    canvas.selectOnly([box()])
+    canvas.moveSelectedElementsInDocument(20, 0)
+    const moved = x() - start
+    canvas.undoMgr.undo()
+    const undone = x() - start
+    canvas.undoMgr.redo()
+    const redone = x() - start
+    canvas.setSvgString(canvas.getSvgString())
+    return [moved, undone, redone, x() - start]
+  })
+  expect(result).toEqual([20, 0, 20, 20])
+})
