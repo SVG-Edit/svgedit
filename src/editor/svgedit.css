@@ -127,10 +127,21 @@ hr {
   align-items: center;
 }
 
-#objectsLabel, #objectlist {
+#objectcontrols, #objectlist {
   display: block;
   width: 132px;
   margin-top: 4px;
+}
+
+#objectcontrols {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+#objectsLabel {
+  flex: 1;
+  overflow-wrap: anywhere;
 }
 
 #layerlist {

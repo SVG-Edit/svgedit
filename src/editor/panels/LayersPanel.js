@@ -50,6 +50,12 @@ class LayersPanel {
     template.innerHTML = LayersPanelHtml
     this.editor.$svgEditor.append(template.content.cloneNode(true))
     $id('objectsLabel').textContent = i18next.t('layers.objects', { defaultValue: 'Objects' })
+    for (const [direction, step] of [['up', -1], ['down', 1]]) {
+      const button = $id('object_' + direction)
+      button.title = i18next.t('tools.move_' + direction)
+      button.setAttribute('aria-label', button.title)
+      button.addEventListener('click', () => this.moveObject(step))
+    }
     $id('objectlist').addEventListener('change', (event) => {
       const object = this.objects[event.target.selectedIndex]
       if (object) {
@@ -112,19 +118,45 @@ class LayersPanel {
         return style.display !== 'none' && style.visibility === 'visible'
       })
     }
-    const options = document.createDocumentFragment()
-    for (const el of this.objects) {
+    // Build the list in one batch. On a reorder, only two rows change.
+    const rows = list.length === this.objects.length ? null : document.createDocumentFragment()
+    this.objects.forEach((el, i) => {
       const label = el.querySelector(':scope > title')?.textContent || (el.id ? `${el.localName} #${el.id}` : el.localName)
-      options.append(new Option(label, el.id))
-    }
-    list.replaceChildren(options)
+      if (rows) return rows.append(new Option(label, el.id))
+      const option = list.options[i]
+      if (option.value !== el.id) option.value = el.id
+      if (option.textContent !== label) option.textContent = label
+    })
+    if (rows) list.replaceChildren(rows)
     this.syncObjectSelection()
   }
 
   syncObjectSelection () {
     if (!this.editor.$svgEditor.classList.contains('open')) return
     const [first, second] = this.editor.svgCanvas.getSelectedElements()
-    $id('objectlist').selectedIndex = second ? -1 : this.objects.indexOf(first)
+    let index = second ? -1 : this.objects.indexOf(first)
+    // A single-shape link has a row even when the canvas selects its child.
+    if (index < 0 && !second && first?.parentNode?.localName === 'a') {
+      index = this.objects.indexOf(first.parentNode)
+    }
+    $id('objectlist').selectedIndex = index
+    $id('object_up').disabled = index <= 0
+    $id('object_down').disabled = index < 0 || index === this.objects.length - 1
+  }
+
+  moveObject (step) {
+    const canvas = this.editor.svgCanvas
+    const index = $id('objectlist').selectedIndex
+    const object = this.objects[index]
+    const neighbor = this.objects[index + step]
+    if (!object || !neighbor) return
+
+    // The list is front to back, the reverse of SVG paint order.
+    const { parentNode, nextSibling } = object
+    if (!parentNode || neighbor.parentNode !== parentNode) return
+    parentNode.insertBefore(object, step < 0 ? neighbor.nextSibling : neighbor)
+    canvas.addCommandToHistory(new canvas.history.MoveElementCommand(object, nextSibling, parentNode))
+    canvas.call('changed', [object])
   }
 
   /**

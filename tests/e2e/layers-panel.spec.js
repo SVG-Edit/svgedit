@@ -223,3 +223,89 @@ test('lists visible children and restores the layer after leaving a group', asyn
   await page.evaluate(() => window.svgEditor.svgCanvas.leaveContext())
   await expect(options).toHaveText(['g #group', 'rect #base'])
 })
+
+async function openObjectList (page, shapes) {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
+    <g class="layer"><title>Shapes</title>${shapes}</g>
+  </svg>`)
+  await page.locator('div#sidepanel_handle').first().click()
+  return page.locator('#objectlist')
+}
+
+test('reorders adjacent objects in Layers even when they do not overlap', async ({ page }) => {
+  const list = await openObjectList(page, `
+    <rect id="back" x="60" y="80" width="80" height="80" fill="red"/>
+    <circle id="middle" cx="230" cy="100" r="30"/>
+    <rect id="front" x="60" y="80" width="80" height="80" fill="blue"/>
+  `)
+  const up = page.getByRole('button', { name: 'Bring Forward', exact: true })
+  const down = page.getByRole('button', { name: 'Send Backward', exact: true })
+  const order = () => list.locator('option').evaluateAll(options => options.map(o => o.value))
+  const top = () => page.locator('#back').evaluate(el => {
+    const { x, y } = el.getBoundingClientRect()
+    return document.elementsFromPoint(x + 20, y + 20).find(node => node.parentNode?.classList?.contains('layer')).id
+  })
+  const history = () => page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.getUndoStackSize())
+  const initial = await history()
+  await expect(up).toBeDisabled()
+  await expect(down).toBeDisabled()
+  await list.selectOption('back')
+  await expect(down).toBeDisabled()
+  const front = await list.locator('option').first().elementHandle()
+  await up.click()
+  expect(await front.evaluate(option => option.isConnected)).toBe(true)
+  await expect(list.locator('option')).toHaveText(['rect #front', 'rect #back', 'circle #middle'])
+  expect(await order()).toEqual(['front', 'back', 'middle'])
+  await expect(list).toHaveValue('back')
+  expect(await top()).toBe('front')
+  await up.click()
+  await expect(up).toBeDisabled()
+  expect(await top()).toBe('back')
+  expect(await history()).toBe(initial + 2)
+
+  await page.locator('#tool_undo').click()
+  expect(await order()).toEqual(['front', 'back', 'middle'])
+  expect(await top()).toBe('front')
+  await page.locator('#tool_redo').click()
+  expect(await top()).toBe('back')
+  const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+  await setSvgSource(page, saved)
+  expect(await order()).toEqual(['back', 'front', 'middle'])
+  await list.selectOption('back')
+  await down.click()
+  expect(await order()).toEqual(['front', 'back', 'middle'])
+  expect(await top()).toBe('front')
+})
+
+test('moving a linked shape keeps the link around it', async ({ page }) => {
+  const list = await openObjectList(page, `
+    <a id="link" href="drawing.svg"><rect id="shape" width="80" height="80"/></a>
+    <circle id="dot" cx="120" cy="100" r="30"/>
+  `)
+  await list.selectOption('link')
+  await expect(list).toHaveValue('link')
+  await page.getByRole('button', { name: 'Bring Forward', exact: true }).click()
+  await expect(page.locator('#dot + a[href="drawing.svg"] > #shape')).toHaveCount(1)
+  await expect(list).toHaveValue('link')
+  await page.locator('#tool_undo').click()
+  await expect(page.locator('a[href="drawing.svg"] + #dot')).toHaveCount(1)
+  await expect(page.locator('#link > #shape')).toHaveCount(1)
+})
+
+test('editing inside a link moves only the selected child', async ({ page }) => {
+  const list = await openObjectList(page, `
+    <a id="link" href="drawing.svg">
+      <rect id="shape" width="80" height="80"/>
+      <circle id="dot" cx="120" cy="100" r="30"/>
+    </a>
+    <rect id="outside" x="160" width="80" height="80"/>
+  `)
+  await page.evaluate(() => window.svgEditor.svgCanvas.setContext('link'))
+  await list.selectOption('shape')
+  await expect(list).toHaveValue('shape')
+  await page.getByRole('button', { name: 'Bring Forward', exact: true }).click()
+  await expect(page.locator('#link > #dot + #shape')).toHaveCount(1)
+  await expect(page.locator('#link + #outside')).toHaveCount(1)
+  await expect(list).toHaveValue('shape')
+})
