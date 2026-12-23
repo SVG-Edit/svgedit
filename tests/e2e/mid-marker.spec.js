@@ -34,6 +34,21 @@ test('a line keeps its styling when it gets a middle marker', async ({ page }) =
   await expect(shape).toHaveAttribute('transform', 'rotate(30 200 150)')
 })
 
+test('a line keeps namespaced attributes and does not gain a fill', async ({ page }) => {
+  const namespace = 'http://svg-edit.googlecode.com'
+  await page.locator('#shape').evaluate((line, namespace) => {
+    line.setAttributeNS(namespace, 'se:connector', 'svg_1 svg_2')
+    line.style.fill = '#00ff00'
+  }, namespace)
+  await addMidMarker(page)
+
+  const shape = page.locator('#svgcontent polyline#shape')
+  await expect(shape).toHaveCSS('fill', 'none')
+  expect(await shape.evaluate((element, namespace) => (
+    element.getAttributeNS(namespace, 'connector')
+  ), namespace)).toBe('svg_1 svg_2')
+})
+
 test('undo and redo a middle marker on a line', async ({ page }) => {
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))

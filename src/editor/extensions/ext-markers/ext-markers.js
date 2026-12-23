@@ -167,22 +167,24 @@ export default {
       const { id } = elem
 
       const midPt = (' ' + ((x1 + x2) / 2) + ',' + ((y1 + y2) / 2) + ' ')
-      // Keep the transform, dashes, markers and any other styling of the line
-      const attr = {}
-      for (const { name, value } of elem.attributes) {
-        if (!['id', 'x1', 'y1', 'x2', 'y2'].includes(name)) { attr[name] = value }
-      }
       const pline = addElem({
         element: 'polyline',
         attr: {
-          ...attr,
-          points: (x1 + ',' + y1 + midPt + x2 + ',' + y2),
-          fill: 'none'
+          points: (x1 + ',' + y1 + midPt + x2 + ',' + y2)
         }
       })
+      // Keep the transform, dashes, markers and any other styling of the line
+      for (const { namespaceURI, name, value } of elem.attributes) {
+        if (!['id', 'x1', 'y1', 'x2', 'y2'].includes(name)) {
+          pline.setAttributeNS(namespaceURI, name, value)
+        }
+      }
+      // A line has no inside to fill, but a polyline does
+      pline.setAttribute('fill', 'none')
 
       const batchCmd = new BatchCommand()
       elem.insertAdjacentElement('afterend', pline)
+      if (getComputedStyle(pline).fill !== 'none') { pline.style.fill = 'none' }
       batchCmd.addSubCommand(new InsertElementCommand(pline))
       batchCmd.addSubCommand(new RemoveElementCommand(elem, elem.nextSibling, elem.parentNode))
       elem.remove()
