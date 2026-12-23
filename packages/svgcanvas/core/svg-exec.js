@@ -388,16 +388,18 @@ const svgToString = (elem, indent) => {
  * This function sets the current drawing as the input SVG XML.
  * @function module:svgcanvas.SvgCanvas#setSvgString
  * @param {string} xmlString - The SVG as XML text.
- * @param {boolean} [preventUndo=false] - Indicates if we want to do the
- * changes without adding them to the undo stack - e.g. for initializing a
- * drawing on page load.
+ * @param {boolean|PlainObject} [options=false] A boolean still means preventUndo.
+ * @param {boolean} [options.preventUndo] Skip recording the source change.
+ * @param {boolean} [options.resetDocument] Open a new document with fresh history.
  * @fires module:svgcanvas.SvgCanvas#event:setnonce
  * @fires module:svgcanvas.SvgCanvas#event:unsetnonce
  * @fires module:svgcanvas.SvgCanvas#event:changed
  * @returns {boolean} This function returns `false` if the set was
  *     unsuccessful, `true` otherwise.
  */
-const setSvgString = (xmlString, preventUndo) => {
+const setSvgString = (xmlString, options = false) => {
+  const { preventUndo, resetDocument } = typeof options === 'boolean' ? { preventUndo: options } : options
+  let rollback
   const curConfig = svgCanvas.getCurConfig()
   const dataStorage = svgCanvas.getDataStorage()
   try {
@@ -412,16 +414,54 @@ const setSvgString = (xmlString, preventUndo) => {
 
     svgCanvas.prepareSvg(newDoc)
 
+    if (resetDocument) {
+      // Processing needs a live SVG (e.g. for bounding boxes). Keep the original
+      // nodes and history intact until the incoming drawing is ready.
+      const current = svgCanvas.getSvgContent()
+      const { nextSibling } = current
+      const root = svgCanvas.getSvgRoot()
+      const drawing = svgCanvas.getCurrentDrawing()
+      const { undoMgr, contentW, contentH } = svgCanvas
+      const zoom = svgCanvas.getZoom()
+      // EditorStartup retains the manager for its unsaved-changes check.
+      const { undoStack, undoStackPointer } = undoMgr
+      rollback = () => {
+        svgCanvas.getSvgContent().remove()
+        root.insertBefore(current, nextSibling?.parentNode === root ? nextSibling : null)
+        svgCanvas.setSvgContent(current)
+        svgCanvas.current_drawing_ = drawing
+        undoMgr.undoStack = undoStack
+        undoMgr.undoStackPointer = undoStackPointer
+        svgCanvas.contentW = contentW
+        svgCanvas.contentH = contentH
+        svgCanvas.setZoom(zoom)
+      }
+
+      // A successful Open can be undone to a blank page, never to the old file.
+      const blank = current.cloneNode(false)
+      current.replaceWith(blank)
+      svgCanvas.setSvgContent(blank)
+      undoMgr.resetUndoStack()
+      svgCanvas.clearSvgContentElement()
+      svgCanvas.current_drawing_ = new draw.Drawing(blank)
+      svgCanvas.getCurrentDrawing().createLayer()
+    }
+
     const batchCmd = new BatchCommand('Change Source')
 
-    // remove old svg document
-    const { nextSibling } = svgCanvas.getSvgContent()
-
-    svgCanvas.getSvgContent().remove()
-    const oldzoom = svgCanvas.getSvgContent()
-    batchCmd.addSubCommand(
-      new RemoveElementCommand(oldzoom, nextSibling, svgCanvas.getSvgRoot())
-    )
+    // A source edit swaps the entire SVG. Keep each root's drawing and
+    // unzoomed dimensions with the command that can put it back.
+    const recordSource = cmd => {
+      cmd.sourceState = {
+        drawing: svgCanvas.getCurrentDrawing(),
+        width: svgCanvas.contentW,
+        height: svgCanvas.contentH
+      }
+      batchCmd.addSubCommand(cmd)
+    }
+    const previous = svgCanvas.getSvgContent()
+    recordSource(new RemoveElementCommand(previous, previous.nextSibling, svgCanvas.getSvgRoot()))
+    previous.remove()
 
     // set new svg document
     // If DOM3 adoptNode() available, use it. Otherwise fall back to DOM2 importNode()
@@ -570,7 +610,9 @@ const setSvgString = (xmlString, preventUndo) => {
     }
 
     // identify layers
-    draw.identifyLayers()
+    // Leave the old group context only when the Open succeeds.
+    if (resetDocument) svgCanvas.getCurrentDrawing().identifyLayers()
+    else draw.identifyLayers()
 
     // Give ID for any visible layer children missing one
     const chiElems = content.children
@@ -614,7 +656,7 @@ const setSvgString = (xmlString, preventUndo) => {
     svgCanvas.contentW = attrs.width
     svgCanvas.contentH = attrs.height
 
-    batchCmd.addSubCommand(new InsertElementCommand(svgCanvas.getSvgContent()))
+    recordSource(new InsertElementCommand(content))
     // update root to the correct size
     const width = content.getAttribute('width')
     const height = content.getAttribute('height')
@@ -623,16 +665,30 @@ const setSvgString = (xmlString, preventUndo) => {
       new ChangeElementCommand(svgCanvas.getSvgRoot(), changes)
     )
 
+    if (resetDocument) {
+      svgCanvas.call('beforeClear')
+      svgCanvas.pathActions.clear()
+      if (svgCanvas.getCurrentGroup()) draw.leaveContext()
+      svgCanvas.undoMgr.resetUndoStack()
+    }
+
     // reset zoom
     svgCanvas.setZoom(1)
 
     svgCanvas.clearSelection()
     pathModule.clearData()
+    if (resetDocument) {
+      svgCanvas.selectorManager.initGroup()
+      svgCanvas.rubberBox = svgCanvas.selectorManager.getRubberBandBox()
+    }
     svgCanvas.getSvgRoot().append(svgCanvas.selectorManager.selectorParentGroup)
 
     if (!preventUndo) svgCanvas.addCommandToHistory(batchCmd)
     svgCanvas.call('sourcechanged', [svgCanvas.getSvgContent()])
+    // Only now may extensions forget the previous save destination.
+    if (resetDocument) svgCanvas.call('afterClear')
   } catch (e) {
+    rollback?.()
     error('Error setting SVG string', e, 'svg-exec')
     return false
   }
@@ -1081,6 +1137,28 @@ const exportPDF = (
   })
 }
 /**
+ * Gives the ids in a style sheet their new names, in selectors and in `url(#id)`.
+ * @function module:svg-exec.renameIdsInStyleSheet
+ * @param {string} css
+ * @param {PlainObject<string, string>} newIds - New ids by their old ones
+ * @returns {string}
+ */
+const renameIdsInStyleSheet = (css, newIds) => {
+  const rename = (match, start, id) => {
+    if (!id) return match
+    const oldId = id.trim().replace(/\\(.)/g, '$1')
+    return Object.hasOwn(newIds, oldId) ? start + newIds[oldId] : match
+  }
+  // Only what comes right before a brace is a selector. In front of a semicolon,
+  // `#fff` is a color, even if an element has that id. Quoted text stays as it is.
+  return css.replace(/([^{};]+)(\{?)/g, (match, text, brace) =>
+    brace && !text.trimStart().startsWith('@')
+      ? text.replace(/"[^"]*"|'[^']*'|(#)((?:[\w-]|[^\0-\x7f]|\\.)+)/g, rename) + brace
+      : match
+  ).replace(/(url\(\s*["']?#)([^"')]+)/gi, rename)
+}
+
+/**
  * Ensure each element has a unique ID.
  * @function module:svgcanvas.SvgCanvas#uniquifyElems
  * @param {Element} g - The parent element of the tree to give unique IDs
@@ -1154,6 +1232,7 @@ const uniquifyElemsMethod = g => {
   })
 
   // in ids, we now have a map of ids, elements and attributes, let's re-identify
+  const newIds = {}
   for (const oldid in ids) {
     if (!oldid) {
       continue
@@ -1164,6 +1243,7 @@ const uniquifyElemsMethod = g => {
 
       // assign element its new id
       elem.id = newid
+      newIds[oldid] = newid
 
       // remap all url() attributes
       const { attrs } = ids[oldid]
@@ -1181,6 +1261,10 @@ const uniquifyElemsMethod = g => {
         svgCanvas.setHref(hreffer, '#' + newid)
       }
     }
+  }
+
+  for (const style of g.getElementsByTagName('style')) {
+    style.textContent = renameIdsInStyleSheet(style.textContent, newIds)
   }
 }
 
@@ -1245,7 +1329,9 @@ const removeUnusedDefElemsMethod = () => {
   ]
   const alen = attrs.length
 
-  const allEls = svgCanvas.getSvgContent().getElementsByTagNameNS(NS.SVG, '*')
+  // The root can refer to a filter or mask as well
+  const svgContent = svgCanvas.getSvgContent()
+  const allEls = [svgContent, ...svgContent.getElementsByTagNameNS(NS.SVG, '*')]
   const allLen = allEls.length
 
   let i
@@ -1263,6 +1349,13 @@ const removeUnusedDefElemsMethod = () => {
     const href = getHref(el)
     if (href && href.startsWith('#')) {
       defelemUses.push(href.substr(1))
+    }
+  }
+
+  // Drawing programs often refer to gradients from a style sheet instead
+  for (const { textContent } of svgContent.querySelectorAll('style')) {
+    for (const [, id] of textContent.matchAll(/url\(\s*["']?#([^"')]+)/gi)) {
+      defelemUses.push(id.trim())
     }
   }
 
@@ -1296,13 +1389,110 @@ const removeUnusedDefElemsMethod = () => {
 
   return numRemoved
 }
+
+// A shared gradient needs a separate bounding-box transform for each distinct
+// set of bounds. Keep the source as the template so stops and unrelated users
+// (including references from other gradients) keep their original definition.
+const convertSharedLinearGradient = (grad, users, paintRoot, deferred) => {
+  const attrs = ['x1', 'y1', 'x2', 'y2']
+  let endpoints = attrs.map(attr => Number(grad.getAttribute(attr)))
+  const [x1, y1, x2, y2] = endpoints
+  const span = Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1))
+  let toUserSpace
+  if (span > 0 && Number.isFinite(span)) {
+    // Give the fill picker editable coordinates in [0, 1]. Undo this change
+    // of units inside the gradient transform, before the source transform.
+    // One scale for both axes preserves diagonal gradients' stop lines.
+    const x = Math.min(x1, x2)
+    const y = Math.min(y1, y2)
+    endpoints = [(x1 - x) / span, (y1 - y) / span, (x2 - x) / span, (y2 - y) / span]
+    toUserSpace = `translate(${x} ${y}) scale(${span})`
+  }
+  const snapshots = []
+  for (const user of users) {
+    if (!paintRoot.contains(user)) continue
+    try {
+      const before = deferred ? user.getScreenCTM() : null
+      if (!deferred || before) snapshots.push({ user, before })
+    } catch {
+      // Some SVG nodes (for example an unresolved use) have no usable geometry.
+    }
+  }
+
+  const convert = () => {
+    const byTransform = new Map()
+    for (const { user, before } of snapshots) {
+      let mapping
+      try {
+        const box = utilsGetBBox(user)
+        if (!box?.width || !box.height) continue
+        mapping = `matrix(${1 / box.width} 0 0 ${1 / box.height} ${-box.x / box.width} ${-box.y / box.height})`
+        if (before) {
+          // Map the old local coordinates into the shape's final coordinate
+          // system. Unlink may have baked a reflection or skew into its geometry.
+          const after = user.getScreenCTM()
+          if (!after) continue
+          const delta = after.inverse().multiply(before)
+          const values = [delta.a, delta.b, delta.c, delta.d, delta.e, delta.f]
+          if (!values.every(Number.isFinite)) continue
+          mapping += ' matrix(' + values.join(' ') + ')'
+        }
+      } catch {
+        // Leave this reference intact rather than aborting an undoable unlink.
+        continue
+      }
+
+      let derived = byTransform.get(mapping)
+      if (!derived) {
+        derived = grad.ownerDocument.createElementNS(NS.SVG, 'linearGradient')
+        derived.id = svgCanvas.getNextId()
+        svgCanvas.setHref(derived, '#' + grad.id)
+        derived.setAttribute('gradientUnits', 'objectBoundingBox')
+        attrs.forEach((attr, i) => derived.setAttribute(attr, endpoints[i]))
+        derived.setAttribute('gradientTransform', [mapping, grad.getAttribute('gradientTransform'), toUserSpace].filter(Boolean).join(' '))
+        grad.after(derived)
+        byTransform.set(mapping, derived)
+      }
+      for (const attr of ['fill', 'stroke']) {
+        if (user.getAttribute(attr) === `url(#${grad.id})`) user.setAttribute(attr, `url(#${derived.id})`)
+      }
+    }
+  }
+  if (deferred) deferred.push(convert)
+  else convert()
+}
+
+// The attribute query below does not see paints supplied by CSS or inherited
+// from an ancestor. Index those references once before normalizing a source.
+const getIndirectPaintRefs = content => {
+  const refs = new Set()
+  for (const shape of content.querySelectorAll(svgCanvas.getVisElems())) {
+    const style = shape.ownerDocument.defaultView.getComputedStyle(shape)
+    for (const attr of ['fill', 'stroke']) {
+      const url = svgCanvas.getUrlFromAttr(style.getPropertyValue(attr))
+      const hash = url?.lastIndexOf('#') ?? -1
+      if (hash < 0) continue
+      const ref = url.slice(hash)
+      if (shape.getAttribute(attr) !== `url(${ref})`) refs.add(ref)
+    }
+  }
+  for (const gradient of content.querySelectorAll('linearGradient, radialGradient')) {
+    const href = getHref(gradient)
+    if (href) refs.add(href)
+  }
+  return refs
+}
+
 /**
  * Converts gradients from userSpaceOnUse to objectBoundingBox.
  * @function module:svgcanvas.SvgCanvas#convertGradients
- * @param {Element} elem
+ * @param {Element} elem - Subtree containing gradient definitions.
+ * @param {Element} [paintRoot] - Subtree whose shared paint should be converted; defaults to the drawing.
+ * @param {Function[]} [deferred] - Collects shared paint conversions to run after normalizing unlink geometry.
  * @returns {void}
  */
-const convertGradientsMethod = elem => {
+const convertGradientsMethod = (elem, paintRoot, deferred) => {
+  let indirectPaintRefs
   let elems = elem.querySelectorAll('linearGradient, radialGradient')
   if (!elems.length && isWebkit()) {
     // Bug in webkit prevents regular *Gradient selector search
@@ -1313,10 +1503,25 @@ const convertGradientsMethod = elem => {
   Array.prototype.forEach.call(elems, grad => {
     if (grad.getAttribute('gradientUnits') === 'userSpaceOnUse') {
       const svgContent = svgCanvas.getSvgContent()
-      // TODO: Support more than one element with this ref by duplicating parent grad
       let fillStrokeElems = svgContent.querySelectorAll(
         '[fill="url(#' + grad.id + ')"],[stroke="url(#' + grad.id + ')"]'
       )
+      // An inherited or percentage coordinate needs its viewport to resolve.
+      // Apply this conversion only to directly specified, absolute coordinates.
+      if (grad.localName === 'linearGradient' &&
+        !getHref(grad) && ['x1', 'y1', 'x2', 'y2'].every(attr => {
+        const value = grad.getAttribute(attr)?.trim()
+        return value && Number.isFinite(Number(value))
+      })) {
+        // On document load, keep the original normalized endpoints for a single
+        // independent paint: the fill picker edits those endpoints directly.
+        // An unlink still needs the final bounds after geometry is transformed.
+        if (paintRoot || fillStrokeElems.length !== 1 ||
+          (indirectPaintRefs ??= getIndirectPaintRefs(svgContent)).has('#' + grad.id)) {
+          convertSharedLinearGradient(grad, fillStrokeElems, paintRoot || svgContent, deferred)
+          return
+        }
+      }
       if (!fillStrokeElems.length) {
         const tmpFillStrokeElems = svgContent.querySelectorAll(
           '[*|href="#' + grad.id + '"]'
@@ -1342,12 +1547,18 @@ const convertGradientsMethod = elem => {
           }
         }
       }
-      // get object's bounding box
-      const bb = utilsGetBBox(fillStrokeElems[0])
+      if (!fillStrokeElems.length) return
+      let bb
+      try {
+        bb = utilsGetBBox(fillStrokeElems[0])
+      } catch {
+        // Some elements (e.g. an unresolved use) have no measurable geometry.
+        return
+      }
 
       // This will occur if the element is inside a <defs> or a <symbol>,
       // in which we shouldn't need to convert anyway.
-      if (!bb) {
+      if (!bb || !bb.width || !bb.height) {
         return
       }
       if (grad.tagName === 'linearGradient') {
@@ -1402,9 +1613,6 @@ const convertGradientsMethod = elem => {
           grad.removeAttribute('gradientTransform')
         }
 
-        if (!bb.width || !bb.height) {
-          return
-        }
         grad.setAttribute('cx', (cx - bb.x) / bb.width)
         grad.setAttribute('cy', (cy - bb.y) / bb.height)
         grad.setAttribute('fx', (fx - bb.x) / bb.width)

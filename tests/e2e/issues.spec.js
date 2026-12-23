@@ -501,39 +501,42 @@ test.describe('Regression issues', () => {
     expect(moved.y).toBeCloseTo(start.y + 20, 0)
   })
 
-  test('issue 404: resizing at 150% zoom keeps the painted stroke width', async ({ page }) => {
-    await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
-      <g class="layer"><title>Layer 1</title>
-        <rect id="box" x="200" y="180" width="100" height="100" fill="none" stroke="black" stroke-width="20"/>
-      </g>
-    </svg>`)
-    const rect = page.locator('#box')
-    await rect.evaluate(el => {
-      const editor = window.svgEditor
-      editor.svgCanvas.setZoom(1.5)
-      editor.updateCanvas(true)
-      editor.svgCanvas.selectOnly([el], true)
-    })
+  // 3.5% of this non-square viewport's normalized diagonal is about 20 units.
+  for (const strokeWidth of ['20', '3.5%']) {
+    test(`issue 404: resizing at 150% zoom keeps the painted stroke width (${strokeWidth})`, async ({ page }) => {
+      await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
+        <g class="layer"><title>Layer 1</title>
+          <rect id="box" x="200" y="180" width="100" height="100" fill="none" stroke="black" stroke-width="${strokeWidth}"/>
+        </g>
+      </svg>`)
+      const rect = page.locator('#box')
+      await rect.evaluate(el => {
+        const editor = window.svgEditor
+        editor.svgCanvas.setZoom(1.5)
+        editor.updateCanvas(true)
+        editor.svgCanvas.selectOnly([el], true)
+      })
 
-    // Sample the left edge away from the resize handles.
-    const stroke = () => rect.evaluate(el => {
-      const { left, top, height } = el.getBoundingClientRect()
-      return [13, 17].map(dx => document.elementsFromPoint(left - dx, top + height / 4).includes(el))
+      // Sample the left edge away from the resize handles.
+      const stroke = () => rect.evaluate(el => {
+        const { left, top, height } = el.getBoundingClientRect()
+        return [13, 17].map(dx => document.elementsFromPoint(left - dx, top + height / 4).includes(el))
+      })
+      const before = await rect.boundingBox()
+      expect(await stroke()).toEqual([true, false])
+      await page.locator('#selectorGrip_resize_e').hover()
+      await page.mouse.down()
+      await page.mouse.move(before.x + before.width + 90, before.y + before.height / 2)
+      expect((await rect.boundingBox()).width).toBeGreaterThan(before.width + 40)
+      expect(await stroke()).toEqual([true, false])
+      await page.mouse.up()
+      expect(await stroke()).toEqual([true, false])
+      await expect(rect).toHaveAttribute('stroke-width', strokeWidth)
+      await expect(rect).toHaveCSS('vector-effect', 'none')
+      await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.undo())
+      expect((await rect.boundingBox()).width).toBeCloseTo(before.width)
     })
-    const before = await rect.boundingBox()
-    expect(await stroke()).toEqual([true, false])
-    await page.locator('#selectorGrip_resize_e').hover()
-    await page.mouse.down()
-    await page.mouse.move(before.x + before.width + 90, before.y + before.height / 2)
-    expect((await rect.boundingBox()).width).toBeGreaterThan(before.width + 40)
-    expect(await stroke()).toEqual([true, false])
-    await page.mouse.up()
-    expect(await stroke()).toEqual([true, false])
-    await expect(rect).toHaveAttribute('stroke-width', '20')
-    await expect(rect).toHaveCSS('vector-effect', 'none')
-    await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.undo())
-    expect((await rect.boundingBox()).width).toBeCloseTo(before.width)
-  })
+  }
 
   test('issue 404: scaled stroke preview tracks zoom and clears on cancellation', async ({ page }) => {
     await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">

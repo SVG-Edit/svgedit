@@ -101,9 +101,20 @@ export default {
               }
             })
             this.svgCanvas.setHref(newImage, result)
+            // Redo reinserts this same image at its final position.
+            const { InsertElementCommand } = this.svgCanvas.history
+            this.svgCanvas.addCommandToHistory(new InsertElementCommand(newImage, 'Import Image'))
             this.svgCanvas.selectOnly([newImage])
-            this.svgCanvas.alignSelectedElements('m', 'page')
-            this.svgCanvas.alignSelectedElements('c', 'page')
+
+            let moved = false
+            for (const axis of ['m', 'c']) {
+              // An extension can change the selection before either move.
+              const selected = this.svgCanvas.getSelectedElements()
+              if (selected.length !== 1 || selected[0] !== newImage) break
+              if (this.svgCanvas.alignSelectedElements(axis, 'page', false)) moved = true
+            }
+            // A page-sized image needs no move, so neither alignment fires changed.
+            if (!moved) this.svgCanvas.call('changed', [newImage])
             this.topPanel.updateContextPanel()
             finishImport()
           }
@@ -162,8 +173,7 @@ export default {
           mimeTypes: ['image/*']
         })
         const svgContent = await blob.text()
-        svgCanvas.clear()
-        await svgEditor.loadSvgString(svgContent)
+        await svgEditor.loadSvgString(svgContent, { resetDocument: true })
         svgEditor.updateCanvas()
         handle = blob.handle
         svgEditor.topPanel.updateTitle(blob.name)

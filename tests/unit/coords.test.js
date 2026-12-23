@@ -464,27 +464,113 @@ describe('coords', function () {
     assert.equal(svg.querySelectorAll('linearGradient').length, 0)
   })
 
-  it('Keeps arc radii positive and toggles sweep on reflection', function () {
+  /**
+   * The coefficients of x², xy and y² that describe the ellipse of an arc.
+   * They don't depend on which of its axes is called rx.
+   */
+  const ellipseShape = (rx, ry, degrees) => {
+    const angle = degrees * Math.PI / 180
+    const [cos, sin] = [Math.cos(angle), Math.sin(angle)]
+    return [
+      (rx * cos) ** 2 + (ry * sin) ** 2,
+      (rx ** 2 - ry ** 2) * cos * sin,
+      (rx * sin) ** 2 + (ry * cos) ** 2
+    ]
+  }
+
+  const remapPath = (d, [a, b, c, dd, e = 0, f = 0]) => {
     const path = document.createElementNS(NS.SVG, 'path')
-    path.setAttribute('d', 'M0 0 A10 5 30 0 0 30 20')
+    path.setAttribute('d', d)
     svg.append(path)
-
     const m = svg.createSVGMatrix()
-    m.a = -2
-    m.d = 1
+    Object.assign(m, { a, b, c, d: dd, e, f })
     coords.remapElement(path, {}, m)
+    return path.getAttribute('d').trim()
+  }
 
-    const d = path.getAttribute('d')
-    const match = /A\s*([-\d.]+),([-\d.]+)\s+([-\d.]+)\s+(\d+)\s+(\d+)\s+([-\d.]+),([-\d.]+)/.exec(d)
-    assert.ok(match, `Unexpected path d: ${d}`)
-    const [, rx, ry, angle, largeArc, sweep, x, y] = match
-    assert.equal(Number(rx), 20)
-    assert.equal(Number(ry), 5)
-    assert.equal(Number(angle), -30)
-    assert.equal(Number(largeArc), 0)
-    assert.equal(Number(sweep), 1)
-    assert.equal(Number(x), -60)
-    assert.equal(Number(y), 20)
+  it('Keeps arc radii positive and toggles sweep on reflection', function () {
+    const arc = remapPath('M0 0 A10 5 30 0 0 30 20', [-2, 0, 0, 2]).split('A')[1]
+    assert.equal(arc, '20,10 -30 0 1 -60,40')
+  })
+
+  it.each([
+    ['only the width is scaled', [2, 0, 0, 1]],
+    ['only the height is scaled and mirrored', [1, 0, 0, -3]],
+    ['the path is turned', [0, 1, -1, 0]],
+    ['the path is skewed', [1, 0, 0.7, 1]],
+    ['the path is mirrored, turned and scaled', [1.5, 2, 1, -0.5]]
+  ])('Keeps the shape of arcs when %s', function (_, m) {
+    const [a, b, c, d] = m
+    for (const [rx, ry, angle] of [[40, 15, 0], [40, 15, 30], [15, 40, 90], [40, 15, -45], [20, 20, 60]]) {
+      const [p, q, r] = ellipseShape(rx, ry, angle)
+      const expected = [
+        a * a * p + 2 * a * c * q + c * c * r,
+        a * b * p + (a * d + b * c) * q + c * d * r,
+        b * b * p + 2 * b * d * q + d * d * r
+      ]
+      for (const command of ['A', 'a']) {
+        const values = remapPath(`M0 0 ${command}${rx} ${ry} ${angle} 1 0 30 20`, m)
+          .split(command)[1].split(/[ ,]+/).map(Number)
+        const shape = ellipseShape(...values.slice(0, 3))
+        shape.forEach((value, i) => assert.closeTo(value, expected[i], 1e-6))
+        assert.deepEqual(values.slice(3, 5), [1, a * d - b * c < 0 ? 1 : 0])
+        assert.closeTo(values[5], a * 30 + c * 20, 1e-9)
+        assert.closeTo(values[6], b * 30 + d * 20, 1e-9)
+      }
+    }
+  })
+
+  it.each([
+    ['tiny', 4e-7, 1.5e-7],
+    ['huge', 4e6, 1.5e6],
+    ['negative', -40, 15]
+  ])('Keeps the shape of rotated arcs with %s radii', function (_, rx, ry) {
+    const [p, q, r] = ellipseShape(rx, ry, 30)
+    const values = remapPath(`M0 0 A${rx} ${ry} 30 1 0 30 20`, [2, 0, 0, 1])
+      .split('A')[1].split(/[ ,]+/).map(Number)
+    const expected = [4 * p, 2 * q, r]
+    ellipseShape(...values.slice(0, 3)).forEach((value, i) => {
+      assert.closeTo(value / (rx * rx), expected[i] / (rx * rx), 1e-9)
+    })
+  })
+
+  it('Turns H and V into lines when the matrix turns the path', function () {
+    const quarterTurn = [0, 1, -1, 0, 100, 0]
+    assert.equal(
+      remapPath('M10 20 H30 V50 h-5 v5 l2 3 z h1', quarterTurn).replace(/-0\b(?!\.)/g, '0'),
+      'M80,10 L80,30 L50,30 l0,-5 l-5,0 l-3,2 zl0,1'
+    )
+  })
+
+  it('Applies a tiny turn to long lines and large arcs', function () {
+    const tinyTurn = [1, 1e-10, 0, 1]
+    assert.equal(
+      remapPath('M0 0 H1000000 h-1000000 h0 V5 v5', tinyTurn),
+      'M0,0 L1000000,0.0001 l-1000000,-0.0001 h0 V5 v5'
+    )
+    const angle = Number(remapPath('M0 0 A4e6 1e6 0 0 1 5e6 0', tinyTurn).split(/[ ,]+/)[4])
+    assert.closeTo(angle, 1e-10 * 180 / Math.PI, 1e-9)
+  })
+
+  it('Keeps H and V in spite of rounding errors in the matrix', function () {
+    assert.equal(
+      remapPath('M10 20 H30 V50 h-5 v5 z', [1, 1e-16, -1e-16, 1]).replace(/[HhVv]/g, ' $&').match(/[a-z]/gi).join(''),
+      'MHVhvz'
+    )
+  })
+
+  it('Applies a skew to relative curves', function () {
+    assert.equal(
+      remapPath('m10 10 c1 2 3 4 5 6 s1 2 3 4 q1 2 3 4 t5 6', [1, 0, 2, 1]),
+      'm30,10 c5,2 11,4 17,6 s5,2 11,4 q5,2 11,4 t17,6'
+    )
+  })
+
+  it('Keeps H and V when a path is only scaled and moved', function () {
+    assert.equal(
+      remapPath('M10 20 H30 V50 h-5 v5 z', [2, 0, 0, 3, 1, 1]),
+      'M21,61 H61 V151 h-10 v15 z'
+    )
   })
 
   // Additional tests for branch coverage
