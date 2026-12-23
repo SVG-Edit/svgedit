@@ -414,14 +414,19 @@ const setSvgString = (xmlString, preventUndo) => {
 
     const batchCmd = new BatchCommand('Change Source')
 
-    // remove old svg document
-    const { nextSibling } = svgCanvas.getSvgContent()
-
-    svgCanvas.getSvgContent().remove()
-    const oldzoom = svgCanvas.getSvgContent()
-    batchCmd.addSubCommand(
-      new RemoveElementCommand(oldzoom, nextSibling, svgCanvas.getSvgRoot())
-    )
+    // A source edit swaps the entire SVG. Keep each root's drawing and
+    // unzoomed dimensions with the command that can put it back.
+    const recordSource = cmd => {
+      cmd.sourceState = {
+        drawing: svgCanvas.getCurrentDrawing(),
+        width: svgCanvas.contentW,
+        height: svgCanvas.contentH
+      }
+      batchCmd.addSubCommand(cmd)
+    }
+    const previous = svgCanvas.getSvgContent()
+    recordSource(new RemoveElementCommand(previous, previous.nextSibling, svgCanvas.getSvgRoot()))
+    previous.remove()
 
     // set new svg document
     // If DOM3 adoptNode() available, use it. Otherwise fall back to DOM2 importNode()
@@ -614,7 +619,7 @@ const setSvgString = (xmlString, preventUndo) => {
     svgCanvas.contentW = attrs.width
     svgCanvas.contentH = attrs.height
 
-    batchCmd.addSubCommand(new InsertElementCommand(svgCanvas.getSvgContent()))
+    recordSource(new InsertElementCommand(content))
     // update root to the correct size
     const width = content.getAttribute('width')
     const height = content.getAttribute('height')
