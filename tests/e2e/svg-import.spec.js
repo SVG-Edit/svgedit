@@ -129,3 +129,23 @@ test('a cancelled import cannot insert a duplicate or dismiss the retry', async 
   await expect(dialog).toHaveCount(0)
   expect(await shapes.count()).toBe(1)
 })
+
+test('importing keeps a gradient that a style sheet refers to', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await importFile(page, {
+    name: 'illustrator.svg',
+    mimeType: 'image/svg+xml',
+    buffer: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+      <defs>
+        <style>.cls-1{fill:url(#linear-gradient);}</style>
+        <linearGradient id="linear-gradient"><stop offset="0" stop-color="#ff0000"/><stop offset="1" stop-color="#0000ff"/></linearGradient>
+      </defs>
+      <path class="cls-1" d="M10 10H90V90H10z"/>
+    </svg>`)
+  })
+
+  const shape = page.locator('#svgcontent symbol path')
+  await expect(shape).toHaveCount(1)
+  const gradient = await page.locator('#svgcontent symbol linearGradient').getAttribute('id')
+  expect(await shape.evaluate(path => getComputedStyle(path).fill)).toContain(`#${gradient}`)
+})

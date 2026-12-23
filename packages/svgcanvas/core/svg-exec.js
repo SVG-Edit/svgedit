@@ -1081,6 +1081,28 @@ const exportPDF = (
   })
 }
 /**
+ * Gives the ids in a style sheet their new names, in selectors and in `url(#id)`.
+ * @function module:svg-exec.renameIdsInStyleSheet
+ * @param {string} css
+ * @param {PlainObject<string, string>} newIds - New ids by their old ones
+ * @returns {string}
+ */
+const renameIdsInStyleSheet = (css, newIds) => {
+  const rename = (match, start, id) => {
+    if (!id) return match
+    const oldId = id.trim().replace(/\\(.)/g, '$1')
+    return Object.hasOwn(newIds, oldId) ? start + newIds[oldId] : match
+  }
+  // Only what comes right before a brace is a selector. In front of a semicolon,
+  // `#fff` is a color, even if an element has that id. Quoted text stays as it is.
+  return css.replace(/([^{};]+)(\{?)/g, (match, text, brace) =>
+    brace && !text.trimStart().startsWith('@')
+      ? text.replace(/"[^"]*"|'[^']*'|(#)((?:[\w-]|[^\0-\x7f]|\\.)+)/g, rename) + brace
+      : match
+  ).replace(/(url\(\s*["']?#)([^"')]+)/gi, rename)
+}
+
+/**
  * Ensure each element has a unique ID.
  * @function module:svgcanvas.SvgCanvas#uniquifyElems
  * @param {Element} g - The parent element of the tree to give unique IDs
@@ -1154,6 +1176,7 @@ const uniquifyElemsMethod = g => {
   })
 
   // in ids, we now have a map of ids, elements and attributes, let's re-identify
+  const newIds = {}
   for (const oldid in ids) {
     if (!oldid) {
       continue
@@ -1164,6 +1187,7 @@ const uniquifyElemsMethod = g => {
 
       // assign element its new id
       elem.id = newid
+      newIds[oldid] = newid
 
       // remap all url() attributes
       const { attrs } = ids[oldid]
@@ -1181,6 +1205,10 @@ const uniquifyElemsMethod = g => {
         svgCanvas.setHref(hreffer, '#' + newid)
       }
     }
+  }
+
+  for (const style of g.getElementsByTagName('style')) {
+    style.textContent = renameIdsInStyleSheet(style.textContent, newIds)
   }
 }
 
