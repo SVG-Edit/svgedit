@@ -842,13 +842,47 @@ const clonePushedGroupTransform = xform => {
 
 // The attributes of a group that its children inherit
 const inheritedAttributes = [
-  'clip-rule', 'color', 'fill', 'fill-opacity', 'fill-rule', 'font-family',
-  'font-size', 'font-style', 'font-weight', 'letter-spacing', 'marker-end',
-  'marker-mid', 'marker-start', 'stroke', 'stroke-dasharray',
+  'clip-rule', 'color', 'dominant-baseline', 'fill', 'fill-opacity',
+  'fill-rule', 'font-family', 'font-size', 'font-stretch', 'font-style',
+  'font-variant', 'font-weight', 'letter-spacing', 'marker-end', 'marker-mid',
+  'marker-start', 'paint-order', 'stroke', 'stroke-dasharray',
   'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin',
   'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'text-anchor',
   'visibility', 'word-spacing'
 ]
+
+/**
+ * Gives the children of a group that is about to be removed the style they
+ * inherit from it, unless they have their own.
+ * @param {SVGAElement|SVGGElement} g
+ * @param {BatchCommand} batchCmd - History for the entire ungroup operation
+ * @returns {void}
+ */
+const pushInheritedStyle = (g, batchCmd) => {
+  const isInherited = value => !value || /^(inherit|unset)$/i.test(value)
+  const getValue = (elem, name) => elem.style?.getPropertyValue(name) || elem.getAttribute(name)?.trim()
+  const inherited = inheritedAttributes
+    .map(name => [name, getValue(g, name)])
+    .filter(([, value]) => !isInherited(value))
+
+  for (const elem of g.children) {
+    if (/^(title|desc|metadata|defs)$/.test(elem.localName)) continue
+    const oldValues = {}
+    for (const [name, value] of inherited) {
+      if (!isInherited(getValue(elem, name))) continue
+      // An inline `inherit` would still win over the attribute
+      if (elem.style?.getPropertyValue(name)) {
+        oldValues.style ??= elem.getAttribute('style')
+        elem.style.removeProperty(name)
+      }
+      oldValues[name] = elem.getAttribute(name)
+      elem.setAttribute(name, value)
+    }
+    if (Object.keys(oldValues).length) {
+      batchCmd.addSubCommand(new ChangeElementCommand(elem, oldValues))
+    }
+  }
+}
 
 /**
  * Pushes all appropriate parent group properties down to its children, then
@@ -867,12 +901,6 @@ const pushGroupProperty = (g, undoable) => {
 
   const batchCmd = new BatchCommand('Push group properties')
 
-  // Children lose what they inherit from the group, so give it to those that
-  // don't have a value of their own.
-  const inherited = inheritedAttributes
-    .map(name => [name, g.style?.getPropertyValue(name) || g.getAttribute(name)?.trim()])
-    .filter(([, value]) => value && value !== 'inherit')
-
   const gattrs = {
     filter: g.getAttribute('filter'),
     opacity: g.getAttribute('opacity')
@@ -887,20 +915,6 @@ const pushGroupProperty = (g, undoable) => {
 
     if (elem.nodeType !== 1) {
       continue
-    }
-
-    // Before the transform, which can be written into the size of a stroke or text
-    if (inherited.length && !/^(title|desc|metadata|defs)$/.test(elem.localName)) {
-      const oldValues = {}
-      for (const [name, value] of inherited) {
-        const own = elem.style?.getPropertyValue(name) || elem.getAttribute(name)?.trim()
-        if (own && own !== 'inherit') continue
-        oldValues[name] = elem.getAttribute(name)
-        elem.setAttribute(name, value)
-      }
-      if (undoable && Object.keys(oldValues).length) {
-        batchCmd.addSubCommand(new ChangeElementCommand(elem, oldValues))
-      }
     }
 
     if (gattrs.opacity !== null && gattrs.opacity !== 1) {
@@ -1240,6 +1254,8 @@ const ungroupSelectedElement = () => {
 
   // Look for parent "a"
   if (g.tagName === 'g' || g.tagName === 'a') {
+    // Before the transform, which can be written into the size of a shape
+    pushInheritedStyle(g, batchCmd)
     const cmd = pushGroupProperty(g, true)
     if (cmd) {
       batchCmd.addSubCommand(cmd)
