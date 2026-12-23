@@ -54,6 +54,19 @@ describe('references from style sheets', function () {
     expect(saved).toContain('id="arrow"')
   })
 
+  it('keeps a filter that a style sheet in <foreignObject> uses', function () {
+    const saved = save('', `<foreignObject width="50" height="50">
+      <style xmlns="http://www.w3.org/1999/xhtml">p{filter:url(#blur)}</style></foreignObject>`)
+    expect(saved).toContain('id="blur"')
+    expect(saved).not.toContain('linearGradient')
+  })
+
+  it('copes with a style sheet full of unfinished references', function () {
+    const start = performance.now()
+    expect(save('url(#'.repeat(50000))).not.toContain('linearGradient')
+    expect(performance.now() - start).toBeLessThan(5000)
+  })
+
   it('still removes definitions that nothing uses', function () {
     const saved = save('.cls-1{fill:#0f0;background:url(image.png#blur)}')
     expect(saved).not.toContain('linearGradient')

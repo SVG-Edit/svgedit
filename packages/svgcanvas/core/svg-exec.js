@@ -1259,16 +1259,17 @@ const removeUnusedDefElemsMethod = () => {
       }
     }
 
-    // Drawing programs often refer to gradients from a style sheet instead
-    const css = el.localName === 'style' ? el.textContent : el.getAttribute('style')
-    for (const [, , id] of css?.matchAll(/url\(\s*(["']?)#(.+?)\1\s*\)/gi) ?? []) {
-      defelemUses.push(id)
-    }
-
     // gradients can refer to other gradients
     const href = getHref(el)
     if (href && href.startsWith('#')) {
       defelemUses.push(href.substr(1))
+    }
+  }
+
+  // Drawing programs often refer to gradients from a style sheet instead
+  for (const { textContent } of svgCanvas.getSvgContent().querySelectorAll('style')) {
+    for (const [, id] of textContent.matchAll(/url\(\s*["']?#([^"')]+)/gi)) {
+      defelemUses.push(id.trim())
     }
   }
 
