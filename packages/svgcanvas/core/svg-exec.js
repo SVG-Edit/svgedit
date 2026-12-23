@@ -1245,7 +1245,9 @@ const removeUnusedDefElemsMethod = () => {
   ]
   const alen = attrs.length
 
-  const allEls = svgCanvas.getSvgContent().getElementsByTagNameNS(NS.SVG, '*')
+  // The root can refer to a filter or mask as well
+  const svgContent = svgCanvas.getSvgContent()
+  const allEls = [svgContent, ...svgContent.getElementsByTagNameNS(NS.SVG, '*')]
   const allLen = allEls.length
 
   let i
@@ -1263,6 +1265,13 @@ const removeUnusedDefElemsMethod = () => {
     const href = getHref(el)
     if (href && href.startsWith('#')) {
       defelemUses.push(href.substr(1))
+    }
+  }
+
+  // Drawing programs often refer to gradients from a style sheet instead
+  for (const { textContent } of svgContent.querySelectorAll('style')) {
+    for (const [, id] of textContent.matchAll(/url\(\s*["']?#([^"')]+)/gi)) {
+      defelemUses.push(id.trim())
     }
   }
 
