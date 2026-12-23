@@ -127,6 +127,7 @@ export default class SvgCanvas {
   constructor(container: HTMLElement, config?: Partial<Config>)
   
   // Core methods
+  setConfig(options: Config): void
   getSvgContent(): SVGSVGElement
   getSvgRoot(): SVGSVGElement
   getSvgString(): string

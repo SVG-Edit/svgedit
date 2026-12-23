@@ -12,6 +12,8 @@ const config: EditorConfig = {
 editor.setConfig(config, { allowInitialUserOverride: true })
 const started: Promise<void> = editor.init()
 await started
+editor.setBackground('#fff', 'tracing.png')
+editor.svgCanvas?.setConfig({ show_outside_canvas: false, selectNew: false })
 await editor.loadFromString('<svg xmlns="http://www.w3.org/2000/svg"/>')
 const drawing: string | undefined = editor.svgCanvas?.getSvgString()
 void drawing

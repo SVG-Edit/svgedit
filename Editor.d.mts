@@ -39,7 +39,12 @@ export default class Editor {
   readonly svgCanvas: SvgCanvas | null
   setConfig(options: EditorConfig, settings?: { overwrite?: boolean; allowInitialUserOverride?: boolean }): void
   init(): Promise<void>
-  /** Queued callbacks run during initialization; their return values are not forwarded. */
+  /** Set the background color and image after initialization. An empty URL removes the image. */
+  setBackground(color: string, url: string): void
+  /**
+   * Queued callbacks run during initialization; their return values are not forwarded.
+   * Register them before init(), not from inside another queued callback.
+   */
   ready<T>(callback: () => T): Promise<Awaited<T> | void>
   loadFromString(svg: string, options?: { noAlert?: boolean }): Promise<void>
   loadFromDataURI(uri: string, options?: { noAlert?: boolean }): Promise<void>

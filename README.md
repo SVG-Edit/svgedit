@@ -112,6 +112,14 @@ from `svgedit`. The package types cover configuring and starting the editor,
 loading a drawing, and using `svgCanvas` (which is `null` before initialization).
 They do not describe internal UI panels or extension implementation details.
 
+To set a tracing image or change canvas-only options, wait for initialization:
+
+```ts
+await svgEditor.init()
+svgEditor.setBackground('#fff', 'tracing.png')
+svgEditor.svgCanvas?.setConfig({ show_outside_canvas: false, selectNew: false })
+```
+
 ## I want to build my own svg editor
 You can just use the underlying canvas and use it in your application with your favorite framework.
 See example in the demos folder or the svg-edit-react repository.
