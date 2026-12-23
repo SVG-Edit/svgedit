@@ -1,3 +1,4 @@
+import { afterEach, assert, beforeEach, describe, it, vi } from 'vitest'
 import { NS } from '../../packages/svgcanvas/core/namespaces.js'
 import * as sanitize from '../../packages/svgcanvas/core/sanitize.js'
 import * as utilities from '../../packages/svgcanvas/core/utilities.js'
@@ -10,6 +11,10 @@ describe('sanitize', function () {
   let originalWarn
 
   const createSvgElement = (name) => document.createElementNS(NS.SVG, name)
+  // The editor also reads SVG files as XML, which keeps the case of tag names
+  const parseFilter = (content) => svg.appendChild(document.importNode(
+    new DOMParser().parseFromString(`<filter xmlns="${NS.SVG}">${content}</filter>`, 'text/xml').documentElement, true
+  ))
 
   beforeEach(() => {
     originalWarn = console.warn
@@ -40,6 +45,56 @@ describe('sanitize', function () {
     assert.equal(rect.getAttribute('stroke-width'), '40')
     assert.equal(rect.hasAttribute('style'), false)
     assert.equal(rect.hasAttribute('vector-effect'), false)
+  })
+
+  it.each([
+    ['uses the last declaration', 'fill:red;fill:blue', { fill: 'blue' }],
+    ['drops the !important flag', 'fill:blue !important', { fill: 'blue' }],
+    ['lets !important win over later declarations', 'fill:blue!important;fill:red', { fill: 'blue' }],
+    ['ignores comments', 'fill:blue;/* note */stroke:green', { fill: 'blue', stroke: 'green' }],
+    ['accepts upper-case property names', 'FILL:blue', { fill: 'blue' }],
+    ['ignores empty values', 'fill:blue;fill:', { fill: 'blue' }],
+    ['ignores an unclosed comment', 'fill:blue;/* stroke:green', { fill: 'blue', stroke: null }],
+    ['keeps comment markers inside quotes', 'font-family:"a/*b*/c"', { 'font-family': '"a/*b*/c"' }],
+    ['keeps separators inside quotes', 'font-family:"a;b:c",serif;fill:blue', { 'font-family': '"a;b:c",serif', fill: 'blue' }]
+  ])('sanitizeSvg() %s when converting style', function (_, style, expected) {
+    const text = createSvgElement('text')
+    text.setAttribute('style', style)
+    svg.append(text)
+    sanitize.sanitizeSvg(text)
+
+    Object.entries(expected).forEach(([name, value]) => {
+      assert.equal(text.getAttribute(name), value)
+    })
+    assert.equal(text.hasAttribute('style'), false)
+  })
+
+  it.each([
+    ['an earlier supported value', 'fill:blue;fill:notacolor', null, 'blue'],
+    ['a later supported value', 'fill:notacolor !important;fill:blue', null, 'blue'],
+    ['an existing attribute', 'fill:notacolor', 'blue', 'blue']
+  ])('sanitizeSvg() keeps %s over an unsupported style value', function (_, style, fill, expected) {
+    vi.stubGlobal('CSS', { supports: (_, value) => value !== 'notacolor' })
+    try {
+      const rect = createSvgElement('rect')
+      if (fill) rect.setAttribute('fill', fill)
+      rect.setAttribute('style', style)
+      svg.append(rect)
+      sanitize.sanitizeSvg(rect)
+
+      assert.equal(rect.getAttribute('fill'), expected)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it.each(['url', 'URL', 'Url'])('sanitizeSvg() removes a non-local %s() from a style', function (name) {
+    const rect = createSvgElement('rect')
+    rect.setAttribute('style', `fill:${name}(https://example.com/paint.svg#x)`)
+    svg.append(rect)
+    sanitize.sanitizeSvg(rect)
+
+    assert.equal(rect.hasAttribute('fill'), false)
   })
 
   it('sanitizeSvg() removes disallowed attributes but keeps data-*', function () {
@@ -111,6 +166,34 @@ describe('sanitize', function () {
     sanitize.sanitizeSvg(rect)
 
     assert.equal(rect.hasAttribute('fill'), false)
+  })
+
+  it('sanitizeSvg() keeps filter primitives and their settings', function () {
+    const filter = parseFilter(`
+      <feDropShadow dx="2" dy="3" stdDeviation="1" flood-color="red" flood-opacity="0.5" result="shadow"/>
+      <feComposite in="SourceGraphic" in2="shadow" operator="arithmetic" k1="0.1" k2="0.2" k3="0.3" k4="0.4" result="mix"/>
+      <feBlend in="SourceGraphic" in2="mix" mode="multiply" x="1" y="2" width="30" height="40"/>
+      <feDiffuseLighting result="diffuse"><feDistantLight azimuth="45" elevation="60"/></feDiffuseLighting>
+      <feSpecularLighting><fePointLight x="1" y="2" z="3"/></feSpecularLighting>
+      <feSpecularLighting><feSpotLight x="1" y="2" z="3" pointsAtX="4" pointsAtY="5" pointsAtZ="6" specularExponent="7" limitingConeAngle="8"/></feSpecularLighting>`)
+    const settings = () => [...filter.querySelectorAll('*')].map(({ nodeName, parentNode, attributes }) =>
+      [nodeName, parentNode.nodeName, ...[...attributes].map(({ name, value }) => `${name}=${value}`)])
+    const before = settings()
+
+    sanitize.sanitizeSvg(filter)
+
+    assert.equal(before.length, 9)
+    assert.deepEqual(settings(), before)
+  })
+
+  it('sanitizeSvg() still removes images and scripts from filters', function () {
+    const filter = parseFilter('<feImage href="http://example.com/a.png"/><feDropShadow dx="2" onload="alert(1)"/>')
+
+    sanitize.sanitizeSvg(filter)
+
+    assert.deepEqual([...filter.children].map(({ nodeName }) => nodeName), ['feDropShadow'])
+    assert.equal(filter.firstElementChild.getAttribute('dx'), '2')
+    assert.equal(filter.firstElementChild.hasAttribute('onload'), false)
   })
 
   it('sanitizeSvg() preserve content in text nodes', function () {

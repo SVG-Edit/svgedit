@@ -1301,6 +1301,20 @@ const removeUnusedDefElemsMethod = () => {
 // set of bounds. Keep the source as the template so stops and unrelated users
 // (including references from other gradients) keep their original definition.
 const convertSharedLinearGradient = (grad, users, paintRoot, deferred) => {
+  const attrs = ['x1', 'y1', 'x2', 'y2']
+  let endpoints = attrs.map(attr => Number(grad.getAttribute(attr)))
+  const [x1, y1, x2, y2] = endpoints
+  const span = Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1))
+  let toUserSpace
+  if (span > 0 && Number.isFinite(span)) {
+    // Give the fill picker editable coordinates in [0, 1]. Undo this change
+    // of units inside the gradient transform, before the source transform.
+    // One scale for both axes preserves diagonal gradients' stop lines.
+    const x = Math.min(x1, x2)
+    const y = Math.min(y1, y2)
+    endpoints = [(x1 - x) / span, (y1 - y) / span, (x2 - x) / span, (y2 - y) / span]
+    toUserSpace = `translate(${x} ${y}) scale(${span})`
+  }
   const snapshots = []
   for (const user of users) {
     if (!paintRoot.contains(user)) continue
@@ -1341,8 +1355,8 @@ const convertSharedLinearGradient = (grad, users, paintRoot, deferred) => {
         derived.id = svgCanvas.getNextId()
         svgCanvas.setHref(derived, '#' + grad.id)
         derived.setAttribute('gradientUnits', 'objectBoundingBox')
-        for (const attr of ['x1', 'y1', 'x2', 'y2']) derived.setAttribute(attr, grad.getAttribute(attr))
-        derived.setAttribute('gradientTransform', [mapping, grad.getAttribute('gradientTransform')].filter(Boolean).join(' '))
+        attrs.forEach((attr, i) => derived.setAttribute(attr, endpoints[i]))
+        derived.setAttribute('gradientTransform', [mapping, grad.getAttribute('gradientTransform'), toUserSpace].filter(Boolean).join(' '))
         grad.after(derived)
         byTransform.set(mapping, derived)
       }
