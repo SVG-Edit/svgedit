@@ -1087,14 +1087,19 @@ const exportPDF = (
  * @param {PlainObject<string, string>} newIds - New ids by their old ones
  * @returns {string}
  */
-const renameIdsInStyleSheet = (css, newIds) =>
-  css.replace(/#([\w-]+)/g, (hash, id, index) => {
-    if (!Object.hasOwn(newIds, id)) return hash
-    const inUrl = /url\(\s*["']?$/i.test(css.slice(0, index))
-    const inSelector = css.slice(index).match(/[{}]/)?.[0] === '{'
-    // Anything else is a color, even if an element is called `fff`
-    return inUrl || inSelector ? `#${newIds[id]}` : hash
-  })
+const renameIdsInStyleSheet = (css, newIds) => {
+  const rename = (match, start, id) => {
+    const oldId = id.trim().replace(/\\(.)/g, '$1')
+    return Object.hasOwn(newIds, oldId) ? start + newIds[oldId] : match
+  }
+  // Only what comes right before a brace is a selector. In front of a semicolon,
+  // `#fff` is a color, even if an element has that id.
+  return css.replace(/([^{};]+)(\{?)/g, (match, text, brace) =>
+    brace && !text.trimStart().startsWith('@')
+      ? text.replace(/(#)((?:[\w-]|[^\0-\x7f]|\\.)+)/g, rename) + brace
+      : match
+  ).replace(/(url\(\s*["']?#)([^"')]+)/gi, rename)
+}
 
 /**
  * Ensure each element has a unique ID.

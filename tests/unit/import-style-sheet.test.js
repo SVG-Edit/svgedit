@@ -33,13 +33,15 @@ describe('importing an SVG with a style sheet', function () {
       <linearGradient id="linear-gradient"><stop offset="0" stop-color="#f00"/></linearGradient>
       <circle id="dot" class="cls-1" r="9"/>
       <rect id="fff" class="fff" width="9" height="9"/>
+      <ellipse id="a:b.ü" rx="9" ry="5"/>
     </svg>`)
     const symbol = svgCanvas.getSvgContent().querySelector('symbol')
     return {
       css: symbol.querySelector('style').textContent,
       gradient: symbol.querySelector('linearGradient').id,
       dot: symbol.querySelector('circle').id,
-      square: symbol.querySelector('rect').id
+      square: symbol.querySelector('rect').id,
+      oval: symbol.querySelector('ellipse').id
     }
   }
 
@@ -56,6 +58,23 @@ describe('importing an SVG with a style sheet', function () {
   it('updates ids in selectors', function () {
     const { css, dot, square } = importWithStyle('g > #dot.cls-1, #fff { stroke: red } @media print { #dot { fill: none } }')
     expect(css).toBe(`g > #${dot}.cls-1, #${square} { stroke: red } @media print { #${dot} { fill: none } }`)
+  })
+
+  it('updates ids with punctuation', function () {
+    const { css, oval } = importWithStyle('#a\\:b\\.ü{mask:url(#a:b.ü)}#a{mask:url("#a:b")}')
+    expect(css).toBe(`#${oval}{mask:url(#${oval})}#a{mask:url("#a:b")}`)
+  })
+
+  it('tells a color in front of a nested rule from a selector', function () {
+    const { css, square } = importWithStyle('.a{fill:#fff;#fff{stroke:#fff}}@media (color) and #fff{.a{fill:#fff}}')
+    expect(css).toBe(`.a{fill:#fff;#${square}{stroke:#fff}}@media (color) and #fff{.a{fill:#fff}}`)
+  })
+
+  it('copes with a very long selector', function () {
+    const start = performance.now()
+    importWithStyle('#dot '.repeat(50000))
+    importWithStyle(`${'#dot '.repeat(50000)}{}`)
+    expect(performance.now() - start).toBeLessThan(5000)
   })
 
   it('leaves colors, classes and unknown ids alone', function () {
