@@ -125,9 +125,10 @@ test('a throwing gradient bounds lookup does not strand an unlink outside undo h
     <symbol id="tile"><defs><linearGradient id="shared" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="40" y2="10"><stop stop-color="red"/></linearGradient></defs>
     <rect width="30" height="30" fill="url(#shared)"/><rect x="40" width="20" height="20" fill="url(#shared)"/></symbol>
     </defs><g class="layer"><title>Layer 1</title><use id="drawing" href="#tile"/></g></svg>`)
-  await page.locator('#drawing').click()
+  // Click the painted part of the instance, away from the gap between rectangles.
+  await page.locator('#drawing').click({ position: { x: 10, y: 10 } })
   await page.evaluate(() => {
-    const gradient = document.querySelector('#tile linearGradient')
+    const gradient = document.getElementById('shared')
     gradient.setAttribute('gradientUnits', 'userSpaceOnUse')
     for (const rect of document.querySelectorAll('#tile rect')) rect.setAttribute('fill', `url(#${gradient.id})`)
     const canvas = window.svgEditor.svgCanvas
@@ -187,4 +188,166 @@ test('loading an SVG does not rewrite a shared gradient from the bounds of its o
     return gradient.outerHTML === original && other.getAttribute('style') === style
   })
   expect(preserved).toBe(true)
+})
+
+test('unlink preserves an imported radial gradient with an implicit focus through history and reload', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="240"><g class="layer"><title>Drawing</title></g></svg>')
+  await page.locator('#main_button').click()
+  const chooser = page.waitForEvent('filechooser')
+  await page.locator('#tool_import').click()
+  await (await chooser).setFiles({
+    name: 'radial.svg',
+    mimeType: 'image/svg+xml',
+    buffer: Buffer.from(`<svg width="100" height="100" xmlns="http://www.w3.org/2000/svg">
+      <defs><radialGradient id="light" gradientUnits="userSpaceOnUse" cx="40" cy="60" r="50">
+        <stop offset="0" stop-color="red"/><stop offset="1" stop-color="blue"/>
+      </radialGradient></defs>
+      <rect width="100" height="100" fill="url(#light)"/>
+    </svg>`)
+  })
+  const instance = page.locator('#svgcontent .layer > use')
+  await expect(instance).toBeVisible()
+  const save = () => page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+  const checkPaint = async () => {
+    const pixels = await page.evaluate(async svg => {
+      const image = new Image()
+      image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)
+      await image.decode()
+      const canvas = document.createElement('canvas')
+      canvas.width = image.width
+      canvas.height = image.height
+      const ctx = canvas.getContext('2d')
+      ctx.drawImage(image, 0, 0)
+      // The import is centered and scaled to 80 by 80. Check the focus
+      // and another point one radius to its right in the saved drawing.
+      return [192, 232].map(x => Array.from(ctx.getImageData(x, 128, 1, 1).data))
+    }, await save())
+    expect(pixels[0][0]).toBeGreaterThan(245)
+    expect(pixels[0][3]).toBe(255)
+    expect(pixels[1]).toEqual([0, 0, 255, 255])
+  }
+  await checkPaint()
+  await instance.click()
+  await page.locator('#tool_unlink_use').click()
+  await expect(instance).toHaveCount(0)
+  await expect(page.locator('#svgcontent .layer > rect')).toHaveCount(1)
+  await checkPaint()
+  await page.locator('#tool_undo').click()
+  await expect(instance).toBeVisible()
+  await checkPaint()
+  await page.locator('#tool_redo').click()
+  await expect(instance).toHaveCount(0)
+  await checkPaint()
+  await setSvgSource(page, await save())
+  await checkPaint()
+})
+
+test('an explicit zero focal coordinate survives when the other axis defaults to the center', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg width="300" height="200" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <radialGradient id="left" gradientUnits="userSpaceOnUse" cx="40" cy="60" fx="0" r="80"><stop stop-color="red"/></radialGradient>
+      <radialGradient id="top" gradientUnits="userSpaceOnUse" cx="40" cy="60" fy="0" r="80"><stop stop-color="blue"/></radialGradient>
+    </defs>
+    <rect width="100" height="100" fill="url(#left)"/>
+    <rect width="100" height="100" fill="url(#top)" transform="translate(110 0)"/>
+  </svg>`)
+  await expect(page.locator('#left')).toHaveAttribute('fx', '0')
+  await expect(page.locator('#left')).toHaveAttribute('fy', '0.6')
+  await expect(page.locator('#top')).toHaveAttribute('fx', '0.4')
+  await expect(page.locator('#top')).toHaveAttribute('fy', '0')
+})
+
+test('a radial gradient keeps its inherited focus when its center is different', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg width="200" height="200" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <radialGradient id="base" fx="0"><stop stop-color="red"/><stop offset="1" stop-color="blue"/></radialGradient>
+      <radialGradient id="middle" href="#base" gradientUnits="userSpaceOnUse" cx="30" cy="40" fy="20" r="80"/>
+      <radialGradient id="light" href="#middle" gradientUnits="userSpaceOnUse" cx="40" cy="60" r="80"/>
+    </defs>
+    <rect width="100" height="100" fill="url(#light)"/>
+  </svg>`)
+  await expect(page.locator('#light')).toHaveAttribute('cx', '0.4')
+  await expect(page.locator('#light')).toHaveAttribute('cy', '0.6')
+  await expect(page.locator('#light')).toHaveAttribute('fx', '0')
+  await expect(page.locator('#light')).toHaveAttribute('fy', '0.2')
+})
+
+test('radial gradients inherit the center before defaulting the focus', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg width="200" height="200" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <radialGradient id="base" gradientUnits="userSpaceOnUse" cx="30" cy="40" r="80"><stop stop-color="red"/></radialGradient>
+      <radialGradient id="light" href="#base" gradientUnits="userSpaceOnUse"/>
+    </defs>
+    <rect width="100" height="100" fill="url(#light)"/>
+  </svg>`)
+  expect(await page.locator('#light').evaluate(el => ['cx', 'cy', 'fx', 'fy', 'r'].map(k => el.getAttribute(k))))
+    .toEqual(['0.3', '0.4', '0.3', '0.4', '0.8'])
+})
+
+test('unlink keeps local paint and paint referenced outside the symbol', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg width="300" height="200" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <radialGradient id="external" gradientUnits="userSpaceOnUse" cx="50" cy="50" fx="20" fy="30" r="50">
+        <stop stop-color="red"/><stop offset="1" stop-color="blue"/>
+      </radialGradient>
+      <symbol id="tile" width="100" height="100" viewBox="0 0 100 100">
+        <rect width="100" height="100" fill="url(#external)"/>
+      </symbol>
+    </defs>
+    <use id="instance" href="#tile" x="100" y="50"/>
+  </svg>`)
+  // An imported symbol can bring its own paint into an existing drawing.
+  await page.evaluate(() => {
+    const svg = window.svgEditor.svgCanvas.getSvgContent()
+    const tile = svg.getElementById('tile')
+    const external = svg.getElementById('external')
+    for (const [name, value] of Object.entries({ gradientUnits: 'userSpaceOnUse', cx: 50, cy: 50, fx: 20, fy: 30, r: 50 })) {
+      external.setAttribute(name, value)
+    }
+    const local = document.createElementNS(svg.namespaceURI, 'radialGradient')
+    local.id = 'local'
+    local.setAttribute('href', '#external')
+    local.setAttribute('gradientUnits', 'userSpaceOnUse')
+    tile.prepend(local)
+    tile.querySelector('rect').setAttribute('stroke', 'url(#local)')
+  })
+  await page.locator('#instance').click()
+  await page.locator('#tool_unlink_use').click()
+  const result = await page.locator('#svgcontent .layer rect').evaluate(rect => {
+    const svg = window.svgEditor.svgCanvas.getSvgContent()
+    return ['fill', 'stroke'].map(attr => {
+      const paint = svg.getElementById(rect.getAttribute(attr).slice(5, -1))
+      return ['cx', 'fx', 'fy'].map(k => paint.getAttribute(k))
+    })
+  })
+  expect(result).toEqual([['0.5', '0.2', '0.3'], ['0.5', '0.2', '0.3']])
+  await expect(page.locator('#external')).toHaveAttribute('fx', '20')
+  expect(await page.evaluate(() => window.svgEditor.svgCanvas.getSelectedElements().map(el => el.localName))).toEqual(['rect'])
+})
+
+test('a later conversion inherits user coordinates even after its template was normalized', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg width="300" height="200" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <radialGradient id="source" gradientUnits="userSpaceOnUse" cx="50" cy="50" fx="20" fy="30" r="50">
+        <stop stop-color="red"/><stop offset="1" stop-color="blue"/>
+      </radialGradient>
+      <radialGradient id="late" href="#source" gradientUnits="userSpaceOnUse" cx="50" cy="50" r="50"/>
+    </defs>
+    <rect width="100" height="100" fill="url(#source)"/>
+    <rect id="target" width="50" height="50"/>
+  </svg>`)
+  const result = await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    const svg = canvas.getSvgContent()
+    svg.getElementById('target').setAttribute('fill', 'url(#late)')
+    canvas.convertGradients(svg)
+    return ['source', 'late'].map(id => svg.getElementById(id).getAttribute('fx'))
+  })
+  expect(result).toEqual(['0.2', '0.4'])
 })

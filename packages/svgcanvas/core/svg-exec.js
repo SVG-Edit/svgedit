@@ -796,20 +796,6 @@ const importSvgString = (xmlString, preserveDimension, doNotUseExisting, centerO
       ts = `translate(0) ${ts} translate(0)`
 
       symbol = svgCanvas.getDOMDocument().createElementNS(NS.SVG, 'symbol')
-      const defs = findDefs()
-
-      if (isGecko()) {
-        // Move all gradients into root for Firefox, workaround for this bug:
-        // https://bugzilla.mozilla.org/show_bug.cgi?id=353575
-        // TODO: Make this properly undo-able.
-        const elements = svg.querySelectorAll(
-          'linearGradient, radialGradient, pattern'
-        )
-        Array.prototype.forEach.call(elements, el => {
-          defs.appendChild(el)
-        })
-      }
-
       while (svg.firstChild) {
         const first = svg.firstChild
         symbol.append(first)
@@ -1519,6 +1505,26 @@ const convertGradientsMethod = (elem, paintRoot, deferred) => {
       return curThis.tagName.includes('Gradient')
     })
   }
+  // Resolve templates before changing their units. Some dependents have no
+  // measurable shape until a later unlink, when the template may be outside it.
+  for (const grad of elems) {
+    if (grad.localName !== 'radialGradient' || grad.getAttribute('gradientUnits') !== 'userSpaceOnUse') continue
+    let href = getHref(grad)
+    if (!href?.startsWith('#')) continue
+    const seen = new Set([grad])
+    const missing = new Set(['cx', 'cy', 'r', 'fx', 'fy'].filter(key => !grad.hasAttribute(key)))
+    while (missing.size && href?.startsWith('#')) {
+      const source = (elem.localName === 'svg' ? elem : elem.ownerSVGElement)?.getElementById(href.slice(1))
+      if (source?.localName !== 'radialGradient' || seen.has(source)) break
+      seen.add(source)
+      for (const key of missing) {
+        if (!source.hasAttribute(key)) continue
+        grad.setAttribute(key, source.getAttribute(key))
+        missing.delete(key)
+      }
+      href = getHref(source)
+    }
+  }
   Array.prototype.forEach.call(elems, grad => {
     if (grad.getAttribute('gradientUnits') === 'userSpaceOnUse') {
       const svgContent = svgCanvas.getSvgContent()
@@ -1614,8 +1620,8 @@ const convertGradientsMethod = (elem, paintRoot, deferred) => {
         let cx = getNum(grad.getAttribute('cx'), 0.5)
         let cy = getNum(grad.getAttribute('cy'), 0.5)
         let r = getNum(grad.getAttribute('r'), 0.5)
-        let fx = getNum(grad.getAttribute('fx'), cx)
-        let fy = getNum(grad.getAttribute('fy'), cy)
+        let fx = getNum(grad.getAttribute('fx') ?? cx, cx)
+        let fy = getNum(grad.getAttribute('fy') ?? cy, cy)
 
         // If has transform, convert
         const tlist = getTransformList(grad)
