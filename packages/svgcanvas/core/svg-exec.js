@@ -1089,14 +1089,15 @@ const exportPDF = (
  */
 const renameIdsInStyleSheet = (css, newIds) => {
   const rename = (match, start, id) => {
+    if (!id) return match
     const oldId = id.trim().replace(/\\(.)/g, '$1')
     return Object.hasOwn(newIds, oldId) ? start + newIds[oldId] : match
   }
   // Only what comes right before a brace is a selector. In front of a semicolon,
-  // `#fff` is a color, even if an element has that id.
+  // `#fff` is a color, even if an element has that id. Quoted text stays as it is.
   return css.replace(/([^{};]+)(\{?)/g, (match, text, brace) =>
     brace && !text.trimStart().startsWith('@')
-      ? text.replace(/(#)((?:[\w-]|[^\0-\x7f]|\\.)+)/g, rename) + brace
+      ? text.replace(/"[^"]*"|'[^']*'|(#)((?:[\w-]|[^\0-\x7f]|\\.)+)/g, rename) + brace
       : match
   ).replace(/(url\(\s*["']?#)([^"')]+)/gi, rename)
 }

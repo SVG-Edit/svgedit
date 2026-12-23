@@ -70,6 +70,11 @@ describe('importing an SVG with a style sheet', function () {
     expect(css).toBe(`.a{fill:#fff;#${square}{stroke:#fff}}@media (color) and #fff{.a{fill:#fff}}`)
   })
 
+  it('leaves quoted text in a selector alone', function () {
+    const { css, dot } = importWithStyle('[data-a="#dot"] #dot, [data-b=\'#fff\']{fill:red}')
+    expect(css).toBe(`[data-a="#dot"] #${dot}, [data-b='#fff']{fill:red}`)
+  })
+
   it('copes with a very long selector', function () {
     const start = performance.now()
     importWithStyle('#dot '.repeat(50000))
