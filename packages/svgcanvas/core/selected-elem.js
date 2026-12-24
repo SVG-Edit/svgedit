@@ -971,7 +971,7 @@ const getOpacityValue = elem => {
   const value = getPresentation(elem, 'opacity')
   const number = Number.parseFloat(value)
   if (!Number.isFinite(number)) return 1
-  return value.endsWith('%') ? number / 100 : number
+  return Math.min(Math.max(value.endsWith('%') ? number / 100 : number, 0), 1)
 }
 
 /**
@@ -1278,14 +1278,20 @@ const convertToGroup = (elem, batchCmd) => {
 
     const parent = elem.parentNode
 
-    svgCanvas.uniquifyElems(g)
-
-    // Before the transform, which can be written into the size of a shape.
-    // The code above has already given the artwork its fill, stroke and color.
+    // Set these before the IDs change, as they can refer to a filter or marker
+    // of the symbol. The code above has already set fill, stroke and color.
     for (const name of inheritedAttributes) {
       const value = !paint.has(name) && styleOf(name)
       if (value) g.setAttribute(name, value)
     }
+    const opacity = styled.reduce((product, source) => product * getOpacityValue(source), 1)
+    if (opacity !== 1) g.setAttribute('opacity', opacity)
+    const filter = styleOf('filter')
+    if (filter) g.setAttribute('filter', filter)
+
+    svgCanvas.uniquifyElems(g)
+
+    // Before the transform, which can be written into the size of a shape
     pushInheritedStyle(g, batchCmd)
 
     // now give the g itself a new id
@@ -1339,14 +1345,11 @@ const convertToGroup = (elem, batchCmd) => {
     if (cm) {
       batchCmd.addSubCommand(cm)
     }
+    // The artwork has these now, and the rest of the ungroup operation would add them again
+    g.removeAttribute('opacity')
+    g.removeAttribute('filter')
 
     for (const convert of finishPaint) convert()
-
-    // The rest of the ungroup operation gives these to the artwork
-    const opacity = styled.reduce((product, source) => product * getOpacityValue(source), 1)
-    if (opacity !== 1) g.setAttribute('opacity', opacity)
-    const filter = styleOf('filter')
-    if (filter) g.setAttribute('filter', filter)
     return g
   } else {
     warn('Unexpected element to ungroup:', elem, 'selected-elem')

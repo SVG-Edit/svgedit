@@ -90,6 +90,8 @@ test.describe('unlink a use of a shape', () => {
     <path id="inheriting" d="M20 20h60v40h-60z" style="fill:inherit"/>
     <symbol id="symbol"><path d="M20 20h60v40h-60z"/></symbol>
     <symbol id="styled" stroke="red" stroke-width="6" opacity="0.5"><path d="M20 20h60v40h-60z"/></symbol>
+    <symbol id="opaque" opacity="2"><path d="M20 20h60v40h-60z"/></symbol>
+    <symbol id="filtered" filter="url(#own)"><filter id="own"><feGaussianBlur stdDeviation="4"/></filter><path d="M20 20h60v40h-60z"/></symbol>
     <linearGradient id="gradient"><stop offset="0" stop-color="red"/><stop offset="1" stop-color="blue"/></linearGradient>
     <filter id="blur"><feGaussianBlur stdDeviation="4"/></filter>`
 
@@ -104,6 +106,8 @@ test.describe('unlink a use of a shape', () => {
     ['the outline of a use of a symbol', 'href="#symbol" fill="none" stroke="red" stroke-width="8"'],
     ['the filter of a use of a symbol', 'href="#symbol" filter="url(#blur)"'],
     ['the opacity of a use of a symbol', 'href="#symbol" fill="blue"', 0.5],
+    ['the opacity for a symbol with one above 1', 'href="#opaque"', 0.5],
+    ['a filter that is inside the symbol', 'href="#filtered"'],
     ['the look of a symbol over that of its use', 'href="#styled" stroke-width="2"', 0.5]
   ]
   for (const [name, attributes, opacity] of looks) {
