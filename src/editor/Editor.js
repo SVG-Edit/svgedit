@@ -1366,7 +1366,7 @@ class Editor extends EditorStartup {
     return this.ready(() => {
       return new Promise((resolve, reject) => {
         fetch(url, { cache: cache ? 'force-cache' : 'no-cache' })
-          .then((response) => {
+          .then(async (response) => {
             if (!response.ok) {
               if (noAlert) {
                 reject(new Error('URLLoadFail'))
@@ -1374,10 +1374,9 @@ class Editor extends EditorStartup {
               }
               seAlert(this.i18next.t('notification.URLLoadFail'))
               resolve()
+              return
             }
-            return response.text()
-          })
-          .then((str) => {
+            const str = await response.text()
             this.loadSvgString(str, { noAlert })
             resolve(str)
           })

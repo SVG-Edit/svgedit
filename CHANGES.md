@@ -1,6 +1,7 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
+- Fix: preserve the current drawing when loading an SVG URL returns an HTTP error.
 - Fix: saving a drawing preserves numeric-looking custom data attribute values.
 - Fix: a clip path or mask moves together with its shape.
 - Fix: removing the link from an instance of a symbol keeps the instance.
