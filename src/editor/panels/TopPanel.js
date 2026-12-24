@@ -426,6 +426,8 @@ class TopPanel {
           if (this.editor.svgCanvas.addedNew) {
             // Timeout needed for IE9
             setTimeout(() => {
+              // Selecting what was typed in the meantime would let the next key replace it
+              if (document.activeElement === $id('text')) return
               $id('text').focus()
               $id('text').select()
             }, 100)

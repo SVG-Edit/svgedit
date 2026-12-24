@@ -184,6 +184,16 @@ test.describe('Text with several lines', () => {
     await expect(page.locator('#svgcontent text tspan')).toHaveText(['one', 'two'])
   })
 
+  test('typing right after adding a text keeps every letter', async ({ page }) => {
+    await page.locator('#tool_text').click()
+    await page.locator('#svgroot').click({ position: { x: 500, y: 400 } })
+    await page.keyboard.type('o')
+    // The panel focuses the text field a moment after the text was added
+    await page.waitForTimeout(200)
+    await page.keyboard.type('ne')
+    await expect(page.locator('#svgcontent text').last()).toHaveText('one')
+  })
+
   test('styles, size and position apply to all lines', async ({ page }) => {
     await type(page, '\n\nworld')
     const before = await box(page, '#words')
