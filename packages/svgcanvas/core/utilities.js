@@ -15,7 +15,7 @@ import {
   transformBox,
   getTransformList
 } from './math.js'
-import { getClosest, mergeDeep } from '../common/util.js'
+import { getClosest } from '../common/util.js'
 
 // Much faster than running getBBox() every time
 const visElems =
@@ -698,12 +698,15 @@ export const getPathDFromElement = (elem) => {
       d = `M${elem.getAttribute('points')} Z`
       break
     case 'rect': {
-      rx = Number(elem.getAttribute('rx'))
-      ry = Number(elem.getAttribute('ry'))
       const b = elem.getBBox()
       const { x, y } = b
       const w = b.width
       const h = b.height
+      // A missing radius takes the value of the other one, and neither exceeds half the side
+      const rxAttr = elem.getAttribute('rx')
+      const ryAttr = elem.getAttribute('ry')
+      rx = Math.min(Number(rxAttr ?? ryAttr), w / 2)
+      ry = Math.min(Number(ryAttr ?? rxAttr), h / 2)
       num = 4 - num // Why? Because!
 
       d =
@@ -755,8 +758,15 @@ export const getPathDFromElement = (elem) => {
  */
 export const getExtraAttributesForConvertToPath = (elem) => {
   // TODO: make this list global so that we can properly maintain it
-  // TODO: what about @transform, @clip-rule, @fill-rule, etc?
-  const attributeNames = ['marker-start', 'marker-end', 'marker-mid', 'filter', 'clip-path']
+  // TODO: what about @transform, etc?
+  const attributeNames = [
+    'class', 'style', 'opacity', 'filter', 'mask', 'clip-path', 'clip-rule',
+    'fill', 'fill-opacity', 'fill-rule',
+    'stroke', 'stroke-width', 'stroke-opacity', 'stroke-dasharray', 'stroke-dashoffset',
+    'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit',
+    'marker-start', 'marker-end', 'marker-mid',
+    'paint-order', 'vector-effect', 'shape-rendering'
+  ]
 
   return attributeNames.reduce((attrs, name) => {
     const value = elem.getAttribute(name)
@@ -840,13 +850,14 @@ export const getBBoxOfElementAsPath = (
 export const convertToPath = (elem, attrs, svgCanvas) => {
   const batchCmd = new svgCanvas.history.BatchCommand('Convert element to Path')
 
-  // Any attribute on the element not covered by the passed-in attributes
-  attrs = mergeDeep(attrs, getExtraAttributesForConvertToPath(elem))
-
   const path = svgCanvas.addSVGElementsFromJson({
     element: 'path',
     attr: attrs
   })
+  // Any attribute on the element not covered by the passed-in attributes.
+  // Set them here, because creating the path drops defaults such as stroke="none",
+  // which can override a value from the group.
+  assignAttributes(path, getExtraAttributesForConvertToPath(elem))
 
   const eltrans = elem.getAttribute('transform')
   if (eltrans) {
@@ -864,6 +875,7 @@ export const convertToPath = (elem, attrs, svgCanvas) => {
   const d = getPathDFromElement(elem)
   if (d) {
     path.setAttribute('d', d)
+    path.append(...[...elem.childNodes].map(child => child.cloneNode(true)))
 
     // Replace the current element with the converted one
 

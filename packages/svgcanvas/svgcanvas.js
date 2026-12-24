@@ -1297,21 +1297,7 @@ class SvgCanvas {
         this.pathActions
       )
     }
-    // TODO: Why is this applying attributes from this.curShape, then inside utilities.convertToPath it's pulling addition attributes from elem?
-    // TODO: If convertToPath is called with one elem, this.curShape and elem are probably the same; but calling with multiple is a bug or cool feature.
-    const attrs = {
-      fill: this.curShape.fill,
-      'fill-opacity': this.curShape.fill_opacity,
-      stroke: this.curShape.stroke,
-      'stroke-width': this.curShape.stroke_width,
-      'stroke-dasharray': this.curShape.stroke_dasharray,
-      'stroke-linejoin': this.curShape.stroke_linejoin,
-      'stroke-linecap': this.curShape.stroke_linecap,
-      'stroke-opacity': this.curShape.stroke_opacity,
-      opacity: this.curShape.opacity,
-      visibility: 'hidden'
-    }
-    return convertToPath(elem, attrs, this) // call convertToPath from utilities.js
+    return convertToPath(elem, { visibility: 'hidden' }, this) // call convertToPath from utilities.js
   }
 
   /**
