@@ -78,6 +78,8 @@ describe('units', function () {
     assert.equal(isValidUnit('id', 'uniqueId', document.getElementById('uniqueId')), true)
     assert.equal(isValidUnit('id', 'newId', document.getElementById('uniqueId')), true)
     assert.equal(isValidUnit('id', 'uniqueId'), false)
+    assert.equal(isValidUnit('id', 'Größe_1.a-b'), true)
+    for (const id of ['', '1a', 'a b', 'a:b', '-a', 'a"b']) assert.equal(isValidUnit('id', id), false, id)
     assert.equal(isValidUnit('id', 'uniqueId', document.getElementById('nonUniqueId')), false)
   })
 
