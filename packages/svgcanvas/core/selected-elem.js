@@ -956,6 +956,8 @@ const inheritedAttributes = [
   'visibility', 'word-spacing'
 ]
 
+const isInherited = value => !value || /^(inherit|unset)$/i.test(value)
+
 const isNotDrawn = elem => /^(title|desc|metadata|defs)$/.test(elem.localName)
 
 // An inline style wins over the attribute
@@ -1041,7 +1043,6 @@ const pushOpacityAndFilter = (g, batchCmd) => {
  * @returns {void}
  */
 const pushInheritedStyle = (g, batchCmd) => {
-  const isInherited = value => !value || /^(inherit|unset)$/i.test(value)
   const inherited = inheritedAttributes
     .map(name => [name, getPresentation(g, name)])
     .filter(([, value]) => !isInherited(value))
@@ -1212,6 +1213,8 @@ const convertToGroup = (elem, batchCmd) => {
     const useNextSibling = $elem.nextSibling
 
     const paint = new Map([...linkedPaint($elem), ...linkedPaint(elem)])
+    const styled = isContainer ? [elem, $elem] : [$elem]
+    const styleOf = name => styled.map(source => getPresentation(source, name)).find(value => !isInherited(value))
 
     // Remove <use> element
     batchCmd.addSubCommand(
@@ -1277,6 +1280,14 @@ const convertToGroup = (elem, batchCmd) => {
 
     svgCanvas.uniquifyElems(g)
 
+    // Before the transform, which can be written into the size of a shape.
+    // The code above has already given the artwork its fill, stroke and color.
+    for (const name of inheritedAttributes) {
+      const value = !paint.has(name) && styleOf(name)
+      if (value) g.setAttribute(name, value)
+    }
+    pushInheritedStyle(g, batchCmd)
+
     // now give the g itself a new id
     g.id = svgCanvas.getNextId()
 
@@ -1330,6 +1341,12 @@ const convertToGroup = (elem, batchCmd) => {
     }
 
     for (const convert of finishPaint) convert()
+
+    // The rest of the ungroup operation gives these to the artwork
+    const opacity = styled.reduce((product, source) => product * getOpacityValue(source), 1)
+    if (opacity !== 1) g.setAttribute('opacity', opacity)
+    const filter = styleOf('filter')
+    if (filter) g.setAttribute('filter', filter)
     return g
   } else {
     warn('Unexpected element to ungroup:', elem, 'selected-elem')

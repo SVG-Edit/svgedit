@@ -65,4 +65,71 @@ test.describe('unlink a use of a shape', () => {
 
     await expect(page.locator('#svgcontent .layer > text')).toHaveText(['Hello', 'Hello'])
   })
+
+  // Draws the document without the editor around it, and counts the pixels
+  // that differ from the first drawing. The first drawing counts its own pixels.
+  const countChanged = page => page.evaluate(async () => {
+    const { svgCanvas } = window.svgEditor
+    svgCanvas.clearSelection()
+    const image = new Image()
+    image.src = `data:image/svg+xml,${encodeURIComponent(svgCanvas.getSvgString())}`
+    await image.decode()
+    const context = new OffscreenCanvas(400, 300).getContext('2d')
+    context.drawImage(image, 0, 0)
+    const { data } = context.getImageData(0, 0, 400, 300)
+    const before = window.firstDrawing ?? new Uint8ClampedArray(data.length)
+    window.firstDrawing ??= data
+    let count = 0
+    for (let i = 0; i < data.length; i += 4) {
+      if ([0, 1, 2, 3].some(channel => Math.abs(before[i + channel] - data[i + channel]) > 30)) count++
+    }
+    return count
+  })
+
+  const defs = `<path id="shape" d="M20 20h60v40h-60z"/>
+    <path id="inheriting" d="M20 20h60v40h-60z" style="fill:inherit"/>
+    <symbol id="symbol"><path d="M20 20h60v40h-60z"/></symbol>
+    <symbol id="styled" stroke="red" stroke-width="6" opacity="0.5"><path d="M20 20h60v40h-60z"/></symbol>
+    <linearGradient id="gradient"><stop offset="0" stop-color="red"/><stop offset="1" stop-color="blue"/></linearGradient>
+    <filter id="blur"><feGaussianBlur stdDeviation="4"/></filter>`
+
+  const looks = [
+    ['the outline of a use of a shape', 'href="#shape" fill="none" stroke="red" stroke-width="8" stroke-dasharray="6 3"'],
+    ['an outline from the style attribute', 'href="#shape" style="stroke:red;stroke-width:6"'],
+    ['the fill opacity', 'href="#shape" fill="red" fill-opacity="0.3"'],
+    ['the filter of a use of a shape', 'href="#shape" fill="red" filter="url(#blur)"'],
+    ['the opacity of a use of a shape', 'href="#shape" fill="blue"', 0.5],
+    ['a gradient and an outline', 'href="#shape" fill="url(#gradient)" stroke="black" stroke-width="5"'],
+    ['the color for a shape that asks to inherit it', 'href="#inheriting" fill="red"'],
+    ['the outline of a use of a symbol', 'href="#symbol" fill="none" stroke="red" stroke-width="8"'],
+    ['the filter of a use of a symbol', 'href="#symbol" filter="url(#blur)"'],
+    ['the opacity of a use of a symbol', 'href="#symbol" fill="blue"', 0.5],
+    ['the look of a symbol over that of its use', 'href="#styled" stroke-width="2"', 0.5]
+  ]
+  for (const [name, attributes, opacity] of looks) {
+    test(`keeps ${name}`, async ({ page }) => {
+      await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+        <g class="layer"><title>Layer 1</title><use id="instance" x="100" y="50" ${attributes}/></g>
+        <defs>${defs}</defs>
+      </svg>`)
+      await page.locator('#instance').click()
+      if (opacity) {
+        await page.evaluate(value => window.svgEditor.svgCanvas.setOpacity(value), opacity)
+      }
+      expect(await countChanged(page)).toBeGreaterThan(500)
+
+      await page.locator('#instance').click()
+      await page.locator('#tool_unlink_use').click()
+      await expect(page.locator('#instance')).toHaveCount(0)
+      expect(await countChanged(page)).toBe(0)
+
+      await page.locator('#tool_undo').click()
+      await expect(page.locator('#instance')).toHaveCount(1)
+      expect(await countChanged(page)).toBe(0)
+
+      await page.locator('#tool_redo').click()
+      await expect(page.locator('#instance')).toHaveCount(0)
+      expect(await countChanged(page)).toBe(0)
+    })
+  }
 })
