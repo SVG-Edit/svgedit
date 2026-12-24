@@ -37,6 +37,11 @@ const geometryLimitedElements = new Set([
   'rect'
 ])
 
+// Their content would not be mirrored by a new position and size
+const elementsWithContent = new Set(['foreignObject', 'image'])
+
+const isMirrored = (matrix) => matrix.a < 0 || matrix.d < 0
+
 const hasOffAxisTransform = (matrix) => {
   return Math.abs(matrix.b) > NEAR_ZERO || Math.abs(matrix.c) > NEAR_ZERO
 }
@@ -108,7 +113,10 @@ const bakeTransformsIntoAttributes = (selected, changes, tlist, svgroot) => {
     bakeMatrix = matrixMultiply(rotationTransform.matrix.inverse(), totalMatrix)
   }
 
-  if (geometryLimitedElements.has(selected.tagName) && hasOffAxisTransform(bakeMatrix)) {
+  if (
+    (geometryLimitedElements.has(selected.tagName) && hasOffAxisTransform(bakeMatrix)) ||
+    (elementsWithContent.has(selected.tagName) && isMirrored(bakeMatrix))
+  ) {
     normalizeRetainedTransformList(selected, tlist, svgroot)
     return true
   }

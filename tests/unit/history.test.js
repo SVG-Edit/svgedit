@@ -586,6 +586,58 @@ describe('history', function () {
     assert.ok(Array.isArray(elems))
   })
 
+  it('Test UndoManager.replaceElement()', function () {
+    const parent = document.createElementNS('http://www.w3.org/2000/svg', 'g')
+    const text = document.createElementNS('http://www.w3.org/2000/svg', 'text')
+    const below = document.createElementNS('http://www.w3.org/2000/svg', 'rect')
+    parent.append(below, text)
+    text.setAttribute('font-size', '20')
+    const undoMgr = new history.UndoManager()
+    below.remove()
+    undoMgr.addCommandToHistory(new history.RemoveElementCommand(below, text, parent))
+    const batch = new history.BatchCommand()
+    batch.addSubCommand(new history.ChangeElementCommand(text, { 'font-size': '10' }))
+    undoMgr.addCommandToHistory(batch)
+
+    undoMgr.beginUndoableChange('font-size', [text])
+    const copy = text.cloneNode(true)
+    copy.setAttribute('font-size', '30')
+    text.replaceWith(copy)
+    undoMgr.replaceElement(text, copy)
+    undoMgr.addCommandToHistory(undoMgr.finishUndoableChange())
+
+    undoMgr.undo()
+    assert.equal(copy.getAttribute('font-size'), '20')
+    undoMgr.undo()
+    assert.equal(copy.getAttribute('font-size'), '10')
+    undoMgr.undo()
+    assert.deepEqual([...parent.children], [below, copy])
+  })
+
+  it('Test UndoManager.replaceElement() with changed children', function () {
+    const createLine = () => document.createElementNS('http://www.w3.org/2000/svg', 'tspan')
+    const text = document.createElementNS('http://www.w3.org/2000/svg', 'text')
+    const line = createLine()
+    text.append(createLine(), line)
+    const undoMgr = new history.UndoManager()
+    line.setAttribute('fill', 'red')
+    undoMgr.addCommandToHistory(new history.ChangeElementCommand(line, { fill: null }))
+
+    undoMgr.beginUndoableChange('fill', [text, line])
+    line.setAttribute('fill', 'blue')
+    const copy = text.cloneNode(true)
+    undoMgr.replaceElement(text, copy)
+    undoMgr.addCommandToHistory(undoMgr.finishUndoableChange())
+
+    undoMgr.undo()
+    assert.equal(copy.lastChild.getAttribute('fill'), 'red')
+    undoMgr.undo()
+    assert.equal(copy.lastChild.hasAttribute('fill'), false)
+    assert.equal(copy.firstChild.hasAttribute('fill'), false)
+    undoMgr.redo()
+    assert.equal(copy.lastChild.getAttribute('fill'), 'red')
+  })
+
   it('Test BatchCommand getText()', function () {
     const batch = new history.BatchCommand('my test batch')
     assert.equal(batch.getText(), 'my test batch')

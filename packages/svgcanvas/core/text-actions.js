@@ -447,6 +447,7 @@ class TextActions {
   /**
    * Adds everything typed in this edit to the undo history, as one step.
    * Call it before an undo or redo, so these see the edit.
+   * @fires module:svgcanvas.SvgCanvas#event:changed
    * @returns {void}
    */
   recordEdit () {
@@ -454,6 +455,7 @@ class TextActions {
     this.#oldText = null
     if (oldText !== null && getTextValue(this.#curtext) !== oldText) {
       svgCanvas.addCommandToHistory(new ChangeElementCommand(this.#curtext, { '#text': oldText }))
+      svgCanvas.call('changed', [this.#curtext])
     }
   }
 
@@ -563,7 +565,6 @@ class TextActions {
    * @returns {void}
    */
   toSelectMode (selectElem) {
-    svgCanvas.setCurrentMode('select')
     clearInterval(this.#blinker)
     this.#blinker = null
     if (this.#selblock) {
@@ -581,6 +582,9 @@ class TextActions {
     } else {
       this.recordEdit()
     }
+    // Only now: in select mode, the change would press the select tool, also
+    // when the edit ends because another tool was picked.
+    svgCanvas.setCurrentMode('select')
 
     if (selectElem) {
       svgCanvas.clearSelection()
