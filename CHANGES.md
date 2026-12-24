@@ -5,6 +5,7 @@
 - Fix: undo and redo restore the document size and the layer list in the built editor.
 - Fix: flipping an image works again, and a mirrored image stays mirrored when it is moved.
 - Fix: converting a shape to a path keeps its opacity, class, title and other styles, and the rounded corners of a rectangle.
+- Fix: converting a dashed circle, ellipse or rounded rectangle to a path keeps its dashes in place.
 - Feature: press Enter while editing text to start a new line (#1062).
 - Fix: undo and redo text edits, one step for each time a text is edited.
 - Fix: warn about unsaved changes after a text was edited.
