@@ -58,6 +58,8 @@ export default {
     line_x2: 'Muuta Linen päättyy x koordinoida',
     line_y1: 'Muuta Linen alkaa y-koordinaatti',
     line_y2: 'Muuta Linen päättyy y koordinoida',
+    width: 'Change width',
+    height: 'Change height',
     rect_height: 'Muuta suorakaiteen korkeus',
     rect_width: 'Muuta suorakaiteen leveys',
     corner_radius: 'Muuta suorakaide Corner Säde',
@@ -194,6 +196,7 @@ export default {
     square_rect_tool: 'Square/Rect Tool',
     remember_this_choice: 'Remember this choice?',
     remember_this_choice_title: 'If you choose to opt out of storage while remembering this choice, the URL will change so as to avoid asking again.',
+    keep_ratio: 'Keep proportions',
     flip_horizontal: 'Käännä vaakatasossa',
     flip_vertical: 'Käännä pystysuunnassa'
   },

@@ -58,6 +58,8 @@ export default {
     line_x2: 'Изменить горизонтальный координат X конечной точки линии',
     line_y1: 'Изменить вертикальный координат Y начальной точки линии',
     line_y2: 'Изменить вертикальный координат Y конечной точки линии',
+    width: 'Change width',
+    height: 'Change height',
     rect_height: 'Изменениe высоту прямоугольника',
     rect_width: 'Измененить ширину прямоугольника',
     corner_radius: 'Радиус закругленности угла',
@@ -197,6 +199,7 @@ export default {
     square_rect_tool: 'Квадрат/Прямоугольник',
     remember_this_choice: 'Запомнить выбор?',
     remember_this_choice_title: 'If you choose to opt out of storage while remembering this choice, the URL will change so as to avoid asking again.',
+    keep_ratio: 'Keep proportions',
     flip_horizontal: 'Перевернуть по горизонтали',
     flip_vertical: 'Перевернуть вертикально',
     delete: 'Удалить'

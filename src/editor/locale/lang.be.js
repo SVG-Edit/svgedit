@@ -58,6 +58,8 @@ export default {
     line_x2: 'Змяненне за перыяд, скончыўся лінія каардынаты х',
     line_y1: 'Змены лінія пачынае Y каардынаты',
     line_y2: 'Змяненне за перыяд, скончыўся лінія Y каардынаты',
+    width: 'Change width',
+    height: 'Change height',
     rect_height: 'Змены прастакутнік вышынёй',
     rect_width: 'Змяненне шырыні прамавугольніка',
     corner_radius: 'Змены прастакутнік Corner Radius',
@@ -194,6 +196,7 @@ export default {
     square_rect_tool: 'Square/Rect Tool',
     remember_this_choice: 'Remember this choice?',
     remember_this_choice_title: 'If you choose to opt out of storage while remembering this choice, the URL will change so as to avoid asking again.',
+    keep_ratio: 'Keep proportions',
     flip_horizontal: 'Перавярнуць па гарызанталі',
     flip_vertical: 'Перавярнуць вертыкальна'
   },

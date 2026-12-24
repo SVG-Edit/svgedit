@@ -58,6 +58,8 @@ export default {
     line_x2: 'Zmeniť koncovú súradnicu X čiary',
     line_y1: 'Zmeniť počiatočnú súradnicu Y čiary',
     line_y2: 'Zmeniť koncovú súradnicu Y čiary',
+    width: 'Change width',
+    height: 'Change height',
     rect_height: 'Zmena výšku obdĺžnika',
     rect_width: 'Zmeniť šírku obdĺžnika',
     corner_radius: 'Zmeniť zaoblenie rohov obdĺžnika',
@@ -197,6 +199,7 @@ export default {
     square_rect_tool: 'Square/Rect Tool',
     remember_this_choice: 'Remember this choice?',
     remember_this_choice_title: 'If you choose to opt out of storage while remembering this choice, the URL will change so as to avoid asking again.',
+    keep_ratio: 'Keep proportions',
     flip_horizontal: 'Prevrátiť vodorovne',
     flip_vertical: 'Prevrátiť vertikálne'
   },

@@ -58,6 +58,8 @@ export default {
     line_x2: '‫تغییر مختصات x پایان خط‬',
     line_y1: '‫تغییر مختصات y آغاز خط‬',
     line_y2: '‫تغییر مختصات y پایان خط‬',
+    width: 'Change width',
+    height: 'Change height',
     rect_height: '‫تغییر ارتفاع مستطیل‬',
     rect_width: '‫تغییر عرض مستطیل‬',
     corner_radius: '‫شعاع گوشه:‬',
@@ -197,6 +199,7 @@ export default {
     square_rect_tool: 'Square/Rect Tool',
     remember_this_choice: 'Remember this choice?',
     remember_this_choice_title: 'If you choose to opt out of storage while remembering this choice, the URL will change so as to avoid asking again.',
+    keep_ratio: 'Keep proportions',
     flip_horizontal: 'به صورت افقی ورق بزنید',
     flip_vertical: 'چرخش عمودی'
   },

@@ -58,6 +58,8 @@ export default {
     line_x2: 'Canviar la línia d&#39;hores de coordenada x',
     line_y1: 'Canviar la línia de partida i de coordinar',
     line_y2: 'Canviar la línia d&#39;hores de coordenada',
+    width: 'Change width',
+    height: 'Change height',
     rect_height: 'Rectangle d&#39;alçada Canvi',
     rect_width: 'Ample rectangle Canvi',
     corner_radius: 'Canviar Rectangle Corner Radius',
@@ -197,6 +199,7 @@ export default {
     square_rect_tool: 'Square/Rect Tool',
     remember_this_choice: 'Remember this choice?',
     remember_this_choice_title: 'If you choose to opt out of storage while remembering this choice, the URL will change so as to avoid asking again.',
+    keep_ratio: 'Keep proportions',
     flip_horizontal: 'Gira horitzontalment',
     flip_vertical: 'Gira verticalment'
   },
