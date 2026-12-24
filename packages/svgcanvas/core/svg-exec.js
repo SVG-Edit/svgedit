@@ -279,6 +279,7 @@ const createSvgToString = canvas => (elem, indent) => {
       for (let i = 0; i < attrs.length; i++) {
         const attr = attrs[i]
         let attrVal = toXml(attr.value)
+        const isDataAttr = /^data-/i.test(attr.localName)
         // remove bogus attributes added by Gecko
         if (mozAttrs.includes(attr.localName)) {
           continue
@@ -304,9 +305,9 @@ const createSvgToString = canvas => (elem, indent) => {
             attrVal = canvas.pathActions.convertPath(elem, true, digits)
           }
           // Rounding opacity like a coordinate can turn a visible shape transparent.
-          if (!opacityAttributes.has(attr.localName) && !isNaN(attrVal) && !isNaN(parseFloat(attrVal))) {
+          if (!isDataAttr && !opacityAttributes.has(attr.localName) && !isNaN(attrVal) && !isNaN(parseFloat(attrVal))) {
             attrVal = shortFloat(attrVal, digits)
-          } else if (unitRe.test(attrVal)) {
+          } else if (!isDataAttr && unitRe.test(attrVal)) {
             attrVal = shortFloat(attrVal, digits) + unit
           }
 
@@ -337,7 +338,7 @@ const createSvgToString = canvas => (elem, indent) => {
           }
         } else {
           // Do not skip data attribute even they are empty!
-          if ((/^data[-]/i).test(attr.localName)) {
+          if (isDataAttr) {
             // map various namespaces to our fixed namespace prefixes
             // (the default xmlns attribute itself does not get a prefix)
             if (
