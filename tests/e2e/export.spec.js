@@ -35,6 +35,40 @@ test.describe('Export', () => {
     expect(colors).toEqual([[0, 0, 255, 255], [255, 0, 0, 255]])
   })
 
+  test('raster export puts formats without transparency on a white background', async ({ page }) => {
+    const pixels = await page.evaluate(async () => {
+      const canvas = window.svgEditor.svgCanvas
+      canvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="80" height="60">
+        <rect x="20" y="10" width="20" height="40"/>
+        <rect x="40" y="10" width="20" height="40" opacity="0.5"/>
+      </svg>`)
+      const result = {}
+      for (const type of ['PNG', 'WEBP', 'JPEG', 'BMP']) {
+        const { datauri, bloburl } = await canvas.rasterExport(type, 1, '', { avoidEvent: true })
+        URL.revokeObjectURL(bloburl)
+        const image = new Image()
+        image.src = datauri
+        await image.decode()
+        const ctx = document.createElement('canvas').getContext('2d')
+        ctx.drawImage(image, 0, 0)
+        // Outside the shapes, on the opaque one and on the half transparent one
+        result[type] = [5, 30, 50].map(x => Array.from(ctx.getImageData(x, 30, 1, 1).data))
+      }
+      return result
+    })
+    const clear = [0, 0, 0, 0]
+    const white = [255, 255, 255, 255]
+    const black = [0, 0, 0, 255]
+    for (const type of ['PNG', 'WEBP']) {
+      expect(pixels[type].slice(0, 2)).toEqual([clear, black])
+      expect(pixels[type][2][3]).toBeCloseTo(128, -1)
+    }
+    for (const type of ['JPEG', 'BMP']) {
+      expect(pixels[type].slice(0, 2)).toEqual([white, black])
+      expect(pixels[type][2][0]).toBeCloseTo(128, -1)
+    }
+  })
+
   test('export button visible in menu', async ({ page }) => {
     await openMainMenu(page)
     await expect(page.locator('#tool_export')).toBeVisible()
