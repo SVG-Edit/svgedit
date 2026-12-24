@@ -3,30 +3,35 @@ import { test, expect } from './fixtures.js'
 import { clickCanvas, openMainMenu } from './helpers.js'
 
 const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
-  <g><title>Layer 1</title><rect id="storage-test-rect" x="40" y="40" width="80" height="80" /></g>
+  <g><title>Layer 1</title><rect id="storage-test-rect" x="40" y="40" width="80" height="60" fill="#123456" /></g>
 </svg>`
 
-for (const mode of ['denied', 'full']) {
+for (const mode of ['denied', 'read denied', 'full']) {
   test(`edits, copies and downloads an SVG when storage is ${mode}`, async ({ page }) => {
     if (mode === 'full') {
       await page.addInitScript(() => {
+        document.cookie = 'svgeditstore=prefsAndContent; path=/'
         Storage.prototype.setItem = () => { throw new DOMException('Storage full', 'QuotaExceededError') }
         delete window.showOpenFilePicker
         delete window.showSaveFilePicker
       })
     } else {
-      await page.addInitScript(() => {
+      await page.addInitScript((mode) => {
         const deny = () => { throw new DOMException('Site storage is denied', 'SecurityError') }
-        Object.defineProperty(window, 'localStorage', { get: deny })
+        if (mode === 'read denied') {
+          Storage.prototype.getItem = deny
+        } else {
+          Object.defineProperty(window, 'localStorage', { get: deny })
+        }
         Object.defineProperty(window, 'sessionStorage', { get: deny })
         Object.defineProperty(document, 'cookie', { get: deny, set: deny })
         delete window.showOpenFilePicker
         delete window.showSaveFilePicker
-      })
+      }, mode)
     }
     const errors = []
     page.on('pageerror', error => errors.push(error.message))
-    await page.goto('/index.html?storagePrompt=' + (mode === 'denied'))
+    await page.goto('/index.html?storagePrompt=' + (mode !== 'full'))
 
     await expect(page.locator('#svgroot')).toBeVisible()
     await expect(page.locator('se-storage-dialog[dialog="open"]')).toHaveCount(0)
@@ -42,11 +47,26 @@ for (const mode of ['denied', 'full']) {
     await page.locator('#cmenu_canvas a[href="#paste"]').click()
     await expect(page.locator('#svgcontent rect')).toHaveCount(2)
 
+    const pasted = page.locator('#svgcontent rect:not(#storage-test-rect)')
+    await expect(pasted).toHaveAttribute('width', '80')
+    await expect(pasted).toHaveAttribute('height', '60')
+    await expect(pasted).toHaveAttribute('fill', '#123456')
+    const pastedId = await pasted.getAttribute('id')
+    expect(pastedId).toBeTruthy()
+
     await openMainMenu(page)
     const downloading = page.waitForEvent('download')
     await page.locator('#tool_save_as').click()
     const download = await downloading
-    expect(await readFile(await download.path(), 'utf8')).toContain('id="storage-test-rect"')
+    const source = await readFile(await download.path(), 'utf8')
+    const ids = await page.evaluate(source => {
+      const doc = new DOMParser().parseFromString(source, 'image/svg+xml')
+      return Array.from(doc.querySelectorAll('rect'), rect => rect.id)
+    }, source)
+    expect(ids.sort()).toEqual(['storage-test-rect', pastedId].sort())
+    if (mode === 'full') {
+      await page.evaluate(() => window.dispatchEvent(new Event('beforeunload')))
+    }
     expect(errors).toEqual([])
   })
 }

@@ -62,7 +62,10 @@ class EditorStartup {
   async init () {
     try {
       if ('localStorage' in window) {
-        this.storage = window.localStorage
+        const storage = window.localStorage
+        // Some browsers expose the object but deny reads.
+        storage.getItem('svg-edit-lang')
+        this.storage = storage
       }
     } catch (error) {
       if (error.name !== 'SecurityError') throw error
