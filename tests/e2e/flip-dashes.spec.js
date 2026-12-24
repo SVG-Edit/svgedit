@@ -47,6 +47,8 @@ test.describe('flip a shape with a dashed outline', () => {
     test(`mirrors the dashes of a ${name}`, async ({ page }) => {
       await open(page, shape)
       const before = await picture(page)
+      const flipped = await picture(page, mirrorX)
+      expect(changedPixels(flipped, before)).toBeGreaterThan(500)
       for (const [button, matrix] of [['#tool_flip_h', mirrorX], ['#tool_flip_v', mirrorY]]) {
         const mirrored = await picture(page, matrix)
         await page.evaluate(() => window.svgEditor.svgCanvas.selectOnly([document.getElementById('shape')], true))
@@ -59,7 +61,7 @@ test.describe('flip a shape with a dashed outline', () => {
       for (let i = 0; i < 4; i++) await page.locator('#tool_undo').click()
       expect(changedPixels(await picture(page), before)).toBe(0)
       await page.locator('#tool_redo').click()
-      expect(changedPixels(await picture(page), before)).toBeGreaterThan(500)
+      expect(changedPixels(await picture(page), flipped)).toBeLessThan(60)
     })
   }
 
