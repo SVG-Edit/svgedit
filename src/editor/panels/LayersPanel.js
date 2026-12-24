@@ -109,9 +109,10 @@ class LayersPanel {
     const parent = group || drawing.getCurrentLayer()
     const list = $id('objectlist')
     this.objects = []
-    let visible = parent && drawing.getLayerVisibility(drawing.getCurrentLayerName())
-    for (let node = parent; visible && node !== canvas.getSvgContent(); node = node.parentElement) {
-      visible = node && getComputedStyle(node).display !== 'none'
+    const root = canvas.getSvgContent()
+    let visible = root.contains(parent) && drawing.getLayerVisibility(drawing.getCurrentLayerName())
+    for (let node = parent; visible && node !== root; node = node.parentElement) {
+      visible = getComputedStyle(node).display !== 'none'
     }
     if (visible) {
       this.objects = canvas.getVisibleElements(parent).filter(el => {
