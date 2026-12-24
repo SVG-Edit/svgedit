@@ -31,7 +31,8 @@ test.describe('unlink a use of a shape', () => {
     await expectUnlinked()
 
     await page.locator('#tool_undo').click()
-    await expect(page.locator('#instance')).toHaveCount(1)
+    await expect(page.locator('#instance')).toHaveAttribute('href', '#shape')
+    await expect(page.locator('#instance')).toBeVisible()
     await expect(shapes).toHaveCount(1)
 
     await page.locator('#tool_redo').click()
