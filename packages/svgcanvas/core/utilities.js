@@ -712,7 +712,7 @@ export const getPathDFromElement = (elem) => {
       num = 4 - num // Why? Because!
 
       d =
-        !rx && !ry // Regular rect
+        !rx || !ry // Square corners, also when only one radius is set to 0
           ? getPathDFromSegments([
             ['M', [x, y]],
             ['L', [x + w, y]],

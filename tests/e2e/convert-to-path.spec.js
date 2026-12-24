@@ -38,7 +38,8 @@ test.describe('Convert to path', () => {
   for (const [name, shape] of Object.entries({
     circle: '<circle id="shape" cx="150" cy="120" r="40"',
     ellipse: '<ellipse id="shape" cx="150" cy="120" rx="50" ry="30"',
-    'rounded rectangle': '<rect id="shape" x="100" y="80" width="90" height="60" rx="20" ry="10"'
+    'rounded rectangle': '<rect id="shape" x="100" y="80" width="90" height="60" rx="20" ry="10"',
+    'rectangle with one radius of 0': '<rect id="shape" x="100" y="80" width="90" height="60" rx="20" ry="0"'
   })) {
     test(`keeps the dashes of a ${name} in place`, async ({ page }) => {
       await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
@@ -54,7 +55,7 @@ test.describe('Convert to path', () => {
       const before = await outline()
       await page.locator('#shape').click()
       await page.locator('#tool_topath').click()
-      await expect(page.locator('path#shape')).toHaveCount(1)
+      await expect(page.locator('path#shape')).toHaveAttribute('stroke-dasharray', '20,9')
 
       const after = await outline()
       before.forEach(([x, y], i) => {
