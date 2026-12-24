@@ -1385,7 +1385,8 @@ export const cleanupElement = element => {
 
 /**
  * Remove the default attributes that the editor gave to a new shape, except
- * those that differ from what the shape would inherit.
+ * those that differ from what the shape would inherit. It keeps `stroke="none"`,
+ * so that the shape doesn't get an outline in another group.
  * @function module:utilities.cleanupNewElement
  * @param {Element} element - DOM element to clean up
  * @returns {void}
@@ -1395,7 +1396,6 @@ export const cleanupNewElement = element => {
   const inherited = element.parentElement && window.getComputedStyle(element.parentElement)
   const defaults = Object.entries({
     'fill-opacity': '1',
-    stroke: 'none',
     'stroke-dasharray': 'none',
     'stroke-linejoin': 'miter',
     'stroke-linecap': 'butt',

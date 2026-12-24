@@ -93,29 +93,47 @@ test('ungrouping after a save keeps a shape without an outline', async ({ page }
   await expect(page.locator('#shape')).toHaveCSS('stroke', 'none')
 })
 
-test('a new shape has no default attributes, except where its group has other values', async ({ page }) => {
-  await setSvgSource(page, wrap('<g id="group" stroke="blue" stroke-width="12" stroke-linecap="round"><rect id="shape" x="60" y="60" width="60" height="60"/></g>'))
-  const draw = async (x, y) => {
-    await page.evaluate(() => {
-      const { svgCanvas } = window.svgEditor
-      svgCanvas.setMode('rect')
-      svgCanvas.setCurShape('stroke', 'none')
-      svgCanvas.setCurShape('stroke_width', 1)
-    })
-    const box = await page.locator('#canvasBackground > rect').boundingBox()
-    await page.mouse.move(box.x + x, box.y + y)
-    await page.mouse.down()
-    await page.mouse.move(box.x + x + 50, box.y + y + 40)
-    await page.mouse.up()
-  }
-  await draw(200, 200)
+const lined = '<g id="group" stroke="blue" stroke-width="12" stroke-linecap="round"><rect id="shape" x="60" y="60" width="60" height="60"/></g>'
+const draw = async (page, x, y) => {
+  await page.evaluate(() => {
+    const { svgCanvas } = window.svgEditor
+    svgCanvas.setMode('rect')
+    svgCanvas.setCurShape('stroke', 'none')
+    svgCanvas.setCurShape('stroke_width', 1)
+  })
+  const box = await page.locator('#canvasBackground > rect').boundingBox()
+  await page.mouse.move(box.x + x, box.y + y)
+  await page.mouse.down()
+  await page.mouse.move(box.x + x + 50, box.y + y + 40)
+  await page.mouse.up()
+}
+
+test('a new shape without an outline keeps that when pasted into a group with one', async ({ page }) => {
+  await setSvgSource(page, wrap(lined))
+  await draw(page, 200, 200)
+  await page.evaluate(() => {
+    const { svgCanvas } = window.svgEditor
+    svgCanvas.selectOnly([document.querySelector('#svgcontent g.layer > rect')])
+    svgCanvas.copySelectedElements()
+    svgCanvas.setMode('select')
+  })
+  await page.locator('#shape').dblclick()
+  await page.evaluate(() => window.svgEditor.svgCanvas.pasteElements('in_place'))
+  const shapes = page.locator('#group > rect')
+  await expect(shapes).toHaveCount(2)
+  await expect(shapes.nth(1)).toHaveCSS('stroke', 'none')
+})
+
+test('a new shape has no other default attributes, except where its group has other values', async ({ page }) => {
+  await setSvgSource(page, wrap(lined))
+  await draw(page, 200, 200)
   const outside = page.locator('#svgcontent g.layer > rect')
   await expect(outside).toHaveCount(1)
-  expect((await outside.evaluate(elem => elem.getAttributeNames())).filter(name => /^stroke|opacity/.test(name))).toEqual([])
+  expect((await outside.evaluate(elem => elem.getAttributeNames())).filter(name => /^stroke|opacity/.test(name))).toEqual(['stroke'])
 
   await page.evaluate(() => window.svgEditor.svgCanvas.setMode('select'))
   await page.locator('#shape').dblclick()
-  await draw(200, 60)
+  await draw(page, 200, 60)
   const inside = page.locator('#group > rect').nth(1)
   await expect(inside).toHaveCSS('stroke', 'none')
   await expect(inside).toHaveCSS('stroke-width', '1px')

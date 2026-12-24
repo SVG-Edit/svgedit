@@ -448,13 +448,13 @@ describe('utilities', function () {
     expect(Object.fromEntries([...elem.attributes].map(({ name, value }) => [name, value]))).toEqual(expected)
   })
 
-  it('cleanupNewElement keeps defaults that differ from the group', () => {
+  it('cleanupNewElement keeps a missing outline and the defaults that differ from the group', () => {
     const elem = mockCreateSVGElement({
       element: 'rect',
       attr: { stroke: 'none', 'stroke-width': '1', 'stroke-linecap': 'butt', 'fill-opacity': '1', opacity: '1' }
     })
     svgroot.append(elem)
-    const style = { stroke: 'rgb(0, 0, 255)', 'stroke-width': '1px', 'stroke-linecap': 'butt', 'fill-opacity': '0.5' }
+    const style = { stroke: 'none', 'stroke-width': '1px', 'stroke-linecap': 'butt', 'fill-opacity': '0.5' }
     const spy = vi.spyOn(window, 'getComputedStyle').mockReturnValue({ getPropertyValue: name => style[name] ?? '' })
     utilities.cleanupNewElement(elem)
     spy.mockRestore()
