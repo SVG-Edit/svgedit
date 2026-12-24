@@ -43,6 +43,9 @@ test.describe('move a clipped or masked shape', () => {
   const shapes = {
     'a rectangle with a clip path': '<rect id="shape" x="60" y="60" width="100" height="60" clip-path="url(#clip)"/>',
     'a clip path in the style attribute': '<rect id="shape" x="60" y="60" width="100" height="60" style="clip-path:url(#clip)"/>',
+    'a clip path from a style sheet': '<style>#shape { clip-path: url(#clip) }</style><rect id="shape" x="60" y="60" width="100" height="60"/>',
+    'a rectangle with a mask from a style sheet': '<style>#shape { mask: url(#mask) }</style><rect id="shape" x="60" y="60" width="100" height="60"/>',
+    'a clip path in a group': '<g><rect id="shape" x="60" y="60" width="100" height="60" clip-path="url(#clip)"/></g>',
     'a rotated polygon with a clip path': '<polygon id="shape" points="60,60 160,60 160,120 60,120" transform="rotate(20 110 90)" clip-path="url(#clip)"/>',
     'a path with a mask': '<path id="shape" d="M60 60h100v60h-100z" mask="url(#mask)"/>'
   }

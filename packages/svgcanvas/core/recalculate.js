@@ -127,9 +127,10 @@ const normalizeRetainedTransformList = (selected, tlist, svgroot) => {
 
 // A clip path and a mask are drawn in the coordinates of the element. They
 // follow its transform, but not a change of its own coordinates.
-const isClippedOrMasked = elem => ['clip-path', 'mask'].some(name =>
-  /url\(/i.test(elem.style?.getPropertyValue(name) || elem.getAttribute(name) || '')
-)
+const isClippedOrMasked = elem => {
+  const { clipPath, maskImage } = getComputedStyle(elem)
+  return [clipPath, maskImage].some(value => value && value !== 'none')
+}
 
 const bakeTransformsIntoAttributes = (selected, changes, tlist, svgroot) => {
   if (!tlist?.numberOfItems) return false
