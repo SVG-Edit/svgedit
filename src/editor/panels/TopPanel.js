@@ -65,6 +65,15 @@ class TopPanel {
   }
 
   /**
+   * A link inside a link is not valid, so these elements cannot get a new one.
+   * @param {Element} elem
+   * @returns {boolean} Whether the element is, is inside or contains a link
+   */
+  hasLink (elem) {
+    return Boolean(elem.closest('a') || elem.querySelector('a'))
+  }
+
+  /**
    * @type {module}
    */
   get selectedElement () {
@@ -352,14 +361,14 @@ class TopPanel {
       if (tagName === 'a') {
         link = elem
         this.displayTool('g_panel')
+        this.displayTool('a_panel')
       }
       if (elem.parentNode?.tagName === 'a' && elem.parentNode.children.length === 1) {
         this.displayTool('a_panel')
         link = elem.parentNode
       }
 
-      // A link inside a link is not valid, so offer to make one only outside
-      this.toggleButton('tool_make_link', !link)
+      this.toggleButton('tool_make_link', !this.hasLink(elem))
       if (link) {
         $id('link_url').value = this.editor.svgCanvas.getHref(link) ?? ''
       }
@@ -445,6 +454,7 @@ class TopPanel {
       }
 
       this.displayTool('multiselected_panel')
+      this.toggleButton('tool_make_link_multi', !selElems.some(this.hasLink))
       menuItems.setAttribute('enablemenuitems', '#group')
       menuItems.setAttribute('disablemenuitems', '#ungroup')
     } else {

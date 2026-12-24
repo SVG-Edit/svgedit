@@ -46,6 +46,39 @@ test.describe('buttons that apply to the selection', () => {
     await expect(page.locator('#svgcontent a[href="https://example.com/new"] > rect')).toHaveCount(2)
   })
 
+  test('no new link around, inside or together with a link', async ({ page }) => {
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+      <g class="layer"><title>Layer 1</title>
+        <rect id="plain" x="20" y="20" width="60" height="40" fill="teal"/>
+        <g id="around"><a href="https://example.com/a"><rect id="deep" x="20" y="120" width="60" height="40" fill="red"/></a></g>
+        <a id="pair" href="https://example.com/b"><rect id="one" x="120" y="120" width="60" height="40" fill="blue"/><rect id="two" x="200" y="120" width="60" height="40" fill="blue"/></a>
+      </g>
+    </svg>`)
+    const select = (...ids) => page.evaluate(ids => {
+      window.svgEditor.svgCanvas.selectOnly(ids.map(id => document.getElementById(id)), true)
+    }, ids)
+    for (const id of ['around', 'deep', 'pair', 'one']) {
+      await select('plain')
+      await expect(page.locator('#tool_make_link')).toBeVisible()
+      await select(id)
+      await expect(page.locator('#tool_make_link')).toBeHidden()
+    }
+    await select('plain', 'around')
+    await expect(page.locator('#tool_delete_multi')).toBeVisible()
+    await expect(page.locator('#tool_make_link_multi')).toBeHidden()
+  })
+
+  test('change the address of a link around several shapes', async ({ page }) => {
+    await page.locator('#plain').click()
+    await page.locator('#other').click({ modifiers: ['Shift'] })
+    await page.locator('#tool_make_link_multi').click()
+    await expect(page.locator('#link_url')).toBeVisible()
+    await expect(page.locator('#link_url')).toHaveValue('https://example.com/new')
+    await page.locator('#link_url').fill('https://example.com/newer')
+    await page.locator('#link_url').press('Tab')
+    await expect(page.locator('#svgcontent a[href="https://example.com/newer"] > rect')).toHaveCount(2)
+  })
+
   test('convert to a path and reorient', async ({ page }) => {
     await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
       <g class="layer"><title>Layer 1</title>
