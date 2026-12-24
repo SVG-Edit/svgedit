@@ -1446,7 +1446,11 @@ const convertToGroup = (elem, batchCmd) => {
       // The transform of a gradient is paint, not a redundant transform on the geometry
       if (/^(linear|radial)Gradient$/.test(n.localName)) return
       try {
-        recalculateDimensions(n)
+        withStartTransform(
+          svgCanvas,
+          needsScale(n) ? n.getAttribute('transform') : svgCanvas.getStartTransform(),
+          () => recalculateDimensions(n)
+        )
       } catch (e) {
         error('Error recalculating dimensions', e, 'selected-elem')
       }
