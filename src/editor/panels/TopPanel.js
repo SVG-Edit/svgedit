@@ -55,6 +55,16 @@ class TopPanel {
   }
 
   /**
+   * Shows or hides a single button. The other methods look for a class name.
+   * @param {string} id
+   * @param {boolean} shown
+   * @returns {void}
+   */
+  toggleButton (id, shown) {
+    $id(id).style.display = shown ? '' : 'none'
+  }
+
+  /**
    * @type {module}
    */
   get selectedElement () {
@@ -290,17 +300,9 @@ class TopPanel {
           this.displayTool('xy_panel')
         }
 
-        // Elements in this array cannot be converted to a path
-        if (['image', 'text', 'path', 'g', 'use'].includes(elname)) {
-          this.hideTool('tool_topath')
-        } else {
-          this.displayTool('tool_topath')
-        }
-        if (elname === 'path') {
-          this.displayTool('tool_reorient')
-        } else {
-          this.hideTool('tool_reorient')
-        }
+        // Only these shapes can be converted to a path
+        this.toggleButton('tool_topath', ['circle', 'ellipse', 'line', 'polygon', 'polyline', 'rect'].includes(elname))
+        this.toggleButton('tool_reorient', elname === 'path')
         $id('tool_reorient').disabled = angle === 0
       } else {
         const point = this.path.getNodePoint()
@@ -346,24 +348,20 @@ class TopPanel {
 
       const { tagName } = elem
 
-      let linkHref = null
+      let link = null
       if (tagName === 'a') {
-        linkHref = this.editor.svgCanvas.getHref(elem)
+        link = elem
         this.displayTool('g_panel')
       }
       if (elem.parentNode?.tagName === 'a' && elem.parentNode.children.length === 1) {
         this.displayTool('a_panel')
-        linkHref = this.editor.svgCanvas.getHref(elem.parentNode)
+        link = elem.parentNode
       }
 
-      // Hide/show the make_link buttons
-      if (linkHref) {
-        this.displayTool('tool_make_link')
-        this.displayTool('tool_make_link_multi')
-        $id('link_url').value = linkHref
-      } else {
-        this.hideTool('tool_make_link')
-        this.hideTool('tool_make_link_multi')
+      // A link inside a link is not valid, so offer to make one only outside
+      this.toggleButton('tool_make_link', !link)
+      if (link) {
+        $id('link_url').value = this.editor.svgCanvas.getHref(link) ?? ''
       }
 
       if (panels[tagName]) {
