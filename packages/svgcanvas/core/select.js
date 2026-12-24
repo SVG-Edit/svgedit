@@ -7,7 +7,7 @@
  */
 
 import { isWebkit } from '../common/browser.js'
-import { getRotationAngle, getBBox, getStrokedBBox } from './utilities.js'
+import { getRotationAngle, getBBox, getStrokedBBox, getStrokeOffset } from './utilities.js'
 import { transformListToTransform, transformBox, transformPoint, matrixMultiply, getTransformList } from './math.js'
 import { warn } from '../common/logger.js'
 
@@ -137,16 +137,8 @@ export class Selector {
     const selectedBox = this.selectorRect
     const selected = this.selectedElement
     const zoom = svgCanvas.getZoom()
-    let offset = 1 / zoom
-    const sw = selected.getAttribute('stroke-width')
-    if (selected.getAttribute('stroke') !== 'none' && !isNaN(sw)) {
-      offset += (sw / 2)
-    }
-
     const { tagName } = selected
-    if (tagName === 'text') {
-      offset += 2 / zoom
-    }
+    const margin = tagName === 'text' ? 3 : 1
 
     // find the transformations applied to the parent of the selected element
     let parentTransformationMatrix = null
@@ -199,23 +191,26 @@ export class Selector {
       // we need to handle temporary transforms too
       // if skewed, get its transformed box, then find its axis-aligned bbox
 
-      // *
-      offset *= zoom
+      const angle = getRotationAngle(selected)
+      const rot = angle ? svgCanvas.getSvgRoot().createSVGTransform() : null
+      rot?.setRotate(-angle, 0, 0)
+      // The frame is drawn along the sides of a rotated shape
+      const stroke = getStrokeOffset(selected, rot ? matrixMultiply(rot.matrix, m) : m)
+      const offsetX = margin + stroke.x * zoom
+      const offsetY = margin + stroke.y * zoom
 
       const nbox = transformBox(l * zoom, t * zoom, w * zoom, h * zoom, m)
       const { aabox } = nbox
-      let nbax = aabox.x - offset
-      let nbay = aabox.y - offset
-      let nbaw = aabox.width + (offset * 2)
-      let nbah = aabox.height + (offset * 2)
+      let nbax = aabox.x - offsetX
+      let nbay = aabox.y - offsetY
+      let nbaw = aabox.width + (offsetX * 2)
+      let nbah = aabox.height + (offsetY * 2)
 
       // now if the shape is rotated, un-rotate it
       const cx = nbax + nbaw / 2
       const cy = nbay + nbah / 2
 
-      const angle = getRotationAngle(selected)
       if (angle) {
-        const rot = svgCanvas.getSvgRoot().createSVGTransform()
         rot.setRotate(-angle, cx, cy)
         const rotm = rot.matrix
         nbox.tl = transformPoint(nbox.tl.x, nbox.tl.y, rotm)
@@ -232,10 +227,10 @@ export class Selector {
 
         const { min, max } = Math
 
-        minx = min(minx, min(nbox.tr.x, min(nbox.bl.x, nbox.br.x))) - offset
-        miny = min(miny, min(nbox.tr.y, min(nbox.bl.y, nbox.br.y))) - offset
-        maxx = max(maxx, max(nbox.tr.x, max(nbox.bl.x, nbox.br.x))) + offset
-        maxy = max(maxy, max(nbox.tr.y, max(nbox.bl.y, nbox.br.y))) + offset
+        minx = min(minx, min(nbox.tr.x, min(nbox.bl.x, nbox.br.x))) - offsetX
+        miny = min(miny, min(nbox.tr.y, min(nbox.bl.y, nbox.br.y))) - offsetY
+        maxx = max(maxx, max(nbox.tr.x, max(nbox.bl.x, nbox.br.x))) + offsetX
+        maxy = max(maxy, max(nbox.tr.y, max(nbox.bl.y, nbox.br.y))) + offsetY
 
         nbax = minx
         nbay = miny

@@ -1064,17 +1064,19 @@ export const getBBoxWithTransform = (
 }
 
 /**
- * How far the outline of an element reaches past its shape. A transform on the
- * element scales the outline too.
+ * How far the outline of an element reaches past its shape. A transform scales
+ * the outline too.
+ * @function module:utilities.getStrokeOffset
  * @param {Element} elem
+ * @param {SVGMatrix} [matrix] - The transform the element is drawn with. Its own by default
  * @returns {{x: Float, y: Float}}
  * @todo This is problematic with large stroke-width and, for example, a single
  * horizontal line. The calculated BBox extends way beyond left and right sides.
  */
-const getStrokeOffsetForBBox = elem => {
+export const getStrokeOffset = (elem, matrix = transformListToTransform(getTransformList(elem)).matrix) => {
   const sw = elem.getAttribute('stroke-width')
   if (isNaN(sw) || elem.getAttribute('stroke') === 'none') return { x: 0, y: 0 }
-  const { a, b, c, d } = transformListToTransform(getTransformList(elem)).matrix
+  const { a, b, c, d } = matrix
   return { x: sw / 2 * Math.hypot(a, c), y: sw / 2 * Math.hypot(b, d) }
 }
 
@@ -1126,7 +1128,7 @@ export const getStrokedBBox = (elems, addSVGElementsFromJson, pathActions, digit
 
   // If only one elem, don't call the potentially slow getBBoxWithTransform method again.
   if (elems.length === 1) {
-    const offset = getStrokeOffsetForBBox(elems[0])
+    const offset = getStrokeOffset(elems[0])
     minX -= offset.x
     minY -= offset.y
     maxX += offset.x
@@ -1139,7 +1141,7 @@ export const getStrokedBBox = (elems, addSVGElementsFromJson, pathActions, digit
         pathActions
       )
       if (curBb) {
-        const offset = getStrokeOffsetForBBox(elem)
+        const offset = getStrokeOffset(elem)
         minX = Math.min(minX, curBb.x - offset.x)
         minY = Math.min(minY, curBb.y - offset.y)
         // TODO: The old code had this test for max, but not min. I suspect this test should be for both min and max

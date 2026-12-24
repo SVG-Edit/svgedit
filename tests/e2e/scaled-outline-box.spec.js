@@ -31,6 +31,27 @@ test.describe('The box around an outline', () => {
     })
   }
 
+  const frames = {
+    ...shapes,
+    'a scale and a rotation': '<rect id="shape" x="50" y="50" width="60" height="40" fill="none" stroke="red" stroke-width="4" transform="rotate(30 240 210) scale(3)"/>',
+    'a scale on its group': '<g transform="scale(3)"><rect id="shape" x="50" y="50" width="60" height="40" fill="none" stroke="red" stroke-width="4"/></g>'
+  }
+  for (const [name, markup] of Object.entries(frames)) {
+    test(`draws the selection frame around a shape with ${name}`, async ({ page }) => {
+      await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg"><g class="layer"><title>Layer 1</title>${markup}</g></svg>`)
+      const frame = await page.evaluate(() => {
+        const { svgCanvas } = window.svgEditor
+        const elem = document.getElementById('shape')
+        svgCanvas.selectOnly([elem], true)
+        const { x, y, width, height } = svgCanvas.selectorManager.requestSelector(elem).selectorRect.getBBox()
+        return [x, y, width, height]
+      })
+      // The frame has a margin of 1 around the outline
+      const expected = [143, 143, 194, 134]
+      frame.forEach((value, i) => expect(value).toBeCloseTo(expected[i], 1))
+    })
+  }
+
   test('fits a rotated outline with different scales', async ({ page }) => {
     await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg"><g class="layer"><title>Layer 1</title>
       <rect id="shape" x="50" y="50" width="60" height="40" fill="none" stroke="red" stroke-width="4" transform="matrix(0 3 -2 0 400 0)"/></g></svg>`)
