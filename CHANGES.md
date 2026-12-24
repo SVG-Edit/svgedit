@@ -2,13 +2,16 @@
 
 ## Unreleased
 - Fix: ungrouping or unlinking a scaled shape keeps its outline width, dashes and rounded corners.
+- Fix: a clip path or mask moves together with its shape.
 - Fix: removing the link from an instance of a symbol keeps the instance.
 - Fix: unlinking a symbol with a `viewBox` keeps the size and place of the artwork.
+- Fix: opening a drawing or unlinking a symbol keeps the look of gradients with `gradientUnits="userSpaceOnUse"` (#283).
 - Fix: unlinking a `use` of a shape, text or group keeps the original and leaves a copy in its place.
 - Fix: unlinking a `use` keeps its opacity, filter, outline width and other styles.
 - Fix: undo and redo restore the document size and the layer list in the built editor.
 - Fix: flipping an image works again, and a mirrored image stays mirrored when it is moved.
 - Fix: converting a shape to a path keeps its opacity, class, title and other styles, and the rounded corners of a rectangle.
+- Fix: converting a dashed circle, ellipse or rounded rectangle to a path keeps its dashes in place.
 - Feature: press Enter while editing text to start a new line (#1062).
 - Fix: undo and redo text edits, one step for each time a text is edited.
 - Fix: warn about unsaved changes after a text was edited.
@@ -26,8 +29,11 @@
 - Fix: preserve percentage stroke widths on shapes in the drawing viewport during resize previews.
 - Fix: keep shared user-space linear gradients aligned when breaking a symbol link.
 - Fix: keep the focal point of a radial gradient when breaking a symbol link.
+- Fix: opening a drawing keeps hidden shapes hidden, and keeps letter spacing, underlines, small caps, text on a path and other text and outline styles.
 - Fix (connector): preview new connectors and keep them attached to their shapes during grid-snapped drags.
 - Fix: finish pending toolbar edits before a canvas click changes the selection.
+- Fix: hide the buttons to make a link, convert to a path and reorient a path when they do not apply. Making a link of a link put one inside the other.
+- Fix: show and change the address of a link around several shapes.
 - Fix: prefer href over xlink:href when opening or importing an SVG.
 - Fix: use the displayed image when both href and xlink:href are set during raster export.
 - Fix: exporting a PDF from the menu downloads the file in Firefox and Safari too. As in Chrome, `exportedPDF` handlers then get no `output`; set `customExportPDF` to keep receiving it there.
