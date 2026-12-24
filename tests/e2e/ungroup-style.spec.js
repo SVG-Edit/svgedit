@@ -38,3 +38,31 @@ test('ungrouping keeps the paint and font that shapes inherit from the group', a
   await expect(page.locator('#line')).not.toHaveAttribute('stroke')
   expect(await render()).toBe(before)
 })
+
+test('ungrouping keeps how text and edges are drawn', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+    <g class="layer"><title>Layer 1</title>
+      <g id="group" direction="rtl" shape-rendering="crispEdges" text-decoration="underline" writing-mode="vertical-rl">
+        <text id="plain" x="100" y="80" font-size="20">Plain</text>
+        <text id="lined" x="200" y="80" font-size="20" text-decoration="overline">Lined</text>
+        <circle id="dot" cx="50" cy="50" r="20"/>
+      </g>
+    </g>
+  </svg>`)
+  await page.evaluate(() => {
+    const { svgCanvas } = window.svgEditor
+    svgCanvas.selectOnly([document.getElementById('group')], true)
+    svgCanvas.ungroupSelectedElement()
+  })
+  await expect(page.locator('#group')).toHaveCount(0)
+  await expect(page.locator('#plain')).toHaveAttribute('direction', 'rtl')
+  await expect(page.locator('#plain')).toHaveAttribute('writing-mode', 'vertical-rl')
+  await expect(page.locator('#plain')).toHaveAttribute('text-decoration', 'underline')
+  await expect(page.locator('#lined')).toHaveAttribute('text-decoration', 'underline overline')
+  await expect(page.locator('#dot')).toHaveAttribute('shape-rendering', 'crispEdges')
+
+  await page.locator('#tool_undo').click()
+  await expect(page.locator('#group > #lined')).toHaveAttribute('text-decoration', 'overline')
+  await expect(page.locator('#group > #plain')).not.toHaveAttribute('text-decoration')
+})

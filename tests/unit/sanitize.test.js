@@ -352,12 +352,13 @@ describe('sanitize', function () {
     const kept = {
       rect: { 'paint-order': 'stroke', 'shape-rendering': 'crispEdges', visibility: 'hidden' },
       image: { visibility: 'hidden' },
+      foreignObject: { visibility: 'hidden' },
       use: { 'marker-mid': 'url(#dot)', 'paint-order': 'stroke', visibility: 'hidden' },
       g: { direction: 'rtl', 'font-variant': 'small-caps', 'letter-spacing': '6', 'marker-start': 'url(#dot)', visibility: 'hidden' },
       a: { 'font-size': '20', 'text-anchor': 'middle', 'text-decoration': 'underline' },
       text: { dx: '20', dy: '10', 'font-variant': 'small-caps', rotate: '30', 'writing-mode': 'vertical-rl' },
       tspan: { 'baseline-shift': 'super', 'letter-spacing': '6', 'paint-order': 'stroke', 'text-decoration': 'underline', 'word-spacing': '4' },
-      textPath: { fill: 'red', 'font-size': '20', 'font-weight': 'bold', 'letter-spacing': '6', stroke: 'blue', 'text-anchor': 'end', textLength: '60' }
+      textPath: { 'clip-path': 'url(#clip)', fill: 'red', filter: 'url(#blur)', mask: 'url(#mask)', opacity: '0.5', 'font-size': '20', 'font-weight': 'bold', 'letter-spacing': '6', stroke: 'blue', 'text-anchor': 'end', textLength: '60' }
     }
     for (const [name, attributes] of Object.entries(kept)) {
       const elem = createSvgElement(name)
@@ -385,9 +386,11 @@ describe('sanitize', function () {
   it('sanitizeSvg() removes a marker of another file from a group', function () {
     const g = createSvgElement('g')
     g.setAttribute('marker-end', 'url(https://example.com/a.svg#dot)')
+    g.setAttribute('marker-start', ' url(https://example.com/a.svg#dot)')
     svg.append(g)
 
     sanitize.sanitizeSvg(g)
     assert.equal(g.hasAttribute('marker-end'), false)
+    assert.equal(g.hasAttribute('marker-start'), false)
   })
 })

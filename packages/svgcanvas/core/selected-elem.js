@@ -947,13 +947,13 @@ const clonePushedGroupTransform = xform => {
 
 // The attributes of a group that its children inherit
 const inheritedAttributes = [
-  'clip-rule', 'color', 'dominant-baseline', 'fill', 'fill-opacity',
+  'clip-rule', 'color', 'direction', 'dominant-baseline', 'fill', 'fill-opacity',
   'fill-rule', 'font-family', 'font-size', 'font-stretch', 'font-style',
   'font-variant', 'font-weight', 'letter-spacing', 'marker-end', 'marker-mid',
-  'marker-start', 'paint-order', 'stroke', 'stroke-dasharray',
+  'marker-start', 'paint-order', 'shape-rendering', 'stroke', 'stroke-dasharray',
   'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin',
   'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'text-anchor',
-  'visibility', 'word-spacing'
+  'visibility', 'word-spacing', 'writing-mode'
 ]
 
 const isNotDrawn = elem => /^(title|desc|metadata|defs)$/.test(elem.localName)
@@ -1042,6 +1042,9 @@ const pushOpacityAndFilter = (g, batchCmd) => {
  */
 const pushInheritedStyle = (g, batchCmd) => {
   const isInherited = value => !value || /^(inherit|unset)$/i.test(value)
+  const getLines = elem => (getPresentation(elem, 'text-decoration') || '')
+    .split(/\s+/).filter(line => line !== 'none' && !isInherited(line))
+  const groupLines = getLines(g)
   const inherited = inheritedAttributes
     .map(name => [name, getPresentation(g, name)])
     .filter(([, value]) => !isInherited(value))
@@ -1058,6 +1061,16 @@ const pushInheritedStyle = (g, batchCmd) => {
       }
       oldValues[name] = elem.getAttribute(name)
       elem.setAttribute(name, value)
+    }
+    // Text is not decorated by its own lines only, but by those of the group as well
+    if (groupLines.length && ['a', 'g', 'switch', 'text', 'use'].includes(elem.localName)) {
+      const lines = [...new Set([...groupLines, ...getLines(elem)])].join(' ')
+      if (elem.style?.getPropertyValue('text-decoration')) {
+        oldValues.style ??= elem.getAttribute('style')
+        elem.style.removeProperty('text-decoration')
+      }
+      oldValues['text-decoration'] = elem.getAttribute('text-decoration')
+      elem.setAttribute('text-decoration', lines)
     }
     if (Object.keys(oldValues).length) {
       batchCmd.addSubCommand(new ChangeElementCommand(elem, oldValues))
