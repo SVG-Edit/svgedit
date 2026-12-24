@@ -1064,14 +1064,18 @@ export const getBBoxWithTransform = (
 }
 
 /**
+ * How far the outline of an element reaches past its shape. A transform on the
+ * element scales the outline too.
  * @param {Element} elem
- * @returns {Float}
+ * @returns {{x: Float, y: Float}}
  * @todo This is problematic with large stroke-width and, for example, a single
  * horizontal line. The calculated BBox extends way beyond left and right sides.
  */
 const getStrokeOffsetForBBox = elem => {
   const sw = elem.getAttribute('stroke-width')
-  return !isNaN(sw) && elem.getAttribute('stroke') !== 'none' ? sw / 2 : 0
+  if (isNaN(sw) || elem.getAttribute('stroke') === 'none') return { x: 0, y: 0 }
+  const { a, b, c, d } = transformListToTransform(getTransformList(elem)).matrix
+  return { x: sw / 2 * Math.hypot(a, c), y: sw / 2 * Math.hypot(b, d) }
 }
 
 /**
@@ -1123,10 +1127,10 @@ export const getStrokedBBox = (elems, addSVGElementsFromJson, pathActions, digit
   // If only one elem, don't call the potentially slow getBBoxWithTransform method again.
   if (elems.length === 1) {
     const offset = getStrokeOffsetForBBox(elems[0])
-    minX -= offset
-    minY -= offset
-    maxX += offset
-    maxY += offset
+    minX -= offset.x
+    minY -= offset.y
+    maxX += offset.x
+    maxY += offset.y
   } else {
     elems.forEach(elem => {
       const curBb = getBBoxWithTransform(
@@ -1136,12 +1140,12 @@ export const getStrokedBBox = (elems, addSVGElementsFromJson, pathActions, digit
       )
       if (curBb) {
         const offset = getStrokeOffsetForBBox(elem)
-        minX = Math.min(minX, curBb.x - offset)
-        minY = Math.min(minY, curBb.y - offset)
+        minX = Math.min(minX, curBb.x - offset.x)
+        minY = Math.min(minY, curBb.y - offset.y)
         // TODO: The old code had this test for max, but not min. I suspect this test should be for both min and max
         if (elem.nodeType === 1) {
-          maxX = Math.max(maxX, curBb.x + curBb.width + offset)
-          maxY = Math.max(maxY, curBb.y + curBb.height + offset)
+          maxX = Math.max(maxX, curBb.x + curBb.width + offset.x)
+          maxY = Math.max(maxY, curBb.y + curBb.height + offset.y)
         }
       }
     })

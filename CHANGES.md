@@ -39,6 +39,7 @@
 - Fix: keep the correct page and import sizes when a viewBox contains leading spaces or tabs.
 - Fix: export JPEG and BMP images on a white background instead of a black one.
 - Fix: undo a bitmap import in one step without undoing the previous edit.
+- Fix: include the scaled outline when selecting or aligning a scaled shape.
 - Fix: apply the chosen gradient instead of reusing one with a different transform or spread.
 - Fix: importing distinct SVG files keeps each drawing's own shapes and styles.
 - Fix (opensave): preserve the canvas's configured coordinate precision when saving an SVG.
