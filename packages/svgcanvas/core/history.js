@@ -8,8 +8,10 @@
 
 import { NS } from './namespaces.js'
 import { alignTextLines, getTextValue, setTextValue } from './text-lines.js'
-import { getHref, setHref, getRotationAngle, getBBox } from './utilities.js'
-import { getTransformList, transformListToTransform, transformPoint } from './math.js'
+import { getHref, setHref, getBBox } from './utilities.js'
+import {
+  getRotationCenterFromRotateTransform, getTransformList, transformListToTransform, transformPoint
+} from './math.js'
 
 // Attributes that affect an element's bounding box. Only these require
 // recalculating the rotation center when changed.
@@ -20,50 +22,63 @@ export const BBOX_AFFECTING_ATTRS = new Set([
 ])
 
 /**
-* Relocate rotation center after a bbox-affecting attribute change.
-* Uses the transform list API to update only the rotation entry,
-* preserving compound transforms (translate, scale, etc.).
-* @param {Element} elem - SVG element
-* @param {string[]} changedAttrs - attribute names that were changed
+* Find the rotation that turns an element. A `rotate(0)` does not.
+* @param {SVGTransformList} tlist
+* @returns {number} The index of the last one, or -1
 */
-function relocateRotationCenter (elem, changedAttrs) {
-  const hasBboxChange = changedAttrs.some(attr => BBOX_AFFECTING_ATTRS.has(attr))
-  if (!hasBboxChange) return
+const findRotation = (tlist) => {
+  let n = (tlist?.numberOfItems ?? 0) - 1
+  while (n >= 0 && !(tlist.getItem(n).type === 4 && tlist.getItem(n).angle)) n--
+  return n
+}
 
-  const angle = getRotationAngle(elem)
-  if (!angle) return
+/**
+* Get the center of a rotated element before a change that may move it.
+* @param {Element} elem - SVG element
+* @param {string[]} attrs - names of the attributes that will change
+* @returns {module:math.XYObject|null} `null` if the rotation can stay as it is
+*/
+export const getCenterIfRotated = (elem, attrs) => {
+  if (!attrs.some(attr => BBOX_AFFECTING_ATTRS.has(attr)) || findRotation(getTransformList(elem)) < 0) return null
+  const box = getBBox(elem)
+  return box ? { x: box.x + box.width / 2, y: box.y + box.height / 2 } : null
+}
+
+/**
+* Move the rotation center along with the center of the element. An element
+* that turns around another point, such as a clock hand, keeps doing so.
+* Only the rotation in the transform list changes, not a translate or scale.
+* @param {Element} elem - SVG element
+* @param {module:math.XYObject|null} oldCenter - from `getCenterIfRotated`
+* @returns {void}
+*/
+export const relocateRotationCenter = (elem, oldCenter) => {
+  const box = oldCenter && getBBox(elem)
+  if (!box) return
 
   const tlist = getTransformList(elem)
-  let n = tlist.numberOfItems
-  while (n--) {
-    const xform = tlist.getItem(n)
-    if (xform.type === 4) { // SVG_TRANSFORM_ROTATE
-      // Compute bbox BEFORE removing the rotation so we can bail out
-      // safely if getBBox returns nothing (avoids losing the rotation).
-      const box = getBBox(elem)
-      if (!box) return
+  const n = findRotation(tlist)
+  if (n < 0) return
+  const xform = tlist.getItem(n)
 
-      tlist.removeItem(n)
+  // The rotation center is in the coordinates after the transforms that follow it
+  const last = tlist.numberOfItems - 1
+  const matrix = n < last
+    ? transformListToTransform(tlist, n + 1, last).matrix
+    : elem.ownerSVGElement.createSVGMatrix() // identity
+  const from = transformPoint(oldCenter.x, oldCenter.y, matrix)
+  const to = transformPoint(box.x + box.width / 2, box.y + box.height / 2, matrix)
+  const center = getRotationCenterFromRotateTransform(xform)
+  // Reading the center back is not exact, so do not let the error add up
+  const move = (value, start, end) => Math.abs(value - start) < 0.001 ? end : shorten(value + end - start)
 
-      // Transform bbox center through only post-rotation transforms.
-      // After removeItem(n), what was at n+1 is now at n.
-      let centerMatrix
-      if (n < tlist.numberOfItems) {
-        centerMatrix = transformListToTransform(tlist, n, tlist.numberOfItems - 1).matrix
-      } else {
-        centerMatrix = elem.ownerSVGElement.createSVGMatrix() // identity
-      }
-      const center = transformPoint(
-        box.x + box.width / 2, box.y + box.height / 2, centerMatrix
-      )
-
-      const newrot = elem.ownerSVGElement.createSVGTransform()
-      newrot.setRotate(angle, center.x, center.y)
-      tlist.insertItemBefore(newrot, n)
-      break
-    }
-  }
+  const newrot = elem.ownerSVGElement.createSVGTransform()
+  newrot.setRotate(xform.angle, move(center.x, from.x, to.x), move(center.y, from.y, to.y))
+  tlist.removeItem(n)
+  tlist.insertItemBefore(newrot, n)
 }
+
+const shorten = (value) => Number(value.toFixed(4))
 
 /**
 * Group: Undo/Redo history management.
@@ -399,6 +414,7 @@ export class ChangeElementCommand extends Command {
   apply (handler) {
     super.apply(handler, () => {
       let bChangedTransform = false
+      const oldCenter = getCenterIfRotated(this.elem, Object.keys(this.newValues))
       Object.entries(this.newValues).forEach(([attr, value]) => {
         const isNullishOrEmpty = value === null || value === undefined || value === ''
         if (attr === '#text') {
@@ -423,7 +439,7 @@ export class ChangeElementCommand extends Command {
 
       // relocate rotational transform, if necessary
       if (!bChangedTransform) {
-        relocateRotationCenter(this.elem, Object.keys(this.newValues))
+        relocateRotationCenter(this.elem, oldCenter)
       }
     })
   }
@@ -437,6 +453,7 @@ export class ChangeElementCommand extends Command {
   unapply (handler) {
     super.unapply(handler, () => {
       let bChangedTransform = false
+      const oldCenter = getCenterIfRotated(this.elem, Object.keys(this.oldValues))
       Object.entries(this.oldValues).forEach(([attr, value]) => {
         const isNullishOrEmpty = value === null || value === undefined || value === ''
         if (attr === '#text') {
@@ -458,7 +475,7 @@ export class ChangeElementCommand extends Command {
       })
       // relocate rotational transform, if necessary
       if (!bChangedTransform) {
-        relocateRotationCenter(this.elem, Object.keys(this.oldValues))
+        relocateRotationCenter(this.elem, oldCenter)
       }
     })
   }

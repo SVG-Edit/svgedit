@@ -1223,6 +1223,11 @@ const convertToGroup = (elem, batchCmd) => {
       return
     }
 
+    // The artwork of a symbol is its children. Any other element, such as a
+    // rectangle or a group, is the artwork itself and stays in the drawing.
+    const isContainer = ['symbol', 'svg'].includes(elem.localName)
+    const artwork = isContainer ? elem.childNodes : [elem]
+
     ts = $elem.getAttribute('transform') || ''
     ts += ` ${getUseTransform($elem, elem)}`
 
@@ -1250,7 +1255,7 @@ const convertToGroup = (elem, batchCmd) => {
     const g = svgCanvas.getDOMDocument().createElementNS(NS.SVG, 'g')
     const visibleElements = svgCanvas.getVisElems() + ',switch'
 
-    for (const child of elem.childNodes) {
+    for (const child of artwork) {
       const clone = child.cloneNode(true)
       if (clone.nodeType === 1 && clone.matches(visibleElements)) {
         for (const [name, value] of paint) {
@@ -1303,7 +1308,7 @@ const convertToGroup = (elem, batchCmd) => {
     }
 
     if (parent) {
-      if (!hasMore) {
+      if (!hasMore && isContainer) {
         // remove symbol/svg element
         const { nextSibling } = elem
         elem.remove()
