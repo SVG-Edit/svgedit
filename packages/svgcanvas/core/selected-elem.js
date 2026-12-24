@@ -1451,12 +1451,11 @@ const convertToGroup = (elem, batchCmd) => {
  * Unwraps all the elements in a selected group (`g`) element. This requires
  * significant recalculations to apply group's transforms, etc. to its children.
  * @function module:selected-elem.SvgCanvas#ungroupSelectedElement
+ * @param {Element} [g] - The element to ungroup, the selected one by default
  * @returns {void}
  */
-const ungroupSelectedElement = () => {
-  const selectedElements = svgCanvas.getSelectedElements()
+const ungroupSelectedElement = (g = svgCanvas.getSelectedElements()[0]) => {
   const dataStorage = svgCanvas.getDataStorage()
-  let g = selectedElements[0]
   if (!g) {
     return
   }
