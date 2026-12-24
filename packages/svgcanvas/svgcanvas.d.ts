@@ -147,6 +147,9 @@ export default class SvgCanvas {
   
   // Core methods
   setConfig(options: Config): void
+  setSvgOption(key: 'round_digits', value: number): void
+  setSvgOption(key: 'images', value: 'embed' | 'ref'): void
+  setSvgOption(key: 'apply', value: boolean): void
   getSvgContent(): SVGSVGElement
   getSvgRoot(): SVGSVGElement
   getSvgString(): string
@@ -247,7 +250,7 @@ export default class SvgCanvas {
   addExtension(name: string, extFunc: Function): void
   
   // Export
-  embedImage(dataURI: string): Promise<Element>
+  embedImage(src: string): Promise<string | false>
   
   // Other utilities
   getPrivateMethods(): any
