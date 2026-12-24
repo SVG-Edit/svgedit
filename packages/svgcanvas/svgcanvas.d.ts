@@ -176,6 +176,10 @@ export default class SvgCanvas {
   moveSelectedElements(dx: number, dy: number, undoable?: boolean): void
   /** Move through SVG group transforms in document units, ignoring zoom and snapping. A nested SVG viewport or singular parent cancels the move. */
   moveSelectedElementsInDocument(dx: number, dy: number, undoable?: boolean): HistoryCommand | undefined
+  /** Width and height along the element's own axes, without its stroke. */
+  getElementSize(elem: Element): { width: number, height: number } | null
+  /** Resize the selected element from its top left corner. Returns whether the size changed. */
+  setSelectedElementSize(width: number, height: number): boolean
   cloneSelectedElements(x: number, y: number): void
   deleteSelectedElements(): void
   cutSelectedElements(): void

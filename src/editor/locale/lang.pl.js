@@ -59,6 +59,8 @@ export default {
     line_x2: 'Zmień współrzędną x końca linii',
     line_y1: 'Zmień współrzędną y początku linii',
     line_y2: 'Zmień współrzędną y końca linii',
+    width: 'Change width',
+    height: 'Change height',
     rect_height: 'Zmień wysokość prostokąta',
     rect_width: 'Zmień szerokość prostokąta',
     corner_radius: 'Zmień promień zaokrąglenia narożników prostokąta',
@@ -198,6 +200,7 @@ export default {
     square_rect_tool: 'Square/Rect Tool',
     remember_this_choice: 'Remember this choice?',
     remember_this_choice_title: 'If you choose to opt out of storage while remembering this choice, the URL will change so as to avoid asking again.',
+    keep_ratio: 'Keep proportions',
     flip_horizontal: 'Odwróć poziomo',
     flip_vertical: 'Odwróć w pionie'
   },

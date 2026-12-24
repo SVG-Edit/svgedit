@@ -64,6 +64,8 @@ export const init = canvas => {
   canvas.updateCanvas = createUpdateCanvas(canvas)
   svgCanvas.cycleElement = cycleElement // Select the next/previous element within the current layer.
   svgCanvas.deleteSelectedElements = deleteSelectedElements // Removes all selected elements from the DOM and adds the change to the history
+  svgCanvas.getElementSize = getElementSize // Gets the width and height of an element, without its stroke
+  svgCanvas.setSelectedElementSize = setSelectedElementSize // Sets the width and height of the selected element
   svgCanvas.flipSelectedElements = flipSelectedElements // Flips selected elements horizontally or vertically
 }
 
@@ -821,6 +823,71 @@ const flipSelectedElements = (scaleX, scaleY) => {
   }
 }
 
+const hasSizeAttributes = elem => ['rect', 'image', 'foreignObject'].includes(elem.tagName)
+
+/**
+ * Gets the size of an element along its own axes, without its stroke. A
+ * rotation does not change it.
+ * @function module:selected-elem.SvgCanvas#getElementSize
+ * @param {Element} elem
+ * @returns {{width: Float, height: Float}|null} `null` for an empty group
+ */
+const getElementSize = elem => {
+  const box = utilsGetBBox(elem)
+  if (!box || (elem.tagName === 'g' && !box.width && !box.height)) return null
+  if (hasSizeAttributes(elem)) return { width: box.width, height: box.height }
+  const { a, b, c, d } = transformListToTransform(getTransformList(elem)).matrix
+  return { width: box.width * Math.hypot(a, b), height: box.height * Math.hypot(c, d) }
+}
+
+/**
+ * Sets the size of the selected element, as `getElementSize` gives it. The top
+ * left corner stays where it is, except on a rotated rectangle or image: those
+ * keep their `x` and `y`, as when setting one side. The flat side of a straight
+ * path can't be changed.
+ * @function module:selected-elem.SvgCanvas#setSelectedElementSize
+ * @param {Float} width
+ * @param {Float} height
+ * @fires module:selected-elem.SvgCanvas#event:changed
+ * @returns {boolean} Whether the size changed
+ */
+const setSelectedElementSize = (width, height) => {
+  const [selected] = svgCanvas.getSelectedElements()
+  const size = selected && getElementSize(selected)
+  const isValid = (value, old) => value > 0 || value === old
+  if (!size || !isValid(width, size.width) || !isValid(height, size.height)) return false
+  if (width === size.width && height === size.height) return false
+  const scaleX = size.width ? width / size.width : 1
+  const scaleY = size.height ? height / size.height : 1
+  const batchCmd = new BatchCommand('Resize')
+  if (hasSizeAttributes(selected)) {
+    for (const [attr, value] of [['width', width], ['height', height]]) {
+      svgCanvas.undoMgr.beginUndoableChange(attr, [selected])
+      svgCanvas.changeSelectedAttributeNoUndo(attr, value, [selected])
+      const cmd = svgCanvas.undoMgr.finishUndoableChange()
+      if (!cmd.isEmpty()) batchCmd.addSubCommand(cmd)
+    }
+  } else {
+    if (scaleX === 1 && scaleY === 1) return false
+    const { x, y } = utilsGetBBox(selected)
+    const existingTransform = selected.getAttribute('transform') || ''
+    const tlist = getTransformList(selected)
+    const svgRoot = svgCanvas.getSvgRoot()
+    const [back, scale, origin] = [0, 1, 2].map(() => svgRoot.createSVGTransform())
+    back.setTranslate(x, y)
+    scale.setScale(scaleX, scaleY)
+    origin.setTranslate(-x, -y)
+    for (const transform of [back, scale, origin]) tlist.appendItem(transform)
+    const cmd = withStartTransform(svgCanvas, existingTransform, () => recalculateDimensions(selected))
+    batchCmd.addSubCommand(cmd || new ChangeElementCommand(selected, { transform: existingTransform }))
+  }
+
+  svgCanvas.addCommandToHistory(batchCmd)
+  svgCanvas.gettingSelectorManager().requestSelector(selected).resize()
+  svgCanvas.call('changed', [selected])
+  return true
+}
+
 /**
  * Remembers the current selected elements on the clipboard.
  * @function module:selected-elem.SvgCanvas#copySelectedElements
@@ -956,6 +1023,8 @@ const inheritedAttributes = [
   'visibility', 'word-spacing'
 ]
 
+const isInherited = value => !value || /^(inherit|unset)$/i.test(value)
+
 const isNotDrawn = elem => /^(title|desc|metadata|defs)$/.test(elem.localName)
 
 // An inline style wins over the attribute
@@ -969,7 +1038,7 @@ const getOpacityValue = elem => {
   const value = getPresentation(elem, 'opacity')
   const number = Number.parseFloat(value)
   if (!Number.isFinite(number)) return 1
-  return value.endsWith('%') ? number / 100 : number
+  return Math.min(Math.max(value.endsWith('%') ? number / 100 : number, 0), 1)
 }
 
 /**
@@ -1041,7 +1110,6 @@ const pushOpacityAndFilter = (g, batchCmd) => {
  * @returns {void}
  */
 const pushInheritedStyle = (g, batchCmd) => {
-  const isInherited = value => !value || /^(inherit|unset)$/i.test(value)
   const inherited = inheritedAttributes
     .map(name => [name, getPresentation(g, name)])
     .filter(([, value]) => !isInherited(value))
@@ -1168,6 +1236,43 @@ const linkedPaint = (element) => {
 }
 
 /**
+ * @param {Element} use
+ * @param {Element} symbol The element it refers to
+ * @returns {string} The transform from the artwork of the symbol to the place
+ * where the instance shows it, with the `transform` of the instance left out
+ */
+const getUseTransform = (use, symbol) => {
+  // The browser reads units and percentages of a <use>, but not of a <symbol>
+  const probe = use.cloneNode()
+  for (const name of ['width', 'height']) {
+    const size = [use, symbol].map(elem => elem.getAttribute(name)).find(value => value && value !== 'auto')
+    probe.setAttribute(name, size || '100%')
+  }
+  use.before(probe)
+  const [x, y, width, height] = ['x', 'y', 'width', 'height']
+    .map(name => probe[name]?.baseVal.value ?? (Number(probe.getAttribute(name)) || 0))
+  probe.remove()
+
+  const [minX, minY, vbWidth, vbHeight] = (symbol.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number)
+  if (![vbWidth, vbHeight, width, height].every(length => length > 0)) {
+    return `translate(${x - (minX || 0)},${y - (minY || 0)})`
+  }
+
+  let scaleX = width / vbWidth
+  let scaleY = height / vbHeight
+  const [align, fit] = (symbol.getAttribute('preserveAspectRatio') || 'xMidYMid').trim().split(/\s+/)
+  if (align !== 'none') {
+    scaleX = scaleY = fit === 'slice' ? Math.max(scaleX, scaleY) : Math.min(scaleX, scaleY)
+  }
+  // The space left over on each axis goes after, around or before the artwork
+  const offset = (axis, space) => align.includes(`${axis}Min`) || align === 'none' ? 0 : align.includes(`${axis}Max`) ? space : space / 2
+  const left = x + offset('x', width - vbWidth * scaleX) - minX * scaleX
+  const top = y + offset('Y', height - vbHeight * scaleY) - minY * scaleY
+  const scale = scaleX === 1 && scaleY === 1 ? '' : ` scale(${scaleX},${scaleY})`
+  return `translate(${left},${top})${scale}`
+}
+
+/**
  * Converts a linked `<use>` element to a group.
  * @function module:selected-elem.SvgCanvas#convertToGroup
  * @param {Element} elem
@@ -1192,26 +1297,14 @@ const convertToGroup = (elem, batchCmd) => {
     const artwork = isContainer ? elem.childNodes : [elem]
 
     ts = $elem.getAttribute('transform') || ''
-    const pos = {
-      x: Number($elem.getAttribute('x')),
-      y: Number($elem.getAttribute('y'))
-    }
-
-    const vb = isContainer && elem.getAttribute('viewBox')
-
-    if (vb) {
-      const nums = vb.trim().split(/[\s,]+/)
-      pos.x -= Number(nums[0])
-      pos.y -= Number(nums[1])
-    }
-
-    // Not ideal, but works
-    ts += ' translate(' + (pos.x || 0) + ',' + (pos.y || 0) + ')'
+    ts += ` ${getUseTransform($elem, elem)}`
 
     const useParent = $elem.parentNode
     const useNextSibling = $elem.nextSibling
 
     const paint = new Map([...linkedPaint($elem), ...linkedPaint(elem)])
+    const styled = isContainer ? [elem, $elem] : [$elem]
+    const styleOf = name => styled.map(source => getPresentation(source, name)).find(value => !isInherited(value))
 
     // Remove <use> element
     batchCmd.addSubCommand(
@@ -1275,7 +1368,21 @@ const convertToGroup = (elem, batchCmd) => {
 
     const parent = elem.parentNode
 
+    // Set these before the IDs change, as they can refer to a filter or marker
+    // of the symbol. The code above has already set fill, stroke and color.
+    for (const name of inheritedAttributes) {
+      const value = !paint.has(name) && styleOf(name)
+      if (value) g.setAttribute(name, value)
+    }
+    const opacity = styled.reduce((product, source) => product * getOpacityValue(source), 1)
+    if (opacity !== 1) g.setAttribute('opacity', opacity)
+    const filter = styleOf('filter')
+    if (filter) g.setAttribute('filter', filter)
+
     svgCanvas.uniquifyElems(g)
+
+    // Before the transform, which can be written into the size of a shape
+    pushInheritedStyle(g, batchCmd)
 
     // now give the g itself a new id
     g.id = svgCanvas.getNextId()
@@ -1328,6 +1435,9 @@ const convertToGroup = (elem, batchCmd) => {
     if (cm) {
       batchCmd.addSubCommand(cm)
     }
+    // The artwork has these now, and the rest of the ungroup operation would add them again
+    g.removeAttribute('opacity')
+    g.removeAttribute('filter')
 
     for (const convert of finishPaint) convert()
     return g

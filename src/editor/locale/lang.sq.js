@@ -58,6 +58,8 @@ export default {
     line_x2: 'Linjë Ndryshimi i fund x koordinuar',
     line_y1: 'Shkarko Ndryshimi që fillon y koordinuar',
     line_y2: 'Shkarko Ndryshimi i dhënë fund y koordinuar',
+    width: 'Change width',
+    height: 'Change height',
     rect_height: 'Height Ndryshimi drejtkëndësh',
     rect_width: 'Width Ndryshimi drejtkëndësh',
     corner_radius: 'Ndryshimi Rectangle Corner Radius',
@@ -194,6 +196,7 @@ export default {
     square_rect_tool: 'Square/Rect Tool',
     remember_this_choice: 'Remember this choice?',
     remember_this_choice_title: 'If you choose to opt out of storage while remembering this choice, the URL will change so as to avoid asking again.',
+    keep_ratio: 'Keep proportions',
     flip_horizontal: 'Rrotulloni horizontalisht',
     flip_vertical: 'Kthejeni vertikalisht'
   },

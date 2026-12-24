@@ -58,6 +58,8 @@ export default {
     line_x2: 'Endre linje&#39;s ending x koordinat',
     line_y1: 'Endre linje begynner y koordinat',
     line_y2: 'Endre linje&#39;s ending y koordinat',
+    width: 'Change width',
+    height: 'Change height',
     rect_height: 'Endre rektangel høyde',
     rect_width: 'Endre rektangel bredde',
     corner_radius: 'Endre rektangel Corner Radius',
@@ -194,6 +196,7 @@ export default {
     square_rect_tool: 'Square/Rect Tool',
     remember_this_choice: 'Remember this choice?',
     remember_this_choice_title: 'If you choose to opt out of storage while remembering this choice, the URL will change so as to avoid asking again.',
+    keep_ratio: 'Keep proportions',
     flip_horizontal: 'Vend horisontalt',
     flip_vertical: 'Vend vertikalt'
   },
