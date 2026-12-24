@@ -228,6 +228,7 @@ const setResolutionMethod = (x, y) => {
   const { ChangeElementCommand, BatchCommand } = svgCanvas.history
   const res = svgCanvas.getResolution()
   const { w, h } = res
+  const origin = svgCanvas.getPageOrigin()
   let batchCmd
 
   if (x === 'fit') {
@@ -240,8 +241,8 @@ const setResolutionMethod = (x, y) => {
       svgCanvas.addToSelection(visEls)
       const dx = []; const dy = []
       visEls.forEach((_item, _i) => {
-        dx.push(bbox.x * -1)
-        dy.push(bbox.y * -1)
+        dx.push(origin.x - bbox.x)
+        dy.push(origin.y - bbox.y)
       })
 
       const cmd = svgCanvas.moveSelectedElements(dx, dy, false)
@@ -270,7 +271,7 @@ const setResolutionMethod = (x, y) => {
 
     svgCanvas.contentW = newW
     svgCanvas.contentH = newH
-    svgContent.setAttribute('viewBox', [0, 0, newW, newH].join(' '))
+    svgContent.setAttribute('viewBox', [origin.x, origin.y, newW, newH].join(' '))
     batchCmd.addSubCommand(new ChangeElementCommand(svgContent, { width: w, height: h, viewBox: oldViewBox }))
 
     svgCanvas.addCommandToHistory(batchCmd)
@@ -354,7 +355,7 @@ const setBBoxZoomMethod = (val, editorW, editorH) => {
     } case 'canvas': {
       const res = svgCanvas.getResolution()
       spacer = 0.95
-      bb = { width: res.w, height: res.h, x: 0, y: 0 }
+      bb = { width: res.w, height: res.h, ...svgCanvas.getPageOrigin() }
       break
     } case 'content':
       bb = getStrokedBBoxDefaultVisible()
@@ -386,7 +387,8 @@ const setZoomMethod = (zoomLevel) => {
   if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) {
     return
   }
-  svgCanvas.getSvgContent().setAttribute('viewBox', `0 0 ${w} ${h}`)
+  const origin = svgCanvas.getPageOrigin()
+  svgCanvas.getSvgContent().setAttribute('viewBox', `${origin.x} ${origin.y} ${w} ${h}`)
   svgCanvas.setZoom(zoomLevel)
   selectedElements.forEach((elem) => {
     if (!elem) { return }

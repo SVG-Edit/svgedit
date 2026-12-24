@@ -171,6 +171,7 @@ export default class SvgCanvas {
   ): Element | null
   clearSelection(noCall?: boolean): void
   selectOnly(elements: Element[], showGrips?: boolean): void
+  getPageOrigin(): { x: number, y: number }
   getResolution(): Resolution
   setResolution(width: number | string, height: number | string): boolean
   getZoom(): number

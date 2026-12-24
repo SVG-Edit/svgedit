@@ -1,6 +1,7 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
+- Fix: keep icons on the page when their viewBox starts away from 0,0.
 - Fix: preserve the current drawing when loading an SVG URL returns an HTTP error.
 - Fix: saving a drawing preserves numeric-looking custom data attribute values.
 - Fix: opening and accepting the fill or stroke picker keeps the look of a gradient (#1227).

@@ -195,12 +195,15 @@ const createSvgToString = canvas => (elem, indent) => {
         }
         out.push(` viewBox="${vb}" xmlns="${NS.SVG}"`)
       } else {
+        // Without its origin, artwork outside 0,0 to width,height would be cut off.
+        const { x, y } = canvas.getPageOrigin()
+        if (x || y) vb = ` viewBox="${x} ${y} ${res.w} ${res.h}"`
         if (unit !== 'px') {
           res.w = convertUnit(res.w, unit, digits) + unit
           res.h = convertUnit(res.h, unit, digits) + unit
         }
         out.push(
-          ' width="' + res.w + '" height="' + res.h + '" xmlns="' + NS.SVG + '"'
+          ' width="' + res.w + '" height="' + res.h + '"' + vb + ' xmlns="' + NS.SVG + '"'
         )
       }
 
