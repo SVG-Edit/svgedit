@@ -114,7 +114,7 @@ async function chooseVersion (current) {
       ? suggestions.patch
       : lower === 'p' || lower === 'patch'
         ? suggestions.patch
-        : lower === 'm' || lower === 'minor'
+        : trimmed === 'm' || lower === 'minor'
           ? suggestions.minor
           : trimmed === 'M' || lower === 'major'
             ? suggestions.major

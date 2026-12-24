@@ -150,6 +150,14 @@ export default {
       return marker
     }
 
+    // What a stylesheet can set on a line but not on the polyline replacing it
+    const lineStyles = [
+      'clip-path', 'color', 'display', 'filter', 'marker-end', 'marker-start', 'mask',
+      'mix-blend-mode', 'opacity', 'paint-order', 'stroke', 'stroke-dasharray',
+      'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit',
+      'stroke-opacity', 'stroke-width', 'vector-effect', 'visibility'
+    ]
+
     /**
     * @param {Element} elem
     * @returns {SVGPolylineElement}
@@ -170,27 +178,32 @@ export default {
       const pline = addElem({
         element: 'polyline',
         attr: {
-          points: (x1 + ',' + y1 + midPt + x2 + ',' + y2),
-          stroke: elem.getAttribute('stroke'),
-          'stroke-width': elem.getAttribute('stroke-width'),
-          fill: 'none',
-          opacity: elem.getAttribute('opacity') || 1
+          points: (x1 + ',' + y1 + midPt + x2 + ',' + y2)
         }
       })
-      mtypes.forEach((pos) => { // get any existing marker definitions
-        const nam = 'marker-' + pos
-        const m = elem.getAttribute(nam)
-        if (m) { pline.setAttribute(nam, elem.getAttribute(nam)) }
-      })
+      // Keep the transform, dashes, markers and any other styling of the line
+      for (const { namespaceURI, name, value } of elem.attributes) {
+        if (!['id', 'x1', 'y1', 'x2', 'y2'].includes(name)) {
+          pline.setAttributeNS(namespaceURI, name, value)
+        }
+      }
+      // A line has no inside to fill, but a polyline does
+      pline.setAttribute('fill', 'none')
 
       const batchCmd = new BatchCommand()
-      batchCmd.addSubCommand(new RemoveElementCommand(elem, elem.parentNode))
-      batchCmd.addSubCommand(new InsertElementCommand(pline))
-
       elem.insertAdjacentElement('afterend', pline)
+      batchCmd.addSubCommand(new InsertElementCommand(pline))
+      batchCmd.addSubCommand(new RemoveElementCommand(elem, elem.nextSibling, elem.parentNode))
+      const lineStyle = getComputedStyle(elem)
+      const styles = lineStyles.map(name => [name, lineStyle.getPropertyValue(name)])
       elem.remove()
       svgCanvas.clearSelection()
       pline.id = id
+      // A rule such as `line { stroke: red }` no longer applies
+      const plineStyle = getComputedStyle(pline)
+      for (const [name, value] of [...styles, ['fill', 'none']]) {
+        if (plineStyle.getPropertyValue(name) !== value) { pline.style.setProperty(name, value) }
+      }
       svgCanvas.addToSelection([pline])
       svgCanvas.addCommandToHistory(batchCmd)
       return pline

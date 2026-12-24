@@ -14,6 +14,7 @@ class LayersPanel {
     this.objects = []
     this.updateContextPanel = editor.topPanel.updateContextPanel.bind(editor.topPanel)
     this.editor = editor
+    this.layerFades = []
   }
 
   /**
@@ -302,25 +303,19 @@ class LayersPanel {
    * @returns {void}
    */
   toggleHighlightLayer (layerNameToHighlight) {
-    let i
-    const curNames = []
-    const numLayers = this.editor.svgCanvas.getCurrentDrawing().getNumLayers()
-    for (i = 0; i < numLayers; i++) {
-      curNames[i] = this.editor.svgCanvas.getCurrentDrawing().getLayerName(i)
-    }
+    this.layerFades.forEach((fade) => fade.cancel())
+    this.layerFades = []
+    if (!layerNameToHighlight) return
 
-    if (layerNameToHighlight) {
-      curNames.forEach((curName) => {
-        if (curName !== layerNameToHighlight) {
-          this.editor.svgCanvas
-            .getCurrentDrawing()
-            .setLayerOpacity(curName, 0.5)
-        }
-      })
-    } else {
-      curNames.forEach((curName) => {
-        this.editor.svgCanvas.getCurrentDrawing().setLayerOpacity(curName, 1.0)
-      })
+    const drawing = this.editor.svgCanvas.getCurrentDrawing()
+    for (let i = 0; i < drawing.getNumLayers(); i++) {
+      const name = drawing.getLayerName(i)
+      if (name !== layerNameToHighlight) {
+        const layer = drawing.getLayerByName(name)
+        const opacity = getComputedStyle(layer).opacity * 0.5
+        // An animation leaves the attributes alone, so the fade is never saved with the drawing
+        this.layerFades.push(layer.animate({ opacity: [opacity, opacity] }, { duration: 1, fill: 'forwards' }))
+      }
     }
   }
 
@@ -328,6 +323,8 @@ class LayersPanel {
    * @returns {void}
    */
   populateLayers () {
+    // The rows are replaced below, so their mouseout may never come
+    this.toggleHighlightLayer()
     this.editor.svgCanvas.clearSelection()
     const self = this
     const layerlist = $id('layerlist').querySelector('tbody')

@@ -471,10 +471,13 @@ const alignSelectedElements = (svgCanvas, type, relativeTo, undoable = true) => 
     relativeTo = 'selected'
   }
 
+  // Compare objects along the axis they are aligned on
+  const size = isVerticalAlign(type) ? 'height' : 'width'
+
   switch (relativeTo) {
     case 'smallest':
       if (isHorizontalAlign(type) || isVerticalAlign(type)) {
-        const sortedBboxes = bboxes.slice().sort((a, b) => a.width - b.width)
+        const sortedBboxes = bboxes.slice().sort((a, b) => a[size] - b[size])
         const minBbox = sortedBboxes[0]
         minx = minBbox.x
         miny = minBbox.y
@@ -484,7 +487,7 @@ const alignSelectedElements = (svgCanvas, type, relativeTo, undoable = true) => 
       break
     case 'largest':
       if (isHorizontalAlign(type) || isVerticalAlign(type)) {
-        const sortedBboxes = bboxes.slice().sort((a, b) => a.width - b.width)
+        const sortedBboxes = bboxes.slice().sort((a, b) => a[size] - b[size])
         const maxBbox = sortedBboxes[bboxes.length - 1]
         minx = maxBbox.x
         miny = maxBbox.y
@@ -953,6 +956,83 @@ const inheritedAttributes = [
   'visibility', 'word-spacing'
 ]
 
+const isNotDrawn = elem => /^(title|desc|metadata|defs)$/.test(elem.localName)
+
+// An inline style wins over the attribute
+const getPresentation = (elem, name) => elem.style?.getPropertyValue(name) || elem.getAttribute(name)?.trim()
+
+/**
+ * @param {Element} elem
+ * @returns {Float} The element's own opacity, 1 if it has none
+ */
+const getOpacityValue = elem => {
+  const value = getPresentation(elem, 'opacity')
+  const number = Number.parseFloat(value)
+  if (!Number.isFinite(number)) return 1
+  return value.endsWith('%') ? number / 100 : number
+}
+
+/**
+ * @param {Element|null} filter
+ * @returns {Float[]} The horizontal and vertical blur of a filter
+ */
+const getDeviation = filter => {
+  const value = (filter && getFeGaussianBlur(filter)?.getAttribute('stdDeviation')) || '0'
+  const [x, y = x] = value.trim().split(/[\s,]+/).map(number => Number(number) || 0)
+  return [x, y]
+}
+
+/**
+ * Gives the children of a group that is about to be removed its opacity and
+ * filter, which they do not inherit.
+ * @param {SVGAElement|SVGGElement} g
+ * @param {BatchCommand} batchCmd - History for the entire ungroup operation
+ * @returns {void}
+ */
+const pushOpacityAndFilter = (g, batchCmd) => {
+  const opacity = getOpacityValue(g)
+  const filterUrl = getPresentation(g, 'filter')
+  const groupFilter = filterUrl ? getRefElem(filterUrl) : null
+  const groupBlur = getDeviation(groupFilter)
+
+  const setPresentation = (elem, name, value) => {
+    const oldValues = { [name]: elem.getAttribute(name) }
+    if (elem.style?.getPropertyValue(name)) {
+      oldValues.style = elem.getAttribute('style')
+      elem.style.removeProperty(name)
+    }
+    elem.setAttribute(name, value)
+    batchCmd.addSubCommand(new ChangeElementCommand(elem, oldValues))
+  }
+
+  for (const elem of g.children) {
+    if (isNotDrawn(elem)) continue
+
+    if (opacity !== 1) {
+      setPresentation(elem, 'opacity', Math.round(getOpacityValue(elem) * opacity * 100) / 100)
+    }
+
+    if (groupFilter) {
+      // Work on a copy, as other elements can use the same filter
+      const ownFilterUrl = getPresentation(elem, 'filter')
+      const ownFilter = ownFilterUrl ? getRefElem(ownFilterUrl) : null
+      const ownBlur = getDeviation(ownFilter)
+      const hasOwnBlur = ownBlur.some(Boolean)
+      const copy = svgCanvas.getDrawing().copyElem(hasOwnBlur ? ownFilter : groupFilter)
+      if (hasOwnBlur) {
+        const [x, y] = groupBlur.map((blur, axis) => blur + ownBlur[axis])
+        getFeGaussianBlur(copy).setAttribute('stdDeviation', x === y ? x : `${x} ${y}`)
+        svgCanvas.setBlurOffsets(copy, Math.max(x, y))
+      }
+      const id = `${elem.id}_${hasOwnBlur || groupBlur.some(Boolean) ? 'blur' : 'filter'}`
+      if (elem.id && !elem.ownerDocument.getElementById(id)) copy.id = id
+      findDefs().append(copy)
+      batchCmd.addSubCommand(new InsertElementCommand(copy))
+      setPresentation(elem, 'filter', `url(#${copy.id})`)
+    }
+  }
+}
+
 /**
  * Gives the children of a group that is about to be removed the style they
  * inherit from it, unless they have their own.
@@ -962,16 +1042,15 @@ const inheritedAttributes = [
  */
 const pushInheritedStyle = (g, batchCmd) => {
   const isInherited = value => !value || /^(inherit|unset)$/i.test(value)
-  const getValue = (elem, name) => elem.style?.getPropertyValue(name) || elem.getAttribute(name)?.trim()
   const inherited = inheritedAttributes
-    .map(name => [name, getValue(g, name)])
+    .map(name => [name, getPresentation(g, name)])
     .filter(([, value]) => !isInherited(value))
 
   for (const elem of g.children) {
-    if (/^(title|desc|metadata|defs)$/.test(elem.localName)) continue
+    if (isNotDrawn(elem)) continue
     const oldValues = {}
     for (const [name, value] of inherited) {
-      if (!isInherited(getValue(elem, name))) continue
+      if (!isInherited(getPresentation(elem, name))) continue
       // An inline `inherit` would still win over the attribute
       if (elem.style?.getPropertyValue(name)) {
         oldValues.style ??= elem.getAttribute('style')
@@ -987,8 +1066,9 @@ const pushInheritedStyle = (g, batchCmd) => {
 }
 
 /**
- * Pushes all appropriate parent group properties down to its children, then
- * removes them from the group.
+ * Pushes the transform of a group down to its children, then removes it from
+ * the group. For an undoable change, when the group itself is about to be
+ * removed, its opacity and filter are pushed as well.
  * @function module:selected-elem.SvgCanvas#pushGroupProperty
  * @param {SVGAElement|SVGGElement} g
  * @param {boolean} undoable
@@ -1003,76 +1083,14 @@ const pushGroupProperty = (g, undoable) => {
 
   const batchCmd = new BatchCommand('Push group properties')
 
-  const gattrs = {
-    filter: g.getAttribute('filter'),
-    opacity: g.getAttribute('opacity')
-  }
-  let gfilter
-  let gblur
-  let changes
-  const drawing = svgCanvas.getDrawing()
+  // A group that is only being entered stays in place and keeps its own opacity and filter
+  if (undoable) pushOpacityAndFilter(g, batchCmd)
 
   for (let i = 0; i < len; i++) {
     const elem = children[i]
 
     if (elem.nodeType !== 1) {
       continue
-    }
-
-    if (gattrs.opacity !== null && gattrs.opacity !== 1) {
-      // const c_opac = elem.getAttribute('opacity') || 1;
-      const newOpac =
-        Math.round((elem.getAttribute('opacity') || 1) * gattrs.opacity * 100) /
-        100
-      svgCanvas.changeSelectedAttribute('opacity', newOpac, [elem])
-    }
-
-    if (gattrs.filter) {
-      let cblur = svgCanvas.getBlur(elem)
-      const origCblur = cblur
-      if (!gblur) {
-        gblur = svgCanvas.getBlur(g)
-      }
-      if (cblur) {
-        // Is this formula correct?
-        cblur = Number(gblur) + Number(cblur)
-      } else if (cblur === 0) {
-        cblur = gblur
-      }
-
-      // If child has no current filter, get group's filter or clone it.
-      if (!origCblur) {
-        // Set group's filter to use first child's ID
-        if (!gfilter) {
-          gfilter = getRefElem(gattrs.filter)
-        } else {
-          // Clone the group's filter
-          gfilter = drawing.copyElem(gfilter)
-          findDefs().append(gfilter)
-
-          // const filterElem = getRefElem(gfilter);
-          const blurElem = getFeGaussianBlur(gfilter)
-          // Change this in future for different filters
-          const suffix =
-            blurElem?.tagName === 'feGaussianBlur' ? 'blur' : 'filter'
-          gfilter.id = `${elem.id}_${suffix}`
-          svgCanvas.changeSelectedAttribute(
-            'filter',
-            `url(#${gfilter.id})`,
-            [elem]
-          )
-        }
-      } else {
-        gfilter = getRefElem(elem.getAttribute('filter'))
-      }
-      // const filterElem = getRefElem(gfilter);
-      const blurElem = getFeGaussianBlur(gfilter)
-
-      // Update blur value
-      if (cblur) {
-        svgCanvas.changeSelectedAttribute('stdDeviation', cblur, [blurElem])
-        svgCanvas.setBlurOffsets(gfilter, cblur)
-      }
     }
 
     // Preserve the nested SVG viewport instead of flattening its transform
@@ -1115,8 +1133,7 @@ const pushGroupProperty = (g, undoable) => {
 
   // remove transform and make it undo-able
   if (xform) {
-    changes = {}
-    changes.transform = xform
+    const changes = { transform: xform }
     g.setAttribute('transform', '')
     g.removeAttribute('transform')
     batchCmd.addSubCommand(new ChangeElementCommand(g, changes))
