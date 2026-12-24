@@ -58,6 +58,8 @@ export default {
     line_x2: 'Verander eind X coordinaat van de lijn',
     line_y1: 'Verander start Y coordinaat van de lijn',
     line_y2: 'Verander eind Y coordinaat van de lijn',
+    width: 'Change width',
+    height: 'Change height',
     rect_height: 'Verander hoogte rechthoek',
     rect_width: 'Verander breedte rechthoek',
     corner_radius: 'Verander hoekradius rechthoek',
@@ -197,6 +199,7 @@ export default {
     square_rect_tool: 'Square/Rect Tool',
     remember_this_choice: 'Remember this choice?',
     remember_this_choice_title: 'If you choose to opt out of storage while remembering this choice, the URL will change so as to avoid asking again.',
+    keep_ratio: 'Keep proportions',
     flip_horizontal: 'Horizontaal spiegelen',
     flip_vertical: 'Verticaal spiegelen'
   },

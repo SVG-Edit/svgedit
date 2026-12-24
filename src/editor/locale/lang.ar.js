@@ -58,6 +58,8 @@ export default {
     line_x2: 'تغيير الخط لانهاء خ تنسيق',
     line_y1: 'تغيير الخط لبدء تنسيق ذ',
     line_y2: 'تغيير الخط لإنهاء تنسيق ذ',
+    width: 'Change width',
+    height: 'Change height',
     rect_height: 'تغيير المستطيل الارتفاع',
     rect_width: 'تغيير عرض المستطيل',
     corner_radius: 'تغيير مستطيل ركن الشعاع',
@@ -194,6 +196,7 @@ export default {
     square_rect_tool: 'أداة المربع / المستطيل',
     remember_this_choice: 'تذكر هذا الخيار؟',
     remember_this_choice_title: 'إذا اخترت الخروج من التخزين أثناء تذكر هذا الخيار ، فسيتغير عنوان URL لتجنب السؤال مرة أخرى.',
+    keep_ratio: 'Keep proportions',
     flip_horizontal: 'قلب أفقيًا',
     flip_vertical: 'قلب عموديًا'
   },

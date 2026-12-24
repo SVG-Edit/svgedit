@@ -58,6 +58,8 @@ export default {
     line_x2: '更改直线终点的x坐标',
     line_y1: '更改直线起点的y坐标',
     line_y2: '更改直线终点的y坐标',
+    width: 'Change width',
+    height: 'Change height',
     rect_height: '更改矩形的高度',
     rect_width: '更改矩形的宽度',
     corner_radius: '角半径：',
@@ -197,6 +199,7 @@ export default {
     square_rect_tool: '矩形工具',
     remember_this_choice: '记住我的选择',
     remember_this_choice_title: '如果你允许了本地存储并记住本次选择，页面将会刷新并且不再显示该提示',
+    keep_ratio: 'Keep proportions',
     flip_horizontal: '水平翻转',
     flip_vertical: '垂直翻转'
   },

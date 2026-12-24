@@ -58,6 +58,8 @@ export default {
     line_x2: 'Cambiar la posición horizontal X del final de la línea',
     line_y1: 'Cambiar la posición vertical Y del comienzo de la línea',
     line_y2: 'Cambiar la posición vertical Y del final de la línea',
+    width: 'Change width',
+    height: 'Change height',
     rect_height: 'Cambiar la altura del rectángulo',
     rect_width: 'Cambiar el ancho rectángulo',
     corner_radius: 'Cambiar el radio de las esquinas del rectángulo',
@@ -197,6 +199,7 @@ export default {
     square_rect_tool: 'Square/Rect Tool',
     remember_this_choice: 'Remember this choice?',
     remember_this_choice_title: 'If you choose to opt out of storage while remembering this choice, the URL will change so as to avoid asking again.',
+    keep_ratio: 'Keep proportions',
     flip_horizontal: 'Voltear horizontalmente',
     flip_vertical: 'Voltear verticalmente'
   },
