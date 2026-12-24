@@ -46,6 +46,29 @@ const hasOffAxisTransform = (matrix) => {
   return Math.abs(matrix.b) > NEAR_ZERO || Math.abs(matrix.c) > NEAR_ZERO
 }
 
+const isNear = (value, target) => Math.abs(value - target) < 1e-4
+
+/**
+ * Whether an element had a scale before this change, and the change only moves
+ * or mirrors it. The stroke width, dashes and rounded corners are drawn with
+ * that scale, so the element needs to keep it.
+ * @param {SVGMatrix} matrix - The current transform of the element
+ * @param {SVGSVGElement} svgroot
+ * @returns {boolean}
+ */
+const keepsScale = (matrix, svgroot) => {
+  const startTransform = svgCanvas.getStartTransform()
+  if (!startTransform) return false
+  const elem = svgroot.ownerDocument.createElementNS(NS.SVG, 'g')
+  elem.setAttribute('transform', startTransform)
+  const start = transformListToTransform(getTransformList(elem)).matrix
+  const isScaled = !isNear(Math.hypot(start.a, start.b), 1) || !isNear(Math.hypot(start.c, start.d), 1)
+  if (!isScaled || Math.abs(start.a * start.d - start.b * start.c) < NEAR_ZERO) return false
+  const change = matrixMultiply(matrix, start.inverse())
+  return isNear(Math.abs(change.a), 1) && isNear(Math.abs(change.d), 1) &&
+    isNear(change.b, 0) && isNear(change.c, 0)
+}
+
 const appendMatrixTransform = (tlist, svgroot, matrix) => {
   const transform = svgroot.createSVGTransform()
   transform.setMatrix(matrix)
@@ -115,7 +138,8 @@ const bakeTransformsIntoAttributes = (selected, changes, tlist, svgroot) => {
 
   if (
     (geometryLimitedElements.has(selected.tagName) && hasOffAxisTransform(bakeMatrix)) ||
-    (elementsWithContent.has(selected.tagName) && isMirrored(bakeMatrix))
+    (elementsWithContent.has(selected.tagName) && isMirrored(bakeMatrix)) ||
+    keepsScale(totalMatrix, svgroot)
   ) {
     normalizeRetainedTransformList(selected, tlist, svgroot)
     return true
