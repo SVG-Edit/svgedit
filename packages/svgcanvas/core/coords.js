@@ -11,6 +11,8 @@ import {
   assignAttributes,
   getBBox,
   getRefElem,
+  getElement,
+  getHref,
   findDefs
 } from './utilities.js'
 import {
@@ -40,9 +42,22 @@ const flipBoxCoordinate = (value) => {
   return Number.isNaN(num) ? str : String(1 - num)
 }
 
-const flipAttributeInBoxUnits = (elem, attr) => {
-  const value = elem.getAttribute(attr)
-  if (value === null || value === undefined) return
+// The value of a gradient attribute, which a gradient takes from the one it
+// refers to when it has none itself
+const getGradientAttribute = (grad, attr) => {
+  const seen = new Set()
+  while (grad && !seen.has(grad)) {
+    if (grad.hasAttribute(attr)) return grad.getAttribute(attr)
+    seen.add(grad)
+    const href = getHref(grad)
+    grad = href?.startsWith('#') ? getElement(href.slice(1)) : null
+  }
+  return null
+}
+
+const flipAttributeInBoxUnits = (elem, attr, defaultValue = null) => {
+  const value = getGradientAttribute(elem, attr) ?? defaultValue
+  if (value === null) return
 
   const flipped = flipBoxCoordinate(value)
   if (flipped !== null && flipped !== undefined) {
@@ -169,28 +184,26 @@ export const remapElement = (selected, changes, m) => {
       if (!['lineargradient', 'radialgradient'].includes(tagName)) return
 
       // userSpaceOnUse gradients do not need object-bounding-box correction.
-      if (grad.getAttribute('gradientUnits') === 'userSpaceOnUse') return
+      if (getGradientAttribute(grad, 'gradientUnits') === 'userSpaceOnUse') return
 
       const newgrad = grad.cloneNode(true)
-      if (m.a < 0) {
-        // Flip x
-        if (tagName === 'lineargradient') {
-          flipAttributeInBoxUnits(newgrad, 'x1')
-          flipAttributeInBoxUnits(newgrad, 'x2')
-        } else {
-          flipAttributeInBoxUnits(newgrad, 'cx')
-          flipAttributeInBoxUnits(newgrad, 'fx')
-        }
-      }
-
-      if (m.d < 0) {
-        // Flip y
-        if (tagName === 'lineargradient') {
-          flipAttributeInBoxUnits(newgrad, 'y1')
-          flipAttributeInBoxUnits(newgrad, 'y2')
-        } else {
-          flipAttributeInBoxUnits(newgrad, 'cy')
-          flipAttributeInBoxUnits(newgrad, 'fy')
+      const transform = getGradientAttribute(grad, 'gradientTransform')
+      if (transform) {
+        // The transform applies to the coordinates, so flip its result
+        const [a, e] = m.a < 0 ? [-1, 1] : [1, 0]
+        const [d, f] = m.d < 0 ? [-1, 1] : [1, 0]
+        newgrad.setAttribute('gradientTransform', `matrix(${a} 0 0 ${d} ${e} ${f}) ${transform}`)
+      } else {
+        for (const [axis, flip] of [['x', m.a < 0], ['y', m.d < 0]]) {
+          if (!flip) continue
+          if (tagName === 'lineargradient') {
+            flipAttributeInBoxUnits(newgrad, `${axis}1`, '0%')
+            flipAttributeInBoxUnits(newgrad, `${axis}2`, axis === 'x' ? '100%' : '0%')
+          } else {
+            // Without values, both are in the center, where a flip keeps them
+            flipAttributeInBoxUnits(newgrad, `c${axis}`)
+            flipAttributeInBoxUnits(newgrad, `f${axis}`)
+          }
         }
       }
 

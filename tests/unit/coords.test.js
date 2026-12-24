@@ -449,6 +449,42 @@ describe('coords', function () {
     assert.equal(cloned.getAttribute('x2'), '0')
   })
 
+  const flipGradient = (markup, scaleX, scaleY) => {
+    const defs = document.createElementNS(NS.SVG, 'defs')
+    defs.innerHTML = markup
+    svg.append(defs)
+    const rect = document.createElementNS(NS.SVG, 'rect')
+    rect.setAttribute('fill', 'url(#grad1)')
+    svg.append(rect)
+    const m = svg.createSVGMatrix()
+    m.a = scaleX
+    m.d = scaleY
+    coords.remapElement(rect, { x: 0, y: 0, width: 10, height: 10 }, m)
+    return document.getElementById(rect.getAttribute('fill').slice(5, -1))
+  }
+
+  it.each([
+    ['', [-1, 1], { x1: '100%', x2: '0%' }],
+    ['x2="0" y2="1"', [1, -1], { x2: '0', y1: '100%', y2: '0' }],
+    ['href="#base"', [-1, 1], { x1: '0.75', x2: '0.5' }],
+    ['gradientTransform="rotate(90)"', [-1, 1], { x1: null, gradientTransform: 'matrix(-1 0 0 1 1 0) rotate(90)' }],
+    ['gradientTransform="rotate(90)"', [1, -1], { y1: null, gradientTransform: 'matrix(1 0 0 -1 0 1) rotate(90)' }]
+  ])('Flips a linearGradient with attributes "%s" by %s', function (attributes, scale, expected) {
+    const flipped = flipGradient(
+      `<linearGradient id="base" x1="0.25" x2="0.5"/><linearGradient id="grad1" ${attributes}/>`, ...scale)
+    assert.notEqual(flipped.id, 'grad1')
+    for (const [name, value] of Object.entries(expected)) {
+      assert.equal(flipped.getAttribute(name), value, name)
+    }
+  })
+
+  it('Flips a radialGradient that takes its center from another gradient', function () {
+    const flipped = flipGradient(
+      '<radialGradient id="base" cx="0.25"/><radialGradient id="grad1" href="#base"/>', -1, 1)
+    assert.equal(flipped.getAttribute('cx'), '0.75')
+    assert.equal(flipped.getAttribute('fx'), null)
+  })
+
   it('Skips gradient cloning for external URL references', function () {
     const rect = document.createElementNS(NS.SVG, 'rect')
     rect.setAttribute('fill', 'url(external.svg#grad)')
