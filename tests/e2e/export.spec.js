@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { test, expect } from './fixtures.js'
 import { openMainMenu, setSvgSource, visitAndApproveStorage } from './helpers.js'
 
@@ -89,5 +90,23 @@ test.describe('Export', () => {
     await page.locator('#tool_export').click()
     // Scope to the export dialog to avoid the storage dialog select (#se-storage-pref) that may also be present.
     await expect(page.locator('#export_box select')).toBeVisible()
+  })
+})
+
+test.describe('PDF export outside Chrome', () => {
+  test.use({ userAgent: 'Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0' })
+
+  test('downloads the PDF instead of reporting a blocked popup', async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await openMainMenu(page)
+    await page.locator('#tool_export').click()
+    await page.locator('#export_box select').selectOption('PDF')
+    const download = page.waitForEvent('download')
+    await page.locator('#export_ok').click()
+    const file = await download
+    expect(file.suggestedFilename()).toBe('svg.pdf')
+    const pdf = await readFile(await file.path(), 'latin1')
+    expect(pdf.startsWith('%PDF-')).toBe(true)
+    await expect(page.getByText('Popup window may be blocked by browser')).toHaveCount(0)
   })
 })

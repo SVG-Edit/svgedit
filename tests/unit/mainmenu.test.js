@@ -11,10 +11,6 @@ vi.mock('@svgedit/svgcanvas', () => ({
   }
 }))
 
-vi.mock('@svgedit/svgcanvas/common/browser.js', () => ({
-  isChrome: () => false
-}))
-
 describe('MainMenu', () => {
   let editor
   let menu
@@ -174,7 +170,11 @@ describe('MainMenu', () => {
     expect(editor.exportWindowCt).toBe(1)
 
     await menu.clickExport({ detail: { trigger: 'ok', imgType: 'PDF' } })
-    expect(editor.svgCanvas.exportPDF).toHaveBeenCalled()
+    expect(editor.svgCanvas.exportPDF).toHaveBeenLastCalledWith(undefined, 'save')
+
+    editor.customExportPDF = true
+    await menu.clickExport({ detail: { trigger: 'ok', imgType: 'PDF' } })
+    expect(editor.svgCanvas.exportPDF).toHaveBeenLastCalledWith(undefined, undefined)
   })
 
   it('creates menu entries and wires click handlers in init', () => {
