@@ -39,3 +39,108 @@ for (const shared of [false, true]) {
     }
   })
 }
+
+test.describe('opening and accepting the fill picker', () => {
+  const stops = '<stop offset="0" stop-color="red"/><stop offset="1" stop-color="blue"/>'
+  const drawing = gradient => `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">
+    <defs>${gradient}</defs>
+    <g class="layer"><title>Layer 1</title><rect id="shape" x="20" y="20" width="123" height="46" fill="url(#paint)"/></g>
+  </svg>`
+
+  const accept = async (page, change) => {
+    await page.locator('#shape').click()
+    await page.locator('#fill_color #picker').click()
+    await expect(page.locator('#fill_color .jGraduate_GradContainer svg')).toBeVisible()
+    await change?.()
+    await page.locator('#fill_color input[id$="_jGraduate_Ok"]').click()
+  }
+
+  // The colors that the shape shows, without its edges
+  const pixels = page => page.evaluate(async () => {
+    const { svgCanvas } = window.svgEditor
+    svgCanvas.clearSelection()
+    const image = new Image()
+    image.src = `data:image/svg+xml,${encodeURIComponent(svgCanvas.getSvgString())}`
+    await image.decode()
+    const context = new OffscreenCanvas(300, 200).getContext('2d')
+    context.drawImage(image, 0, 0)
+    return [...context.getImageData(22, 22, 119, 42).data]
+  })
+  const largestChange = (before, after) => Math.max(...before.map((value, i) => Math.abs(value - after[i])))
+
+  for (const [name, gradient] of Object.entries({
+    'an ellipse with a focus in user space': `<radialGradient id="paint" gradientUnits="userSpaceOnUse" cx="69.2" cy="45.3" fx="75.35" fy="41.62" r="32.2">${stops}</radialGradient>`,
+    'a rotated ellipse': `<radialGradient id="paint" cx=".4" cy=".6" fx=".5" fy=".5" r=".4" gradientTransform="rotate(33.4 .4 .6) translate(0 .27) scale(1 .555)">${stops}</radialGradient>`,
+    'an ellipse from a matrix': `<radialGradient id="paint" cx="0" cy="0" r="1" gradientTransform="matrix(.3 .2 -.4 .6 .5 .4)">${stops}</radialGradient>`,
+    'a center outside the shape': `<radialGradient id="paint" cx="-.2" cy="1.3" r="1.2">${stops}</radialGradient>`,
+    'a skewed gradient': `<radialGradient id="paint" gradientTransform="skewX(20)">${stops}</radialGradient>`,
+    'an ellipse with an invalid center': `<radialGradient id="paint" cx="none" gradientTransform="translate(0 .2) scale(1 .5)">${stops}</radialGradient>`,
+    'an ellipse with inherited geometry': `<radialGradient id="base" cx=".3" cy=".3" r=".3"/><radialGradient id="paint" href="#base" gradientTransform="translate(0 .2) scale(1 .5)">${stops}</radialGradient>`,
+    'a line with inherited geometry': `<linearGradient id="base" x1=".4" x2=".6"/><linearGradient id="paint" href="#base">${stops}</linearGradient>`,
+    'a line that starts outside the shape': `<linearGradient id="paint" x1="-.4" x2="1.5">${stops}</linearGradient>`
+  })) {
+    test(`keeps the look of ${name}`, async ({ page }) => {
+      await visitAndApproveStorage(page)
+      await setSvgSource(page, drawing(gradient))
+      const before = await pixels(page)
+      await accept(page)
+      expect(largestChange(before, await pixels(page))).toBeLessThan(5)
+    })
+  }
+
+  test('rotates an imported ellipse without changing its shape', async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, drawing(`<radialGradient id="paint" gradientTransform="translate(0 -.3) scale(.5 1.6)">${stops}</radialGradient>`))
+    await accept(page, async () => {
+      await expect(page.locator('#fill_color input[id$="_jGraduate_EllipInput"]')).toHaveValue('-69')
+      await page.locator('#fill_color input[id$="_jGraduate_AngleInput"]').fill('30')
+      await page.locator('#fill_color input[id$="_jGraduate_AngleInput"]').blur()
+    })
+    const { a, b, c, d, r } = await page.evaluate(() => {
+      const { svgCanvas } = window.svgEditor
+      const id = document.getElementById('shape').getAttribute('fill').match(/#([^)"]+)/)[1]
+      const gradient = svgCanvas.getSvgContent().querySelector(`#${id}`)
+      const { a, b, c, d } = gradient.gradientTransform.baseVal.consolidate().matrix
+      return { a, b, c, d, r: Number(gradient.getAttribute('r')) }
+    })
+    expect(Math.hypot(a, b) * r).toBeCloseTo(0.25, 4)
+    expect(Math.hypot(c, d) * r).toBeCloseTo(0.8, 4)
+    expect(Math.atan2(b, a) * 180 / Math.PI).toBeCloseTo(30, 4)
+  })
+
+  const fill = async (page, field, value) => {
+    const input = page.locator(`#fill_color input[id$="_jGraduate_${field}"]`)
+    await input.fill(value)
+    await input.blur()
+  }
+  const readGradient = page => page.evaluate(() => {
+    const { svgCanvas } = window.svgEditor
+    const id = document.getElementById('shape').getAttribute('fill').match(/#([^)"]+)/)[1]
+    const gradient = svgCanvas.getSvgContent().querySelector(`#${id}`)
+    const { a, b, c, d, e, f } = gradient.gradientTransform.baseVal.consolidate().matrix
+    const cx = Number(gradient.getAttribute('cx'))
+    const cy = Number(gradient.getAttribute('cy'))
+    return { a, d, center: [a * cx + c * cy + e, b * cx + d * cy + f] }
+  })
+
+  test('moves an ellipse to the center that is typed in', async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, drawing(`<radialGradient id="paint" gradientTransform="translate(0 .25) scale(1 .5)">${stops}</radialGradient>`))
+    await accept(page, async () => {
+      await fill(page, 'cx', '0.3')
+      await fill(page, 'cy', '0.8')
+    })
+    const { center: [x, y] } = await readGradient(page)
+    expect(x).toBeCloseTo(0.3, 4)
+    expect(y).toBeCloseTo(0.8, 4)
+  })
+
+  test('does not mirror an ellipse when a negative value is typed in', async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, drawing(`<radialGradient id="paint" fx=".7" fy=".5">${stops}</radialGradient>`))
+    await accept(page, () => fill(page, 'EllipInput', '-40'))
+    const { a, d } = await readGradient(page)
+    expect(a).toBeCloseTo(0.6, 4)
+    expect(d).toBeCloseTo(1, 4)
+  })
+})
