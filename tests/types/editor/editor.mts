@@ -19,10 +19,13 @@ await editor.loadFromString('<svg xmlns="http://www.w3.org/2000/svg"/>')
 const drawing: string | undefined = editor.svgCanvas?.getSvgString()
 void drawing
 if (editor.svgCanvas) {
-  const currentId: string = editor.svgCanvas.getId()
-  const nextId: string = editor.svgCanvas.getNextId()
-  void currentId
-  void nextId
+  type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends
+    (<T>() => T extends B ? 1 : 2) ? true : false
+  type Assert<T extends true> = T
+  type CurrentIdIsString = Assert<Equal<ReturnType<typeof editor.svgCanvas.getId>, string>>
+  type NextIdIsString = Assert<Equal<ReturnType<typeof editor.svgCanvas.getNextId>, string>>
+  editor.svgCanvas.getId()
+  editor.svgCanvas.getNextId()
   // @ts-expect-error The drawing chooses the next ID.
   editor.svgCanvas.getNextId('prefix')
 }
