@@ -32,14 +32,17 @@ test.describe('gradients in user space', () => {
     'linear, with a transform': `<linearGradient ${units} x1="40" y1="30" x2="220" y2="90" gradientTransform="matrix(.8 .2 -.1 1.1 5 8)">${stops}</linearGradient>`,
     'linear, with percentages': `<linearGradient ${units} x1="10%" y1="0%" x2="80%" y2="50%">${stops}</linearGradient>`,
     'linear, from a template': `<linearGradient id="base" gradientTransform="rotate(30 100 80)">${stops}</linearGradient><linearGradient ${units} href="#base" x1="40" y1="30" x2="220" y2="90"/>`,
+    'linear, with the units of a template': `<linearGradient id="base" gradientUnits="userSpaceOnUse">${stops}</linearGradient><linearGradient id="paint" href="#base" x1="40" y1="30" x2="220" y2="90"/>`,
     radial: `<radialGradient ${units} cx="110" cy="80" r="90" fx="80" fy="100">${stops}</radialGradient>`,
     'radial, with a transform': `<radialGradient ${units} cx="0" cy="0" r="1" gradientTransform="matrix(90 20 0 40 110 80)">${stops}</radialGradient>`
   }
   const shapes = {
     'one shape': '<rect x="40" y="40" width="200" height="60" fill="url(#paint)"/>',
     'two shapes': '<rect x="40" y="40" width="80" height="60" fill="url(#paint)"/><path d="M130 60h110v70h-90z" fill="url(#paint)"/>',
-    'a group': '<g fill="url(#paint)"><rect x="40" y="40" width="80" height="60"/><path d="M130 60h110v70h-90z"/><path d="M10 10h20v30h-20z" fill="green"/></g>'
+    'a group': '<g fill="url(#paint)"><rect x="40" y="40" width="80" height="60"/><path d="M130 60h110v70h-90z"/><path d="M10 10h20v30h-20z" fill="green"/></g>',
+    'links in a group': '<g fill="url(#paint)"><use href="#box" x="20" y="20"/><use href="#box" x="120" y="60"/></g>'
   }
+  const box = '<rect id="box" x="20" y="20" width="80" height="60"/>'
   // A few pixels at the edges can differ
   const limit = 20
 
@@ -47,14 +50,14 @@ test.describe('gradients in user space', () => {
     test(`look the same after opening and unlinking (${name})`, async ({ page }) => {
       for (const [on, artwork] of Object.entries(shapes)) {
         const drawing = `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">
-          <defs>${gradient}</defs>
+          <defs>${box}${gradient}</defs>
           <g class="layer"><title>Layer 1</title>${artwork}</g>
         </svg>`
         await setSvgSource(page, drawing)
         expect(await countChanged(page, drawing), `${on}, opened`).toBeLessThan(limit)
 
         const linked = `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">
-          <defs><symbol id="symbol">${gradient}${artwork}</symbol></defs>
+          <defs>${box}<symbol id="symbol">${gradient}${artwork}</symbol></defs>
           <g class="layer"><title>Layer 1</title><use id="instance" href="#symbol" transform="translate(10 5) scale(.8)"/></g>
         </svg>`
         await setSvgSource(page, linked)
@@ -81,5 +84,10 @@ test.describe('gradients in user space', () => {
     await expect(gradient).toHaveAttribute('r', '0.25')
     // One scale is 1, so the picker reads this as its own ellipse setting
     await expect(gradient).toHaveAttribute('gradientTransform', /^translate\(0 -[\d.]+\) scale\(1 3\.3333\d*\)$/)
+
+    await page.evaluate(() => window.svgEditor.svgCanvas.selectOnly([document.querySelector('#svgcontent rect')], true))
+    await page.locator('#fill_color #picker').click()
+    await expect(page.locator('#fill_color input[id$="_jGraduate_cx"]')).toHaveValue('0.5')
+    await expect(page.locator('#fill_color input[id$="_jGraduate_EllipInput"]')).toHaveValue('-233')
   })
 })

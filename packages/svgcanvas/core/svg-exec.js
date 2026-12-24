@@ -1498,7 +1498,8 @@ const convertSharedGradient = (canvas, grad, coords, users, paintRoot, deferred)
   }
   const snapshots = []
   for (const user of users) {
-    if (!paintRoot.contains(user) || (!deferred && isPaintContainer(user))) continue
+    // A link or group keeps its transform, so the source still fits what it paints
+    if (!paintRoot.contains(user) || isPaintContainer(user)) continue
     try {
       const before = deferred ? user.getScreenCTM() : null
       if (!deferred || before) snapshots.push({ user, before })
@@ -1669,21 +1670,21 @@ const createConvertGradients = canvas => (elem, paintRoot, deferred) => {
   // Resolve templates before changing their units. Some dependents have no
   // measurable shape until a later unlink, when the template may be outside it.
   for (const grad of elems) {
-    if (grad.getAttribute('gradientUnits') !== 'userSpaceOnUse') continue
-    let href = getHref(grad)
-    if (!href?.startsWith('#')) continue
+    const inherited = {}
     const seen = new Set([grad])
-    const missing = new Set([...gradientCoords[grad.localName], 'gradientTransform'].filter(key => !grad.hasAttribute(key)))
-    while (missing.size && href?.startsWith('#')) {
+    let href = getHref(grad)
+    while (href?.startsWith('#')) {
       const source = (elem.localName === 'svg' ? elem : elem.ownerSVGElement)?.getElementById(href.slice(1))
       if (!gradientCoords[source?.localName] || seen.has(source)) break
       seen.add(source)
-      for (const key of missing) {
-        if (!source.hasAttribute(key)) continue
-        grad.setAttribute(key, source.getAttribute(key))
-        missing.delete(key)
+      for (const key of [...gradientCoords[grad.localName], 'gradientTransform', 'gradientUnits']) {
+        inherited[key] ??= source.getAttribute(key)
       }
       href = getHref(source)
+    }
+    if ((grad.getAttribute('gradientUnits') ?? inherited.gradientUnits) !== 'userSpaceOnUse') continue
+    for (const [key, value] of Object.entries(inherited)) {
+      if (value !== null && !grad.hasAttribute(key)) grad.setAttribute(key, value)
     }
   }
   const svgContent = canvas.getSvgContent()
