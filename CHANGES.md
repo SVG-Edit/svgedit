@@ -20,6 +20,7 @@
 - Fix: keep the path editor's selection outline on smooth cubic curves.
 - Fix: keep the fill, stroke and font that shapes inherit from a group when ungrouping it.
 - Fix: keep the opacity and blur of a group when ungrouping it, and undo it in one step.
+- Fix: keep the clip path and mask of a group when ungrouping it.
 - Fix (polystar): keep a polygon in place when its number of sides changes, and undo the change in one step.
 - Fix: save the right drawing when several SVG canvases share a page.
 - Fix: load a drawing into the requested SVG canvas without replacing another canvas’s drawing.
