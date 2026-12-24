@@ -5,8 +5,8 @@ const shapes = {
   'an outline': '<path d="M20 20h60v50" fill="none" stroke="red" stroke-width="6"/>',
   'dashes on a rectangle': '<rect x="20" y="20" width="60" height="40" fill="none" stroke="red" stroke-width="4" stroke-dasharray="8 4"/>',
   'an outline from the group': '<line x1="20" y1="20" x2="80" y2="60"/>',
-  'rounded corners': '<rect x="20" y="20" width="60" height="40" rx="15" stroke="none"/>',
-  'a circle': '<circle cx="50" cy="40" r="25" stroke="none"/>',
+  'rounded corners': '<rect x="20" y="20" width="60" height="40" rx="15"/>',
+  'a circle': '<circle cx="50" cy="40" r="25"/>',
   'its own scale': '<path d="M10 10h30v20" fill="none" stroke="red" stroke-width="3" transform="translate(5 5) scale(2)"/>',
   'a rotated shape': '<rect x="20" y="20" width="60" height="40" fill="none" stroke="red" stroke-width="4" transform="rotate(20 50 40)"/>'
 }
@@ -14,6 +14,7 @@ const scales = { 'a scale': 'translate(20 10) scale(1.8)', 'a scale on one axis'
 
 test.describe('Ungrouping scaled shapes', () => {
   for (const [name, shape] of Object.entries(shapes)) {
+    const style = name.includes('from the group') ? 'stroke="blue" stroke-width="5"' : ''
     for (const [scale, transform] of Object.entries(scales)) {
       test(`keeps the look of ${name} with ${scale}`, async ({ page }) => {
         await visitAndApproveStorage(page)
@@ -30,8 +31,8 @@ test.describe('Ungrouping scaled shapes', () => {
           return Array.from({ length: data.length / 4 }, (_, i) => data[i * 4 + 3])
         })
         for (const [button, artwork] of [
-          ['#tool_ungroup', `<g id="target" stroke="blue" stroke-width="5" transform="${transform}">${shape}</g>`],
-          ['#tool_unlink_use', `<defs><symbol id="symbol" stroke="blue" stroke-width="5" overflow="visible">${shape}</symbol></defs><use id="target" href="#symbol" transform="${transform}"/>`]
+          ['#tool_ungroup', `<g id="target" ${style} transform="${transform}">${shape}</g>`],
+          ['#tool_unlink_use', `<defs><symbol id="symbol" ${style} overflow="visible">${shape}</symbol></defs><use id="target" href="#symbol" transform="${transform}"/>`]
         ]) {
           await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><g class="layer"><title>Layer 1</title>${artwork}</g></svg>`)
           const before = await draw()
