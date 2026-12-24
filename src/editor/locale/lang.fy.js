@@ -58,6 +58,8 @@ export default {
     line_x2: "Feroarje ein X koördinaat fan'e line",
     line_y1: "Feroarje start Y koördinaat fan'e line",
     line_y2: "Feroarje ein Y koördinaat fan'e line",
+    width: 'Change width',
+    height: 'Change height',
     rect_height: 'Hichte rjochthoeke oanpasse',
     rect_width: 'Breedte rjochthoeke oanpasse',
     corner_radius: 'Hoekeradius oanpasse',
@@ -197,6 +199,7 @@ export default {
     square_rect_tool: 'Square/Rect Tool',
     remember_this_choice: 'Remember this choice?',
     remember_this_choice_title: 'If you choose to opt out of storage while remembering this choice, the URL will change so as to avoid asking again.',
+    keep_ratio: 'Keep proportions',
     flip_horizontal: 'Flip horizontaal',
     flip_vertical: 'Flip fertikaal'
   },

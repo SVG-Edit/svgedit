@@ -58,6 +58,8 @@ export default {
     line_x2: 'Athraigh an líne deireadh x chomhordú',
     line_y1: 'Athraigh an líne tosaigh a chomhordú y',
     line_y2: 'Athrú ar líne deireadh y chomhordú',
+    width: 'Change width',
+    height: 'Change height',
     rect_height: 'Airde dronuilleog Athrú',
     rect_width: 'Leithead dronuilleog Athrú',
     corner_radius: 'Athraigh Dronuilleog Cúinne na Ga',
@@ -197,6 +199,7 @@ export default {
     square_rect_tool: 'Square/Rect Tool',
     remember_this_choice: 'Remember this choice?',
     remember_this_choice_title: 'If you choose to opt out of storage while remembering this choice, the URL will change so as to avoid asking again.',
+    keep_ratio: 'Keep proportions',
     flip_horizontal: 'Smeach go cothrománach',
     flip_vertical: 'Smeach go hIngearach'
   },

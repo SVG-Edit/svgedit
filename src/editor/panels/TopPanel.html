@@ -69,6 +69,12 @@
       title="properties.pos_y">
     </se-spin-input>
   </div>
+  <div class="size_panel">
+    <se-spin-input id="selected_width" data-attr="width" size="4" type="text" label="properties.w_label"
+      title="properties.width"></se-spin-input>
+    <se-spin-input id="selected_height" data-attr="height" size="4" type="text" label="properties.h_label"
+      title="properties.height"></se-spin-input>
+  </div>
   <!-- Buttons when multiple elements are selected -->
   <div class="multiselected_panel">
     <div class="tool_sep"></div>
@@ -112,6 +118,9 @@
   </div>
   <div class="image_panel">
     <se-input id="image_url" data-attr="image_url" size="15" label="properties.image_url"></se-input>
+  </div>
+  <div class="ratio_panel">
+    <se-button id="tool_keep_ratio" title="tools.keep_ratio" src="keep_ratio.svg"></se-button>
   </div>
   <div class="circle_panel">
     <se-spin-input id="circle_cx" data-attr="cx" size="4" label="properties.cx_label"></se-spin-input>
