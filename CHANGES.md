@@ -1,6 +1,7 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
+- Fix: changing the size or position of a shape that is rotated around another point, such as a clock hand, no longer makes it jump, and undo restores it.
 - Fix: converting a shape to a path keeps its opacity, class, title and other styles, and the rounded corners of a rectangle.
 - Feature: press Enter while editing text to start a new line (#1062).
 - Fix: undo and redo text edits, one step for each time a text is edited.

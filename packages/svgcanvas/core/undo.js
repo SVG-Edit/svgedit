@@ -6,17 +6,14 @@
  */
 import * as draw from './draw.js'
 import * as hstry from './history.js'
-import { BBOX_AFFECTING_ATTRS } from './history.js'
+import { getCenterIfRotated, relocateRotationCenter } from './history.js'
 import { alignTextLines, getTextLines, getTextValue, setTextValue } from './text-lines.js'
 import {
-  getRotationAngle, getBBox as utilsGetBBox, setHref, getStrokedBBoxDefaultVisible
+  getBBox as utilsGetBBox, setHref, getStrokedBBoxDefaultVisible
 } from './utilities.js'
 import {
   isGecko
 } from '../common/browser.js'
-import {
-  transformPoint, transformListToTransform, getTransformList
-} from './math.js'
 
 const {
   UndoManager, HistoryEventTypes
@@ -186,7 +183,6 @@ export const changeSelectedAttributeNoUndoMethod = (attr, newValue, elems) => {
   elems = elems ?? selectedElements
   let i = elems.length
   const noXYElems = ['g', 'polyline', 'path']
-  const affectsRotationCenter = BBOX_AFFECTING_ATTRS.has(attr)
   const changed = new Set()
 
   while (i--) {
@@ -205,6 +201,7 @@ export const changeSelectedAttributeNoUndoMethod = (attr, newValue, elems) => {
     let oldval = attr === '#text' ? getTextValue(elem) : elem.getAttribute(attr)
     if (!oldval) { oldval = '' }
     if (oldval !== String(newValue)) {
+      const oldCenter = getCenterIfRotated(elem, [attr])
       if (attr === '#text') {
         // const oldW = utilsGetBBox(elem).width;
         setTextValue(elem, newValue)
@@ -246,44 +243,7 @@ export const changeSelectedAttributeNoUndoMethod = (attr, newValue, elems) => {
         elem = ffClone(elem)
       }
       changed.add(elem)
-      // Only recalculate rotation center for attributes that change element geometry.
-      // Non-geometric attributes (stroke-width, fill, opacity, etc.) don't affect
-      // the bbox center, so the rotation is already correct and must not be touched.
-      // BBOX_AFFECTING_ATTRS is imported from history.js to keep the list in one place.
-      const angle = affectsRotationCenter ? getRotationAngle(elem) : 0
-      if (angle !== 0 && affectsRotationCenter) {
-        const tlist = getTransformList(elem)
-        let n = tlist.numberOfItems
-        while (n--) {
-          const xform = tlist.getItem(n)
-          if (xform.type === 4) {
-            // Compute bbox BEFORE removing the rotation so we can bail out
-            // safely if getBBox returns nothing (avoids losing the rotation).
-            const box = utilsGetBBox(elem)
-            if (!box) break
-
-            tlist.removeItem(n)
-
-            // Transform bbox center through only the transforms that come
-            // AFTER the rotation in the list (not the pre-rotation transforms).
-            // After removeItem(n), what was at n+1 is now at n.
-            let centerMatrix
-            if (n < tlist.numberOfItems) {
-              centerMatrix = transformListToTransform(tlist, n, tlist.numberOfItems - 1).matrix
-            } else {
-              centerMatrix = svgCanvas.getSvgRoot().createSVGMatrix() // identity
-            }
-            const center = transformPoint(
-              box.x + box.width / 2, box.y + box.height / 2, centerMatrix
-            )
-
-            const newrot = svgCanvas.getSvgRoot().createSVGTransform()
-            newrot.setRotate(angle, center.x, center.y)
-            tlist.insertItemBefore(newrot, n)
-            break
-          }
-        }
-      }
+      relocateRotationCenter(elem, oldCenter)
     } // if oldValue != newValue
   } // for each elem
 
