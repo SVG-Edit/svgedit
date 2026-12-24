@@ -1168,6 +1168,43 @@ const linkedPaint = (element) => {
 }
 
 /**
+ * @param {Element} use
+ * @param {Element} symbol The element it refers to
+ * @returns {string} The transform from the artwork of the symbol to the place
+ * where the instance shows it, with the `transform` of the instance left out
+ */
+const getUseTransform = (use, symbol) => {
+  // The browser reads units and percentages of a <use>, but not of a <symbol>
+  const probe = use.cloneNode()
+  for (const name of ['width', 'height']) {
+    const size = [use, symbol].map(elem => elem.getAttribute(name)).find(value => value && value !== 'auto')
+    probe.setAttribute(name, size || '100%')
+  }
+  use.before(probe)
+  const [x, y, width, height] = ['x', 'y', 'width', 'height']
+    .map(name => probe[name]?.baseVal.value ?? (Number(probe.getAttribute(name)) || 0))
+  probe.remove()
+
+  const [minX, minY, vbWidth, vbHeight] = (symbol.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number)
+  if (![vbWidth, vbHeight, width, height].every(length => length > 0)) {
+    return `translate(${x - (minX || 0)},${y - (minY || 0)})`
+  }
+
+  let scaleX = width / vbWidth
+  let scaleY = height / vbHeight
+  const [align, fit] = (symbol.getAttribute('preserveAspectRatio') || 'xMidYMid').trim().split(/\s+/)
+  if (align !== 'none') {
+    scaleX = scaleY = fit === 'slice' ? Math.max(scaleX, scaleY) : Math.min(scaleX, scaleY)
+  }
+  // The space left over on each axis goes after, around or before the artwork
+  const offset = (axis, space) => align.includes(`${axis}Min`) || align === 'none' ? 0 : align.includes(`${axis}Max`) ? space : space / 2
+  const left = x + offset('x', width - vbWidth * scaleX) - minX * scaleX
+  const top = y + offset('Y', height - vbHeight * scaleY) - minY * scaleY
+  const scale = scaleX === 1 && scaleY === 1 ? '' : ` scale(${scaleX},${scaleY})`
+  return `translate(${left},${top})${scale}`
+}
+
+/**
  * Converts a linked `<use>` element to a group.
  * @function module:selected-elem.SvgCanvas#convertToGroup
  * @param {Element} elem
@@ -1192,21 +1229,7 @@ const convertToGroup = (elem, batchCmd) => {
     const artwork = isContainer ? elem.childNodes : [elem]
 
     ts = $elem.getAttribute('transform') || ''
-    const pos = {
-      x: Number($elem.getAttribute('x')),
-      y: Number($elem.getAttribute('y'))
-    }
-
-    const vb = isContainer && elem.getAttribute('viewBox')
-
-    if (vb) {
-      const nums = vb.trim().split(/[\s,]+/)
-      pos.x -= Number(nums[0])
-      pos.y -= Number(nums[1])
-    }
-
-    // Not ideal, but works
-    ts += ' translate(' + (pos.x || 0) + ',' + (pos.y || 0) + ')'
+    ts += ` ${getUseTransform($elem, elem)}`
 
     const useParent = $elem.parentNode
     const useNextSibling = $elem.nextSibling
