@@ -16,7 +16,9 @@ test('ungroup preserves inherited paint on linked SVG shapes', async ({ page }) 
     </g>
   </svg>`)
 
-  await page.locator('#linked').click({ button: 'right', position: { x: 12, y: 12 } })
+  // Browsers disagree on the box of a `use`, so point at its shape instead
+  const drawing = await page.locator('#canvasBackground > rect').boundingBox()
+  await page.mouse.click(drawing.x + 92, drawing.y + 92, { button: 'right' })
   await page.locator('#cmenu_canvas a[href="#ungroup"]').click()
   await expect(page.locator('#linked')).toHaveCount(0)
 
@@ -45,7 +47,12 @@ test('ungroup keeps the palette color applied to an imported SVG', async ({ page
   await linked.click()
   await page.locator('#palette #js-se-palette [data-rgb="#ff0000"]').click()
   await expect(linked).toHaveAttribute('fill', '#ff0000')
-  await linked.click({ button: 'right' })
+  // Browsers disagree on the box of a `use`, so point at its shape instead
+  const point = await linked.evaluate(el => {
+    const { x, y } = new DOMPoint(25, 20).matrixTransform(el.getScreenCTM())
+    return { x, y }
+  })
+  await page.mouse.click(point.x, point.y, { button: 'right' })
   await page.locator('#cmenu_canvas a[href="#ungroup"]').click()
   await expect(linked).toHaveCount(0)
   await expect(page.locator('#svgcontent g.layer > rect')).toHaveCSS('fill', 'rgb(255, 0, 0)')
