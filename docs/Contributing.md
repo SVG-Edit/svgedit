@@ -21,7 +21,9 @@
   - `Testing (<UI|Unit>):`
   - `Build: `
   - `npm` - Updates to dependencies, npm version, etc.
-1. From the repository root, run `npx vitest run` for a focused unit test pass.
+1. After installing dependencies, run `npm run build` once from the repository
+   root. Both test commands below need the built `@svgedit/svgcanvas` package.
+1. Run `npx vitest run` for a focused unit test pass.
    To run a single test file, append its path to that command.
 1. Run `npm test` for the full check. The pretest script runs lint and type
    checks before Vitest coverage and the [browser test runner](../scripts/run-e2e.mjs).
