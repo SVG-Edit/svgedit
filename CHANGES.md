@@ -1,6 +1,8 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
+- Feature: press Enter while editing text to start a new line (#1062).
+- Fix: undo and redo text edits, one step for each time a text is edited.
 - Fix: redo brings back an underline, overline or line-through that was added or removed.
 - Fix: keep the path editor's selection outline on smooth cubic curves.
 - Fix: keep the fill, stroke and font that shapes inherit from a group when ungrouping it.
