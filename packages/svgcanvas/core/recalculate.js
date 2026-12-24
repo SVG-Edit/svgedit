@@ -132,6 +132,20 @@ const isClippedOrMasked = elem => {
   return [clipPath, maskImage].some(value => value && value !== 'none')
 }
 
+// Dashes start at a fixed point of these outlines and run clockwise. New
+// attributes cannot mirror them, unlike those of a path.
+const hasFixedDashes = elem => ['circle', 'ellipse', 'rect'].includes(elem.tagName) &&
+  !['', 'none'].includes(getComputedStyle(elem).strokeDasharray ?? '')
+
+const getMirror = (svgroot, { x, y, width, height }, mirrorX, mirrorY) => {
+  const cx = x + width / 2
+  const cy = y + height / 2
+  return svgroot.createSVGMatrix()
+    .translate(cx, cy)
+    .scaleNonUniform(mirrorX ? -1 : 1, mirrorY ? -1 : 1)
+    .translate(-cx, -cy)
+}
+
 const bakeTransformsIntoAttributes = (selected, changes, tlist, svgroot) => {
   if (!tlist?.numberOfItems) return false
 
@@ -158,11 +172,19 @@ const bakeTransformsIntoAttributes = (selected, changes, tlist, svgroot) => {
     return true
   }
 
+  // Mirror in place, so that the position and size stay those that are shown
+  const [mirrorX, mirrorY] = [bakeMatrix.a < 0, bakeMatrix.d < 0]
+  const box = (mirrorX || mirrorY) && hasFixedDashes(selected) && getBBox(selected)
+  if (box) bakeMatrix = matrixMultiply(bakeMatrix, getMirror(svgroot, box, mirrorX, mirrorY))
+
   remapElement(selected, changes, bakeMatrix)
   tlist.clear()
 
   if (rotationTransform) {
     tlist.appendItem(rotationTransform)
+  }
+  if (box) {
+    appendMatrixTransform(tlist, svgroot, getMirror(svgroot, getBBox(selected), mirrorX, mirrorY))
   }
 
   return true
