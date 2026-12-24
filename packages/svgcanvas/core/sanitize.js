@@ -153,7 +153,8 @@ addAttributes([
   'circle', 'ellipse', 'foreignObject', 'image', 'line', 'path', 'polygon', 'polyline', 'rect'
 ], RENDERING_ATTRIBUTES)
 addAttributes([...containers, ...textElements], [...FONT_ATTRIBUTES, ...TEXT_LAYOUT_ATTRIBUTES, 'text-anchor'])
-addAttributes(containers, MARKER_ATTRIBUTES)
+// SVG 2 allows markers on every shape, even though not every browser draws them
+addAttributes([...containers, 'circle', 'ellipse', 'rect'], MARKER_ATTRIBUTES)
 
 // add generic attributes to all elements of the whitelist
 for (const [element, attrs] of Object.entries(svgWhiteList_)) {
