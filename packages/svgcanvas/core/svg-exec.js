@@ -63,9 +63,9 @@ export const init = canvas => {
   svgCanvas.exportPDF = exportPDF // Generates a PDF based on the current image, then calls "exportedPDF"
 }
 
-// The path and group tools still operate on the last canvas initialized.
-// Reproduce their save cleanup on a copy without disturbing either live edit.
-const copyForSave = canvas => {
+// Editing a group dims everything outside it. Copy the drawing with its real
+// opacities and leave the group open.
+const copyWithoutDimming = canvas => {
   const content = canvas.getSvgContent()
   const copy = content.cloneNode(true)
   if (canvas.getCurrentGroup()) {
@@ -77,6 +77,14 @@ const copyForSave = canvas => {
       else if (original !== undefined) copies[i].setAttribute('opacity', original)
     })
   }
+  return copy
+}
+
+// The path and group tools still operate on the last canvas initialized.
+// Reproduce their save cleanup on a copy without disturbing either live edit.
+const copyForSave = canvas => {
+  const content = canvas.getSvgContent()
+  const copy = copyWithoutDimming(canvas)
   const draft = canvas.getDrawnPath()
   if (draft && content.contains(draft)) copy.getElementById(draft.id)?.remove()
   return copy
@@ -1025,9 +1033,7 @@ const rasterExport = (
     const type = imgType === 'ICO' ? 'BMP' : imgType
     const mimeType = `image/${type.toLowerCase()}`
     const { issues, issueCodes } = getIssues()
-    const svgElement = svgCanvas.getSvgContent()
-
-    const svgClone = svgElement.cloneNode(true)
+    const svgClone = copyWithoutDimming(svgCanvas)
 
     convertImagesToBase64(svgClone)
       .then(() => {
@@ -1117,7 +1123,7 @@ const exportPDF = (
     const res = svgCanvas.getResolution()
     const orientation = res.w > res.h ? 'landscape' : 'portrait'
     const unit = 'pt'
-    const svgElement = svgCanvas.getSvgContent().cloneNode(true)
+    const svgElement = copyWithoutDimming(svgCanvas)
 
     convertImagesToBase64(svgElement)
       .then(() => {
