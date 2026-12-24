@@ -34,6 +34,8 @@ if (editor.svgCanvas) {
   // @ts-expect-error The apply flag must be boolean.
   editor.svgCanvas.setSvgOption('apply', 'true')
   const embedded = await editor.svgCanvas.embedImage('image.png')
+  false satisfies typeof embedded
+  '' satisfies typeof embedded
   if (embedded !== false) embedded satisfies string
   // @ts-expect-error A resolved image may also be false; it is not an element.
   embedded satisfies Element
