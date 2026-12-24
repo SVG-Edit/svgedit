@@ -21,13 +21,13 @@ test.describe('remove a link', () => {
         <a href="https://example.com"><use id="instance" href="#icon" x="60" y="60" width="80" height="80"/></a>
       </g>
     </svg>`)
-    const instance = page.locator('#svgcontent .layer > #instance')
+    const instance = page.locator('#svgcontent .layer > use#instance')
     await removeLink(page, '#instance')
     await expect(instance).toHaveAttribute('href', '#icon')
     await expect(instance).toHaveAttribute('width', '80')
 
     await page.locator('#tool_undo').click()
-    await expect(page.locator('#svgcontent a > #instance')).toHaveAttribute('href', '#icon')
+    await expect(page.locator('#svgcontent a > use#instance')).toHaveAttribute('href', '#icon')
 
     await page.locator('#tool_redo').click()
     await expect(instance).toHaveAttribute('href', '#icon')
@@ -40,6 +40,6 @@ test.describe('remove a link', () => {
       </g>
     </svg>`)
     await removeLink(page, '#shape')
-    await expect(page.locator('#svgcontent .layer > #group > #shape')).toHaveCount(1)
+    await expect(page.locator('#svgcontent .layer > g#group > rect#shape')).toHaveCount(1)
   })
 })
