@@ -14,7 +14,7 @@ class LayersPanel {
     this.objects = []
     this.updateContextPanel = editor.topPanel.updateContextPanel.bind(editor.topPanel)
     this.editor = editor
-    this.fadedLayers = new Map()
+    this.layerFades = []
   }
 
   /**
@@ -303,15 +303,8 @@ class LayersPanel {
    * @returns {void}
    */
   toggleHighlightLayer (layerNameToHighlight) {
-    // Give faded layers back the opacity they have in the drawing
-    this.fadedLayers.forEach((opacity, layer) => {
-      if (opacity === null) {
-        layer.removeAttribute('opacity')
-      } else {
-        layer.setAttribute('opacity', opacity)
-      }
-    })
-    this.fadedLayers.clear()
+    this.layerFades.forEach((fade) => fade.cancel())
+    this.layerFades = []
     if (!layerNameToHighlight) return
 
     const drawing = this.editor.svgCanvas.getCurrentDrawing()
@@ -319,8 +312,9 @@ class LayersPanel {
       const name = drawing.getLayerName(i)
       if (name !== layerNameToHighlight) {
         const layer = drawing.getLayerByName(name)
-        this.fadedLayers.set(layer, layer.getAttribute('opacity'))
-        drawing.setLayerOpacity(name, drawing.getLayerOpacity(name) * 0.5)
+        const opacity = getComputedStyle(layer).opacity * 0.5
+        // An animation leaves the attributes alone, so the fade is never saved with the drawing
+        this.layerFades.push(layer.animate({ opacity: [opacity, opacity] }, { duration: 1, fill: 'forwards' }))
       }
     }
   }

@@ -12,6 +12,10 @@ test.beforeEach(async ({ page }) => {
       <title>Front</title>
       <rect x="150" y="50" width="50" height="50" fill="#0000ff" />
     </g>
+    <g class="layer" id="hidden" opacity="0">
+      <title>Hidden</title>
+      <rect x="250" y="50" width="50" height="50" fill="#00ff00" />
+    </g>
   </svg>`)
   await page.evaluate(() => window.svgEditor.layersPanel.toggleSidePanel(true))
 })
@@ -28,17 +32,21 @@ test('clicking a layer fades the others until the pointer leaves', async ({ page
   const front = page.locator('#layerlist td.layername', { hasText: 'Front' })
   await front.click()
   await front.click()
-  await expect(page.locator('#back')).toHaveAttribute('opacity', '0.2')
-  await expect(page.locator('#front')).not.toHaveAttribute('opacity')
+  await expect(page.locator('#back')).toHaveCSS('opacity', '0.2')
+  await expect(page.locator('#front')).toHaveCSS('opacity', '1')
+  await expect(page.locator('#hidden')).toHaveCSS('opacity', '0')
+  // The fade must not be saved
+  const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+  expect(saved.match(/ opacity="[^"]*"/g)).toEqual([' opacity="0.4"', ' opacity="0"'])
 
   await page.mouse.move(400, 300)
-  await expect(page.locator('#back')).toHaveAttribute('opacity', '0.4')
-  await expect(page.locator('#front')).not.toHaveAttribute('opacity')
+  await expect(page.locator('#back')).toHaveCSS('opacity', '0.4')
+  await expect(page.locator('#front')).toHaveCSS('opacity', '1')
 })
 
 test('refreshing the panel restores faded layers', async ({ page }) => {
   await page.locator('#layerlist td.layername', { hasText: 'Front' }).click()
   await page.evaluate(() => window.svgEditor.layersPanel.populateLayers())
 
-  await expect(page.locator('#back')).toHaveAttribute('opacity', '0.4')
+  await expect(page.locator('#back')).toHaveCSS('opacity', '0.4')
 })
