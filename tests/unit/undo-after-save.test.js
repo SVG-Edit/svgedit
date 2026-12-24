@@ -40,6 +40,20 @@ describe('undo and redo after a save', function () {
 
   const gradient = '<linearGradient id="gradient"><stop offset="0" stop-color="#f00"/></linearGradient>'
 
+  it('updates the current layer before notifying change listeners', function () {
+    open('', '')
+    svgCanvas.createLayer('Draft')
+    save()
+    const layers = []
+    svgCanvas.bind('changed', () => layers.push(svgCanvas.getCurrentDrawing().getCurrentLayerName()))
+
+    undo()
+    expect(new Set(layers)).toEqual(new Set(['Layer 1']))
+    layers.length = 0
+    redo()
+    expect(new Set(layers)).toEqual(new Set(['Draft']))
+  })
+
   it('brings back a gradient that a color had replaced', function () {
     open(gradient, 'fill="url(#gradient)"')
     svgCanvas.changeSelectedAttribute('fill', '#0f0')
