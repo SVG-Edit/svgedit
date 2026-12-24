@@ -11,7 +11,7 @@ test.describe('Tool selection', () => {
     const canvas = page.locator('#svgroot')
     await expect(canvas).toHaveCSS('touch-action', 'pinch-zoom')
     await expect(page.locator('#workarea')).toHaveCSS('touch-action', 'auto')
-    const box = await page.locator('#canvasBackground').boundingBox()
+    const box = await page.locator('#canvasBackground > rect').boundingBox()
     await page.mouse.move(box.x + 100, box.y + 100)
     await page.mouse.down()
     await page.mouse.move(box.x + 160, box.y + 140)

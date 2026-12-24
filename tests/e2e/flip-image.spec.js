@@ -17,7 +17,7 @@ test.describe('Mirrored content', () => {
   // Where the top left and bottom right corners of the content are in the drawing
   const corners = (page) => page.locator('#item').evaluate((elem) => {
     const { x, y, width, height } = elem.getBBox()
-    const matrix = document.getElementById('svgcontent').getScreenCTM().inverse().multiply(elem.getScreenCTM())
+    const matrix = elem.closest('.layer').getScreenCTM().inverse().multiply(elem.getScreenCTM())
     return [[x, y], [x + width, y + height]].map(([x, y]) => {
       const point = new DOMPoint(x, y).matrixTransform(matrix)
       return [Math.round(point.x), Math.round(point.y)]

@@ -134,7 +134,7 @@ you can then import it in your application:
 
 ## Supported browsers
 
-Development and Continuous Integration are done with a **Chrome** environment. Recent versions of Chrome, FireFox, and Safari are supported (in the meaning that we will try to fix bugs for these browsers).
+Development and Continuous Integration are done with a **Chrome** environment, and the browser tests of a pull request also run in Firefox. Recent versions of Chrome, FireFox, and Safari are supported (in the meaning that we will try to fix bugs for these browsers).
 
 To support old browsers, you may need to use an older version of the package. However, please open an issue if you need support for a specific version of your browser so that the project team can decide if we should support it in the latest version of SVGEdit.
 

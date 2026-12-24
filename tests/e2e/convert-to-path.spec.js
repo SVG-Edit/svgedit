@@ -39,7 +39,9 @@ test.describe('Convert to path', () => {
     circle: '<circle id="shape" cx="150" cy="120" r="40"',
     ellipse: '<ellipse id="shape" cx="150" cy="120" rx="50" ry="30"',
     'rounded rectangle': '<rect id="shape" x="100" y="80" width="90" height="60" rx="20" ry="10"',
-    'rectangle with one radius of 0': '<rect id="shape" x="100" y="80" width="90" height="60" rx="20" ry="0"'
+    'rectangle with one radius of 0': '<rect id="shape" x="100" y="80" width="90" height="60" rx="20" ry="0"',
+    'rectangle with a large rx and an ry of 0': '<rect id="shape" x="100" y="80" width="90" height="60" rx="500" ry="0"',
+    'rectangle with an rx of 0': '<rect id="shape" x="100" y="80" width="90" height="60" rx="0" ry="20"'
   })) {
     test(`keeps the dashes of a ${name} in place`, async ({ page }) => {
       await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
