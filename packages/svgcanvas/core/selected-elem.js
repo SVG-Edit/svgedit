@@ -23,6 +23,7 @@ import {
   assignAttributes,
   getFeGaussianBlur
 } from './utilities.js'
+import { convertToNum } from './units.js'
 import {
   matrixMultiply,
   transformListToTransform,
@@ -1238,8 +1239,10 @@ const linkedPaint = (element) => {
 /**
  * @param {Element} use
  * @param {Element} symbol The element it refers to
- * @returns {string} The transform from the artwork of the symbol to the place
- * where the instance shows it, with the `transform` of the instance left out
+ * @returns {{transform: string, viewport: {width: Float, height: Float}}} The
+ * transform from the artwork of the symbol to the place where the instance shows
+ * it, with the `transform` of the instance left out, and the size of the
+ * viewport that percentages in the artwork refer to
  */
 const getUseTransform = (use, symbol) => {
   // The browser reads units and percentages of a <use>, but not of a <symbol>
@@ -1255,7 +1258,7 @@ const getUseTransform = (use, symbol) => {
 
   const [minX, minY, vbWidth, vbHeight] = (symbol.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number)
   if (![vbWidth, vbHeight, width, height].every(length => length > 0)) {
-    return `translate(${x - (minX || 0)},${y - (minY || 0)})`
+    return { transform: `translate(${x - (minX || 0)},${y - (minY || 0)})`, viewport: { width, height } }
   }
 
   let scaleX = width / vbWidth
@@ -1269,7 +1272,47 @@ const getUseTransform = (use, symbol) => {
   const left = x + offset('x', width - vbWidth * scaleX) - minX * scaleX
   const top = y + offset('Y', height - vbHeight * scaleY) - minY * scaleY
   const scale = scaleX === 1 && scaleY === 1 ? '' : ` scale(${scaleX},${scaleY})`
-  return `translate(${left},${top})${scale}`
+  return { transform: `translate(${left},${top})${scale}`, viewport: { width: vbWidth, height: vbHeight } }
+}
+
+const lengthAttributes = [
+  'x', 'y', 'width', 'height', 'cx', 'cy', 'r', 'rx', 'ry', 'x1', 'y1', 'x2', 'y2', 'dx', 'dy',
+  'stroke-width', 'stroke-dasharray', 'stroke-dashoffset'
+]
+
+// A percentage in these refers to a bounding box or to a viewport of their own
+const ownPercentages = [
+  'svg *', 'symbol', 'symbol *', 'marker', 'marker *', 'pattern', 'pattern *', 'filter', 'filter *',
+  'mask:not([maskUnits="userSpaceOnUse"])', '[maskContentUnits="objectBoundingBox"] *', '[clipPathUnits="objectBoundingBox"] *',
+  'linearGradient', 'radialGradient', 'stop'
+].join()
+
+/**
+ * Artwork that leaves its symbol also leaves the viewport that its percentages
+ * refer to, so this replaces them with numbers.
+ * @param {Element} root The copied artwork, not in the drawing yet
+ * @param {{width: Float, height: Float}} viewport
+ * @returns {void}
+ */
+const resolvePercentages = (root, { width, height }) => {
+  const container = { getWidth: () => width, getHeight: () => height }
+  for (const elem of root.querySelectorAll('*')) {
+    if (elem.matches(ownPercentages)) continue
+    // Without a size, a nested viewport is as large as the one around it
+    const target = elem.localName === 'use' ? svgCanvas.getSvgContent().getElementById(getHref(elem)?.slice(1)) : elem
+    if (['svg', 'symbol'].includes(target?.localName)) {
+      for (const name of ['width', 'height']) {
+        const size = [elem, target].map(source => source.getAttribute(name)).find(Boolean)
+        if (!size || size.endsWith('%')) elem.setAttribute(name, size || '100%')
+      }
+    }
+    for (const name of lengthAttributes) {
+      const value = elem.getAttribute(name)
+      if (!value?.includes('%')) continue
+      const axis = name.replace(/^d(?=[xy]$)/, '')
+      elem.setAttribute(name, value.replace(/[^\s,]+%/g, length => convertToNum(axis, length, container)))
+    }
+  }
 }
 
 /**
@@ -1297,7 +1340,8 @@ const convertToGroup = (elem, batchCmd) => {
     const artwork = isContainer ? elem.childNodes : [elem]
 
     ts = $elem.getAttribute('transform') || ''
-    ts += ` ${getUseTransform($elem, elem)}`
+    const { transform, viewport } = getUseTransform($elem, elem)
+    ts += ` ${transform}`
 
     const useParent = $elem.parentNode
     const useNextSibling = $elem.nextSibling
@@ -1337,6 +1381,7 @@ const convertToGroup = (elem, batchCmd) => {
       }
       g.append(clone)
     }
+    if (isContainer) resolvePercentages(g, viewport)
 
     // A symbol can mix its own paint with definitions from the drawing.
     // Copy referenced paint into the group before IDs and units change.
