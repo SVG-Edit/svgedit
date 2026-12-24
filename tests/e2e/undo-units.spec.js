@@ -26,7 +26,7 @@ test.describe('undo restores the position and size as they were written', () => 
           svgCanvas.selectOnly([document.getElementById('shape')], true)
           svgCanvas[method](...args)
         }, [method, args])
-        if (method === 'moveSelectedElements') await expect(shape).not.toHaveAttribute(first, attributes[first])
+        await expect(shape).not.toHaveAttribute(first, attributes[first])
 
         await page.locator('#tool_undo').click()
         for (const [attr, value] of Object.entries(attributes)) {
