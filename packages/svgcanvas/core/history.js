@@ -624,6 +624,31 @@ export class UndoManager {
   }
 
   /**
+  * Lets the history follow an element that was replaced by a copy, and the
+  * elements inside it: coloring a group also changes the lines of its texts.
+  * @param {Element} oldElem
+  * @param {Element} newElem
+  * @returns {void}
+  */
+  replaceElement (oldElem, newElem) {
+    const copies = new Map([[oldElem, newElem]])
+    const newChildren = newElem.querySelectorAll('*')
+    oldElem.querySelectorAll('*').forEach((child, i) => copies.set(child, newChildren[i]))
+    const update = (cmd) => {
+      for (const key of ['elem', 'nextSibling', 'oldNextSibling', 'newNextSibling']) {
+        if (copies.has(cmd[key])) cmd[key] = copies.get(cmd[key])
+      }
+      cmd.stack?.forEach(update)
+    }
+    this.undoStack.forEach(update)
+    this.undoableChangeStack.forEach((change) => {
+      change?.elements.forEach((elem, i) => {
+        if (copies.has(elem)) change.elements[i] = copies.get(elem)
+      })
+    })
+  }
+
+  /**
   * This function tells the canvas to remember the old values of the
   * `attrName` attribute for each element sent in.  The elements and values
   * are stored on a stack, so the next call to `finishUndoableChange()` will

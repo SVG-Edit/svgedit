@@ -165,6 +165,8 @@ export default {
      * @returns {void}
      */
     const clickOpen = async function () {
+      // A text still being edited belongs to the old drawing
+      svgEditor.svgCanvas.textActions.clear()
       // ask user before clearing an unsaved SVG
       const response = await svgEditor.openPrep()
       if (response === 'Cancel') { return }
