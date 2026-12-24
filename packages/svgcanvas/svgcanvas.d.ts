@@ -126,12 +126,14 @@ export interface Logger {
 
 export type RasterFormat = 'PNG' | 'JPEG' | 'WEBP' | 'BMP' | 'ICO'
 
+export type IssueCode = 'feGaussianBlur' | 'foreignObject' | '[stroke-dasharray]' | 'text'
+
 export interface RasterExportResult {
   datauri: string
   bloburl: string
   svg: string
   issues: string[]
-  issueCodes: string[]
+  issueCodes: IssueCode[]
   type: RasterFormat
   /** Requested MIME type. Browsers may encode unsupported formats as PNG. */
   mimeType: 'image/png' | 'image/jpeg' | 'image/webp' | 'image/bmp'

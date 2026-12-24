@@ -1,3 +1,4 @@
+import type { IssueCode, RasterExportResult } from '@svgedit/svgcanvas'
 import Editor, { type EditorConfig } from 'svgedit'
 
 const container = document.getElementById('container')
@@ -22,8 +23,16 @@ editor.svgCanvas?.cloneSelectedElements(20, 20)
 editor.svgCanvas?.cloneSelectedElements('20', 20)
 
 if (editor.svgCanvas) {
-  const png = await editor.svgCanvas.rasterExport()
-  const jpeg = await editor.svgCanvas.rasterExport('JPEG', 0.8, 'Preview', { avoidEvent: true })
+  const pngExport = editor.svgCanvas.rasterExport()
+  const jpegExport = editor.svgCanvas.rasterExport('JPEG', 0.8, 'Preview', { avoidEvent: true })
+  pngExport satisfies Promise<RasterExportResult>
+  jpegExport satisfies Promise<RasterExportResult>
+  const png = await pngExport
+  const jpeg = await jpegExport
+  const codes: IssueCode[] = png.issueCodes
+  void codes
+  // @ts-expect-error An unknown result property must not be accepted, even via Promise<any>.
+  void jpeg.unknownProperty
   const urls: string[] = [png.datauri, jpeg.bloburl]
   void urls
   URL.revokeObjectURL(png.bloburl)
