@@ -624,6 +624,26 @@ export class UndoManager {
   }
 
   /**
+  * Lets the history follow an element that was replaced by a copy.
+  * @param {Element} oldElem
+  * @param {Element} newElem
+  * @returns {void}
+  */
+  replaceElement (oldElem, newElem) {
+    const update = (cmd) => {
+      for (const key of ['elem', 'nextSibling', 'oldNextSibling', 'newNextSibling']) {
+        if (cmd[key] === oldElem) cmd[key] = newElem
+      }
+      cmd.stack?.forEach(update)
+    }
+    this.undoStack.forEach(update)
+    this.undoableChangeStack.forEach((change) => {
+      const i = change ? change.elements.indexOf(oldElem) : -1
+      if (i !== -1) change.elements[i] = newElem
+    })
+  }
+
+  /**
   * This function tells the canvas to remember the old values of the
   * `attrName` attribute for each element sent in.  The elements and values
   * are stored on a stack, so the next call to `finishUndoableChange()` will

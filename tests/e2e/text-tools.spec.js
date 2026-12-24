@@ -93,4 +93,71 @@ test.describe('Text tools', () => {
     await page.keyboard.type('Blue ')
     await expect(word).toHaveText('Blue Sky')
   })
+
+  test.describe('after editing a text', () => {
+    const openText = async (page, attributes = '') => {
+      await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
+        <g class="layer"><title>Layer 1</title><text id="word" x="100" y="100" font-size="34"${attributes}>Sky</text></g>
+      </svg>`)
+      // Start like after opening a file
+      await page.evaluate(() => {
+        window.svgEditor.svgCanvas.undoMgr.resetUndoStack()
+        window.svgEditor.showSaveWarning = false
+      })
+    }
+    const type = async (page, text) => {
+      await page.locator('#word').dblclick()
+      await page.keyboard.press('End')
+      await page.keyboard.type(text)
+    }
+    const finish = page => page.evaluate(() => window.svgEditor.svgCanvas.textActions.toSelectMode(true))
+    const hasUnsavedChanges = page => page.evaluate(() => window.svgEditor.showSaveWarning)
+
+    test('the editor warns about unsaved changes', async ({ page }) => {
+      await openText(page)
+      await type(page, '')
+      await finish(page)
+      expect(await hasUnsavedChanges(page)).toBe(false)
+      await type(page, ' blue')
+      await finish(page)
+      expect(await hasUnsavedChanges(page)).toBe(true)
+    })
+
+    test('a tool picked while typing stays picked', async ({ page }) => {
+      await openText(page)
+      await type(page, ' blue')
+      await page.evaluate(() => window.svgEditor.leftPanel.clickRect())
+      expect(await hasUnsavedChanges(page)).toBe(true)
+      expect(await page.evaluate(() => window.svgEditor.svgCanvas.getMode())).toBe('rect')
+      expect(await page.evaluate(() => ['tool_rect', 'tool_select'].map(id => document.getElementById(id).pressed))).toEqual([true, false])
+    })
+
+    // Firefox replaces a rotated text with a copy after each change
+    test('undo and redo follow a rotated text', async ({ page }) => {
+      await openText(page, ' transform="rotate(20 120 90)"')
+      const word = page.locator('#word')
+      const undo = page.locator('#tool_undo')
+      const redo = page.locator('#tool_redo')
+      await type(page, ' is')
+      await finish(page)
+      await type(page, ' blue')
+      await finish(page)
+      await page.evaluate(() => window.svgEditor.svgCanvas.setFontSize(50))
+      await page.evaluate(() => window.svgEditor.svgCanvas.changeSelectedAttribute('x', 160))
+      await expect(word).toHaveAttribute('x', '160')
+
+      await undo.click()
+      await expect(word).toHaveAttribute('x', '100')
+      await undo.click()
+      await expect(word).toHaveAttribute('font-size', '34')
+      await undo.click()
+      await expect(word).toHaveText('Sky is')
+      await undo.click()
+      await expect(word).toHaveText('Sky')
+      for (let i = 0; i < 4; i++) await redo.click()
+      await expect(word).toHaveText('Sky is blue')
+      await expect(word).toHaveAttribute('font-size', '50')
+      await expect(word).toHaveAttribute('x', '160')
+    })
+  })
 })
