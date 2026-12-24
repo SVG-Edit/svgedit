@@ -18,7 +18,9 @@ function writeJson (path, data) {
 function parseSemver (version) {
   const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(version.trim())
   if (!match) return null
-  return match.slice(1).map(Number)
+  const parts = match.slice(1).map(Number)
+  if (!parts.every(Number.isSafeInteger) || parts.join('.') !== match[0]) return null
+  return parts
 }
 
 function bumpVersion (version, type) {
