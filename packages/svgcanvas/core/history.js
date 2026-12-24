@@ -7,7 +7,7 @@
  */
 
 import { NS } from './namespaces.js'
-import { alignTextLines, getTextValue, setTextValue } from './text-lines.js'
+import { alignTextLines, getTextState, setTextState } from './text-lines.js'
 import { getHref, setHref, getBBox } from './utilities.js'
 import {
   getRotationCenterFromRotateTransform, getTransformList, transformListToTransform, transformPoint
@@ -396,7 +396,7 @@ export class ChangeElementCommand extends Command {
     this.oldValues = attrs
     for (const attr in attrs) {
       if (attr === '#text') {
-        this.newValues[attr] = (elem) ? getTextValue(elem) : ''
+        this.newValues[attr] = (elem) ? getTextState(elem) : ''
       } else if (attr === '#href') {
         this.newValues[attr] = getHref(elem)
       } else {
@@ -418,7 +418,7 @@ export class ChangeElementCommand extends Command {
       Object.entries(this.newValues).forEach(([attr, value]) => {
         const isNullishOrEmpty = value === null || value === undefined || value === ''
         if (attr === '#text') {
-          setTextValue(this.elem, value)
+          setTextState(this.elem, value)
         } else if (attr === '#href') {
           if (isNullishOrEmpty) {
             this.elem.removeAttribute('href')
@@ -457,7 +457,7 @@ export class ChangeElementCommand extends Command {
       Object.entries(this.oldValues).forEach(([attr, value]) => {
         const isNullishOrEmpty = value === null || value === undefined || value === ''
         if (attr === '#text') {
-          setTextValue(this.elem, value)
+          setTextState(this.elem, value)
         } else if (attr === '#href') {
           if (isNullishOrEmpty) {
             this.elem.removeAttribute('href')

@@ -7,6 +7,7 @@
  */
 
 import { NS } from './namespaces.js'
+import { getTextNodes, getVisibleText, setVisibleText } from './text-content.js'
 
 /** Distance between two lines, in `em`. */
 export const LINE_HEIGHT = 1.2
@@ -34,28 +35,43 @@ export const getTextLines = (elem) => {
     if (line.nodeType !== 1 || line.tagName !== 'tspan' || line.children.length) return false
     if (line.getAttribute('x') !== x || ![...line.attributes].every(isLineAttribute)) return false
     // The browser ignores the dy of an empty line, so the next one has it.
-    return i === 0 || !line.textContent || /^[\d.]+em$/.test(line.getAttribute('dy'))
+    return i === 0 || /^[\d.]+em$/.test(line.getAttribute('dy')) || !(line.textContent || line.hasAttribute('dy'))
   })
   return areLines ? lines : null
 }
 
 /**
+ * @param {Element} elem
+ * @returns {boolean} Whether the text has elements that an edit has to keep,
+ * such as styled parts or lines made in another program
+ */
+const hasOwnElements = (elem) => elem?.tagName === 'text' && Boolean(elem.firstElementChild) && !getTextLines(elem)
+
+/**
  * @function module:text-lines.getTextValue
  * @param {Element} elem
- * @returns {string} The text, with a line break between its lines
+ * @returns {string} The text, with a line break between its lines. The
+ * indentation of the SVG source is left out.
  */
 export const getTextValue = (elem) => {
   const lines = getTextLines(elem)
-  return lines ? lines.map((line) => line.textContent).join('\n') : elem.textContent
+  if (lines) return lines.map((line) => line.textContent).join('\n')
+  return elem.tagName === 'text' ? getVisibleText(elem) : elem.textContent
 }
 
 /**
  * @function module:text-lines.setTextValue
  * @param {Element} elem
- * @param {string} value - May have line breaks
+ * @param {string} value - May have line breaks. They become spaces in a text
+ * with styled parts or lines made in another program.
+ * @param {Integer} [caret] - Where the caret is after typing
  * @returns {void}
  */
-export const setTextValue = (elem, value) => {
+export const setTextValue = (elem, value, caret) => {
+  if (hasOwnElements(elem)) {
+    setVisibleText(elem, String(value ?? '').replace(/\r\n?|\n/g, ' '), caret)
+    return
+  }
   const lines = String(value ?? '').replace(/\r\n?/g, '\n').split('\n')
   if (elem.tagName !== 'text' || lines.length === 1) {
     elem.textContent = lines.join('\n')
@@ -74,6 +90,38 @@ export const setTextValue = (elem, value) => {
     tspan.textContent = line
     return tspan
   }))
+}
+
+/**
+ * What the undo history keeps of a text: its value, or what each text node says
+ * if the value alone can't bring the text back.
+ * @typedef {string|string[]} module:text-lines.TextState
+ */
+
+/**
+ * @function module:text-lines.getTextState
+ * @param {Element} elem
+ * @returns {module:text-lines.TextState}
+ */
+export const getTextState = (elem) => {
+  const isIndented = elem.tagName === 'text' && !elem.firstElementChild && /[\t\r\n]/.test(elem.textContent)
+  return isIndented || hasOwnElements(elem) ? getTextNodes(elem).map(({ data }) => data) : getTextValue(elem)
+}
+
+/**
+ * @function module:text-lines.setTextState
+ * @param {Element} elem
+ * @param {module:text-lines.TextState|null} [state]
+ * @returns {void}
+ */
+export const setTextState = (elem, state) => {
+  if (!Array.isArray(state)) {
+    setTextValue(elem, state)
+  } else if (hasOwnElements(elem)) {
+    getTextNodes(elem).forEach((node, i) => { node.data = state[i] ?? '' })
+  } else {
+    elem.textContent = state.join('')
+  }
 }
 
 /**

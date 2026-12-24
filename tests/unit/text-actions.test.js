@@ -33,6 +33,7 @@ describe('TextActions', () => {
     // Mock text measurement methods
     textElement.getStartPositionOfChar = vi.fn((i) => ({ x: 100 + i * 10, y: 100 }))
     textElement.getEndPositionOfChar = vi.fn((i) => ({ x: 100 + (i + 1) * 10, y: 100 }))
+    textElement.getNumberOfChars = vi.fn(() => textElement.textContent.length)
     textElement.getCharNumAtPosition = vi.fn(() => 0)
     textElement.getBBox = vi.fn(() => ({
       x: 100,

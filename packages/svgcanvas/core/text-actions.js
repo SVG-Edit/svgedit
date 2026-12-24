@@ -14,7 +14,8 @@ import {
 } from './utilities.js'
 import { supportsGoodTextCharPos } from '../common/browser.js'
 import { ChangeElementCommand } from './history.js'
-import { LINE_HEIGHT, getTextLines, getTextValue, setTextValue } from './text-lines.js'
+import { getCharacters } from './text-content.js'
+import { LINE_HEIGHT, getTextLines, getTextState, getTextValue, setTextState } from './text-lines.js'
 
 let svgCanvas = null
 
@@ -40,6 +41,7 @@ class TextActions {
   #selblock = null
   #blinker = null
   #chardata = []
+  #drawnChars = [] // The index in chardata of each character that the browser draws
   #lines = [] // First and last index of each line in chardata
   #oldText = null // Before this edit, or null when there is nothing to record
   #textbb = null // , transbb;
@@ -214,7 +216,7 @@ class TextActions {
       return this.#getIndexOnLines(mouseX, mouseY)
     }
     // Determine if cursor should be on left or right of character
-    let charpos = this.#curtext.getCharNumAtPosition(pt)
+    let charpos = this.#drawnChars[this.#curtext.getCharNumAtPosition(pt)] ?? -1
     if (charpos < 0) {
       // Out of text range, look at mouse coords
       charpos = this.#chardata.length - 2
@@ -355,12 +357,26 @@ class TextActions {
    */
   #addLine = (line, emptyX, y, height) => {
     const first = this.#chardata.length
-    const len = line.textContent.length
+    const chars = getCharacters(line)
+    const len = chars.length
+    const drawnCount = len ? line.getNumberOfChars() : 0
     let endX = emptyX
+    let drawn = 0
 
     for (let i = 0; i < len; i++) {
-      const start = line.getStartPositionOfChar(i)
-      const end = line.getEndPositionOfChar(i)
+      const { char, keepSpace } = chars[i]
+      const isRepeatedSpace = !keepSpace && char === ' ' && (chars[i - 1]?.char ?? ' ') === ' '
+      if (isRepeatedSpace || drawn >= drawnCount) {
+        // The browser gives no position to a space that it doesn't draw
+        const x = drawn || !drawnCount ? endX : line.getStartPositionOfChar(0).x
+        this.#chardata.push({ x, y, width: 0, height })
+        endX = x
+        continue
+      }
+      this.#drawnChars.push(first + i)
+      const start = line.getStartPositionOfChar(drawn)
+      const end = line.getEndPositionOfChar(drawn)
+      drawn++
 
       if (!supportsGoodTextCharPos()) {
         const zoom = svgCanvas.getZoom()
@@ -453,7 +469,7 @@ class TextActions {
   recordEdit () {
     const oldText = this.#oldText
     this.#oldText = null
-    if (oldText !== null && getTextValue(this.#curtext) !== oldText) {
+    if (oldText !== null && JSON.stringify(getTextState(this.#curtext)) !== JSON.stringify(oldText)) {
       svgCanvas.addCommandToHistory(new ChangeElementCommand(this.#curtext, { '#text': oldText }))
       svgCanvas.call('changed', [this.#curtext])
     }
@@ -525,6 +541,13 @@ class TextActions {
   }
 
   /**
+   * @returns {Integer} The position of the caret in the text
+   */
+  getCaret () {
+    return this.#textinput.selectionEnd
+  }
+
+  /**
    * @param {Float} x
    * @param {Float} y
    * @returns {void}
@@ -540,7 +563,7 @@ class TextActions {
     svgCanvas.textActions.init()
 
     this.#curtext.style.cursor = 'text'
-    this.#oldText = getTextValue(this.#curtext)
+    this.#oldText = getTextState(this.#curtext)
 
     // if (supportsEditableText()) {
     //   curtext.setAttribute('editable', 'simple');
@@ -574,10 +597,10 @@ class TextActions {
       this.#cursor.setAttribute('visibility', 'hidden')
     }
     this.#curtext.style.cursor = 'move'
-    const isEmpty = !this.#curtext.textContent
+    const isEmpty = !this.#curtext.textContent || !getTextValue(this.#curtext)
     if (isEmpty && this.#oldText) {
       // The empty text gets deleted, and undoing that brings the words back
-      setTextValue(this.#curtext, this.#oldText)
+      setTextState(this.#curtext, this.#oldText)
       this.#oldText = null
     } else {
       this.recordEdit()
@@ -652,6 +675,7 @@ class TextActions {
     this.#matrix = this.#getAccumulatedMatrix(this.#curtext)
 
     this.#chardata = []
+    this.#drawnChars = []
     this.#lines = []
     this.#textinput.focus()
 

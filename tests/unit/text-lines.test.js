@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { NS } from '../../packages/svgcanvas/core/namespaces.js'
 import {
-  alignTextLines, getTextLines, getTextValue, setTextValue
+  alignTextLines, getTextLines, getTextState, getTextValue, setTextState, setTextValue
 } from '../../packages/svgcanvas/core/text-lines.js'
 
 const text = (content = '') => {
@@ -67,6 +67,24 @@ describe('text lines', () => {
     expect(getTextValue(elem)).toBe(elem.textContent)
     alignTextLines(elem)
     expect(elem.innerHTML).toBe(text(content).innerHTML)
+  })
+
+  it.each([
+    ['Plain <tspan font-weight="bold">bold</tspan> end', 'Plain bolder end', 'Plain <tspan font-weight="bold">bolder</tspan> end'],
+    ['<tspan x="4" y="5">A</tspan><tspan x="4" y="9">B</tspan>', 'AB\nC', '<tspan x="4" y="5">A</tspan><tspan x="4" y="9">B C</tspan>'],
+    ['<tspan x="4">A</tspan><tspan x="4" dy="9">B</tspan>', 'A', '<tspan x="4">A</tspan><tspan x="4" dy="9"></tspan>'],
+    ['<tspan x="4">A</tspan><tspan x="4" dy="9">B</tspan>', '', '<tspan x="4"></tspan><tspan x="4" dy="9"></tspan>'],
+    ['\n  Hello\n  world\n', 'Hello\nworld', '<tspan x="40">Hello</tspan><tspan x="40" dy="1.2em">world</tspan>']
+  ])('edits %j and brings it back', (content, value, expected) => {
+    const elem = text(content)
+    const state = getTextState(elem)
+    setTextValue(elem, value)
+    expect(elem.innerHTML).toBe(expected)
+    const newState = getTextState(elem)
+    setTextState(elem, state)
+    expect(elem.innerHTML).toBe(content)
+    setTextState(elem, newState)
+    expect(elem.innerHTML).toBe(expected)
   })
 
   it('moves the lines along with the text', () => {
