@@ -58,6 +58,8 @@ export default {
     line_x2: 'Verandering lyn se eindig x koördinaat',
     line_y1: 'Verandering lyn se vertrek y koördinaat',
     line_y2: 'Verandering lyn se eindig y koördinaat',
+    width: 'Change width',
+    height: 'Change height',
     rect_height: 'Verandering reghoek hoogte',
     rect_width: 'Verandering reghoek breedte',
     corner_radius: 'Verandering Rechthoek Corner Radius',
@@ -194,6 +196,7 @@ export default {
     square_rect_tool: 'Square/Rect Tool',
     remember_this_choice: 'Remember this choice?',
     remember_this_choice_title: 'If you choose to opt out of storage while remembering this choice, the URL will change so as to avoid asking again.',
+    keep_ratio: 'Keep proportions',
     flip_horizontal: 'Draai horisontaal',
     flip_vertical: 'Draai vertikaal'
   },

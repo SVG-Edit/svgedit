@@ -58,6 +58,8 @@ export default {
     line_x2: 'Změnit koncovou souřadnici X úsečky',
     line_y1: 'Změnit počáteční souřadnici Y úsečky',
     line_y2: 'Změnit koncovou souřadnici X úsečky',
+    width: 'Change width',
+    height: 'Change height',
     rect_height: 'Změnit výšku obdélníku',
     rect_width: 'Změnit šířku obdélníku',
     corner_radius: 'Změnit zaoblení obdélníku',
@@ -197,6 +199,7 @@ export default {
     square_rect_tool: 'Square/Rect Tool',
     remember_this_choice: 'Remember this choice?',
     remember_this_choice_title: 'If you choose to opt out of storage while remembering this choice, the URL will change so as to avoid asking again.',
+    keep_ratio: 'Keep proportions',
     flip_horizontal: 'Překlopit vodorovně',
     flip_vertical: 'Převrátit svisle'
   },
