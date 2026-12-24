@@ -206,3 +206,36 @@ test('breaking the link to an imported SVG keeps its viewBox origin', async ({ p
   await expect(artwork).toBeVisible()
   expect(await artwork.boundingBox()).toEqual(before)
 })
+
+test('paste uses the current centre after a clipboard conflict', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  const source = size => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-200 -100 800 600">
+    <defs><rect id="tile" width="${size}" height="40"/></defs>
+    <use id="copy" href="#tile" x="100" y="100"/>
+  </svg>`
+  await setSvgSource(page, source(40))
+  await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    canvas.selectOnly([document.getElementById('copy')])
+    canvas.copySelectedElements()
+  })
+  await setSvgSource(page, source(80))
+  await page.evaluate(() => { window.svgEditor.pasteInCenter() })
+  const keep = page.getByText('Keep both', { exact: true })
+  await expect(keep).toBeVisible()
+  await page.evaluate(() => {
+    window.svgEditor.zoomImage(2)
+    document.getElementById('workarea').scrollLeft += 200
+  })
+  await keep.click()
+  const copies = page.locator('#svgcontent use')
+  await expect(copies).toHaveCount(2)
+  const error = await copies.last().evaluate(copy => {
+    const view = document.getElementById('workarea')
+    const box = copy.getBoundingClientRect()
+    const area = view.getBoundingClientRect()
+    return Math.hypot(box.x + box.width / 2 - area.x - view.clientWidth / 2,
+      box.y + box.height / 2 - area.y - view.clientHeight / 2)
+  })
+  expect(error).toBeLessThan(2)
+})

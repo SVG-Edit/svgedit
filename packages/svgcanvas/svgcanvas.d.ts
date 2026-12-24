@@ -190,7 +190,7 @@ export default class SvgCanvas {
   deleteSelectedElements(): void
   cutSelectedElements(): void
   copySelectedElements(): void
-  pasteElements(type?: string, x?: number, y?: number): Promise<void>
+  pasteElements(type?: string | (() => { x: number, y: number }), x?: number, y?: number): Promise<void>
   groupSelectedElements(type?: string, urlArg?: string): Element | null
   ungroupSelectedElement(g?: Element): void
   moveToTopSelectedElement(): void

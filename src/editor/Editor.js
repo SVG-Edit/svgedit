@@ -1012,13 +1012,16 @@ class Editor extends EditorStartup {
    * @returns {void}
    */
   pasteInCenter () {
-    const { workarea } = this
-    const zoom = this.svgCanvas.getZoom()
-    const offset = this.svgCanvas.getOffset()
-    const origin = this.svgCanvas.getPageOrigin()
-    const x = (workarea.scrollLeft + workarea.clientWidth / 2 - offset.x) / zoom + origin.x
-    const y = (workarea.scrollTop + workarea.clientHeight / 2 - offset.y) / zoom + origin.y
-    this.svgCanvas.pasteElements('point', x, y)
+    this.svgCanvas.pasteElements(() => {
+      const { workarea } = this
+      const zoom = this.svgCanvas.getZoom()
+      const offset = this.svgCanvas.getOffset()
+      const origin = this.svgCanvas.getPageOrigin()
+      return {
+        x: (workarea.scrollLeft + workarea.clientWidth / 2 - offset.x) / zoom + origin.x,
+        y: (workarea.scrollTop + workarea.clientHeight / 2 - offset.y) / zoom + origin.y
+      }
+    })
   }
 
   /**
