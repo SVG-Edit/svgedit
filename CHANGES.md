@@ -31,6 +31,7 @@
 - Fix: opening a drawing keeps hidden shapes hidden, and keeps letter spacing, underlines, small caps, text on a path and other text and outline styles.
 - Fix (connector): preview new connectors and keep them attached to their shapes during grid-snapped drags.
 - Fix: finish pending toolbar edits before a canvas click changes the selection.
+- Fix: undoing a move or flip restores positions and sizes in units such as `%` and `cm`, instead of plain numbers.
 - Fix: hide the buttons to make a link, convert to a path and reorient a path when they do not apply. Making a link of a link put one inside the other.
 - Fix: show and change the address of a link around several shapes.
 - Fix: prefer href over xlink:href when opening or importing an SVG.

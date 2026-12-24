@@ -481,10 +481,10 @@ export const recalculateDimensions = selected => {
 
   // If initial values were not set for polygon/polyline/path, create a copy
   if (!initial) {
-    initial = mergeDeep({}, changes)
-    for (const [attr, val] of Object.entries(initial)) {
-      initial[attr] = convertToNum(attr, val)
-    }
+    // As they are written, so that undo does not lose a unit such as % or cm
+    initial = gsvg
+      ? mergeDeep({}, changes)
+      : Object.fromEntries(attrs.map(attr => [attr, selected.getAttribute(attr)]))
   }
   // Save the start transform value
   initial.transform = svgCanvas.getStartTransform() || ''
