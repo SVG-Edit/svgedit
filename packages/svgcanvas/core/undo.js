@@ -75,7 +75,6 @@ export const getUndoManager = (canvas = svgCanvas) => {
         // the meantime. Anything that reacts to the change may look for it.
         elems.filter(elem => elem.isConnected).forEach(elem => canvas.restoreRefElements(elem))
         if (canvas === svgCanvas) canvas.pathActions.clear()
-        canvas.call('changed', elems)
         if (cmdType === 'BatchCommand' && cmd.refreshUseData) {
           canvas.setUseData(canvas.getSvgContent())
         } else if (cmdType === 'MoveElementCommand') {
@@ -103,6 +102,7 @@ export const getUndoManager = (canvas = svgCanvas) => {
             canvas.setBlurOffsets(cmd.elem.parentNode, values.stdDeviation)
           }
         }
+        canvas.call('changed', elems)
       }
     }
   })
