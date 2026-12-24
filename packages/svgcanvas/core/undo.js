@@ -125,6 +125,7 @@ export const ffClone = (elem) => {
   if (!isGecko()) { return elem }
   const clone = elem.cloneNode(true)
   elem.before(clone)
+  svgCanvas.undoMgr.replaceElement(elem, clone)
   // A mousedown already in flight still targets the original text.
   const data = svgCanvas.getDataStorage()
   data.put(elem, 'ffClone', clone)
