@@ -43,6 +43,7 @@
 - Fix: keep the correct page and import sizes when a viewBox contains leading spaces or tabs.
 - Fix: export JPEG and BMP images on a white background instead of a black one.
 - Fix: undo a bitmap import in one step without undoing the previous edit.
+- Fix: include the scaled outline when selecting or aligning a scaled shape.
 - Fix: moving a scaled shape keeps its stroke width, dashes, rounded corners and ellipse shape (#1211).
 - Fix: apply the chosen gradient instead of reusing one with a different transform or spread.
 - Fix: changing the size or position of a shape that is rotated around another point, such as a clock hand, no longer makes it jump, and undo restores it.
