@@ -63,6 +63,7 @@
 - Fix: keep drop shadows, lighting, blend modes and other filter settings when opening and saving SVG files.
 - Fix: keep gradients, filters and markers that only a style sheet refers to when saving, as in files from Illustrator.
 - Testing (UI): collect Playwright coverage from embedded editors.
+- Testing (CI): run the browser tests of pull requests in Firefox too.
 - Docs: show how to load the sample React extension and serve extension assets (#1088).
 
 ## 7.5.0
