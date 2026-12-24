@@ -33,6 +33,7 @@ describe('TextActions', () => {
     // Mock text measurement methods
     textElement.getStartPositionOfChar = vi.fn((i) => ({ x: 100 + i * 10, y: 100 }))
     textElement.getEndPositionOfChar = vi.fn((i) => ({ x: 100 + (i + 1) * 10, y: 100 }))
+    textElement.getNumberOfChars = vi.fn(() => textElement.textContent.length)
     textElement.getCharNumAtPosition = vi.fn(() => 0)
     textElement.getBBox = vi.fn(() => ({
       x: 100,
@@ -187,6 +188,19 @@ describe('TextActions', () => {
   })
 
   describe('toSelectMode', () => {
+    it('deletes a text with a title only if its words were deleted', () => {
+      textElement.innerHTML = '<title>Tip</title>'
+      textActionsMethod.select(textElement, 100, 100)
+      textActionsMethod.toSelectMode(false)
+      expect(svgCanvas.deleteSelectedElements).not.toHaveBeenCalled()
+
+      textElement.append('Test')
+      textActionsMethod.select(textElement, 100, 100)
+      textElement.lastChild.data = ''
+      textActionsMethod.toSelectMode(false)
+      expect(svgCanvas.deleteSelectedElements).toHaveBeenCalled()
+    })
+
     it('should switch to select mode', () => {
       textActionsMethod.start(textElement)
       textActionsMethod.toSelectMode(false)

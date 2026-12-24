@@ -16,6 +16,7 @@ import {
   getTransformList
 } from './math.js'
 import { getClosest } from '../common/util.js'
+import { getTextValue } from './text-lines.js'
 
 // Much faster than running getBBox() every time
 const visElems =
@@ -524,7 +525,7 @@ export const getBBox = (elem) => {
   let ret = null
   switch (elname) {
     case 'text':
-      if (selected.textContent === '') {
+      if (!/\S/.test(selected.textContent) && !getTextValue(selected)) {
         const lines = [...selected.childNodes]
         selected.textContent = 'a' // Some character needed for the selector to use.
         ret = selected.getBBox()
