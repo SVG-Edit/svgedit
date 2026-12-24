@@ -12,6 +12,15 @@ import { NS } from './namespaces.js'
 export const LINE_HEIGHT = 1.2
 
 /**
+ * Any other attribute is a style or position that would be lost in an edit.
+ * The editor itself adds an `id` and `pointer-events` to elements it opens.
+ * @param {Attr} attr
+ * @returns {boolean}
+ */
+const isLineAttribute = ({ name, value }) => ['x', 'dy', 'id'].includes(name) ||
+  (name === 'style' && /^\s*pointer-events:[^;]*;?\s*$/.test(value))
+
+/**
  * @function module:text-lines.getTextLines
  * @param {Element} elem
  * @returns {Element[]|null} The `tspan` of each line, or `null` for any other
@@ -23,7 +32,7 @@ export const getTextLines = (elem) => {
   const x = lines[0].getAttribute?.('x')
   const areLines = Boolean(x) && lines.every((line, i) => {
     if (line.nodeType !== 1 || line.tagName !== 'tspan' || line.children.length) return false
-    if (line.getAttribute('x') !== x || line.hasAttribute('y')) return false
+    if (line.getAttribute('x') !== x || ![...line.attributes].every(isLineAttribute)) return false
     // The browser ignores the dy of an empty line, so the next one has it.
     return i === 0 || !line.textContent || /^[\d.]+em$/.test(line.getAttribute('dy'))
   })

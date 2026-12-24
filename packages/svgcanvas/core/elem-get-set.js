@@ -43,7 +43,7 @@ export const init = (canvas) => {
   svgCanvas.getFontColor = getFontColorMethod // The current font color
   svgCanvas.getFontSize = getFontSizeMethod // The current font size
   svgCanvas.setFontSize = setFontSizeMethod // Applies the given font size to the selected element.
-  svgCanvas.getText = getTextMethod // current text (`textContent`) of the selected element
+  svgCanvas.getText = getTextMethod // current text of the selected element, with line breaks
   svgCanvas.setTextContent = setTextContentMethod // Updates the text element with the given string.
   svgCanvas.setImageURL = setImageURLMethod // Sets the new image URL for the selected image element
   svgCanvas.setLinkURL = setLinkURLMethod // Sets the new link URL for the selected anchor element.

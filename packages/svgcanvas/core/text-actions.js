@@ -41,7 +41,7 @@ class TextActions {
   #blinker = null
   #chardata = []
   #lines = [] // First and last index of each line in chardata
-  #oldText = null // Before this edit, for undo
+  #oldText = null // Before this edit, or null when there is nothing to record
   #textbb = null // , transbb;
   #matrix = null
   #lastX = null
@@ -251,35 +251,18 @@ class TextActions {
   }
 
   /**
-   * Whether a point is in the box around several lines. Empty and short lines
+   * Whether a point is in the area of several lines. Empty and short lines
    * leave room there, and a click on it moves the cursor.
    * @param {module:math.XYObject} pt
    * @returns {boolean}
    * @private
    */
   #isOnLines = ({ x, y }) => {
-    const box = this.#textbb
+    const { x: left, width } = this.#textbb
+    const top = this.#chardata[0].y
+    const { y: lastY, height } = this.#chardata.at(-1)
     return this.#lines.length > 1 &&
-      x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height
-  }
-
-  /**
-   * Adds one step to the undo history for everything typed in this edit.
-   * @returns {void}
-   * @private
-   */
-  #recordEdit = () => {
-    const elem = this.#curtext
-    const oldText = this.#oldText
-    this.#oldText = null
-    // Text that was just drawn is part of the step that added it
-    if (!oldText || getTextValue(elem) === oldText) return
-    if (elem.textContent) {
-      svgCanvas.addCommandToHistory(new ChangeElementCommand(elem, { '#text': oldText }))
-    } else {
-      // The empty text gets deleted, and undoing that brings the words back
-      setTextValue(elem, oldText)
-    }
+      x >= left && x <= left + width && y >= top && y <= lastY + height
   }
 
   /**
@@ -457,6 +440,21 @@ class TextActions {
   start (elem) {
     this.#curtext = elem
     svgCanvas.textActions.toEditMode()
+    // The step that adds this new text covers what is typed now
+    this.#oldText = null
+  }
+
+  /**
+   * Adds everything typed in this edit to the undo history, as one step.
+   * Call it before an undo or redo, so these see the edit.
+   * @returns {void}
+   */
+  recordEdit () {
+    const oldText = this.#oldText
+    this.#oldText = null
+    if (oldText !== null && getTextValue(this.#curtext) !== oldText) {
+      svgCanvas.addCommandToHistory(new ChangeElementCommand(this.#curtext, { '#text': oldText }))
+    }
   }
 
   /**
@@ -576,7 +574,13 @@ class TextActions {
     }
     this.#curtext.style.cursor = 'move'
     const isEmpty = !this.#curtext.textContent
-    this.#recordEdit()
+    if (isEmpty && this.#oldText) {
+      // The empty text gets deleted, and undoing that brings the words back
+      setTextValue(this.#curtext, this.#oldText)
+      this.#oldText = null
+    } else {
+      this.recordEdit()
+    }
 
     if (selectElem) {
       svgCanvas.clearSelection()

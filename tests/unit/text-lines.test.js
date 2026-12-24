@@ -33,6 +33,19 @@ describe('text lines', () => {
     expect(getTextValue(elem)).toBe(value)
   })
 
+  it('finds lines with the attributes the editor adds when opening a file', () => {
+    const elem = text('<tspan x="4" id="svg_1" style="pointer-events: inherit;">A</tspan><tspan x="4" dy="1.2em" id="svg_2" style="pointer-events:inherit">B</tspan>')
+    expect(getTextValue(elem)).toBe('A\nB')
+  })
+
+  it('finds lines that start at 0', () => {
+    const elem = text()
+    elem.setAttribute('x', '0')
+    setTextValue(elem, 'a\nb')
+    expect(getTextLines(elem)).toHaveLength(2)
+    expect(getTextValue(elem)).toBe('a\nb')
+  })
+
   it('gives the room of empty lines to the next line', () => {
     const elem = text()
     setTextValue(elem, 'a\n\n\nb')
@@ -44,6 +57,8 @@ describe('text lines', () => {
     '<tspan>A</tspan><tspan> + </tspan>',
     '<tspan x="4">A</tspan><tspan x="9" dy="1em">B</tspan>',
     '<tspan x="4" y="5">A</tspan><tspan x="4" y="9">B</tspan>',
+    '<tspan x="4" fill="red">A</tspan><tspan x="4" dy="1em">B</tspan>',
+    '<tspan x="4">A</tspan><tspan x="4" dy="1em" style="font-weight:bold">B</tspan>',
     '<tspan x="4">A</tspan> <tspan x="4" dy="1em">B</tspan>',
     '<tspan x="4">A</tspan><tspan x="4" dy="1em"><tspan>B</tspan></tspan>'
   ])('leaves other text alone: %s', (content) => {

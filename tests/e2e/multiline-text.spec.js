@@ -106,6 +106,60 @@ test.describe('Text with several lines', () => {
     expect(await lines(page)).toEqual(['Hello!'])
   })
 
+  test('undo while typing takes back the typing, not an older step', async ({ page }) => {
+    await page.locator('#words').click()
+    await page.evaluate(() => window.svgEditor.svgCanvas.setFontSize(40))
+    await edit(page)
+    await page.keyboard.type('\nworld')
+    await page.locator('#tool_undo').click()
+    expect(await lines(page)).toEqual(['Hello'])
+    await expect(page.locator('#words')).toHaveAttribute('font-size', '40')
+    await page.locator('#tool_redo').click()
+    expect(await lines(page)).toEqual(['Hello', 'world'])
+
+    // A new edit replaces the steps that could be redone
+    await page.locator('#tool_undo').click()
+    await edit(page)
+    await page.keyboard.type('!')
+    await page.locator('#tool_redo').click()
+    expect(await lines(page)).toEqual(['Hello!'])
+    await page.locator('#tool_undo').click()
+    expect(await lines(page)).toEqual(['Hello'])
+
+    // Without typing, undo takes back the step before
+    await edit(page)
+    await page.locator('#tool_undo').click()
+    await expect(page.locator('#words')).toHaveAttribute('font-size', '30')
+    await type(page, '?')
+    expect(await lines(page)).toEqual(['Hello?'])
+  })
+
+  test('undo while typing brings back emptied text and removes new text', async ({ page }) => {
+    await edit(page)
+    await page.keyboard.press('ControlOrMeta+A')
+    await page.keyboard.press('Backspace')
+    await page.locator('#tool_undo').click()
+    expect(await lines(page)).toEqual(['Hello'])
+    for (const words of ['new', '']) {
+      await page.locator('#tool_text').click()
+      await page.locator('#svgroot').click({ position: { x: 500, y: 400 } })
+      await expect(page.locator('#text')).toBeFocused()
+      if (words) await page.keyboard.type(words)
+      await expect(page.locator('#svgcontent text')).toHaveCount(2)
+      await page.locator('#tool_undo').click()
+      await expect(page.locator('#svgcontent text')).toHaveCount(1)
+    }
+  })
+
+  test('a click on an empty last line puts the cursor there', async ({ page }) => {
+    await type(page, '\nworld\n')
+    await edit(page)
+    const text = await box(page, '#words')
+    await page.mouse.click(text.x + text.width / 2, text.y + text.height * 1.25)
+    await page.keyboard.type('end')
+    expect(await lines(page)).toEqual(['Hello', 'world', 'end'])
+  })
+
   test('undo brings back text that was emptied', async ({ page }) => {
     await type(page, '\nworld')
     await edit(page)
@@ -118,7 +172,7 @@ test.describe('Text with several lines', () => {
   })
 
   test('undo removes new text in one step', async ({ page }) => {
-    await page.locator('#tools_text, #tool_text').first().click()
+    await page.locator('#tool_text').click()
     await page.locator('#svgroot').click({ position: { x: 500, y: 400 } })
     await expect(page.locator('#text')).toBeFocused()
     await page.keyboard.type('one\ntwo')
