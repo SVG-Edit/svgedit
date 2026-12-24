@@ -547,7 +547,7 @@ const pasteAcrossDocuments = async (clipboard, type, x, y) => {
  * @returns {Promise<void>}
  */
 export const pasteElementsMethod = async (type, x, y) => {
-  const rawClipboard = sessionStorage.getItem(svgCanvas.getClipboardID())
+  const rawClipboard = svgCanvas.getClipboardData()
   let parsed
   try {
     parsed = JSON.parse(rawClipboard)
