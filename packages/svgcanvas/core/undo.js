@@ -104,24 +104,6 @@ export const getUndoManager = (canvas = svgCanvas) => {
           if (values.stdDeviation) {
             canvas.setBlurOffsets(cmd.elem.parentNode, values.stdDeviation)
           }
-          if (cmd.elem.tagName === 'text' && ('x' in values || 'y' in values)) {
-            const [dx, dy] = [cmd.newValues.x - cmd.oldValues.x,
-              cmd.newValues.y - cmd.oldValues.y]
-
-            const tspans = cmd.elem.children
-
-            for (let i = 0; i < tspans.length; i++) {
-              let x = Number(tspans[i].getAttribute('x'))
-              let y = Number(tspans[i].getAttribute('y'))
-
-              const unapply = (eventType === EventTypes.AFTER_UNAPPLY)
-              x = unapply ? x - dx : x + dx
-              y = unapply ? y - dy : y + dy
-
-              tspans[i].setAttribute('x', x)
-              tspans[i].setAttribute('y', y)
-            }
-          }
         }
       }
     }
