@@ -1424,9 +1424,8 @@ const convertToGroup = (elem, batchCmd) => {
     // recalculate dimensions on the top-level children so that unnecessary transforms
     // are removed
     walkTreePost(g, n => {
-      // An explicit identity here overrides the template gradient’s transform.
-      // It is paint, not a redundant transform on the geometry.
-      if (n.localName === 'linearGradient' && n.hasAttribute('gradientTransform') && getHref(n)) return
+      // The transform of a gradient is paint, not a redundant transform on the geometry
+      if (/^(linear|radial)Gradient$/.test(n.localName)) return
       try {
         recalculateDimensions(n)
       } catch (e) {

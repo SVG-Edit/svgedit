@@ -339,7 +339,7 @@ test('a later conversion inherits user coordinates even after its template was n
       </radialGradient>
       <radialGradient id="late" href="#source" gradientUnits="userSpaceOnUse" cx="50" cy="50" r="50"/>
     </defs>
-    <rect width="100" height="100" fill="url(#source)"/>
+    <rect id="first" width="100" height="100" fill="url(#source)"/>
     <rect id="target" width="50" height="50"/>
   </svg>`)
   const result = await page.evaluate(() => {
@@ -347,7 +347,10 @@ test('a later conversion inherits user coordinates even after its template was n
     const svg = canvas.getSvgContent()
     svg.getElementById('target').setAttribute('fill', 'url(#late)')
     canvas.convertGradients(svg)
-    return ['source', 'late'].map(id => svg.getElementById(id).getAttribute('fx'))
+    return ['first', 'target'].map(id => {
+      const paint = svg.getElementById(id).getAttribute('fill').slice(5, -1)
+      return svg.getElementById(paint).getAttribute('fx')
+    })
   })
   expect(result).toEqual(['0.2', '0.4'])
 })
