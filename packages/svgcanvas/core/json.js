@@ -5,7 +5,7 @@
  *
  * @copyright 2010 Alexis Deveria, 2010 Jeff Schiller
  */
-import { getElement, assignAttributes, cleanupElement } from './utilities.js'
+import { getElement, assignAttributes, cleanupElement, cleanupNewElement } from './utilities.js'
 import { NS } from './namespaces.js'
 
 let svgCanvas = null
@@ -133,7 +133,8 @@ export const addSVGElementsFromJson = (data) => {
     }, 100)
   }
   assignAttributes(shape, attrs, 100)
-  cleanupElement(shape)
+  if (data.curStyles) cleanupNewElement(shape)
+  else cleanupElement(shape)
 
   // Children
   if (data.children) {

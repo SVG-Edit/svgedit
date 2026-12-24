@@ -51,7 +51,8 @@ let svgroot_ = null
 /**
  * Create a new SVG element based on the given object keys/values and add it
  * to the current layer.
- * The element will be run through `cleanupElement` before being returned.
+ * The element will be run through `cleanupElement` before being returned, or
+ * through `cleanupNewElement` if it gets the current style attributes.
  * @function module:utilities.EditorContext#addSVGElementsFromJson
  * @param {module:utilities.SVGElementJSON} data
  * @returns {Element} The new element
@@ -876,8 +877,6 @@ export const convertToPath = (elem, attrs, svgCanvas) => {
     attr: attrs
   })
   // Any attribute on the element not covered by the passed-in attributes.
-  // Set them here, because creating the path drops defaults such as stroke="none",
-  // which can override a value from the group.
   assignAttributes(path, getExtraAttributesForConvertToPath(elem))
 
   const eltrans = elem.getAttribute('transform')
@@ -1358,37 +1357,55 @@ export const assignAttributes = (elem, attrs, suspendLength, unitCheck) => {
 }
 
 /**
- * Remove unneeded (default) attributes, making resulting SVG smaller.
- * @function module:utilities.cleanupElement
- * @param {Element} element - DOM element to clean up
+ * @param {Element} element
+ * @param {PlainObject<string, string|number>} defaults
  * @returns {void}
  */
-export const cleanupElement = element => {
-  const defaults = {
-    'fill-opacity': 1,
-    'stop-opacity': 1,
-    opacity: 1,
-    stroke: 'none',
-    'stroke-dasharray': 'none',
-    'stroke-linejoin': 'miter',
-    'stroke-linecap': 'butt',
-    'stroke-opacity': 1,
-    'stroke-width': 1,
-    rx: 0,
-    ry: 0
-  }
-
-  if (element.nodeName === 'ellipse') {
-    // Ellipse elements require rx and ry attributes
-    delete defaults.rx
-    delete defaults.ry
-  }
-
+const removeDefaults = (element, defaults) => {
   Object.entries(defaults).forEach(([attr, val]) => {
     if (element.getAttribute(attr) === String(val)) {
       element.removeAttribute(attr)
     }
   })
+}
+
+/**
+ * Remove unneeded (default) attributes, making resulting SVG smaller.
+ * It leaves inherited ones such as `stroke="none"`, because without them
+ * the element can take another value from a group, a style sheet or a `use`.
+ * It also leaves a radius of 0, because a missing one takes the value of the
+ * other radius, which can come from a style sheet.
+ * @function module:utilities.cleanupElement
+ * @param {Element} element - DOM element to clean up
+ * @returns {void}
+ */
+export const cleanupElement = element => {
+  removeDefaults(element, { opacity: 1, 'stop-opacity': 1 })
+}
+
+/**
+ * Remove the default attributes that the editor gave to a new shape, except
+ * those that differ from what the shape would inherit. It keeps `stroke="none"`,
+ * so that the shape doesn't get an outline in another group.
+ * @function module:utilities.cleanupNewElement
+ * @param {Element} element - DOM element to clean up
+ * @returns {void}
+ */
+export const cleanupNewElement = element => {
+  cleanupElement(element)
+  const inherited = element.parentElement && window.getComputedStyle(element.parentElement)
+  const defaults = Object.entries({
+    'fill-opacity': '1',
+    'stroke-dasharray': 'none',
+    'stroke-linejoin': 'miter',
+    'stroke-linecap': 'butt',
+    'stroke-opacity': '1',
+    'stroke-width': '1'
+  }).filter(([attr, val]) => {
+    const value = inherited?.getPropertyValue(attr)
+    return !value || value === val || value === `${val}px`
+  })
+  removeDefaults(element, Object.fromEntries(defaults))
 }
 
 /**

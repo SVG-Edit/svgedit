@@ -5,7 +5,7 @@
  * @copyright 2011 Jeff Schiller
  */
 import {
-  assignAttributes, cleanupElement, getElement, getRotationAngle, snapToGrid, walkTree,
+  assignAttributes, cleanupNewElement, getElement, getRotationAngle, snapToGrid, walkTree,
   preventClickDefault, setHref, getBBox
 } from './utilities.js'
 import {
@@ -1047,7 +1047,7 @@ const mouseUpEvent = (evt) => {
     const { opacity } = svgCanvas.getStyle()
     element.setAttribute('opacity', opacity)
     element.setAttribute('style', 'pointer-events:inherit')
-    cleanupElement(element)
+    cleanupNewElement(element)
     if (svgCanvas.getCurrentMode() === 'path') {
       svgCanvas.pathActions.toEditMode(element)
     } else if (svgCanvas.getCurConfig().selectNew) {
