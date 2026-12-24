@@ -86,6 +86,29 @@ test.describe('Width and height fields', () => {
     await expect(shape).toHaveAttribute('height', '40')
   })
 
+  test('take a size typed with the keyboard', async ({ page }) => {
+    await open(page, shapes.path)
+    const input = page.locator('#selected_width input')
+    await input.click()
+    await input.press('ControlOrMeta+a')
+    await page.keyboard.type('90')
+    await page.keyboard.press('Tab')
+    near(await size(page), [90, 40])
+  })
+
+  test('leave a rectangle without a height flat', async ({ page }) => {
+    await open(page, '<rect id="shape" x="50" y="50" width="60" height="0" stroke="red"/>')
+    await page.locator('#tool_keep_ratio').click()
+    await type(page, 'rect_width', '90')
+    await expect(page.locator('#shape')).toHaveAttribute('width', '90')
+    await expect(page.locator('#shape')).toHaveAttribute('height', '0')
+  })
+
+  test('are hidden for an empty group', async ({ page }) => {
+    await open(page, '<g id="shape"/><rect width="9" height="9"/>')
+    await expect(page.locator('#selected_width')).toBeHidden()
+  })
+
   test('accept a unit', async ({ page }) => {
     await open(page, shapes.path)
     await type(page, 'selected_width', '1in')

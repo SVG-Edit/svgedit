@@ -834,7 +834,7 @@ const hasSizeAttributes = elem => ['rect', 'image', 'foreignObject'].includes(el
  */
 const getElementSize = elem => {
   const box = utilsGetBBox(elem)
-  if (!box) return null
+  if (!box || (elem.tagName === 'g' && !box.width && !box.height)) return null
   if (hasSizeAttributes(elem)) return { width: box.width, height: box.height }
   const { a, b, c, d } = transformListToTransform(getTransformList(elem)).matrix
   return { width: box.width * Math.hypot(a, b), height: box.height * Math.hypot(c, d) }
@@ -842,8 +842,9 @@ const getElementSize = elem => {
 
 /**
  * Sets the size of the selected element, as `getElementSize` gives it. The top
- * left corner of the element stays where it is. A side without a length, as in
- * a straight line, can't be changed.
+ * left corner stays where it is, except on a rotated rectangle or image: those
+ * keep their `x` and `y`, as when setting one side. The flat side of a straight
+ * path can't be changed.
  * @function module:selected-elem.SvgCanvas#setSelectedElementSize
  * @param {Float} width
  * @param {Float} height
@@ -853,11 +854,11 @@ const getElementSize = elem => {
 const setSelectedElementSize = (width, height) => {
   const [selected] = svgCanvas.getSelectedElements()
   const size = selected && getElementSize(selected)
-  if (!size || !(width > 0 && height > 0)) return false
+  const isValid = (value, old) => value > 0 || value === old
+  if (!size || !isValid(width, size.width) || !isValid(height, size.height)) return false
+  if (width === size.width && height === size.height) return false
   const scaleX = size.width ? width / size.width : 1
   const scaleY = size.height ? height / size.height : 1
-  if (![scaleX, scaleY].every(Number.isFinite) || (scaleX === 1 && scaleY === 1)) return false
-
   const batchCmd = new BatchCommand('Resize')
   if (hasSizeAttributes(selected)) {
     for (const [attr, value] of [['width', width], ['height', height]]) {
@@ -867,6 +868,7 @@ const setSelectedElementSize = (width, height) => {
       if (!cmd.isEmpty()) batchCmd.addSubCommand(cmd)
     }
   } else {
+    if (scaleX === 1 && scaleY === 1) return false
     const { x, y } = utilsGetBBox(selected)
     const existingTransform = selected.getAttribute('transform') || ''
     const tlist = getTransformList(selected)

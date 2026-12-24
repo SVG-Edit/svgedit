@@ -691,10 +691,9 @@ class TopPanel {
     const size = svgCanvas.getElementSize(this.selectedElement)
     if (!size) return
     const factor = value / size[side]
-    // A side without a length stays as it is
     const newLength = (name) => {
       if (name === side) return value
-      return (keepsRatio && Number.isFinite(factor) ? size[name] * factor : size[name]) || 1
+      return keepsRatio && Number.isFinite(factor) ? size[name] * factor : size[name]
     }
     // Show the real size again when the new one is not possible
     if (value <= 0 || !svgCanvas.setSelectedElementSize(newLength('width'), newLength('height'))) this.updateContextPanel()
