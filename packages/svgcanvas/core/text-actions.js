@@ -360,6 +360,10 @@ class TextActions {
     const chars = getCharacters(line)
     const len = chars.length
     const drawnCount = len ? line.getNumberOfChars() : 0
+    // Some browsers report character positions in the outer SVG.
+    const local = supportsGoodTextCharPos()
+    const zoom = local ? 1 : svgCanvas.getZoom()
+    const offset = local ? 0 : svgCanvas.getOffset().x - svgCanvas.getPageOrigin().x * zoom
     let endX = emptyX
     let drawn = 0
 
@@ -368,28 +372,17 @@ class TextActions {
       const isRepeatedSpace = !keepSpace && char === ' ' && (chars[i - 1]?.char ?? ' ') === ' '
       if (isRepeatedSpace || drawn >= drawnCount) {
         // The browser gives no position to a space that it doesn't draw
-        const x = drawn || !drawnCount ? endX : line.getStartPositionOfChar(0).x
+        const x = drawn || !drawnCount ? endX : (line.getStartPositionOfChar(0).x - offset) / zoom
         this.#chardata.push({ x, y, width: 0, height })
         endX = x
         continue
       }
       this.#drawnChars.push(first + i)
-      const start = line.getStartPositionOfChar(drawn)
-      const end = line.getEndPositionOfChar(drawn)
+      const start = (line.getStartPositionOfChar(drawn).x - offset) / zoom
+      const end = (line.getEndPositionOfChar(drawn).x - offset) / zoom
       drawn++
-
-      if (!supportsGoodTextCharPos()) {
-        const zoom = svgCanvas.getZoom()
-        const offset = svgCanvas.contentW * zoom
-        start.x -= offset
-        end.x -= offset
-
-        start.x /= zoom
-        end.x /= zoom
-      }
-
-      this.#chardata.push({ x: start.x, y, width: end.x - start.x, height })
-      endX = end.x
+      this.#chardata.push({ x: start, y, width: end - start, height })
+      endX = end
     }
 
     this.#chardata.push({ x: endX, y, width: 0, height })

@@ -1138,6 +1138,20 @@ class SvgCanvas {
     return this.getTitle(this.svgContent)
   }
 
+  /**
+   * @function module:svgcanvas.SvgCanvas#getPageOrigin
+   * @returns {module:math.XYObject} Top left corner of the page, in the drawing's own coordinates
+   */
+  getPageOrigin () {
+    // Keep decimal coordinates intact and ignore the entire box if it is malformed.
+    const box = this.svgContent.getAttribute('viewBox') || ''
+    const values = box.trim().split(/\s*,\s*|\s+/).map(n => /^[+\d.e-]+$/i.test(n) ? Number(n) : NaN)
+    const [x, y, width, height] = values
+    return values.length === 4 && values.every(Number.isFinite) && width > 0 && height > 0
+      ? { x, y }
+      : { x: 0, y: 0 }
+  }
+
   getOffset () {
     return {
       x: Number(this.svgContent.getAttribute('x')),

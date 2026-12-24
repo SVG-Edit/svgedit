@@ -605,8 +605,9 @@ class Editor extends EditorStartup {
         y: newY
       }
     } else {
-      newCtr.x += offset.x
-      newCtr.y += offset.y
+      const origin = this.svgCanvas.getPageOrigin()
+      newCtr.x += offset.x - origin.x * zoom
+      newCtr.y += offset.y - origin.y * zoom
     }
 
     if (center) {
@@ -1011,21 +1012,16 @@ class Editor extends EditorStartup {
    * @returns {void}
    */
   pasteInCenter () {
-    const { workarea } = this
-    const zoom = this.svgCanvas.getZoom()
-    const x =
-      (workarea.scrollLeft +
-        parseFloat(getComputedStyle(workarea, null).width.replace('px', '')) /
-          2) /
-        zoom -
-      this.svgCanvas.contentW
-    const y =
-      (workarea.scrollTop +
-        parseFloat(getComputedStyle(workarea, null).height.replace('px', '')) /
-          2) /
-        zoom -
-      this.svgCanvas.contentH
-    this.svgCanvas.pasteElements('point', x, y)
+    this.svgCanvas.pasteElements(() => {
+      const { workarea } = this
+      const zoom = this.svgCanvas.getZoom()
+      const offset = this.svgCanvas.getOffset()
+      const origin = this.svgCanvas.getPageOrigin()
+      return {
+        x: (workarea.scrollLeft + workarea.clientWidth / 2 - offset.x) / zoom + origin.x,
+        y: (workarea.scrollTop + workarea.clientHeight / 2 - offset.y) / zoom + origin.y
+      }
+    })
   }
 
   /**

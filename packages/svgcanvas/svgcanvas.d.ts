@@ -171,6 +171,7 @@ export default class SvgCanvas {
   ): Element | null
   clearSelection(noCall?: boolean): void
   selectOnly(elements: Element[], showGrips?: boolean): void
+  getPageOrigin(): { x: number, y: number }
   getResolution(): Resolution
   setResolution(width: number | string, height: number | string): boolean
   getZoom(): number
@@ -189,7 +190,7 @@ export default class SvgCanvas {
   deleteSelectedElements(): void
   cutSelectedElements(): void
   copySelectedElements(): void
-  pasteElements(type?: string, x?: number, y?: number): Promise<void>
+  pasteElements(type?: string | (() => { x: number, y: number }), x?: number, y?: number): Promise<void>
   groupSelectedElements(type?: string, urlArg?: string): Element | null
   ungroupSelectedElement(g?: Element): void
   moveToTopSelectedElement(): void

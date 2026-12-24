@@ -498,10 +498,9 @@ const alignSelectedElements = (svgCanvas, type, relativeTo, undoable = true) => 
       }
       break
     case 'page':
-      minx = 0
-      miny = 0
-      maxx = svgCanvas.getContentW()
-      maxy = svgCanvas.getContentH()
+      ({ x: minx, y: miny } = svgCanvas.getPageOrigin())
+      maxx = minx + svgCanvas.getContentW()
+      maxy = miny + svgCanvas.getContentH()
       break
     default:
       // 'selected'
@@ -566,8 +565,8 @@ const _getDistributeHorizontalDistances = (relativeTo, selectedElements, bboxes,
     })
 
   if (relativeTo === 'page') {
-    bboxesSortedClone.unshift({ x: 0, y: 0, width: 0, height: maxy }) // virtual left box
-    bboxesSortedClone.push({ x: maxx, y: 0, width: 0, height: maxy }) // virtual right box
+    bboxesSortedClone.unshift({ x: minx, y: miny, width: 0, height: maxy - miny }) // virtual left box
+    bboxesSortedClone.push({ x: maxx, y: miny, width: 0, height: maxy - miny }) // virtual right box
   }
 
   const totalWidth = maxx - minx
@@ -627,8 +626,8 @@ const _getDistributeVerticalDistances = (relativeTo, selectedElements, bboxes, m
     })
 
   if (relativeTo === 'page') {
-    bboxesSortedClone.unshift({ x: 0, y: 0, width: maxx, height: 0 }) // virtual top box
-    bboxesSortedClone.push({ x: 0, y: maxy, width: maxx, height: 0 }) // virtual bottom box
+    bboxesSortedClone.unshift({ x: minx, y: miny, width: maxx - minx, height: 0 }) // virtual top box
+    bboxesSortedClone.push({ x: minx, y: maxy, width: maxx - minx, height: 0 }) // virtual bottom box
   }
 
   const totalHeight = maxy - miny
@@ -1650,13 +1649,14 @@ const createUpdateCanvas = canvas => (w, h) => {
   const oldY = Number(content.getAttribute('y'))
   const x = (w - canvas.contentW * zoom) / 2
   const y = (h - canvas.contentH * zoom) / 2
+  const origin = canvas.getPageOrigin()
 
   assignAttributes(content, {
     width: canvas.contentW * zoom,
     height: canvas.contentH * zoom,
     x,
     y,
-    viewBox: `0 0 ${canvas.contentW} ${canvas.contentH}`
+    viewBox: `${origin.x} ${origin.y} ${canvas.contentW} ${canvas.contentH}`
   })
 
   assignAttributes(bg, {
@@ -1676,7 +1676,7 @@ const createUpdateCanvas = canvas => (w, h) => {
 
   canvas.selectorManager.selectorParentGroup.setAttribute(
     'transform',
-    `translate(${x},${y})`
+    `translate(${x - origin.x * zoom},${y - origin.y * zoom})`
   )
 
   /**
