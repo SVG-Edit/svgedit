@@ -471,10 +471,13 @@ const alignSelectedElements = (svgCanvas, type, relativeTo, undoable = true) => 
     relativeTo = 'selected'
   }
 
+  // Compare objects along the axis they are aligned on
+  const size = isVerticalAlign(type) ? 'height' : 'width'
+
   switch (relativeTo) {
     case 'smallest':
       if (isHorizontalAlign(type) || isVerticalAlign(type)) {
-        const sortedBboxes = bboxes.slice().sort((a, b) => a.width - b.width)
+        const sortedBboxes = bboxes.slice().sort((a, b) => a[size] - b[size])
         const minBbox = sortedBboxes[0]
         minx = minBbox.x
         miny = minBbox.y
@@ -484,7 +487,7 @@ const alignSelectedElements = (svgCanvas, type, relativeTo, undoable = true) => 
       break
     case 'largest':
       if (isHorizontalAlign(type) || isVerticalAlign(type)) {
-        const sortedBboxes = bboxes.slice().sort((a, b) => a.width - b.width)
+        const sortedBboxes = bboxes.slice().sort((a, b) => a[size] - b[size])
         const maxBbox = sortedBboxes[bboxes.length - 1]
         minx = maxBbox.x
         miny = maxBbox.y
