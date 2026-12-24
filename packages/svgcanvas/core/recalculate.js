@@ -75,16 +75,14 @@ const keepsScale = (matrix, svgroot) => {
 }
 
 /**
- * Whether a clip path or mask of the element is drawn in its coordinates. It
- * follows the transform of the element, but not a change of its position or points.
+ * Whether the element has a clip path or mask. It follows the transform of the
+ * element, but not a change of its position or points.
  * @param {Element} elem
  * @returns {boolean}
  */
-const hasOwnClip = elem => [['clip-path', 'clipPathUnits'], ['mask', 'maskContentUnits']].some(([name, units]) => {
-  const value = elem.style?.getPropertyValue(name) || elem.getAttribute(name)
-  const ref = value && getRefElem(value)
-  return Boolean(ref) && ref.getAttribute(units) !== 'objectBoundingBox'
-})
+const hasOwnClip = elem => ['clip-path', 'mask'].some(name =>
+  [elem.getAttribute(name), getComputedStyle(elem).getPropertyValue(name)].some(value => value && getRefElem(value))
+)
 
 const appendMatrixTransform = (tlist, svgroot, matrix) => {
   const transform = svgroot.createSVGTransform()
@@ -500,7 +498,7 @@ export const recalculateDimensions = selected => {
       selected.removeAttribute('transform')
     }
     if (transformListSignature(tlist) !== before) {
-      batchCmd.addSubCommand(new ChangeElementCommand(selected, initial))
+      batchCmd.addSubCommand(new ChangeElementCommand(selected, { transform: initial.transform }))
       return batchCmd
     }
     return null
