@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest'
+import { NS } from '../../packages/svgcanvas/core/namespaces.js'
+import {
+  alignTextLines, getTextLines, getTextValue, setTextValue
+} from '../../packages/svgcanvas/core/text-lines.js'
+
+const text = (content = '') => {
+  const svg = document.createElementNS(NS.SVG, 'svg')
+  svg.innerHTML = `<text x="40" y="60">${content}</text>`
+  return svg.firstChild
+}
+
+describe('text lines', () => {
+  it('keeps a single line as plain text', () => {
+    const elem = text()
+    setTextValue(elem, 'one')
+    expect(elem.innerHTML).toBe('one')
+    expect(getTextLines(elem)).toBeNull()
+    expect(getTextValue(elem)).toBe('one')
+  })
+
+  it('puts each line in a tspan', () => {
+    const elem = text()
+    setTextValue(elem, 'one\r\ntwo')
+    expect(elem.innerHTML).toBe('<tspan x="40">one</tspan><tspan x="40" dy="1.2em">two</tspan>')
+    setTextValue(elem, 'one')
+    expect(elem.innerHTML).toBe('one')
+  })
+
+  it.each(['a\n\n\nb', '\na', 'a\n', '\n', 'a\n\n', ' a \n b '])('gives back %j', (value) => {
+    const elem = text()
+    setTextValue(elem, value)
+    expect(getTextValue(elem)).toBe(value)
+  })
+
+  it('gives the room of empty lines to the next line', () => {
+    const elem = text()
+    setTextValue(elem, 'a\n\n\nb')
+    expect([...elem.children].map(line => line.getAttribute('dy'))).toEqual([null, null, null, '3.6em'])
+  })
+
+  it.each([
+    'H<tspan dy="3">2</tspan>O',
+    '<tspan>A</tspan><tspan> + </tspan>',
+    '<tspan x="4">A</tspan><tspan x="9" dy="1em">B</tspan>',
+    '<tspan x="4" y="5">A</tspan><tspan x="4" y="9">B</tspan>',
+    '<tspan x="4">A</tspan> <tspan x="4" dy="1em">B</tspan>',
+    '<tspan x="4">A</tspan><tspan x="4" dy="1em"><tspan>B</tspan></tspan>'
+  ])('leaves other text alone: %s', (content) => {
+    const elem = text(content)
+    expect(getTextLines(elem)).toBeNull()
+    expect(getTextValue(elem)).toBe(elem.textContent)
+    alignTextLines(elem)
+    expect(elem.innerHTML).toBe(text(content).innerHTML)
+  })
+
+  it('moves the lines along with the text', () => {
+    const elem = text()
+    setTextValue(elem, 'a\n\nb')
+    elem.setAttribute('x', '7')
+    alignTextLines(elem)
+    expect([...elem.children].map(line => line.getAttribute('x'))).toEqual(['7', '7', '7'])
+  })
+})

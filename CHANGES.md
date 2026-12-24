@@ -1,6 +1,8 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
+- Feature: press Enter while editing text to start a new line (#1062).
+- Fix: undo and redo text edits, one step for each time a text is edited.
 - Fix: keep the path editor's selection outline on smooth cubic curves.
 - Fix: keep the fill, stroke and font that shapes inherit from a group when ungrouping it.
 - Fix (polystar): keep a polygon in place when its number of sides changes, and undo the change in one step.

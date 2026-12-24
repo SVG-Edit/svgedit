@@ -13,6 +13,8 @@ import {
   getBBox as utilsGetBBox
 } from './utilities.js'
 import { supportsGoodTextCharPos } from '../common/browser.js'
+import { ChangeElementCommand } from './history.js'
+import { LINE_HEIGHT, getTextLines, getTextValue, setTextValue } from './text-lines.js'
 
 let svgCanvas = null
 
@@ -38,6 +40,8 @@ class TextActions {
   #selblock = null
   #blinker = null
   #chardata = []
+  #lines = [] // First and last index of each line in chardata
+  #oldText = null // Before this edit, for undo
   #textbb = null // , transbb;
   #matrix = null
   #lastX = null
@@ -121,8 +125,8 @@ class TextActions {
       }, 600)
     }
 
-    const startPt = this.#ptToScreen(charbb.x, this.#textbb.y)
-    const endPt = this.#ptToScreen(charbb.x, this.#textbb.y + this.#textbb.height)
+    const startPt = this.#ptToScreen(charbb.x, charbb.y)
+    const endPt = this.#ptToScreen(charbb.x, charbb.y + charbb.height)
 
     assignAttributes(this.#cursor, {
       x1: startPt.x,
@@ -168,37 +172,20 @@ class TextActions {
       getElement('selectorParentGroup').append(this.#selblock)
     }
 
-    const startbb = this.#chardata[start]
-    const endbb = this.#chardata[end]
-
     this.#cursor.setAttribute('visibility', 'hidden')
 
-    const tl = this.#ptToScreen(startbb.x, this.#textbb.y)
-    const tr = this.#ptToScreen(startbb.x + (endbb.x - startbb.x), this.#textbb.y)
-    const bl = this.#ptToScreen(startbb.x, this.#textbb.y + this.#textbb.height)
-    const br = this.#ptToScreen(
-      startbb.x + (endbb.x - startbb.x),
-      this.#textbb.y + this.#textbb.height
-    )
-
-    const dstr =
-      'M' +
-      tl.x +
-      ',' +
-      tl.y +
-      ' L' +
-      tr.x +
-      ',' +
-      tr.y +
-      ' ' +
-      br.x +
-      ',' +
-      br.y +
-      ' ' +
-      bl.x +
-      ',' +
-      bl.y +
-      'z'
+    const dstr = this.#lines
+      .filter(({ first, last }) => first < end && last >= start)
+      .map(({ first, last }) => {
+        const { x: x1, y, height } = this.#chardata[Math.max(first, start)]
+        // A selected line break shows as a small block after its line
+        const x2 = end > last ? this.#chardata[last].x + height / 4 : this.#chardata[end].x
+        return 'M' + [[x1, y], [x2, y], [x2, y + height], [x1, y + height]]
+          .map((corner) => this.#ptToScreen(...corner))
+          .map(({ x, y }) => `${x},${y}`)
+          .join(' L') + 'z'
+      })
+      .join(' ')
 
     assignAttributes(this.#selblock, {
       d: dstr,
@@ -223,6 +210,9 @@ class TextActions {
     if (this.#chardata.length === 1) {
       return 0
     }
+    if (this.#lines.length > 1) {
+      return this.#getIndexOnLines(mouseX, mouseY)
+    }
     // Determine if cursor should be on left or right of character
     let charpos = this.#curtext.getCharNumAtPosition(pt)
     if (charpos < 0) {
@@ -240,6 +230,56 @@ class TextActions {
       charpos++
     }
     return charpos
+  }
+
+  /**
+   * The index nearest to a point, on the line nearest to it.
+   * @param {Float} mouseX
+   * @param {Float} mouseY
+   * @returns {Integer}
+   * @private
+   */
+  #getIndexOnLines = (mouseX, mouseY) => {
+    const nearest = (items, distance) =>
+      items.reduce((best, item) => distance(item) < distance(best) ? item : best)
+    const { first, last } = nearest(this.#lines, (line) => {
+      const { y, height } = this.#chardata[line.first]
+      return Math.abs(y + height / 2 - mouseY)
+    })
+    const indexes = Array.from({ length: last - first + 1 }, (_, i) => first + i)
+    return nearest(indexes, (index) => Math.abs(this.#chardata[index].x - mouseX))
+  }
+
+  /**
+   * Whether a point is in the box around several lines. Empty and short lines
+   * leave room there, and a click on it moves the cursor.
+   * @param {module:math.XYObject} pt
+   * @returns {boolean}
+   * @private
+   */
+  #isOnLines = ({ x, y }) => {
+    const box = this.#textbb
+    return this.#lines.length > 1 &&
+      x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height
+  }
+
+  /**
+   * Adds one step to the undo history for everything typed in this edit.
+   * @returns {void}
+   * @private
+   */
+  #recordEdit = () => {
+    const elem = this.#curtext
+    const oldText = this.#oldText
+    this.#oldText = null
+    // Text that was just drawn is part of the step that added it
+    if (!oldText || getTextValue(elem) === oldText) return
+    if (elem.textContent) {
+      svgCanvas.addCommandToHistory(new ChangeElementCommand(elem, { '#text': oldText }))
+    } else {
+      // The empty text gets deleted, and undoing that brings the words back
+      setTextValue(elem, oldText)
+    }
   }
 
   /**
@@ -321,13 +361,50 @@ class TextActions {
   }
 
   /**
+   * Get a "bbox" equivalent for each character of a line, and a last one for
+   * the cursor at its end.
+   * @param {Element} line - The text, or the `tspan` of one of its lines
+   * @param {Float} emptyX - Where the cursor goes when the line is empty
+   * @param {Float} y
+   * @param {Float} height
+   * @returns {void}
+   * @private
+   */
+  #addLine = (line, emptyX, y, height) => {
+    const first = this.#chardata.length
+    const len = line.textContent.length
+    let endX = emptyX
+
+    for (let i = 0; i < len; i++) {
+      const start = line.getStartPositionOfChar(i)
+      const end = line.getEndPositionOfChar(i)
+
+      if (!supportsGoodTextCharPos()) {
+        const zoom = svgCanvas.getZoom()
+        const offset = svgCanvas.contentW * zoom
+        start.x -= offset
+        end.x -= offset
+
+        start.x /= zoom
+        end.x /= zoom
+      }
+
+      this.#chardata.push({ x: start.x, y, width: end.x - start.x, height })
+      endX = end.x
+    }
+
+    this.#chardata.push({ x: endX, y, width: 0, height })
+    this.#lines.push({ first, last: first + len })
+  }
+
+  /**
    *
    * @param {Event} evt
    * @returns {void}
    * @private
    */
   #selectAll = (evt) => {
-    this.#setSelection(0, this.#curtext.textContent.length)
+    this.#setSelection(0, getTextValue(this.#curtext).length)
     evt.target.removeEventListener('click', this.#selectAll)
   }
 
@@ -348,7 +425,7 @@ class TextActions {
     const pt = this.#screenToPt(mouseX, mouseY)
 
     const index = this.#getIndexFromPoint(pt.x, pt.y)
-    const str = this.#curtext.textContent
+    const str = getTextValue(this.#curtext)
     const first = str.slice(0, index).replace(/[a-z\d]+$/i, '').length
     const m = str.slice(index).match(/^[a-z\d]+/i)
     const last = (m ? m[0].length : 0) + index
@@ -428,7 +505,8 @@ class TextActions {
     // }
 
     if (
-      evt.target !== this.#curtext &&
+      !this.#curtext.contains(evt.target) &&
+      !this.#isOnLines(pt) &&
       mouseX < this.#lastX + 2 &&
       mouseX > this.#lastX - 2 &&
       mouseY < this.#lastY + 2 &&
@@ -462,6 +540,7 @@ class TextActions {
     svgCanvas.textActions.init()
 
     this.#curtext.style.cursor = 'text'
+    this.#oldText = getTextValue(this.#curtext)
 
     // if (supportsEditableText()) {
     //   curtext.setAttribute('editable', 'simple');
@@ -496,6 +575,8 @@ class TextActions {
       this.#cursor.setAttribute('visibility', 'hidden')
     }
     this.#curtext.style.cursor = 'move'
+    const isEmpty = !this.#curtext.textContent
+    this.#recordEdit()
 
     if (selectElem) {
       svgCanvas.clearSelection()
@@ -504,7 +585,7 @@ class TextActions {
       svgCanvas.call('selected', [this.#curtext])
       svgCanvas.addToSelection([this.#curtext], true)
     }
-    if (!this.#curtext?.textContent.length) {
+    if (isEmpty) {
       // No content, so delete
       svgCanvas.deleteSelectedElements()
     }
@@ -543,8 +624,6 @@ class TextActions {
     if (!this.#curtext) {
       return
     }
-    let i
-    let end
     // if (supportsEditableText()) {
     //   curtext.select();
     //   return;
@@ -557,9 +636,6 @@ class TextActions {
       svgCanvas.selectorManager.requestSelector(this.#curtext).showGrips(false)
     }
 
-    const str = this.#curtext.textContent
-    const len = str.length
-
     this.#textbb = utilsGetBBox(this.#curtext)
 
     // Calculate accumulated transform matrix including all parent groups
@@ -568,47 +644,27 @@ class TextActions {
     this.#matrix = this.#getAccumulatedMatrix(this.#curtext)
 
     this.#chardata = []
-    this.#chardata.length = len
+    this.#lines = []
     this.#textinput.focus()
 
     this.#curtext.removeEventListener('dblclick', this.#selectWord)
     this.#curtext.addEventListener('dblclick', this.#selectWord)
 
-    if (!len) {
-      end = { x: this.#textbb.x + this.#textbb.width / 2, width: 0 }
+    const lines = getTextLines(this.#curtext)
+    if (lines) {
+      const lineHeight = LINE_HEIGHT * parseFloat(window.getComputedStyle(this.#curtext).fontSize)
+      const filled = lines.findIndex((line) => line.textContent)
+      const box = filled < 0 ? this.#textbb : lines[filled].getExtentOfChar(0)
+      lines.forEach((line, i) => {
+        const y = line.textContent
+          ? line.getExtentOfChar(0).y
+          : box.y + (i - Math.max(filled, 0)) * lineHeight
+        this.#addLine(line, line.x.baseVal.getItem(0).value, y, box.height)
+      })
+    } else {
+      const { x, y, width, height } = this.#textbb
+      this.#addLine(this.#curtext, x + width / 2, y, height)
     }
-
-    for (i = 0; i < len; i++) {
-      const start = this.#curtext.getStartPositionOfChar(i)
-      end = this.#curtext.getEndPositionOfChar(i)
-
-      if (!supportsGoodTextCharPos()) {
-        const zoom = svgCanvas.getZoom()
-        const offset = svgCanvas.contentW * zoom
-        start.x -= offset
-        end.x -= offset
-
-        start.x /= zoom
-        end.x /= zoom
-      }
-
-      // Get a "bbox" equivalent for each character. Uses the
-      // bbox data of the actual text for y, height purposes
-
-      // TODO: Decide if y, width and height are actually necessary
-      this.#chardata[i] = {
-        x: start.x,
-        y: this.#textbb.y, // start.y?
-        width: end.x - start.x,
-        height: this.#textbb.height
-      }
-    }
-
-    // Add a last bbox for cursor at end of text
-    this.#chardata.push({
-      x: end.x,
-      width: 0
-    })
     this.#setSelection(this.#textinput.selectionStart, this.#textinput.selectionEnd, true)
   }
 }

@@ -14,6 +14,7 @@ import {
   convertToNum
 } from './units.js'
 import { getParents } from '../common/util.js'
+import { getTextValue } from './text-lines.js'
 
 let svgCanvas = null
 
@@ -662,7 +663,7 @@ const getSelectedTextElements = () => {
 const getChangedTextElements = (textElements, attr, newValue) => {
   const normalizedValue = String(newValue)
   return textElements.filter((elem) => {
-    const oldValue = attr === '#text' ? elem.textContent : elem.getAttribute(attr)
+    const oldValue = attr === '#text' ? getTextValue(elem) : elem.getAttribute(attr)
     return (oldValue || '') !== normalizedValue
   })
 }
@@ -953,18 +954,18 @@ const setFontSizeMethod = (val) => {
 
 /**
 * @function module:svgcanvas.SvgCanvas#getText
-* @returns {string} The current text (`textContent`) of the selected element
+* @returns {string} The current text of the selected element, with a line break between its lines
 */
 const getTextMethod = () => {
   const selectedElements = svgCanvas.getSelectedElements()
   const selected = selectedElements[0]
-  return (selected) ? selected.textContent : ''
+  return (selected) ? getTextValue(selected) : ''
 }
 
 /**
 * Updates the text element with the given string.
 * @function module:svgcanvas.SvgCanvas#setTextContent
-* @param {string} val - String with the new text
+* @param {string} val - String with the new text. A line break starts a new line
 * @returns {void}
 */
 const setTextContentMethod = (val) => {

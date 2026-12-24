@@ -524,9 +524,10 @@ export const getBBox = (elem) => {
   switch (elname) {
     case 'text':
       if (selected.textContent === '') {
+        const lines = [...selected.childNodes]
         selected.textContent = 'a' // Some character needed for the selector to use.
         ret = selected.getBBox()
-        selected.textContent = ''
+        selected.replaceChildren(...lines)
       } else if (selected.getBBox) {
         ret = selected.getBBox()
       }
