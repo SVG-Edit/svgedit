@@ -1425,27 +1425,81 @@ const removeUnusedDefElems = (canvas, svgContent) => {
   return numRemoved
 }
 
+const gradientCoords = {
+  linearGradient: ['x1', 'y1', 'x2', 'y2'],
+  radialGradient: ['cx', 'cy', 'r', 'fx', 'fy']
+}
+
+/**
+ * @param {Element} grad - A gradient with `gradientUnits="userSpaceOnUse"`
+ * @param {boolean} resolve - Whether to resolve percentages and other units
+ * @returns {Object<string, Float>|null} Its coordinates, or null if one of them is not a plain number
+ */
+const getUserSpaceCoords = (grad, resolve) => {
+  const coords = {}
+  for (const attr of gradientCoords[grad.localName]) {
+    const value = grad.getAttribute(attr)?.trim()
+    if (value) {
+      coords[attr] = Number(value)
+    } else if (attr === 'fx' || attr === 'fy') {
+      coords[attr] = coords[attr.replace('f', 'c')]
+    } else {
+      coords[attr] = ['x1', 'y1', 'y2'].includes(attr) ? 0 : NaN
+    }
+    if (!Number.isFinite(coords[attr]) && resolve) coords[attr] = grad[attr]?.baseVal?.value
+    if (!Number.isFinite(coords[attr])) return null
+  }
+  return coords
+}
+
+// These pass their paint on to elements that each have their own bounding box
+const isPaintContainer = elem => ['a', 'g', 'svg', 'switch', 'symbol', 'use'].includes(elem.localName)
+
+/**
+ * Sets a paint that a group passes on to its shapes on the shapes themselves.
+ * @param {Element} root - The tree to change
+ * @param {string} url - The paint, such as `url(#id)`
+ * @returns {void}
+ */
+const setInheritedPaint = (root, url) => {
+  const shapes = 'circle, ellipse, line, path, polygon, polyline, rect, text'
+  for (const attr of ['fill', 'stroke']) {
+    for (const group of root.querySelectorAll(`[${attr}="${url}"]`)) {
+      if (!isPaintContainer(group)) continue
+      for (const shape of group.querySelectorAll(shapes)) {
+        let source = shape
+        while (source !== group && !source.style.getPropertyValue(attr) && !source.hasAttribute(attr)) {
+          source = source.parentNode
+        }
+        if (source === group) shape.setAttribute(attr, url)
+      }
+    }
+  }
+}
+
 // A shared gradient needs a separate bounding-box transform for each distinct
 // set of bounds. Keep the source as the template so stops and unrelated users
 // (including references from other gradients) keep their original definition.
-const convertSharedLinearGradient = (canvas, grad, users, paintRoot, deferred) => {
-  const attrs = ['x1', 'y1', 'x2', 'y2']
-  let endpoints = attrs.map(attr => Number(grad.getAttribute(attr)))
-  const [x1, y1, x2, y2] = endpoints
-  const span = Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1))
+const convertSharedGradient = (canvas, grad, coords, users, paintRoot, deferred) => {
+  const isRadial = grad.localName === 'radialGradient'
+  const { x1, y1, x2, y2, cx, cy, r } = coords
+  const span = isRadial ? 2 * r : Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1))
   let toUserSpace
   if (span > 0 && Number.isFinite(span)) {
     // Give the fill picker editable coordinates in [0, 1]. Undo this change
     // of units inside the gradient transform, before the source transform.
     // One scale for both axes preserves diagonal gradients' stop lines.
-    const x = Math.min(x1, x2)
-    const y = Math.min(y1, y2)
-    endpoints = [(x1 - x) / span, (y1 - y) / span, (x2 - x) / span, (y2 - y) / span]
+    const x = isRadial ? cx - r : Math.min(x1, x2)
+    const y = isRadial ? cy - r : Math.min(y1, y2)
+    coords = Object.fromEntries(Object.entries(coords).map(([attr, value]) => [
+      attr, (value - (attr === 'r' ? 0 : attr.includes('x') ? x : y)) / span
+    ]))
     toUserSpace = `translate(${x} ${y}) scale(${span})`
   }
   const snapshots = []
   for (const user of users) {
-    if (!paintRoot.contains(user)) continue
+    // A link or group keeps its transform, so the source still fits what it paints
+    if (!paintRoot.contains(user) || isPaintContainer(user)) continue
     try {
       const before = deferred ? user.getScreenCTM() : null
       if (!deferred || before) snapshots.push({ user, before })
@@ -1479,11 +1533,11 @@ const convertSharedLinearGradient = (canvas, grad, users, paintRoot, deferred) =
 
       let derived = byTransform.get(mapping)
       if (!derived) {
-        derived = grad.ownerDocument.createElementNS(NS.SVG, 'linearGradient')
+        derived = grad.ownerDocument.createElementNS(NS.SVG, grad.localName)
         derived.id = canvas.getNextId()
         canvas.setHref(derived, '#' + grad.id)
         derived.setAttribute('gradientUnits', 'objectBoundingBox')
-        attrs.forEach((attr, i) => derived.setAttribute(attr, endpoints[i]))
+        for (const [attr, value] of Object.entries(coords)) derived.setAttribute(attr, value)
         derived.setAttribute('gradientTransform', [mapping, grad.getAttribute('gradientTransform'), toUserSpace].filter(Boolean).join(' '))
         grad.after(derived)
         byTransform.set(mapping, derived)
@@ -1518,6 +1572,84 @@ const getIndirectPaintRefs = (canvas, content) => {
   return refs
 }
 
+// Hides rounding errors such as 0.19999999999999996
+const tidy = value => Number(value.toPrecision(12))
+
+/**
+ * Converts the gradient of a single shape. The fill picker edits the
+ * coordinates as fractions of the bounding box. On their own, those would
+ * stretch the gradient with the box, so a transform makes up for that.
+ * @param {Element} grad
+ * @param {Object<string, Float>} coords - The coordinates in user space
+ * @param {SVGRect} box - The bounding box of the shape
+ * @returns {void}
+ */
+const convertSingleGradient = (grad, coords, box) => {
+  const { x1, y1, x2, y2, cx, cy, r, fx, fy } = coords
+  const own = transformListToTransform(getTransformList(grad)).matrix
+  const toFractions = (x, y) => {
+    const point = transformPoint(x, y, own)
+    return { x: (point.x - box.x) / box.width, y: (point.y - box.y) / box.height }
+  }
+
+  // The new coordinates are the old ones after a scale and rotation by a + bi
+  let start, a, b
+  let converted
+  if (grad.localName === 'radialGradient') {
+    start = toFractions(cx, cy)
+    a = Math.hypot(own.a, own.b) / Math.max(box.width, box.height)
+    b = 0
+    converted = {
+      cx: start.x,
+      cy: start.y,
+      r: r * a,
+      fx: start.x + (fx - cx) * a,
+      fy: start.y + (fy - cy) * a
+    }
+  } else {
+    start = toFractions(x1, y1)
+    const end = toFractions(x2, y2)
+    const [dx, dy, u, v] = [x2 - x1, y2 - y1, end.x - start.x, end.y - start.y]
+    const length = dx * dx + dy * dy
+    a = (dx * u + dy * v) / length
+    b = (dx * v - dy * u) / length
+    converted = { x1: start.x, y1: start.y, x2: end.x, y2: end.y }
+  }
+  for (const [attr, value] of Object.entries(converted)) grad.setAttribute(attr, tidy(value))
+
+  // What is left of the old look after that scale and rotation
+  const size = a * a + b * b
+  const left = [
+    (own.a * a - own.c * b) / box.width,
+    (own.b * a - own.d * b) / box.height,
+    (own.a * b + own.c * a) / box.width,
+    (own.b * b + own.d * a) / box.height
+  ].map(value => value / size)
+  const isNear = (value, target) => Math.abs(value - target) < 1e-6
+  const [sx, ky, kx, sy] = left
+  const x = start.x - sx * start.x - kx * start.y
+  const y = start.y - ky * start.x - sy * start.y
+
+  if (!left.every(Number.isFinite) || [1, 0, 0, 1].every((value, i) => isNear(left[i], value))) {
+    // A removed transform would let the one of the template through
+    if (getHref(grad) && grad.hasAttribute('gradientTransform')) {
+      grad.setAttribute('gradientTransform', 'translate(0 0)')
+    } else {
+      grad.removeAttribute('gradientTransform')
+    }
+  } else if (isNear(ky, 0) && isNear(kx, 0)) {
+    // The form that the fill picker writes for an ellipse
+    grad.setAttribute('gradientTransform', `translate(${tidy(x)} ${tidy(y)}) scale(${tidy(sx)} ${tidy(sy)})`)
+  } else {
+    grad.setAttribute('gradientTransform', `matrix(${[sx, ky, kx, sy, x, y].map(tidy).join(' ')})`)
+  }
+  if (getHref(grad)) {
+    grad.setAttribute('gradientUnits', 'objectBoundingBox')
+  } else {
+    grad.removeAttribute('gradientUnits')
+  }
+}
+
 /**
  * Converts gradients from userSpaceOnUse to objectBoundingBox.
  * @function module:svgcanvas.SvgCanvas#convertGradients
@@ -1538,143 +1670,50 @@ const createConvertGradients = canvas => (elem, paintRoot, deferred) => {
   // Resolve templates before changing their units. Some dependents have no
   // measurable shape until a later unlink, when the template may be outside it.
   for (const grad of elems) {
-    if (grad.localName !== 'radialGradient' || grad.getAttribute('gradientUnits') !== 'userSpaceOnUse') continue
-    let href = getHref(grad)
-    if (!href?.startsWith('#')) continue
+    const inherited = {}
     const seen = new Set([grad])
-    const missing = new Set(['cx', 'cy', 'r', 'fx', 'fy'].filter(key => !grad.hasAttribute(key)))
-    while (missing.size && href?.startsWith('#')) {
+    let href = getHref(grad)
+    while (href?.startsWith('#')) {
       const source = (elem.localName === 'svg' ? elem : elem.ownerSVGElement)?.getElementById(href.slice(1))
-      if (source?.localName !== 'radialGradient' || seen.has(source)) break
+      if (!gradientCoords[source?.localName] || seen.has(source)) break
       seen.add(source)
-      for (const key of missing) {
-        if (!source.hasAttribute(key)) continue
-        grad.setAttribute(key, source.getAttribute(key))
-        missing.delete(key)
+      for (const key of [...gradientCoords[grad.localName], 'gradientTransform', 'gradientUnits']) {
+        inherited[key] ??= source.getAttribute(key)
       }
       href = getHref(source)
     }
-  }
-  Array.prototype.forEach.call(elems, grad => {
-    if (grad.getAttribute('gradientUnits') === 'userSpaceOnUse') {
-      const svgContent = canvas.getSvgContent()
-      let fillStrokeElems = svgContent.querySelectorAll(
-        '[fill="url(#' + grad.id + ')"],[stroke="url(#' + grad.id + ')"]'
-      )
-      // An inherited or percentage coordinate needs its viewport to resolve.
-      // Apply this conversion only to directly specified, absolute coordinates.
-      if (grad.localName === 'linearGradient' &&
-        !getHref(grad) && ['x1', 'y1', 'x2', 'y2'].every(attr => {
-        const value = grad.getAttribute(attr)?.trim()
-        return value && Number.isFinite(Number(value))
-      })) {
-        // On document load, keep the original normalized endpoints for a single
-        // independent paint: the fill picker edits those endpoints directly.
-        // An unlink still needs the final bounds after geometry is transformed.
-        if (paintRoot || fillStrokeElems.length !== 1 ||
-          (indirectPaintRefs ??= getIndirectPaintRefs(canvas, svgContent)).has('#' + grad.id)) {
-          convertSharedLinearGradient(canvas, grad, fillStrokeElems, paintRoot || svgContent, deferred)
-          return
-        }
-      }
-      if (!fillStrokeElems.length) {
-        const tmpFillStrokeElems = svgContent.querySelectorAll(
-          '[*|href="#' + grad.id + '"]'
-        )
-        if (!tmpFillStrokeElems.length) {
-          return
-        } else {
-          if (
-            (tmpFillStrokeElems[0].tagName === 'linearGradient' ||
-              tmpFillStrokeElems[0].tagName === 'radialGradient') &&
-            tmpFillStrokeElems[0].getAttribute('gradientUnits') ===
-            'userSpaceOnUse'
-          ) {
-            fillStrokeElems = svgContent.querySelectorAll(
-              '[fill="url(#' +
-              tmpFillStrokeElems[0].id +
-              ')"],[stroke="url(#' +
-              tmpFillStrokeElems[0].id +
-              ')"]'
-            )
-          } else {
-            return
-          }
-        }
-      }
-      if (!fillStrokeElems.length) return
-      let bb
-      try {
-        bb = utilsGetBBox(fillStrokeElems[0])
-      } catch {
-        // Some elements (e.g. an unresolved use) have no measurable geometry.
-        return
-      }
-
-      // This will occur if the element is inside a <defs> or a <symbol>,
-      // in which we shouldn't need to convert anyway.
-      if (!bb || !bb.width || !bb.height) {
-        return
-      }
-      if (grad.tagName === 'linearGradient') {
-        const gCoords = {
-          x1: grad.getAttribute('x1'),
-          y1: grad.getAttribute('y1'),
-          x2: grad.getAttribute('x2'),
-          y2: grad.getAttribute('y2')
-        }
-
-        // If has transform, convert
-        const tlist = getTransformList(grad)
-        if (tlist?.numberOfItems > 0) {
-          const m = transformListToTransform(tlist).matrix
-          const pt1 = transformPoint(gCoords.x1, gCoords.y1, m)
-          const pt2 = transformPoint(gCoords.x2, gCoords.y2, m)
-
-          gCoords.x1 = pt1.x
-          gCoords.y1 = pt1.y
-          gCoords.x2 = pt2.x
-          gCoords.y2 = pt2.y
-          grad.removeAttribute('gradientTransform')
-        }
-        grad.setAttribute('x1', (gCoords.x1 - bb.x) / bb.width)
-        grad.setAttribute('y1', (gCoords.y1 - bb.y) / bb.height)
-        grad.setAttribute('x2', (gCoords.x2 - bb.x) / bb.width)
-        grad.setAttribute('y2', (gCoords.y2 - bb.y) / bb.height)
-        grad.removeAttribute('gradientUnits')
-      } else if (grad.tagName === 'radialGradient') {
-        const getNum = (value, fallback) => {
-          const num = Number(value)
-          return Number.isFinite(num) ? num : fallback
-        }
-        let cx = getNum(grad.getAttribute('cx'), 0.5)
-        let cy = getNum(grad.getAttribute('cy'), 0.5)
-        let r = getNum(grad.getAttribute('r'), 0.5)
-        let fx = getNum(grad.getAttribute('fx') ?? cx, cx)
-        let fy = getNum(grad.getAttribute('fy') ?? cy, cy)
-
-        // If has transform, convert
-        const tlist = getTransformList(grad)
-        if (tlist?.numberOfItems > 0) {
-          const m = transformListToTransform(tlist).matrix
-          const cpt = transformPoint(cx, cy, m)
-          const fpt = transformPoint(fx, fy, m)
-          const rpt = transformPoint(cx + r, cy, m)
-          cx = cpt.x
-          cy = cpt.y
-          fx = fpt.x
-          fy = fpt.y
-          r = Math.hypot(rpt.x - cpt.x, rpt.y - cpt.y)
-          grad.removeAttribute('gradientTransform')
-        }
-
-        grad.setAttribute('cx', (cx - bb.x) / bb.width)
-        grad.setAttribute('cy', (cy - bb.y) / bb.height)
-        grad.setAttribute('fx', (fx - bb.x) / bb.width)
-        grad.setAttribute('fy', (fy - bb.y) / bb.height)
-        grad.setAttribute('r', r / Math.max(bb.width, bb.height))
-        grad.removeAttribute('gradientUnits')
-      }
+    if ((grad.getAttribute('gradientUnits') ?? inherited.gradientUnits) !== 'userSpaceOnUse') continue
+    for (const [key, value] of Object.entries(inherited)) {
+      if (value !== null && !grad.hasAttribute(key)) grad.setAttribute(key, value)
     }
-  })
+  }
+  const svgContent = canvas.getSvgContent()
+  for (const grad of elems) {
+    if (grad.getAttribute('gradientUnits') !== 'userSpaceOnUse') continue
+    const url = `url(#${grad.id})`
+    // The shapes of an unlinked symbol get new coordinates, each its own
+    if (paintRoot) setInheritedPaint(paintRoot, url)
+    const users = svgContent.querySelectorAll(`[fill="${url}"],[stroke="${url}"]`)
+    if (!users.length) continue
+    // Percentages follow the size of the drawing, so keep them until an unlink
+    const coords = getUserSpaceCoords(grad, Boolean(paintRoot))
+    if (!coords) continue
+    // On document load, keep the original normalized endpoints for a single
+    // independent paint: the fill picker edits those endpoints directly.
+    // An unlink still needs the final bounds after geometry is transformed.
+    if (paintRoot || users.length > 1 || isPaintContainer(users[0]) ||
+      (indirectPaintRefs ??= getIndirectPaintRefs(canvas, svgContent)).has('#' + grad.id)) {
+      convertSharedGradient(canvas, grad, coords, users, paintRoot || svgContent, deferred)
+      continue
+    }
+    let box
+    try {
+      box = utilsGetBBox(users[0])
+    } catch {
+      // Some elements (e.g. an unresolved use) have no measurable geometry.
+      continue
+    }
+    // Without a size, there is nothing to take fractions of
+    if (box?.width && box.height) convertSingleGradient(grad, coords, box)
+  }
 }

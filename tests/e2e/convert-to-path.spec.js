@@ -35,6 +35,35 @@ test.describe('Convert to path', () => {
     await expect(page.locator('ellipse#shape > title')).toHaveText('Badge')
   })
 
+  for (const [name, shape] of Object.entries({
+    circle: '<circle id="shape" cx="150" cy="120" r="40"',
+    ellipse: '<ellipse id="shape" cx="150" cy="120" rx="50" ry="30"',
+    'rounded rectangle': '<rect id="shape" x="100" y="80" width="90" height="60" rx="20" ry="10"',
+    'rectangle with one radius of 0': '<rect id="shape" x="100" y="80" width="90" height="60" rx="20" ry="0"'
+  })) {
+    test(`keeps the dashes of a ${name} in place`, async ({ page }) => {
+      await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+        <g class="layer"><title>Layer 1</title>
+          ${shape} fill="green" stroke="#111" stroke-width="6" stroke-dasharray="20,9"/>
+        </g>
+      </svg>`)
+      // Where the outline is a tenth, a fifth, … of the way along it
+      const outline = () => page.locator('#shape').evaluate(elem => {
+        const length = elem.getTotalLength()
+        return Array.from({ length: 10 }, (_, i) => elem.getPointAtLength(length * i / 10)).map(({ x, y }) => [x, y])
+      })
+      const before = await outline()
+      await page.locator('#shape').click()
+      await page.locator('#tool_topath').click()
+      await expect(page.locator('path#shape')).toHaveAttribute('stroke-dasharray', '20,9')
+
+      const after = await outline()
+      before.forEach(([x, y], i) => {
+        expect(Math.hypot(after[i][0] - x, after[i][1] - y)).toBeLessThan(0.5)
+      })
+    })
+  }
+
   test('keeps an outline turned off inside a group with an outline', async ({ page }) => {
     await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
       <g class="layer"><title>Layer 1</title>
