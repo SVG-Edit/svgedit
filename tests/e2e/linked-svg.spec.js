@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.js'
-import { setSvgSource, visitAndApproveStorage } from './helpers.js'
+import { clickDrawing, setSvgSource, visitAndApproveStorage } from './helpers.js'
 
 test('ungroup preserves inherited paint on linked SVG shapes', async ({ page }) => {
   await visitAndApproveStorage(page)
@@ -16,9 +16,7 @@ test('ungroup preserves inherited paint on linked SVG shapes', async ({ page }) 
     </g>
   </svg>`)
 
-  // Browsers disagree on the box of a `use`, so point at its shape instead
-  const drawing = await page.locator('#canvasBackground > rect').boundingBox()
-  await page.mouse.click(drawing.x + 92, drawing.y + 92, { button: 'right' })
+  await clickDrawing(page, 92, 92, { button: 'right' })
   await page.locator('#cmenu_canvas a[href="#ungroup"]').click()
   await expect(page.locator('#linked')).toHaveCount(0)
 
