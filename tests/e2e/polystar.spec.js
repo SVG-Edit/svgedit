@@ -126,3 +126,77 @@ test('existing star markup keeps its shape controls after import', async ({ page
   await expect(page.locator('#RadiusMultiplier input')).toHaveValue('2')
   await expect(page.locator('#star_panel')).toBeVisible()
 })
+
+test('rounds fractional star points in both the panel and the drawing', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  const star = await drawStar(page)
+  const points = page.locator('#starNumPoints input')
+  await changeNumber(points, '6.5')
+  expect(await points.inputValue()).toBe('7')
+  expect(await star.getAttribute('point')).toBe('7')
+  expect(await star.evaluate(el => el.points.length)).toBe(14)
+})
+
+for (const count of [1, 2]) {
+  test(`keeps the stretched inner radius of a ${count}-point star`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    const vertices = count === 1 ? '300,150 350,200' : '300,150 350,200 300,250 250,200'
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
+      <g class="layer"><title>Layer 1</title>
+        <polygon shape="star" point="${count}" cx="300" cy="200" r="100" starRadiusMultiplier="2"
+          radialshift="${count === 1 ? -Math.PI / 2 : 0}" points="${vertices}" />
+      </g>
+    </svg>`)
+    const star = page.locator('#svgcontent polygon')
+    await selectStar(star)
+    await changeNumber(page.locator('#RadiusMultiplier input'), '4')
+    expect(await star.evaluate(el => el.points[1].x)).toBeCloseTo(325)
+  })
+}
+
+test('keeps the rotation pivot through Undo and Redo', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
+    <g class="layer"><title>Layer 1</title>
+      <polygon shape="star" point="5" r="100" starRadiusMultiplier="2" transform="rotate(30 300 190.45)"
+        points="300,100 329,160 395,169 348,215 359,281 300,250 241,281 252,215 205,169 271,160" />
+    </g>
+  </svg>`)
+  const star = page.locator('#svgcontent polygon')
+  await selectStar(star)
+  await changeNumber(page.locator('#starNumPoints input'), '6')
+  const pivot = () => star.evaluate(el => {
+    const { e, f } = el.transform.baseVal.getItem(0).matrix
+    return [e, f]
+  })
+  const [x, y] = await pivot()
+  await page.locator('#tool_undo').click()
+  await page.locator('#tool_redo').click()
+  const [redoX, redoY] = await pivot()
+  expect(redoX).toBeCloseTo(x)
+  expect(redoY).toBeCloseTo(y)
+})
+
+test('resizes the selected star grips after Undo and Redo', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await drawStar(page)
+  const grip = page.locator('#selectorGrip_resize_e')
+  const before = await grip.getAttribute('cx')
+  await changeNumber(page.locator('#starNumPoints input'), '6')
+  const after = await grip.getAttribute('cx')
+  expect(after).not.toBe(before)
+  // Replay the edit with a handler that retains selection, unlike the toolbar.
+  const replay = action => page.evaluate(method => {
+    const canvas = window.svgEditor.svgCanvas
+    const command = canvas.undoMgr.undoStack.at(-1)
+    command[method]({
+      handleHistoryEvent (type, cmd) {
+        if (type.startsWith('after_')) canvas.call('changed', cmd.elements())
+      }
+    })
+  }, action)
+  await replay('unapply')
+  expect(await grip.getAttribute('cx')).toBe(before)
+  await replay('apply')
+  expect(await grip.getAttribute('cx')).toBe(after)
+})

@@ -80,7 +80,7 @@ export default {
         center.y = Number(star.getAttribute('cy'))
       }
       const firstAxis = { x: outer[0].x - center.x, y: outer[0].y - center.y }
-      let secondAxis = { x: -firstAxis.y, y: firstAxis.x }
+      let secondAxis
 
       // Recover both axes from the outer vertices so editing also keeps
       // the shape of a star that has been stretched.
@@ -92,6 +92,22 @@ export default {
           x: (outer[1].x - center.x - firstAxis.x * cos) / sin,
           y: (outer[1].y - center.y - firstAxis.y * cos) / sin
         }
+      } else {
+        // With only one or two tips, the inner vertex carries the stretch
+        // along the other axis. Undo its saved scale and angular offset.
+        const inner = star.points[1]
+        if (!inner) return
+        const angle = Math.PI / previousCount + Number(star.getAttribute('radialshift'))
+        const radiusRatio = Number(star.getAttribute('starRadiusMultiplier') ?? defaultRadiusMultiplier)
+        const sin = Math.sin(angle)
+        const cos = Math.cos(angle)
+        // Collinear vertices carry no information about the other axis.
+        secondAxis = Math.abs(sin) < 1e-8
+          ? { x: -firstAxis.y, y: firstAxis.x }
+          : {
+              x: ((inner.x - center.x) * radiusRatio - firstAxis.x * cos) / sin,
+              y: ((inner.y - center.y) * radiusRatio - firstAxis.y * cos) / sin
+            }
       }
       const vertexAt = (angle, scale) => {
         const cos = Math.cos(angle) * scale
@@ -107,10 +123,9 @@ export default {
         points.push(vertexAt(angle, 1), vertexAt(angle + Math.PI / pointCount + shift, 1 / multiplier))
       }
       star.setAttribute(attribute, value)
-      star.setAttribute('points', points.join(' '))
+      svgCanvas.changeSelectedAttributeNoUndo('points', points.join(' '), [star])
       star.setAttribute('r2', Number(star.getAttribute('r')) / multiplier)
       addToHistory(new ChangeElementCommand(star, oldValues))
-      svgCanvas.selectorManager.requestSelector(star).resize()
       svgCanvas.call('changed', selElems)
     }
 
@@ -189,7 +204,9 @@ export default {
         showPanel(false, 'star')
         showPanel(false, 'polygon')
         $id('starNumPoints').addEventListener('change', (event) => {
-          updateStar('point', event.target.value)
+          const count = Math.round(event.target.value)
+          event.target.value = count
+          updateStar('point', count)
         })
         $id('RadiusMultiplier').addEventListener('change', (event) => {
           updateStar('starRadiusMultiplier', event.target.value)
@@ -413,6 +430,12 @@ export default {
           }
         }
         return undefined
+      },
+      elementChanged ({ elems }) {
+        const star = svgCanvas.getSelectedElements()[0]
+        if (star?.getAttribute('shape') === 'star' && elems.includes(star)) {
+          svgCanvas.selectorManager.requestSelector(star).resize()
+        }
       },
       selectedChanged (opts) {
         // Use this to update the current selected elements
