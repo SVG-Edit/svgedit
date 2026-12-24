@@ -3,6 +3,7 @@
 ## Unreleased
 - Fix: unlinking a symbol with a `viewBox` keeps the size and place of the artwork.
 - Fix: unlinking a `use` of a shape, text or group keeps the original and leaves a copy in its place.
+- Fix: unlinking a `use` keeps its opacity, filter, outline width and other styles.
 - Fix: undo and redo restore the document size and the layer list in the built editor.
 - Fix: flipping an image works again, and a mirrored image stays mirrored when it is moved.
 - Fix: converting a shape to a path keeps its opacity, class, title and other styles, and the rounded corners of a rectangle.

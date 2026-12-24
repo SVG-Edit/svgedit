@@ -1023,6 +1023,8 @@ const inheritedAttributes = [
   'visibility', 'word-spacing'
 ]
 
+const isInherited = value => !value || /^(inherit|unset)$/i.test(value)
+
 const isNotDrawn = elem => /^(title|desc|metadata|defs)$/.test(elem.localName)
 
 // An inline style wins over the attribute
@@ -1036,7 +1038,7 @@ const getOpacityValue = elem => {
   const value = getPresentation(elem, 'opacity')
   const number = Number.parseFloat(value)
   if (!Number.isFinite(number)) return 1
-  return value.endsWith('%') ? number / 100 : number
+  return Math.min(Math.max(value.endsWith('%') ? number / 100 : number, 0), 1)
 }
 
 /**
@@ -1108,7 +1110,6 @@ const pushOpacityAndFilter = (g, batchCmd) => {
  * @returns {void}
  */
 const pushInheritedStyle = (g, batchCmd) => {
-  const isInherited = value => !value || /^(inherit|unset)$/i.test(value)
   const inherited = inheritedAttributes
     .map(name => [name, getPresentation(g, name)])
     .filter(([, value]) => !isInherited(value))
@@ -1302,6 +1303,8 @@ const convertToGroup = (elem, batchCmd) => {
     const useNextSibling = $elem.nextSibling
 
     const paint = new Map([...linkedPaint($elem), ...linkedPaint(elem)])
+    const styled = isContainer ? [elem, $elem] : [$elem]
+    const styleOf = name => styled.map(source => getPresentation(source, name)).find(value => !isInherited(value))
 
     // Remove <use> element
     batchCmd.addSubCommand(
@@ -1365,7 +1368,21 @@ const convertToGroup = (elem, batchCmd) => {
 
     const parent = elem.parentNode
 
+    // Set these before the IDs change, as they can refer to a filter or marker
+    // of the symbol. The code above has already set fill, stroke and color.
+    for (const name of inheritedAttributes) {
+      const value = !paint.has(name) && styleOf(name)
+      if (value) g.setAttribute(name, value)
+    }
+    const opacity = styled.reduce((product, source) => product * getOpacityValue(source), 1)
+    if (opacity !== 1) g.setAttribute('opacity', opacity)
+    const filter = styleOf('filter')
+    if (filter) g.setAttribute('filter', filter)
+
     svgCanvas.uniquifyElems(g)
+
+    // Before the transform, which can be written into the size of a shape
+    pushInheritedStyle(g, batchCmd)
 
     // now give the g itself a new id
     g.id = svgCanvas.getNextId()
@@ -1418,6 +1435,9 @@ const convertToGroup = (elem, batchCmd) => {
     if (cm) {
       batchCmd.addSubCommand(cm)
     }
+    // The artwork has these now, and the rest of the ungroup operation would add them again
+    g.removeAttribute('opacity')
+    g.removeAttribute('filter')
 
     for (const convert of finishPaint) convert()
     return g
