@@ -80,6 +80,60 @@ test.describe('Export', () => {
     await expect(page.locator('#tool_export')).toBeVisible()
   })
 
+  test('exporting while editing a group keeps the opacity of the other shapes', async ({ page }) => {
+    const result = await page.evaluate(async () => {
+      const canvas = window.svgEditor.svgCanvas
+      canvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="80" height="60">
+        <g>
+          <g id="group"><rect id="inside" width="20" height="60" fill="blue"/></g>
+          <rect id="beside" x="60" width="20" height="60" fill="blue"/>
+        </g>
+        <rect id="solid" x="20" width="20" height="60" fill="blue"/>
+        <rect id="faded" x="40" width="20" height="60" fill="blue" opacity="0.5"/>
+      </svg>`)
+      const root = canvas.getSvgContent()
+      const opacities = svg => ['inside', 'solid', 'faded', 'beside'].map(id => svg.querySelector(`#${id}`).getAttribute('opacity'))
+      canvas.setContext(root.querySelector('#group'))
+      const dimmed = opacities(root)
+
+      const { datauri, bloburl } = await canvas.rasterExport('PNG', 1, '', { avoidEvent: true })
+      URL.revokeObjectURL(bloburl)
+      const image = new Image()
+      image.src = datauri
+      await image.decode()
+      const ctx = document.createElement('canvas').getContext('2d')
+      ctx.drawImage(image, 0, 0)
+      const pixels = [10, 30, 50, 70].map(x => Array.from(ctx.getImageData(x, 30, 1, 1).data))
+
+      // The PDF holds a picture of the drawing, so check the SVG it is made from
+      const createObjectURL = URL.createObjectURL
+      const blobs = []
+      URL.createObjectURL = blob => {
+        blobs.push(blob)
+        return createObjectURL.call(URL, blob)
+      }
+      try {
+        await canvas.exportPDF('', 'arraybuffer')
+      } finally {
+        URL.createObjectURL = createObjectURL
+      }
+      const source = await blobs.find(blob => blob.type.startsWith('image/svg+xml')).text()
+      const pdf = opacities(new DOMParser().parseFromString(source, 'image/svg+xml'))
+
+      const stillEditing = canvas.getCurrentGroup() === root.querySelector('#group')
+      return { dimmed, pixels, pdf, stillEditing, after: opacities(root) }
+    })
+    // The editor dims the other shapes, before and after the export
+    expect(result.dimmed).toEqual([null, '0.33', '0.165', '0.33'])
+    expect(result.after).toEqual(result.dimmed)
+    expect(result.stillEditing).toBe(true)
+    const blue = [0, 0, 255, 255]
+    // Rounding may shift a channel of the half transparent shape a little
+    const halfBlue = [0, 0, 255, 128].map(value => expect.closeTo(value, -1))
+    expect(result.pixels).toEqual([blue, blue, halfBlue, blue])
+    expect(result.pdf).toEqual([null, null, '0.5', null])
+  })
+
   test('saving keeps nested SVG artwork in a referenced symbol', async ({ page }) => {
     await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="160">
       <defs>
