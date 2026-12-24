@@ -196,6 +196,7 @@ describe('utilities', function () {
   it('Test getUrlFromAttr', function () {
     assert.equal(utilities.getUrlFromAttr('url(#foo)'), '#foo')
     assert.equal(utilities.getUrlFromAttr('url(somefile.svg#foo)'), 'somefile.svg#foo')
+    assert.equal(utilities.getUrlFromAttr(' \n url(somefile.svg#foo) '), 'somefile.svg#foo')
     assert.equal(utilities.getUrlFromAttr('url("#foo")'), '#foo')
     assert.equal(utilities.getUrlFromAttr('url("#foo")'), '#foo')
   })
@@ -251,8 +252,16 @@ describe('utilities', function () {
       attr: { id: 'roundrect', x: '0', y: '1', rx: '2', ry: '3', width: '10', height: '11' }
     })
     svgroot.append(elem)
-    const closeEnough = /M0,4 C0,2.3\d* 0.9\d*,1 2,1 L8,1 C9.0\d*,1 10,2.3\d* 10,4 L10,9 C10,10.6\d* 9.0\d*,12 8,12 L2,12 C0.9\d*,12 0,10.6\d* 0,9 L0,4 Z/
+    const closeEnough = /^M2,1 L8,1 C9.0\d*,1 10,2.3\d* 10,4 L10,9 C10,10.6\d* 9.0\d*,12 8,12 L2,12 C0.9\d*,12 0,10.6\d* 0,9 L0,4 C0,2.3\d* 0.9\d*,1 2,1 Z$/
     assert.equal(closeEnough.test(getPathDFromElement(elem)), true)
+    elem.remove()
+
+    elem = mockCreateSVGElement({
+      element: 'rect',
+      attr: { id: 'flatrect', x: '0', y: '1', rx: '2', ry: '0', width: '5', height: '10' }
+    })
+    svgroot.append(elem)
+    assert.equal(getPathDFromElement(elem), 'M0,1 L5,1 L5,11 L0,11 L0,1 Z')
     elem.remove()
 
     elem = mockCreateSVGElement({
@@ -268,7 +277,7 @@ describe('utilities', function () {
       attr: { id: 'circle', cx: '10', cy: '11', rx: '5', ry: '10' }
     })
     svgroot.append(elem)
-    assert.equal(getPathDFromElement(elem), 'M5,11 C5,5.475138121546961 7.237569060773481,1 10,1 C12.762430939226519,1 15,5.475138121546961 15,11 C15,16.524861878453038 12.762430939226519,21 10,21 C7.237569060773481,21 5,16.524861878453038 5,11 Z')
+    assert.equal(getPathDFromElement(elem), 'M15,11 C15,16.524861878453038 12.762430939226519,21 10,21 C7.237569060773481,21 5,16.524861878453038 5,11 C5,5.475138121546961 7.237569060773481,1 10,1 C12.762430939226519,1 15,5.475138121546961 15,11 Z')
     elem.remove()
 
     elem = mockCreateSVGElement({
