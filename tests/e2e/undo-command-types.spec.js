@@ -56,8 +56,11 @@ test.describe('undo in the built editor', () => {
   test('keeps the lines of a text in place', async ({ page }) => {
     const lines = page.locator('#lines')
     const second = page.locator('#second')
-    await lines.click()
-    await page.evaluate(() => window.svgEditor.svgCanvas.changeSelectedAttribute('x', 80))
+    await page.evaluate(() => {
+      const { svgCanvas } = window.svgEditor
+      svgCanvas.selectOnly([svgCanvas.getElement('lines')])
+      svgCanvas.changeSelectedAttribute('x', 80)
+    })
     await expect(lines).toHaveAttribute('x', '80')
 
     await page.locator('#tool_undo').click()
