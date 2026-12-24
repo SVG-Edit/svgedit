@@ -7,7 +7,7 @@
 ## Update the main project
 
 1. Run `npm run version-bump` (after tests/builds are green) to bump the root and all workspace package versions together and refresh `package-lock.json`.
-   At the prompt, press Enter for a patch release, type `m` for a minor release or `M` for a major release. You can also enter a higher version in `x.y.z` format.
+   At the prompt, press Enter or type `p` for a patch release, type `m` for a minor release or `M` for a major release. You can also enter a higher version in `x.y.z` format.
 1. Update the `CHANGES.md` file with a summary of all changes (adding the version of the new release).
 
 ## Publish to npm
