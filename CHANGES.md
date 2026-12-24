@@ -1,6 +1,7 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
+- Fix: removing the link from an instance of a symbol keeps the instance.
 - Fix: unlinking a `use` of a shape, text or group keeps the original and leaves a copy in its place.
 - Fix: undo and redo restore the document size and the layer list in the built editor.
 - Fix: flipping an image works again, and a mirrored image stays mirrored when it is moved.
