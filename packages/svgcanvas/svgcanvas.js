@@ -46,7 +46,6 @@ import { getReverseNS, NS } from './core/namespaces.js'
 import {
   assignAttributes,
   cleanupElement,
-  getElement,
   getUrlFromAttr,
   findDefs,
   getHref,
@@ -1217,15 +1216,10 @@ class SvgCanvas {
     if (elem) {
       const filterUrl = elem.getAttribute('filter')
       if (filterUrl) {
-        const blur = getElement(`${elem.id}_blur`)
-        if (blur) {
-          val = blur.firstChild.getAttribute('stdDeviation')
-        } else {
-          const filterElem = getRefElem(filterUrl)
-          const blurElem = getFeGaussianBlur(filterElem)
-          if (blurElem !== null) {
-            val = blurElem.getAttribute('stdDeviation')
-          }
+        const filterElem = getRefElem(filterUrl)
+        const blurElem = filterElem && getFeGaussianBlur(filterElem)
+        if (blurElem) {
+          val = blurElem.getAttribute('stdDeviation')
         }
       }
     }
