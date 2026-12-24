@@ -650,6 +650,21 @@ export const getPathDFromSegments = (pathSegments) => {
 }
 
 /**
+ * Browsers disagree on where the outline of a `rect` with an `rx` and an `ry` of 0 starts.
+ * @param {SVGRectElement} rect
+ * @param {Float} x - The left side of the rect
+ * @param {Float} rx
+ * @returns {boolean} Whether it starts `rx` after the first corner instead of at the corner
+ */
+const startsAfterCorner = (rect, x, rx) => {
+  try {
+    return rect.getPointAtLength(0).x > x + rx / 2
+  } catch {
+    return false // It has no outline, for example because its height is 0
+  }
+}
+
+/**
  * Make a path 'd' attribute from a simple SVG element shape.
  * @function module:utilities.getPathDFromElement
  * @param {Element} elem - The element to be converted
@@ -711,11 +726,12 @@ export const getPathDFromElement = (elem) => {
       rx = Math.min(Number(rxAttr ?? ryAttr), w / 2)
       ry = Math.min(Number(ryAttr ?? rxAttr), h / 2)
       num = 4 - num // Why? Because!
+      const startX = rx && !ry && startsAfterCorner(elem, x, rx) ? x + rx : x
 
       d =
         !rx || !ry // Square corners, also when only one radius is set to 0
           ? getPathDFromSegments([
-            ['M', [x, y]],
+            ['M', [startX, y]],
             ['L', [x + w, y]],
             ['L', [x + w, y + h]],
             ['L', [x, y + h]],

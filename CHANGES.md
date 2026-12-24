@@ -11,6 +11,7 @@
 - Fix: flipping an image works again, and a mirrored image stays mirrored when it is moved.
 - Fix: converting a shape to a path keeps its opacity, class, title and other styles, and the rounded corners of a rectangle.
 - Fix: converting a dashed circle, ellipse or rounded rectangle to a path keeps its dashes in place.
+- Fix: converting a dashed rectangle with an `ry` of 0 to a path keeps its dashes in place in Firefox too.
 - Feature: press Enter while editing text to start a new line (#1062).
 - Fix: undo and redo text edits, one step for each time a text is edited.
 - Fix: warn about unsaved changes after a text was edited.
@@ -32,6 +33,7 @@
 - Fix (connector): preview new connectors and keep them attached to their shapes during grid-snapped drags.
 - Fix: finish pending toolbar edits before a canvas click changes the selection.
 - Fix: move and edit shapes with a gradient whose ID contains a colon or starts with a digit.
+- Fix: undoing a move or flip restores positions and sizes in units such as `%` and `cm`, instead of plain numbers.
 - Fix: hide the buttons to make a link, convert to a path and reorient a path when they do not apply. Making a link of a link put one inside the other.
 - Fix: show and change the address of a link around several shapes.
 - Fix: prefer href over xlink:href when opening or importing an SVG.
@@ -76,6 +78,7 @@
 - Fix: keep drop shadows, lighting, blend modes and other filter settings when opening and saving SVG files.
 - Fix: keep gradients, filters and markers that only a style sheet refers to when saving, as in files from Illustrator.
 - Testing (UI): collect Playwright coverage from embedded editors.
+- Testing (CI): run the browser tests of pull requests in Firefox too.
 - Docs: show how to load the sample React extension and serve extension assets (#1088).
 
 ## 7.5.0

@@ -273,6 +273,12 @@ describe('utilities', function () {
     })
     svgroot.append(elem)
     assert.equal(getPathDFromElement(elem), 'M0,1 L5,1 L5,11 L0,11 L0,1 Z')
+    elem.getPointAtLength = () => ({ x: 0, y: 1 })
+    assert.equal(getPathDFromElement(elem), 'M0,1 L5,1 L5,11 L0,11 L0,1 Z')
+    elem.getPointAtLength = () => ({ x: 2, y: 1 }) // As in Firefox
+    assert.equal(getPathDFromElement(elem), 'M2,1 L5,1 L5,11 L0,11 L0,1 Z')
+    elem.getPointAtLength = () => { throw new DOMException('No outline', 'InvalidStateError') }
+    assert.equal(getPathDFromElement(elem), 'M0,1 L5,1 L5,11 L0,11 L0,1 Z')
     elem.remove()
 
     elem = mockCreateSVGElement({

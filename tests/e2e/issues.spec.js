@@ -23,7 +23,7 @@ test.describe('Regression issues', () => {
     await expect(page.locator('#tool_clear')).toBeHidden()
 
     await page.evaluate(() => window.svgEditor.svgCanvas.setMode('rect'))
-    const box = await page.locator('#canvasBackground').boundingBox()
+    const box = await page.locator('#canvasBackground > rect').boundingBox()
     await page.mouse.move(box.x + 100, box.y + 90)
     await page.mouse.down()
     await page.mouse.move(box.x + 210, box.y + 180)
@@ -101,7 +101,7 @@ test.describe('Regression issues', () => {
   test('changing opacity during the preview fade takes effect immediately', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     await page.evaluate(() => window.svgEditor.svgCanvas.setMode('rect'))
-    const box = await page.locator('#canvasBackground').boundingBox()
+    const box = await page.locator('#canvasBackground > rect').boundingBox()
     await page.mouse.move(box.x + 80, box.y + 70)
     await page.mouse.down()
     await page.mouse.move(box.x + 230, box.y + 180)
@@ -126,7 +126,7 @@ test.describe('Regression issues', () => {
     test(`a new shape can be saved and undone immediately at ${opacity * 100}% opacity`, async ({ page }) => {
       await page.keyboard.press('r')
       if (opacity !== 1) await page.evaluate(value => window.svgEditor.svgCanvas.setOpacity(value), opacity)
-      const box = await page.locator('#canvasBackground').boundingBox()
+      const box = await page.locator('#canvasBackground > rect').boundingBox()
       await page.mouse.move(box.x + 80, box.y + 70)
       await page.mouse.down()
       await page.mouse.move(box.x + 230, box.y + 180)
@@ -543,10 +543,12 @@ test.describe('Regression issues', () => {
         editor.svgCanvas.selectOnly([el], true)
       })
 
-      // Sample the left edge away from the resize handles.
+      // Sample the left edge away from the resize handles. Don't use the client
+      // rect for that, because it includes the stroke in Firefox.
       const stroke = () => rect.evaluate(el => {
-        const { left, top, height } = el.getBoundingClientRect()
-        return [13, 17].map(dx => document.elementsFromPoint(left - dx, top + height / 4).includes(el))
+        const { x, y, height } = el.getBBox()
+        const edge = new DOMPoint(x, y + height / 4).matrixTransform(el.getScreenCTM())
+        return [13, 17].map(dx => document.elementsFromPoint(edge.x - dx, edge.y).includes(el))
       })
       const before = await rect.boundingBox()
       expect(await stroke()).toEqual([true, false])

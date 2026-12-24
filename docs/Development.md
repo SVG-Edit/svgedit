@@ -114,3 +114,6 @@ For a quicker local check after setup:
   Substitute the path to the file you changed.
 - Run `node scripts/run-e2e.mjs` to check browser interactions in `tests/e2e`.
   Run the full `npm test` sequence for up-to-date unit and browser coverage.
+- Run `npx playwright install firefox`, `npm run build` and
+  `npx playwright test --browser=firefox` to run the browser tests in Firefox,
+  as pull request CI also does. `npm test` only uses Chromium.

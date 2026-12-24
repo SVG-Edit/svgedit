@@ -1,6 +1,8 @@
 import { test, expect } from '../fixtures.js'
 
 test.describe('touch event adapter', () => {
+  test.use({ hasTouch: true }) // Firefox has no TouchEvent without it
+
   test.beforeEach(async ({ page }) => {
     await page.goto('/tests/unit-harness.html')
     await page.waitForFunction(() => Boolean(window.svgHarness))

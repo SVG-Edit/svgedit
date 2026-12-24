@@ -149,6 +149,8 @@ export default class SvgCanvas {
   setConfig(options: Config): void
   getSvgContent(): SVGSVGElement
   getSvgRoot(): SVGSVGElement
+  getId(): string
+  getNextId(): string
   getSvgString(): string
   rasterExport(
     imgType?: RasterFormat,
