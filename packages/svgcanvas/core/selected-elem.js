@@ -31,7 +31,6 @@ import {
 } from './math.js'
 import { recalculateDimensions, withStartTransform } from './recalculate.js'
 import { getParents } from '../common/util.js'
-import { convertToNum } from './units.js'
 import { createClipboardPayload } from './clipboard.js'
 
 const {
@@ -1175,12 +1174,18 @@ const linkedPaint = (element) => {
  * where the instance shows it, with the `transform` of the instance left out
  */
 const getUseTransform = (use, symbol) => {
-  const x = Number(use.getAttribute('x')) || 0
-  const y = Number(use.getAttribute('y')) || 0
+  // The browser reads units and percentages of a <use>, but not of a <symbol>
+  const probe = use.cloneNode()
+  for (const name of ['width', 'height']) {
+    const size = [use, symbol].map(elem => elem.getAttribute(name)).find(value => value && value !== 'auto')
+    probe.setAttribute(name, size || '100%')
+  }
+  use.before(probe)
+  const [x, y, width, height] = ['x', 'y', 'width', 'height']
+    .map(name => probe[name]?.baseVal.value ?? (Number(probe.getAttribute(name)) || 0))
+  probe.remove()
+
   const [minX, minY, vbWidth, vbHeight] = (symbol.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number)
-  const size = name => convertToNum(name, use.getAttribute(name) || symbol.getAttribute(name) || '100%', svgCanvas)
-  const width = size('width')
-  const height = size('height')
   if (![vbWidth, vbHeight, width, height].every(length => length > 0)) {
     return `translate(${x - (minX || 0)},${y - (minY || 0)})`
   }

@@ -6,6 +6,8 @@ const cases = [
   ['the size of the use', 'viewBox="0 0 24 24"', 'width="120" height="120"', [100, 50, 120, 120]],
   ['the size of the symbol', 'viewBox="0 0 24 24" width="48" height="48"', '', [100, 50, 48, 48]],
   ['a percentage', 'viewBox="0 0 24 24"', 'width="25%" height="100"', [100, 50, 100, 100]],
+  ['a font relative size', 'viewBox="0 0 24 24"', 'width="3em" height="3em"', [100, 50, 60, 60]],
+  ['a percentage position', 'viewBox="0 0 24 24"', 'x="50%" y="10%" width="48" height="48"', [200, 30, 48, 48]],
   ['a viewBox that starts elsewhere', 'viewBox="-12 6 24 24"', 'width="48" height="48"', [100, 50, 48, 48]],
   ['a wide instance', 'viewBox="0 0 24 24"', 'width="120" height="60"', [130, 50, 60, 60]],
   ['xMaxYMid', 'viewBox="0 0 24 24" preserveAspectRatio="xMaxYMid"', 'width="120" height="60"', [160, 50, 60, 60]],
@@ -22,7 +24,7 @@ test.describe('unlink a symbol with a viewBox', () => {
       const [x, y] = symbol.includes('-12') ? [-12, 6] : [0, 0]
       await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
         <defs><symbol id="icon" ${symbol}><rect x="${x}" y="${y}" width="24" height="24" fill="blue"/></symbol></defs>
-        <g class="layer"><title>Layer 1</title><use id="instance" href="#icon" x="100" y="50" ${use}/></g>
+        <g class="layer" font-size="20"><title>Layer 1</title><use id="instance" href="#icon" ${use.includes('x=') ? '' : 'x="100" y="50"'} ${use}/></g>
       </svg>`)
 
       await page.locator('#instance').click()
