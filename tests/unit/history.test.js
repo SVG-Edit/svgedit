@@ -614,6 +614,30 @@ describe('history', function () {
     assert.deepEqual([...parent.children], [below, copy])
   })
 
+  it('Test UndoManager.replaceElement() with changed children', function () {
+    const createLine = () => document.createElementNS('http://www.w3.org/2000/svg', 'tspan')
+    const text = document.createElementNS('http://www.w3.org/2000/svg', 'text')
+    const line = createLine()
+    text.append(createLine(), line)
+    const undoMgr = new history.UndoManager()
+    line.setAttribute('fill', 'red')
+    undoMgr.addCommandToHistory(new history.ChangeElementCommand(line, { fill: null }))
+
+    undoMgr.beginUndoableChange('fill', [text, line])
+    line.setAttribute('fill', 'blue')
+    const copy = text.cloneNode(true)
+    undoMgr.replaceElement(text, copy)
+    undoMgr.addCommandToHistory(undoMgr.finishUndoableChange())
+
+    undoMgr.undo()
+    assert.equal(copy.lastChild.getAttribute('fill'), 'red')
+    undoMgr.undo()
+    assert.equal(copy.lastChild.hasAttribute('fill'), false)
+    assert.equal(copy.firstChild.hasAttribute('fill'), false)
+    undoMgr.redo()
+    assert.equal(copy.lastChild.getAttribute('fill'), 'red')
+  })
+
   it('Test BatchCommand getText()', function () {
     const batch = new history.BatchCommand('my test batch')
     assert.equal(batch.getText(), 'my test batch')

@@ -6,6 +6,7 @@
 - Fix: undo and redo text edits, one step for each time a text is edited.
 - Fix: warn about unsaved changes after a text was edited.
 - Fix: undo and redo changes to rotated text in Firefox.
+- Fix: ask before opening another file while a changed text is still being edited.
 - Fix: redo brings back an underline, overline or line-through that was added or removed.
 - Fix: keep the path editor's selection outline on smooth cubic curves.
 - Fix: keep the fill, stroke and font that shapes inherit from a group when ungrouping it.

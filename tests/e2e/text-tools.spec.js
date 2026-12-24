@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.js'
-import { setSvgSource, visitAndApproveStorage } from './helpers.js'
+import { openMainMenu, setSvgSource, visitAndApproveStorage } from './helpers.js'
 
 test.describe('Text tools', () => {
   test.beforeEach(async ({ page }) => {
@@ -132,6 +132,19 @@ test.describe('Text tools', () => {
       expect(await page.evaluate(() => ['tool_rect', 'tool_select'].map(id => document.getElementById(id).pressed))).toEqual([true, false])
     })
 
+    test('opening another file ends the edit and asks first', async ({ page }) => {
+      await openText(page)
+      await type(page, ' blue')
+      await openMainMenu(page)
+      await page.locator('#tool_open').click()
+      await page.locator('se-elix-alert-dialog').getByRole('button', { name: 'Cancel' }).click()
+      await expect(page.locator('#word')).toHaveText('Sky blue')
+      expect(await page.evaluate(() => {
+        const { svgCanvas } = window.svgEditor
+        return [svgCanvas.getMode(), svgCanvas.undoMgr.getUndoStackSize()]
+      })).toEqual(['select', 1])
+    })
+
     // Firefox replaces a rotated text with a copy after each change
     test('undo and redo follow a rotated text', async ({ page }) => {
       await openText(page, ' transform="rotate(20 120 90)"')
@@ -158,6 +171,30 @@ test.describe('Text tools', () => {
       await expect(word).toHaveText('Sky is blue')
       await expect(word).toHaveAttribute('font-size', '50')
       await expect(word).toHaveAttribute('x', '160')
+    })
+
+    test('undo and redo follow the lines of a rotated text', async ({ page }) => {
+      await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
+        <g class="layer"><title>Layer 1</title><g id="group"><text id="word" x="100" y="100" font-size="34" transform="rotate(20 120 90)"><tspan x="100">Sky</tspan><tspan x="100" dy="1.2em">Sea</tspan></text></g></g>
+      </svg>`)
+      await page.evaluate(() => {
+        const { svgCanvas } = window.svgEditor
+        svgCanvas.selectOnly([document.getElementById('group')])
+        svgCanvas.setColor('fill', '#ff0000')
+        svgCanvas.selectOnly([document.getElementById('word')])
+        svgCanvas.setFontSize(50)
+      })
+      const word = page.locator('#word')
+      const line = word.locator('tspan').last()
+      await expect(line).toHaveAttribute('fill', '#ff0000')
+
+      await page.locator('#tool_undo').click()
+      await expect(word).toHaveAttribute('font-size', '34')
+      await page.locator('#tool_undo').click()
+      await expect(word).not.toHaveAttribute('fill')
+      await expect(line).not.toHaveAttribute('fill')
+      await page.locator('#tool_redo').click()
+      await expect(line).toHaveAttribute('fill', '#ff0000')
     })
   })
 })
