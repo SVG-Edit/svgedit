@@ -188,11 +188,56 @@ test.describe('Text with several lines', () => {
     await page.locator('#tool_text').click()
     await page.locator('#svgroot').click({ position: { x: 500, y: 400 } })
     await page.keyboard.type('o')
-    // The panel focuses the text field a moment after the text was added
+    // The panel used to select the text field a moment after the text was added
     await page.waitForTimeout(200)
     await page.keyboard.type('ne')
     await expect(page.locator('#svgcontent text').last()).toHaveText('one')
   })
+
+  test('selecting another text right after adding one keeps the focus out of the text field', async ({ page }) => {
+    await page.locator('#tool_text').click()
+    await page.evaluate(() => window.addEventListener('mouseup', () => setTimeout(() => {
+      window.svgEditor.svgCanvas.selectOnly([document.getElementById('words')], true)
+      document.activeElement.blur()
+    }), { once: true }))
+    await page.locator('#svgroot').click({ position: { x: 500, y: 400 } })
+    await expect(page.locator('#text')).toHaveValue('Hello')
+    await page.waitForTimeout(200)
+    await expect(page.locator('#text')).not.toBeFocused()
+  })
+
+  test('typing keeps the ids and distances of lines from another program', async ({ page }) => {
+    await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
+      <g class="layer"><title>Layer 1</title>
+        <text id="words" x="200" y="120" font-size="30"><tspan id="one" x="200" dy="0">Hello</tspan><tspan id="two" x="200" dy="2em">world</tspan></text>
+      </g>
+    </svg>`)
+    const attributes = () => page.locator('#words').evaluate(el =>
+      [...el.children].map(line => [line.id, line.getAttribute('dy'), line.textContent]))
+    const before = await attributes()
+    await type(page, '!\nagain')
+    const after = await attributes()
+    expect(after).toEqual([['one', '0', 'Hello'], ['two', '2em', 'world!'], [expect.any(String), '2em', 'again']])
+    await page.locator('#tool_undo').click()
+    expect(await attributes()).toEqual(before)
+    await page.locator('#tool_redo').click()
+    expect(await attributes()).toEqual(after)
+  })
+
+  for (const space of ['pre', 'pre-line']) {
+    test(`typing keeps the line breaks of a text with white-space: ${space}`, async ({ page }) => {
+      await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
+        <style>.code { white-space: ${space} }</style>
+        <g class="layer"><title>Layer 1</title>
+          <text id="words" class="code" x="200" y="120" font-size="30">Hello\n  world</text>
+        </g>
+      </svg>`)
+      await type(page, '!')
+      expect(await lines(page)).toEqual(['Hello', '  world!'])
+      await page.locator('#tool_undo').click()
+      expect(await page.locator('#words').innerHTML()).toBe('Hello\n  world')
+    })
+  }
 
   test('styles, size and position apply to all lines', async ({ page }) => {
     await type(page, '\n\nworld')

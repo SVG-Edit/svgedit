@@ -20,19 +20,32 @@ export const getTextNodes = (elem) => {
 }
 
 /**
- * @param {Text} node
- * @returns {boolean} Whether every space in the node is drawn
+ * @param {Element} elem
+ * @returns {boolean} Whether `xml:space` keeps its spaces
  */
-const keepsSpaces = (node) => {
-  for (let elem = node.parentElement; elem; elem = elem.parentElement) {
-    const space = elem.getAttributeNS(NS.XML, 'space')
-    if (space) {
-      if (space === 'preserve') return true
-      break
-    }
-  }
-  return /^(pre|pre-wrap|break-spaces)$/.test(window.getComputedStyle(node.parentElement).whiteSpace)
+const hasPreservedSpace = (elem) => {
+  const space = elem.getAttributeNS(NS.XML, 'space')
+  if (space) return space === 'preserve'
+  return Boolean(elem.parentElement) && hasPreservedSpace(elem.parentElement)
 }
+
+const hasPreservingStyle = (elem) => (
+  /^(pre|pre-wrap|pre-line|break-spaces)$/.test(window.getComputedStyle(elem).whiteSpace)
+)
+
+/**
+ * @function module:text-content.keepsLineBreaks
+ * @param {Element} elem
+ * @returns {boolean} Whether its style asks for a new line at each line break in
+ * the source. Firefox draws these. `xml:space` turns line breaks into spaces.
+ */
+export const keepsLineBreaks = (elem) => hasPreservingStyle(elem) && !hasPreservedSpace(elem)
+
+/**
+ * @param {Text} node
+ * @returns {boolean} Whether the spaces and line breaks in the node are content, not indentation
+ */
+const keepsSpaces = ({ parentElement }) => hasPreservedSpace(parentElement) || hasPreservingStyle(parentElement)
 
 /**
  * A character of the text as the user sees it.
@@ -137,6 +150,8 @@ export const setVisibleText = (elem, text, caret = 0) => {
   if (target && !removed.includes(target)) {
     target.node.insertData(Math.min(target.start, target.node.length), added)
   } else if (added && !target) {
-    elem.append(added)
+    const empty = [...elem.querySelectorAll('tspan, textPath, a')].find(part => !part.firstElementChild)
+    const parent = empty ?? elem
+    parent.append(added)
   }
 }

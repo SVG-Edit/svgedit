@@ -7,7 +7,7 @@
  */
 
 import { NS } from './namespaces.js'
-import { getTextNodes, getVisibleText, setVisibleText } from './text-content.js'
+import { getTextNodes, getVisibleText, keepsLineBreaks, setVisibleText } from './text-content.js'
 
 /** Distance between two lines, in `em`. */
 export const LINE_HEIGHT = 1.2
@@ -56,7 +56,69 @@ const hasOwnElements = (elem) => elem?.tagName === 'text' && Boolean(elem.firstE
 export const getTextValue = (elem) => {
   const lines = getTextLines(elem)
   if (lines) return lines.map((line) => line.textContent).join('\n')
-  return elem.tagName === 'text' ? getVisibleText(elem) : elem.textContent
+  const isPlain = elem.tagName !== 'text' || (!elem.firstElementChild && keepsLineBreaks(elem))
+  return isPlain ? elem.textContent : getVisibleText(elem)
+}
+
+/**
+ * @param {Element[]} lines
+ * @returns {Map<Element, Integer>} How many lines the `dy` of each line goes
+ * down. The browser ignores the `dy` of an empty line, so the next one has it.
+ */
+const getLineSteps = (lines) => {
+  let steps = 0
+  return new Map(lines.map((line, i) => {
+    if (i && (line.textContent || !line.hasAttribute('dy'))) steps++
+    if (!line.textContent) return [line, 0]
+    const covered = steps
+    steps = 0
+    return [line, covered]
+  }))
+}
+
+/**
+ * Lines that are still there keep their elements, with their ids and distances.
+ * @param {Element} elem
+ * @param {string[]} texts - What each line says, at least two
+ * @returns {void}
+ */
+const replaceTextLines = (elem, texts) => {
+  const old = getTextLines(elem) ?? []
+  const oldSteps = getLineSteps(old)
+  const heights = new Map(old.filter(line => oldSteps.get(line)).map(line => (
+    [line, parseFloat(line.getAttribute('dy')) / oldSteps.get(line)]
+  )))
+  const lineHeight = [...heights.values()].find(Boolean) ?? LINE_HEIGHT
+  const x = old[0]?.getAttribute('x') ?? (elem.getAttribute('x') || '0')
+
+  // Lines after the change move along, the changed ones are matched in order
+  const max = Math.min(old.length, texts.length)
+  let start = 0
+  while (start < max && old[start].textContent === texts[start]) start++
+  let tail = 0
+  while (tail < max - start && old.at(-1 - tail).textContent === texts.at(-1 - tail)) tail++
+  const rest = old.slice(old.length - tail)
+  const changed = old.slice(0, old.length - tail)
+
+  const lines = texts.map((text, i) => {
+    const line = (i < texts.length - tail ? changed[i] : rest[i - texts.length + tail]) ??
+      elem.ownerDocument.createElementNS(NS.SVG, 'tspan')
+    if (!line.hasAttribute('x')) line.setAttribute('x', x)
+    if (line.textContent !== text) {
+      if (i && !text) line.removeAttribute('dy')
+      line.textContent = text
+    }
+    return line
+  })
+  getLineSteps(lines).forEach((steps, line) => {
+    if (steps === (oldSteps.get(line) ?? 0)) return
+    if (steps) {
+      line.setAttribute('dy', `${Number((steps * (heights.get(line) ?? lineHeight)).toFixed(2))}em`)
+    } else {
+      line.removeAttribute('dy')
+    }
+  })
+  elem.replaceChildren(...lines)
 }
 
 /**
@@ -77,25 +139,13 @@ export const setTextValue = (elem, value, caret) => {
     elem.textContent = lines.join('\n')
     return
   }
-  const x = elem.getAttribute('x') || '0'
-  let skipped = 0
-  elem.replaceChildren(...lines.map((line, i) => {
-    const tspan = elem.ownerDocument.createElementNS(NS.SVG, 'tspan')
-    tspan.setAttribute('x', x)
-    if (i) skipped++
-    if (line && skipped) {
-      tspan.setAttribute('dy', `${Number((skipped * LINE_HEIGHT).toFixed(2))}em`)
-      skipped = 0
-    }
-    tspan.textContent = line
-    return tspan
-  }))
+  replaceTextLines(elem, lines)
 }
 
 /**
- * What the undo history keeps of a text: its value, or what each text node says
- * if the value alone can't bring the text back.
- * @typedef {string|string[]} module:text-lines.TextState
+ * What the undo history keeps of a text: its lines, what each text node says,
+ * or its value if that is enough to bring the text back.
+ * @typedef {string|string[]|{line: Element, text: string, dy: string|null}[]} module:text-lines.TextState
  */
 
 /**
@@ -104,8 +154,23 @@ export const setTextValue = (elem, value, caret) => {
  * @returns {module:text-lines.TextState}
  */
 export const getTextState = (elem) => {
+  const lines = getTextLines(elem)
+  if (lines) return lines.map((line) => ({ line, text: line.textContent, dy: line.getAttribute('dy') }))
   const isIndented = elem.tagName === 'text' && !elem.firstElementChild && /[\t\r\n]/.test(elem.textContent)
   return isIndented || hasOwnElements(elem) ? getTextNodes(elem).map(({ data }) => data) : getTextValue(elem)
+}
+
+/**
+ * @function module:text-lines.isTextState
+ * @param {Element} elem
+ * @param {module:text-lines.TextState} state
+ * @returns {boolean} Whether the text still says what it did in that state
+ */
+export const isTextState = (elem, state) => {
+  const [now, then] = [getTextState(elem), state].map((value) => (
+    JSON.stringify(value, (key, part) => key === 'line' ? undefined : part)
+  ))
+  return now === then
 }
 
 /**
@@ -117,6 +182,13 @@ export const getTextState = (elem) => {
 export const setTextState = (elem, state) => {
   if (!Array.isArray(state)) {
     setTextValue(elem, state)
+  } else if (state[0]?.line) {
+    elem.replaceChildren(...state.map(({ line, text, dy }) => {
+      line.textContent = text
+      if (dy === null) line.removeAttribute('dy')
+      else line.setAttribute('dy', dy)
+      return line
+    }))
   } else if (hasOwnElements(elem)) {
     getTextNodes(elem).forEach((node, i) => { node.data = state[i] ?? '' })
   } else {

@@ -15,7 +15,7 @@ import {
 import { supportsGoodTextCharPos } from '../common/browser.js'
 import { ChangeElementCommand } from './history.js'
 import { getCharacters } from './text-content.js'
-import { LINE_HEIGHT, getTextLines, getTextState, getTextValue, setTextState } from './text-lines.js'
+import { LINE_HEIGHT, getTextLines, getTextState, getTextValue, isTextState, setTextState } from './text-lines.js'
 
 let svgCanvas = null
 
@@ -461,15 +461,22 @@ class TextActions {
   }
 
   /**
+   * @returns {boolean} Whether the text changed in this edit
+   * @private
+   */
+  #isEdited = () => this.#oldText !== null && !isTextState(this.#curtext, this.#oldText)
+
+  /**
    * Adds everything typed in this edit to the undo history, as one step.
    * Call it before an undo or redo, so these see the edit.
    * @fires module:svgcanvas.SvgCanvas#event:changed
    * @returns {void}
    */
   recordEdit () {
+    const isEdited = this.#isEdited()
     const oldText = this.#oldText
     this.#oldText = null
-    if (oldText !== null && JSON.stringify(getTextState(this.#curtext)) !== JSON.stringify(oldText)) {
+    if (isEdited) {
       svgCanvas.addCommandToHistory(new ChangeElementCommand(this.#curtext, { '#text': oldText }))
       svgCanvas.call('changed', [this.#curtext])
     }
@@ -597,7 +604,8 @@ class TextActions {
       this.#cursor.setAttribute('visibility', 'hidden')
     }
     this.#curtext.style.cursor = 'move'
-    const isEmpty = !this.#curtext.textContent || !getTextValue(this.#curtext)
+    // A text that only has a title stays, unless its words were deleted just now
+    const isEmpty = !this.#curtext.textContent || (this.#isEdited() && !getTextValue(this.#curtext))
     if (isEmpty && this.#oldText) {
       // The empty text gets deleted, and undoing that brings the words back
       setTextState(this.#curtext, this.#oldText)

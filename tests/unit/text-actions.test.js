@@ -188,6 +188,19 @@ describe('TextActions', () => {
   })
 
   describe('toSelectMode', () => {
+    it('deletes a text with a title only if its words were deleted', () => {
+      textElement.innerHTML = '<title>Tip</title>'
+      textActionsMethod.select(textElement, 100, 100)
+      textActionsMethod.toSelectMode(false)
+      expect(svgCanvas.deleteSelectedElements).not.toHaveBeenCalled()
+
+      textElement.append('Test')
+      textActionsMethod.select(textElement, 100, 100)
+      textElement.lastChild.data = ''
+      textActionsMethod.toSelectMode(false)
+      expect(svgCanvas.deleteSelectedElements).toHaveBeenCalled()
+    })
+
     it('should switch to select mode', () => {
       textActionsMethod.start(textElement)
       textActionsMethod.toSelectMode(false)
