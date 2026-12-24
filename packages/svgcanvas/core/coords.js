@@ -11,7 +11,6 @@ import {
   assignAttributes,
   getBBox,
   getRefElem,
-  getElement,
   getHref,
   findDefs
 } from './utilities.js'
@@ -50,7 +49,7 @@ const getGradientAttribute = (grad, attr) => {
     if (grad.hasAttribute(attr)) return grad.getAttribute(attr)
     seen.add(grad)
     const href = getHref(grad)
-    grad = href?.startsWith('#') ? getElement(href.slice(1)) : null
+    grad = href?.startsWith('#') ? svgCanvas.getSvgRoot().getElementById(href.slice(1)) : null
   }
   return null
 }

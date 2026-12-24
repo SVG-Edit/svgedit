@@ -478,9 +478,9 @@ describe('coords', function () {
     }
   })
 
-  it('Flips a radialGradient that takes its center from another gradient', function () {
+  it.each(['base', 'base.1', 'ns:base'])('Flips a radialGradient that takes its center from the gradient "%s"', function (id) {
     const flipped = flipGradient(
-      '<radialGradient id="base" cx="0.25"/><radialGradient id="grad1" href="#base"/>', -1, 1)
+      `<radialGradient id="${id}" cx="0.25"/><radialGradient id="grad1" href="#${id}"/>`, -1, 1)
     assert.equal(flipped.getAttribute('cx'), '0.75')
     assert.equal(flipped.getAttribute('fx'), null)
   })
