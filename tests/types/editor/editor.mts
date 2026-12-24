@@ -18,6 +18,17 @@ editor.svgCanvas?.setConfig({ show_outside_canvas: false, selectNew: false })
 await editor.loadFromString('<svg xmlns="http://www.w3.org/2000/svg"/>')
 const drawing: string | undefined = editor.svgCanvas?.getSvgString()
 void drawing
+if (editor.svgCanvas) {
+  type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends
+    (<T>() => T extends B ? 1 : 2) ? true : false
+  type Assert<T extends true> = T
+  type CurrentIdIsString = Assert<Equal<ReturnType<typeof editor.svgCanvas.getId>, string>>
+  type NextIdIsString = Assert<Equal<ReturnType<typeof editor.svgCanvas.getNextId>, string>>
+  editor.svgCanvas.getId()
+  editor.svgCanvas.getNextId()
+  // @ts-expect-error The drawing chooses the next ID.
+  editor.svgCanvas.getNextId('prefix')
+}
 editor.svgCanvas?.cloneSelectedElements(20, 20)
 // @ts-expect-error Clone offsets must be numbers.
 editor.svgCanvas?.cloneSelectedElements('20', 20)
