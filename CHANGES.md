@@ -1,6 +1,7 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
+- Fix: converting a shape to a path keeps its opacity, class, title and other styles, and the rounded corners of a rectangle.
 - Feature: press Enter while editing text to start a new line (#1062).
 - Fix: undo and redo text edits, one step for each time a text is edited.
 - Fix: redo brings back an underline, overline or line-through that was added or removed.

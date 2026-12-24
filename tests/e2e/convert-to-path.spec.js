@@ -1,0 +1,87 @@
+import { test, expect } from './fixtures.js'
+import { setSvgSource, visitAndApproveStorage } from './helpers.js'
+
+test.describe('Convert to path', () => {
+  test.beforeEach(async ({ page }) => {
+    await visitAndApproveStorage(page)
+  })
+
+  test('keeps the look and the title of the shape', async ({ page }) => {
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+      <g class="layer"><title>Layer 1</title>
+        <ellipse id="shape" class="badge" cx="150" cy="120" rx="50" ry="30" fill="green" stroke="#111" stroke-width="6"
+          opacity="0.6" stroke-dasharray="9,4" stroke-dashoffset="3"><title>Badge</title></ellipse>
+      </g>
+    </svg>`)
+    await page.locator('#shape').click()
+    await page.locator('#tool_topath').click()
+
+    const path = page.locator('path#shape')
+    await expect(path).toHaveCount(1)
+    for (const [name, value] of Object.entries({
+      class: 'badge',
+      fill: 'green',
+      stroke: '#111',
+      'stroke-width': '6',
+      opacity: '0.6',
+      'stroke-dasharray': '9,4',
+      'stroke-dashoffset': '3'
+    })) {
+      await expect(path).toHaveAttribute(name, value)
+    }
+    await expect(path.locator('title')).toHaveText('Badge')
+
+    await page.locator('#tool_undo').click()
+    await expect(page.locator('ellipse#shape > title')).toHaveText('Badge')
+  })
+
+  test('keeps an outline turned off inside a group with an outline', async ({ page }) => {
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+      <g class="layer"><title>Layer 1</title>
+        <g id="group" stroke="blue"><rect id="shape" x="100" y="80" width="80" height="50" fill="teal" stroke="none"/></g>
+      </g>
+    </svg>`)
+    await page.locator('#shape').dblclick()
+    await page.locator('#shape').click()
+    await page.locator('#tool_topath').click()
+    await expect(page.locator('path#shape')).toHaveCSS('stroke', 'none')
+  })
+
+  test('keeps the text color and does not show a hidden shape', async ({ page }) => {
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+      <g class="layer"><title>Layer 1</title>
+        <rect id="colored" x="10" y="10" width="80" height="50" color="teal" fill="currentColor"/>
+        <rect id="hidden" x="100" y="80" width="80" height="50" display="none"/>
+      </g>
+    </svg>`)
+    await page.evaluate(() => {
+      for (const id of ['colored', 'hidden']) {
+        window.svgEditor.svgCanvas.convertToPath(document.getElementById(id))
+      }
+    })
+    await expect(page.locator('path#colored')).toHaveCSS('fill', 'rgb(0, 128, 128)')
+    await expect(page.locator('path#hidden')).toHaveCSS('display', 'none')
+  })
+
+  for (const [name, radii, inside, outside] of [
+    ['only rx is set', 'rx="20"', [107, 87], [103, 83]],
+    ['only ry is set', 'ry="20"', [107, 87], [103, 83]],
+    ['the radius is larger than the shape', 'rx="500"', [115, 90], [105, 85]]
+  ]) {
+    test(`keeps the rounded corners when ${name}`, async ({ page }) => {
+      await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+        <g class="layer"><title>Layer 1</title>
+          <rect id="shape" x="100" y="80" width="100" height="60" ${radii} fill="green"/>
+        </g>
+      </svg>`)
+      const fills = () => page.locator('#shape').evaluate((shape, points) =>
+        points.map(([x, y]) => shape.isPointInFill(new DOMPoint(x, y))), [inside, outside])
+
+      expect(await fills()).toEqual([true, false])
+      await page.locator('#shape').click()
+      await page.locator('#tool_topath').click()
+      await expect(page.locator('path#shape')).toHaveCount(1)
+      expect(await fills()).toEqual([true, false])
+    })
+  }
+})
