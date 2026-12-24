@@ -8,6 +8,10 @@
 
 const NSSVG = 'http://www.w3.org/2000/svg'
 
+// https://www.w3.org/TR/xml-names/#NT-NCName
+const nameStart = 'A-Z_a-z\\u{C0}-\\u{D6}\\u{D8}-\\u{F6}\\u{F8}-\\u{2FF}\\u{370}-\\u{37D}\\u{37F}-\\u{1FFF}\\u{2070}-\\u{218F}\\u{2C00}-\\u{2FEF}\\u{3001}-\\u{D7FF}\\u{F900}-\\u{FDCF}\\u{FDF0}-\\u{FFFD}\\u{10000}-\\u{EFFFF}'
+const ncName = new RegExp(`^(?:[${nameStart}]|[\\u{200C}\\u{200D}])(?:[${nameStart}.0-9\\u{B7}\\u{203F}\\u{2040}-]|[\\u{200C}\\u{200D}]|[\\u{300}-\\u{36F}])*$`, 'u')
+
 const wAttrs = ['x', 'x1', 'x2', 'cx', 'rx', 'width']
 const hAttrs = ['y', 'y1', 'y2', 'cy', 'ry', 'height']
 const unitAttrs = ['r', 'radius', ...wAttrs, ...hAttrs]
@@ -249,7 +253,7 @@ export const isValidUnit = (attr, val, selectedElement) => {
     // and the id value is valid.
 
     // According to https://www.w3.org/TR/xml-id/ IDs must be a NCName
-    if (!/^[\p{L}_][\p{L}\p{M}\p{N}._·-]*$/u.test(val)) return false
+    if (!ncName.test(val)) return false
     const elem = elementContainer_.getElement(val)
     return !elem || elem === selectedElement
   }

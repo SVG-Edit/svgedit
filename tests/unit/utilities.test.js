@@ -195,7 +195,7 @@ describe('utilities', function () {
 
   it('Test getElement with any ID', function () {
     utilities.init({ getSvgRoot: () => svgroot })
-    for (const id of ['plain_1-a', 'with:colon', '1digit', 'a.b', 'quote"d', 'back\\slash']) {
+    for (const id of ['plain_1-a', 'with:colon', '1digit', 'a.b', 'quote"d', 'back\\slash', 'line\nbreak\r\f0']) {
       const elem = document.createElementNS('http://www.w3.org/2000/svg', 'g')
       elem.id = id
       svgroot.append(elem)

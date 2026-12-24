@@ -22,15 +22,20 @@ test.describe('IDs that are not valid in a CSS selector', () => {
       await expect(page.locator('#instance')).toHaveCount(1)
 
       const shape = page.locator(`#svgcontent [id="${id}-shape"]`)
+      const errors = []
+      page.on('pageerror', error => errors.push(error.message))
       await page.locator('#painted').click()
       await page.locator('#tool_flip_h').click()
+      // The gradient is flipped along with the shape, as a copy
       await expect(page.locator('#painted')).toHaveAttribute('fill', /url/)
+      await expect(page.locator('#painted')).not.toHaveAttribute('fill', `url(#${id}-paint)`)
 
       await shape.click()
       await page.evaluate(() => window.svgEditor.svgCanvas.setBlur(3, true))
       await expect(shape).toHaveAttribute('filter', /url/)
       await page.locator('#tool_topath').click()
       await expect(page.locator(`#svgcontent path[id="${id}-shape"]`)).toHaveCount(1)
+      expect(errors).toEqual([])
     })
   }
 })
