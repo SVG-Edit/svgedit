@@ -58,6 +58,8 @@ export default {
     line_x2: '終了X座標',
     line_y1: '開始Y座標',
     line_y2: '終了Y座標',
+    width: 'Change width',
+    height: 'Change height',
     rect_height: '長方形の高さを変更',
     rect_width: '長方形の幅を変更',
     corner_radius: '長方形の角の半径を変更',
@@ -197,6 +199,7 @@ export default {
     square_rect_tool: '正方形/長方形ツール',
     remember_this_choice: 'この選択を記憶しますか？',
     remember_this_choice_title: 'この選択を記憶している間に保存をオプトアウトすると、URLはそれをもう1度尋ねることのないよう変わります。',
+    keep_ratio: 'Keep proportions',
     flip_horizontal: '水平方向に反転',
     flip_vertical: '垂直方向に反転'
   },

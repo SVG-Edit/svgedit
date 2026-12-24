@@ -58,6 +58,8 @@ export default {
     line_x2: 'Keisti linijos baigėsi x koordinuoti',
     line_y1: 'Keisti linijos pradžios y koordinačių',
     line_y2: 'Keisti linijos baigėsi y koordinačių',
+    width: 'Change width',
+    height: 'Change height',
     rect_height: 'Keisti stačiakampio aukščio',
     rect_width: 'Pakeisti stačiakampio plotis',
     corner_radius: 'Keisti stačiakampis skyrelį Spindulys',
@@ -194,6 +196,7 @@ export default {
     square_rect_tool: 'Square/Rect Tool',
     remember_this_choice: 'Remember this choice?',
     remember_this_choice_title: 'If you choose to opt out of storage while remembering this choice, the URL will change so as to avoid asking again.',
+    keep_ratio: 'Keep proportions',
     flip_horizontal: 'Apverskite horizontaliai',
     flip_vertical: 'Apverskite vertikaliai'
   },

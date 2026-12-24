@@ -58,6 +58,8 @@ export default {
     line_x2: 'Thay đổi dòng của x kết thúc sớm nhất phối hợp',
     line_y1: 'Thay đổi dòng của bắt đầu từ y phối hợp',
     line_y2: 'Thay đổi dòng của kết thúc y phối hợp',
+    width: 'Change width',
+    height: 'Change height',
     rect_height: 'Thay đổi hình chữ nhật chiều cao',
     rect_width: 'Thay đổi hình chữ nhật chiều rộng',
     corner_radius: 'Thay đổi chữ nhật Corner Radius',
@@ -194,6 +196,7 @@ export default {
     square_rect_tool: 'Square/Rect Tool',
     remember_this_choice: 'Remember this choice?',
     remember_this_choice_title: 'If you choose to opt out of storage while remembering this choice, the URL will change so as to avoid asking again.',
+    keep_ratio: 'Keep proportions',
     flip_horizontal: 'Lật theo chiều ngang',
     flip_vertical: 'Lật theo chiều dọc'
   },

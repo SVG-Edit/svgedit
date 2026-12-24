@@ -228,6 +228,8 @@ class TopPanel {
     this.hideTool('use_panel')
     this.hideTool('a_panel')
     this.hideTool('xy_panel')
+    this.hideTool('size_panel')
+    this.hideTool('ratio_panel')
     if (elem) {
       const elname = elem.nodeName
 
@@ -365,6 +367,17 @@ class TopPanel {
         this.hideTool('tool_make_link')
         this.hideTool('tool_make_link_multi')
       }
+
+      // Elements without a width and height attribute
+      const size = !isNode && ['g', 'a', 'use', 'path', 'polygon', 'polyline'].includes(tagName) &&
+        this.editor.svgCanvas.getElementSize(elem)
+      if (size) {
+        for (const side of ['width', 'height']) {
+          $id('selected_' + side).value = convertUnit(size[side], unit || 'px')
+        }
+        this.displayTool('size_panel')
+      }
+      if (size || ['rect', 'image'].includes(tagName)) this.displayTool('ratio_panel')
 
       if (panels[tagName]) {
         const curPanel = panels[tagName]
@@ -634,6 +647,7 @@ class TopPanel {
 
     if (!valid) {
       e.target.value = this.selectedElement.getAttribute(attr)
+      if (e.target.id.startsWith('selected_')) this.updateContextPanel()
       alert(this.editor.i18next.t('notification.invalidAttrValGiven'))
       return false
     }
@@ -649,16 +663,48 @@ class TopPanel {
         if (
           this.editor.selectedElement[attr] ||
           this.editor.svgCanvas.getMode() === 'pathedit' ||
-          attr === 'x' ||
-          attr === 'y'
+          ['x', 'y', 'width', 'height'].includes(attr)
         ) {
           val *= unitData[this.editor.configObj.curConfig.baseUnit]
         }
       }
     }
 
+    const keepsRatio = $id('tool_keep_ratio').pressed
+    if (['width', 'height'].includes(attr) && (keepsRatio || e.target.id.startsWith('selected_'))) {
+      this.changeSize(attr, Number(val), keepsRatio)
+      return true
+    }
+
     this.editor.svgCanvas.changeSelectedAttribute(attr, val)
     return true
+  }
+
+  /**
+   * @param {"width"|"height"} side
+   * @param {Float} value
+   * @param {boolean} keepsRatio - Whether the other side changes along
+   * @returns {void}
+   */
+  changeSize (side, value, keepsRatio) {
+    const { svgCanvas } = this.editor
+    const size = svgCanvas.getElementSize(this.selectedElement)
+    if (!size) return
+    const factor = value / size[side]
+    // A side without a length stays as it is
+    const newLength = (name) => {
+      if (name === side) return value
+      return (keepsRatio && Number.isFinite(factor) ? size[name] * factor : size[name]) || 1
+    }
+    // Show the real size again when the new one is not possible
+    if (value <= 0 || !svgCanvas.setSelectedElementSize(newLength('width'), newLength('height'))) this.updateContextPanel()
+  }
+
+  /**
+   * @returns {void}
+   */
+  clickKeepRatio () {
+    $id('tool_keep_ratio').pressed = !$id('tool_keep_ratio').pressed
   }
 
   /**
@@ -996,6 +1042,7 @@ class TopPanel {
     $click($id('tool_make_link'), this.makeHyperlink.bind(this))
     $click($id('tool_make_link_multi'), this.makeHyperlink.bind(this))
     $click($id('tool_reorient'), this.reorientPath.bind(this))
+    $click($id('tool_keep_ratio'), this.clickKeepRatio.bind(this))
     $click($id('tool_flip_h'), this.clickFlipHorizontal.bind(this))
     $click($id('tool_flip_v'), this.clickFlipVertical.bind(this))
     $click($id('tool_group_elements'), this.clickGroup.bind(this))
@@ -1071,6 +1118,8 @@ class TopPanel {
       'ellipse_ry',
       'selected_x',
       'selected_y',
+      'selected_width',
+      'selected_height',
       'rect_width',
       'rect_height',
       'line_x1',

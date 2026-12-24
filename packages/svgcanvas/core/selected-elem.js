@@ -64,6 +64,8 @@ export const init = canvas => {
   canvas.updateCanvas = createUpdateCanvas(canvas)
   svgCanvas.cycleElement = cycleElement // Select the next/previous element within the current layer.
   svgCanvas.deleteSelectedElements = deleteSelectedElements // Removes all selected elements from the DOM and adds the change to the history
+  svgCanvas.getElementSize = getElementSize // Gets the width and height of an element, without its stroke
+  svgCanvas.setSelectedElementSize = setSelectedElementSize // Sets the width and height of the selected element
   svgCanvas.flipSelectedElements = flipSelectedElements // Flips selected elements horizontally or vertically
 }
 
@@ -819,6 +821,69 @@ const flipSelectedElements = (scaleX, scaleY) => {
     svgCanvas.addCommandToHistory(batchCmd)
     svgCanvas.call('changed', selectedElements.filter(Boolean))
   }
+}
+
+const hasSizeAttributes = elem => ['rect', 'image', 'foreignObject'].includes(elem.tagName)
+
+/**
+ * Gets the size of an element along its own axes, without its stroke. A
+ * rotation does not change it.
+ * @function module:selected-elem.SvgCanvas#getElementSize
+ * @param {Element} elem
+ * @returns {{width: Float, height: Float}|null} `null` for an empty group
+ */
+const getElementSize = elem => {
+  const box = utilsGetBBox(elem)
+  if (!box) return null
+  if (hasSizeAttributes(elem)) return { width: box.width, height: box.height }
+  const { a, b, c, d } = transformListToTransform(getTransformList(elem)).matrix
+  return { width: box.width * Math.hypot(a, b), height: box.height * Math.hypot(c, d) }
+}
+
+/**
+ * Sets the size of the selected element, as `getElementSize` gives it. The top
+ * left corner of the element stays where it is. A side without a length, as in
+ * a straight line, can't be changed.
+ * @function module:selected-elem.SvgCanvas#setSelectedElementSize
+ * @param {Float} width
+ * @param {Float} height
+ * @fires module:selected-elem.SvgCanvas#event:changed
+ * @returns {boolean} Whether the size changed
+ */
+const setSelectedElementSize = (width, height) => {
+  const [selected] = svgCanvas.getSelectedElements()
+  const size = selected && getElementSize(selected)
+  if (!size || !(width > 0 && height > 0)) return false
+  const scaleX = size.width ? width / size.width : 1
+  const scaleY = size.height ? height / size.height : 1
+  if (![scaleX, scaleY].every(Number.isFinite) || (scaleX === 1 && scaleY === 1)) return false
+
+  const batchCmd = new BatchCommand('Resize')
+  if (hasSizeAttributes(selected)) {
+    for (const [attr, value] of [['width', width], ['height', height]]) {
+      svgCanvas.undoMgr.beginUndoableChange(attr, [selected])
+      svgCanvas.changeSelectedAttributeNoUndo(attr, value, [selected])
+      const cmd = svgCanvas.undoMgr.finishUndoableChange()
+      if (!cmd.isEmpty()) batchCmd.addSubCommand(cmd)
+    }
+  } else {
+    const { x, y } = utilsGetBBox(selected)
+    const existingTransform = selected.getAttribute('transform') || ''
+    const tlist = getTransformList(selected)
+    const svgRoot = svgCanvas.getSvgRoot()
+    const [back, scale, origin] = [0, 1, 2].map(() => svgRoot.createSVGTransform())
+    back.setTranslate(x, y)
+    scale.setScale(scaleX, scaleY)
+    origin.setTranslate(-x, -y)
+    for (const transform of [back, scale, origin]) tlist.appendItem(transform)
+    const cmd = withStartTransform(svgCanvas, existingTransform, () => recalculateDimensions(selected))
+    batchCmd.addSubCommand(cmd || new ChangeElementCommand(selected, { transform: existingTransform }))
+  }
+
+  svgCanvas.addCommandToHistory(batchCmd)
+  svgCanvas.gettingSelectorManager().requestSelector(selected).resize()
+  svgCanvas.call('changed', [selected])
+  return true
 }
 
 /**

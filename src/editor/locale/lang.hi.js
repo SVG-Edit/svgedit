@@ -58,6 +58,8 @@ export default {
     line_x2: 'बदल रहा है लाइन x समन्वय समाप्त',
     line_y1: 'बदलें रेखा y शुरू हो रहा है समन्वय',
     line_y2: 'बदलें रेखा y अंत है समन्वय',
+    width: 'Change width',
+    height: 'Change height',
     rect_height: 'बदलें आयत ऊंचाई',
     rect_width: 'बदलें आयत चौड़ाई',
     corner_radius: 'बदलें आयत कॉर्नर त्रिज्या',
@@ -197,6 +199,7 @@ export default {
     square_rect_tool: 'Square/Rect Tool',
     remember_this_choice: 'Remember this choice?',
     remember_this_choice_title: 'If you choose to opt out of storage while remembering this choice, the URL will change so as to avoid asking again.',
+    keep_ratio: 'Keep proportions',
     flip_horizontal: 'क्षैतिज फ्लिप',
     flip_vertical: 'लंबवत पलटें'
   },
