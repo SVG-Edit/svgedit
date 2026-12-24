@@ -117,7 +117,8 @@ export class Command {
   }
 
   /**
-    * @returns {string} String with element associated with this command
+   * Built-in commands return a fixed string, because a minified build renames the classes.
+   * @returns {string} The command type
   */
   type () {
     return this.constructor.name
@@ -235,6 +236,13 @@ export class MoveElementCommand extends Command {
       this.elem = this.oldParent.insertBefore(this.elem, reference)
     })
   }
+
+  /**
+   * @returns {string} The command type
+  */
+  type () {
+    return 'MoveElementCommand'
+  }
 }
 
 /**
@@ -281,6 +289,13 @@ export class InsertElementCommand extends Command {
       this.parent = this.elem.parentNode
       this.elem.remove()
     })
+  }
+
+  /**
+   * @returns {string} The command type
+  */
+  type () {
+    return 'InsertElementCommand'
   }
 }
 
@@ -330,6 +345,13 @@ export class RemoveElementCommand extends Command {
           : null
       this.parent.insertBefore(this.elem, reference) // Don't use `before` or `prepend` as `reference` may be `null`
     })
+  }
+
+  /**
+   * @returns {string} The command type
+  */
+  type () {
+    return 'RemoveElementCommand'
   }
 }
 
@@ -440,6 +462,13 @@ export class ChangeElementCommand extends Command {
       }
     })
   }
+
+  /**
+   * @returns {string} The command type
+  */
+  type () {
+    return 'ChangeElementCommand'
+  }
 }
 
 // TODO: create a 'typing' command object that tracks changes in text
@@ -523,6 +552,13 @@ export class BatchCommand extends Command {
   */
   isEmpty () {
     return !this.stack.length
+  }
+
+  /**
+   * @returns {string} The command type
+  */
+  type () {
+    return 'BatchCommand'
   }
 }
 
