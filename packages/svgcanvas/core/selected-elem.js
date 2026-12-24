@@ -1051,6 +1051,14 @@ const getDeviation = filter => {
   return [x, y]
 }
 
+const appendToDefs = (elem, batchCmd) => {
+  const isNew = !svgCanvas.getSvgContent().getElementsByTagNameNS(NS.SVG, 'defs').length
+  const defs = findDefs()
+  if (isNew) batchCmd.addSubCommand(new InsertElementCommand(defs))
+  defs.append(elem)
+  batchCmd.addSubCommand(new InsertElementCommand(elem))
+}
+
 /**
  * Gives the children of a group that is about to be removed its opacity and
  * filter, which they do not inherit.
@@ -1095,8 +1103,7 @@ const pushOpacityAndFilter = (g, batchCmd) => {
       }
       const id = `${elem.id}_${hasOwnBlur || groupBlur.some(Boolean) ? 'blur' : 'filter'}`
       if (elem.id && !elem.ownerDocument.getElementById(id)) copy.id = id
-      findDefs().append(copy)
-      batchCmd.addSubCommand(new InsertElementCommand(copy))
+      appendToDefs(copy, batchCmd)
       setPresentation(elem, 'filter', `url(#${copy.id})`)
     }
   }
@@ -1122,8 +1129,7 @@ const getMaskWithGroupArea = (mask, g, batchCmd) => {
     copy.setAttribute(name, start + part * size)
   }
   copy.setAttribute('maskUnits', 'userSpaceOnUse')
-  findDefs().append(copy)
-  batchCmd.addSubCommand(new InsertElementCommand(copy))
+  appendToDefs(copy, batchCmd)
   return copy
 }
 
@@ -1136,6 +1142,7 @@ const getClip = (elem, name) => {
 /**
  * Gives the children of a group that is about to be removed its clip path or
  * mask. One in units of the group is left out, as it has another size on a child.
+ * So are basic shapes, several masks and references to another file.
  * @param {SVGAElement|SVGGElement} g
  * @param {'clip-path'|'mask'} name
  * @param {BatchCommand} batchCmd - History for the entire ungroup operation
@@ -1143,16 +1150,22 @@ const getClip = (elem, name) => {
  */
 const pushClip = (g, name, batchCmd) => {
   const value = getClip(g, name)
-  let ref = value ? getRefElem(value) : null
+  let ref = /^url\(["']?#[^"')]+["']?\)$/.test(value) ? getRefElem(value) : null
   if (!ref || ref.getAttribute(name === 'mask' ? 'maskContentUnits' : 'clipPathUnits') === 'objectBoundingBox') return
   if (name === 'mask') ref = getMaskWithGroupArea(ref, g, batchCmd)
 
   for (const elem of [...g.children]) {
     if (isNotDrawn(elem)) continue
+    const ownValue = elem.getAttribute(name)
+    const hasOwnClip = getClip(elem, 'clip-path') || getClip(elem, 'mask')
+    elem.setAttribute(name, `url(#${ref.id})`)
+    const isOverridden = !getClip(elem, name) // by a stylesheet
+    ownValue === null ? elem.removeAttribute(name) : elem.setAttribute(name, ownValue)
+
     let target = elem
     // The clip of the group is in the coordinates of the group. A child with its own
     // coordinates or clip gets a group around it, so that it keeps both.
-    if (elem.hasAttribute('transform') || getClip(elem, 'clip-path') || getClip(elem, 'mask') || elem.localName === 'svg') {
+    if (elem.hasAttribute('transform') || hasOwnClip || isOverridden || elem.localName === 'svg') {
       target = svgCanvas.getDOMDocument().createElementNS(NS.SVG, 'g')
       target.id = svgCanvas.getNextId()
       const { nextSibling } = elem
