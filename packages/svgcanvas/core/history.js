@@ -8,7 +8,7 @@
 
 import { NS } from './namespaces.js'
 import { alignTextLines, getTextValue, setTextValue } from './text-lines.js'
-import { getHref, setHref, getRotationAngle, getBBox } from './utilities.js'
+import { getHref, setHref, getBBox } from './utilities.js'
 import {
   getRotationCenterFromRotateTransform, getTransformList, transformListToTransform, transformPoint
 } from './math.js'
@@ -22,13 +22,24 @@ export const BBOX_AFFECTING_ATTRS = new Set([
 ])
 
 /**
+* Find the rotation that turns an element. A `rotate(0)` does not.
+* @param {SVGTransformList} tlist
+* @returns {number} The index of the last one, or -1
+*/
+const findRotation = (tlist) => {
+  let n = (tlist?.numberOfItems ?? 0) - 1
+  while (n >= 0 && !(tlist.getItem(n).type === 4 && tlist.getItem(n).angle)) n--
+  return n
+}
+
+/**
 * Get the center of a rotated element before a change that may move it.
 * @param {Element} elem - SVG element
 * @param {string[]} attrs - names of the attributes that will change
 * @returns {module:math.XYObject|null} `null` if the rotation can stay as it is
 */
 export const getCenterIfRotated = (elem, attrs) => {
-  if (!attrs.some(attr => BBOX_AFFECTING_ATTRS.has(attr)) || !getRotationAngle(elem)) return null
+  if (!attrs.some(attr => BBOX_AFFECTING_ATTRS.has(attr)) || findRotation(getTransformList(elem)) < 0) return null
   const box = getBBox(elem)
   return box ? { x: box.x + box.width / 2, y: box.y + box.height / 2 } : null
 }
@@ -46,27 +57,25 @@ export const relocateRotationCenter = (elem, oldCenter) => {
   if (!box) return
 
   const tlist = getTransformList(elem)
-  for (let n = tlist.numberOfItems - 1; n >= 0; n--) {
-    const xform = tlist.getItem(n)
-    if (xform.type !== 4) continue // SVG_TRANSFORM_ROTATE
+  const n = findRotation(tlist)
+  if (n < 0) return
+  const xform = tlist.getItem(n)
 
-    // The rotation center is in the coordinates after the transforms that follow it
-    const last = tlist.numberOfItems - 1
-    const matrix = n < last
-      ? transformListToTransform(tlist, n + 1, last).matrix
-      : elem.ownerSVGElement.createSVGMatrix() // identity
-    const from = transformPoint(oldCenter.x, oldCenter.y, matrix)
-    const to = transformPoint(box.x + box.width / 2, box.y + box.height / 2, matrix)
-    const center = getRotationCenterFromRotateTransform(xform)
-    // Reading the center back is not exact, so do not let the error add up
-    const move = (value, start, end) => Math.abs(value - start) < 0.001 ? end : shorten(value + end - start)
+  // The rotation center is in the coordinates after the transforms that follow it
+  const last = tlist.numberOfItems - 1
+  const matrix = n < last
+    ? transformListToTransform(tlist, n + 1, last).matrix
+    : elem.ownerSVGElement.createSVGMatrix() // identity
+  const from = transformPoint(oldCenter.x, oldCenter.y, matrix)
+  const to = transformPoint(box.x + box.width / 2, box.y + box.height / 2, matrix)
+  const center = getRotationCenterFromRotateTransform(xform)
+  // Reading the center back is not exact, so do not let the error add up
+  const move = (value, start, end) => Math.abs(value - start) < 0.001 ? end : shorten(value + end - start)
 
-    const newrot = elem.ownerSVGElement.createSVGTransform()
-    newrot.setRotate(xform.angle, move(center.x, from.x, to.x), move(center.y, from.y, to.y))
-    tlist.removeItem(n)
-    tlist.insertItemBefore(newrot, n)
-    return
-  }
+  const newrot = elem.ownerSVGElement.createSVGTransform()
+  newrot.setRotate(xform.angle, move(center.x, from.x, to.x), move(center.y, from.y, to.y))
+  tlist.removeItem(n)
+  tlist.insertItemBefore(newrot, n)
 }
 
 const shorten = (value) => Number(value.toFixed(4))
