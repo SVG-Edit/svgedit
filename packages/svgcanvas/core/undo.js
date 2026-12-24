@@ -7,7 +7,7 @@
 import * as draw from './draw.js'
 import * as hstry from './history.js'
 import { getCenterIfRotated, relocateRotationCenter } from './history.js'
-import { alignTextLines, getTextLines, getTextValue, setTextValue } from './text-lines.js'
+import { alignTextLines, getTextValue, setTextValue } from './text-lines.js'
 import {
   getBBox as utilsGetBBox, setHref, getStrokedBBoxDefaultVisible
 } from './utilities.js'
@@ -101,24 +101,6 @@ export const getUndoManager = (canvas = svgCanvas) => {
           // If stdDeviation was changed, update the blur.
           if (values.stdDeviation) {
             canvas.setBlurOffsets(cmd.elem.parentNode, values.stdDeviation)
-          }
-          if (cmd.elem.tagName === 'text' && ('x' in values || 'y' in values) && !getTextLines(cmd.elem)) {
-            const [dx, dy] = [cmd.newValues.x - cmd.oldValues.x,
-              cmd.newValues.y - cmd.oldValues.y]
-
-            const tspans = cmd.elem.children
-
-            for (let i = 0; i < tspans.length; i++) {
-              let x = Number(tspans[i].getAttribute('x'))
-              let y = Number(tspans[i].getAttribute('y'))
-
-              const unapply = (eventType === EventTypes.AFTER_UNAPPLY)
-              x = unapply ? x - dx : x + dx
-              y = unapply ? y - dy : y + dy
-
-              tspans[i].setAttribute('x', x)
-              tspans[i].setAttribute('y', y)
-            }
           }
         }
       }
