@@ -16,31 +16,41 @@ test.describe('undo in the built editor', () => {
     return [svg.documentElement.getAttribute('width'), svg.documentElement.getAttribute('height')]
   })
 
+  const expectSize = async (page, width, height) => {
+    expect(await savedSize(page)).toEqual([width, height])
+    const canvas = page.locator('#canvasBackground')
+    await expect(canvas).toHaveAttribute('width', width)
+    await expect(canvas).toHaveAttribute('height', height)
+  }
+
   test('restores the document size', async ({ page }) => {
-    await page.evaluate(() => window.svgEditor.svgCanvas.setResolution(500, 333))
-    expect(await savedSize(page)).toEqual(['500', '333'])
+    await page.evaluate(() => {
+      window.svgEditor.svgCanvas.setResolution(500, 333)
+      window.svgEditor.updateCanvas()
+    })
+    await expectSize(page, '500', '333')
 
     await page.locator('#tool_undo').click()
-    expect(await savedSize(page)).toEqual(['400', '300'])
+    await expectSize(page, '400', '300')
 
     await page.locator('#tool_redo').click()
-    expect(await savedSize(page)).toEqual(['500', '333'])
+    await expectSize(page, '500', '333')
   })
 
   test('restores the layers', async ({ page }) => {
-    const layers = page.locator('#layerlist tr.layer')
-    await expect(layers).toHaveCount(1)
+    const layers = page.locator('#layerlist td.layername')
+    await expect(layers).toHaveText(['Layer 1'])
     await page.evaluate(() => {
       window.svgEditor.svgCanvas.createLayer('Layer 2')
       window.svgEditor.layersPanel.populateLayers()
     })
-    await expect(layers).toHaveCount(2)
+    await expect(layers).toHaveText(['Layer 2', 'Layer 1'])
 
     await page.locator('#tool_undo').click()
-    await expect(layers).toHaveCount(1)
+    await expect(layers).toHaveText(['Layer 1'])
 
     await page.locator('#tool_redo').click()
-    await expect(layers).toHaveCount(2)
+    await expect(layers).toHaveText(['Layer 2', 'Layer 1'])
   })
 
   test('keeps the lines of a text in place', async ({ page }) => {
