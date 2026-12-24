@@ -7,6 +7,7 @@
  */
 
 import { NS } from './namespaces.js'
+import { alignTextLines, getTextValue, setTextValue } from './text-lines.js'
 import { getHref, setHref, getRotationAngle, getBBox } from './utilities.js'
 import { getTransformList, transformListToTransform, transformPoint } from './math.js'
 
@@ -380,7 +381,7 @@ export class ChangeElementCommand extends Command {
     this.oldValues = attrs
     for (const attr in attrs) {
       if (attr === '#text') {
-        this.newValues[attr] = (elem) ? elem.textContent : ''
+        this.newValues[attr] = (elem) ? getTextValue(elem) : ''
       } else if (attr === '#href') {
         this.newValues[attr] = getHref(elem)
       } else {
@@ -401,7 +402,7 @@ export class ChangeElementCommand extends Command {
       Object.entries(this.newValues).forEach(([attr, value]) => {
         const isNullishOrEmpty = value === null || value === undefined || value === ''
         if (attr === '#text') {
-          this.elem.textContent = value === null || value === undefined ? '' : String(value)
+          setTextValue(this.elem, value)
         } else if (attr === '#href') {
           if (isNullishOrEmpty) {
             this.elem.removeAttribute('href')
@@ -416,6 +417,7 @@ export class ChangeElementCommand extends Command {
           this.elem.setAttribute(attr, value)
         }
 
+        if (attr === 'x') { alignTextLines(this.elem) }
         if (attr === 'transform') { bChangedTransform = true }
       })
 
@@ -438,7 +440,7 @@ export class ChangeElementCommand extends Command {
       Object.entries(this.oldValues).forEach(([attr, value]) => {
         const isNullishOrEmpty = value === null || value === undefined || value === ''
         if (attr === '#text') {
-          this.elem.textContent = value === null || value === undefined ? '' : String(value)
+          setTextValue(this.elem, value)
         } else if (attr === '#href') {
           if (isNullishOrEmpty) {
             this.elem.removeAttribute('href')
@@ -451,6 +453,7 @@ export class ChangeElementCommand extends Command {
         } else {
           this.elem.setAttribute(attr, value)
         }
+        if (attr === 'x') { alignTextLines(this.elem) }
         if (attr === 'transform') { bChangedTransform = true }
       })
       // relocate rotational transform, if necessary

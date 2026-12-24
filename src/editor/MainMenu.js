@@ -1,6 +1,5 @@
 /* globals seAlert */
 import SvgCanvas from '@svgedit/svgcanvas'
-import { isChrome } from '@svgedit/svgcanvas/common/browser.js'
 
 const { $id, $click, convertUnit, isValidUnit } = SvgCanvas
 const homePage = 'https://github.com/SVG-Edit/svgedit'
@@ -121,8 +120,6 @@ class MainMenu {
     }
     const imgType = e?.detail?.imgType
     const quality = e?.detail?.quality ? e?.detail?.quality / 100 : 1
-    // Open placeholder window (prevents popup)
-    let exportWindowName
 
     /**
      *
@@ -135,12 +132,11 @@ class MainMenu {
       this.editor.exportWindowName =
         this.editor.configObj.curConfig.canvasName + this.editor.exportWindowCt
     }
-    const chrome = isChrome()
     if (imgType === 'PDF') {
-      if (!this.editor.customExportPDF && !chrome) {
-        openExportWindow()
-      }
-      this.editor.svgCanvas.exportPDF(exportWindowName)
+      // Download the file in every browser. A custom handler still gets
+      // the default output of exportPDF().
+      const outputType = this.editor.customExportPDF ? undefined : 'save'
+      this.editor.svgCanvas.exportPDF(undefined, outputType)
     } else {
       if (!this.editor.customExportImage) {
         openExportWindow()

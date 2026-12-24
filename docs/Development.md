@@ -60,10 +60,6 @@ updating dependencies ([`npm-check-updates`](https://github.com/tjunnone/npm-che
 is recommended, especially as our repo is configured to ignore updating
 those packages which shouldn't be updated (see `.ncurc.js`)).
 
-(Note that the test and coverage badges are generated automatically during
-testing to ensure they are up to date, so you should not need to call those
-scripts directly, and the license badges are updated before publishing.)
-
 ## Miscellaneous scripts
 
 1. `npm run compress-images` - Compressing images is not part of other
@@ -71,114 +67,50 @@ scripts directly, and the license badges are updated before publishing.)
     to be done frequently.
 1. `npm run remark` - For linting Markdown. Not of high enough priority
     currently to put into an automated routine.
-1. `npm run lint` and `npm run eslint-fix` - For linting (or fixing)
-    linting errors. The non-fix version will be run automatically during
-    testing.
-1. `npm run prep` - Run during `npm test` but may be useful to run
-    `npm run prep` as needed if normally testing through
-    `npm run test-only` which doesn't do the preparation. Composed of:
-    1. `npm run prep-no-core-rollup`
-        1. `npm run lint` (see above)
-        1. `npm run build-html` - Copies ESM HTML pages, replacing references
-            to ESM scripts to compiled/rolled up scripts.
-        1. `npm run build-by-config` - Runs the Rollup routines for
-            compiling just the ESM-based config files (since the user
-            config files are responsible for importing svgedit, one must
-            compile these to get a non-ESM build, but with the advantage
-            of avoiding globals and extra script tags).
-    1. `npm run rollup` - Runs the rollup routine for compiling the ESM-based
-        svgedit source files.
+1. `npm run lint` checks JavaScript with Standard. It also runs before
+    `npm test`, followed by `npm run test:types`.
 
 ## Opening SVG editor from command line
 
-It can be helpful to experiment with an editor by opening it from the command
-line, even when automated tests already exist for a type of editor.
+On a fresh checkout, install dependencies and build the canvas package before
+starting the editor. From the repository root, run
 
-1. Opening the ESM editor with only the default extensions:
-    1. `npm run open` OR
-    1. `npm run open-no-start` if you already have a `start`
-        process running in another terminal tab.
-1. Opening the ESM editor with all extensions (no automated tests currently):
-    1. `npm run open-all-ext` OR
-    1. `npm run open-all-ext-no-start` if you already have a `start`
-        process running in another terminal tab.
-1. Opening an embedded (ESM) editor (no automated tests currently) (Note
-    that there is currently no build process for creating a non-ESM
-    embedded editor).
-    1. `npm run open-embedded` (This runs the normal `start` and also
-        `start-allow-origin` for running a separate server on a different
-        origin (a different port) so the embedded API can be tested
-        across origins.) OR
-    1. `npm run open-embedded-no-start` if you already have a `start`
-        process running in another terminal tab.
-1. Opening an editor which is already pre-compiled (rolled up) and safe
-    for older non-ESM browsers (or for better performance in ESM browsers
-    as well, due to its use of fewer HTTP requests). This is the version
-    most likely to be used in production environments. However, this is
-    less convenient during normal debugging, as it requires that the
-    lengthier `prep` script be run first (these scripts do not do so
-    for you in case you are directly working on the compiled files,
-    though this is not recommended).
-    1. `npm run open-compiled` OR
-    1. `npm run open-compiled-no-start` if you already have a `start`
-        process running in another terminal tab.
+```sh
+npm ci
+npm run build --workspace=packages/svgcanvas
+npm start
+```
 
-## Reading/Opening test coverage reports
-
-For testing coverage reports (see "Testing and coverage"), you can open
-the HTML-based reports that are generated during the testing process (or
-when running `npm run instrument` directly) from the command line into your
-browser by the following commands:
-
-1. Reading reports from the command line
-    1. `npm run report` (with some line numbers but not all lines as
-        with the HTML report) OR
-    1. `npm run report-summary` (no line numbers--only a summary)
-1. Opening HTML-based test coverage report (indicating coverage status
-    for all lines)
-    1. `npm run open-cov` OR
-    1. `npm run open-cov-no-start` if you already have a `start`
-        process running in another terminal tab.
+Open
+<http://localhost:8000/src/editor/index.html> to test edits interactively.
+Use `npm run start:iife` to build and preview the bundled editor instead.
+Stop the server before running Playwright so it can use port 8000.
 
 ## Testing and coverage
 
-For ensuring tests are passing and checking coverage.
+Use Node.js 26 and run these commands from the repository root on a fresh
+checkout, as in [pull request CI](../.github/workflows/onpullrequest.yml):
 
-You will most likely just need to use one of these three top-level
-routines along with `npm run test-only`, but the other components are explained
-here for reference. The most useful for regular development testing will probably
-be `npm run open-tests`.
+```sh
+npm ci
+npm run build --workspace=packages/svgcanvas
+npm test
+```
 
-End-to-end tests now run with Playwright. Use `npm run test:e2e` to build the
-app, start `vite preview`, and execute the Playwright suite against
-`http://localhost:8000/src/editor/index.html`.
+Build the canvas workspace before testing so the editor can import
+`@svgedit/svgcanvas`. If a suite such as `mainmenu.test.js` fails to resolve
+that package, rerun the workspace build. Rebuild it after changing canvas code.
 
-1. `npm test`. Headless testing comprised of:
-    1. `npm run instrument` - You can call this alone if you don't
-        actually wish to test but wish to get the files instrumented.
-        Should normally not be needed alone.
-    1. `npm run test-no-cov` - You can run this alone if you have already
-        run `npm run instrument` upon making changes. Should normally
-        not be run alone.
-        1. `npm run prep` (see above)
-        1. `npm run test-only` - This may be useful if you've instrumented and
-            run preparation steps after any code modifications, but just
-            need to re-run tests (e.g., if one did not complete them for
-            some reason). Also should be useful if tests are only against
-            the ESM builds (as is currently the case), and you therefore
-            don't need `prep` (and you are not concerned at the moment with
-            accurate coverage, so you can skip `instrument`). This script
-            includes a separate `report` step or otherwise the tests will
-            not show the results visibly on the command line. See also
-            `test-no-cov-no-core-rollup`.
-            1. `npm run test-only-no-report` - Should not be needed alone.
-                1. `npm start` - Starts the server
-                1. `npm run test:e2e` - Runs Playwright e2e tests.
-            1. `npm run report` (see above)
-1. `npm run test-no-core-rollup` - This applies the same headless testing
-    steps as `npm test` minus the time-consuming `npm run rollup`. This
-    script may be useful if you are only modifying config files but not
-    svgedit core.
-    1. `instrument` (see above)
-    1. `npm run test-no-cov-no-core-rollup`. As with `test-no-cov` but no
-        `npm run rollup` routine (part of `prep`).
+The `pretest` hook runs lint and TypeScript checks. Then Vitest runs the unit
+tests with coverage. If they pass, [the browser test runner](../scripts/run-e2e.mjs)
+prepares Chromium and the editor build, runs Playwright and reports coverage
+with NYC. If Playwright is unavailable, the runner warns and skips browser tests.
+Allow network access for the first Chromium download and keep port
+8000 available for the preview server.
+
+For a quicker local check after setup:
+
+- Run `npx vitest run tests/unit/mainmenu.test.js` to check one unit test file.
+  Substitute the path to the file you changed.
+- Run `node scripts/run-e2e.mjs` to check browser interactions in `tests/e2e`.
+  Run the full `npm test` sequence for up-to-date unit and browser coverage.

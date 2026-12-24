@@ -7,6 +7,7 @@
 import * as draw from './draw.js'
 import * as hstry from './history.js'
 import { BBOX_AFFECTING_ATTRS } from './history.js'
+import { alignTextLines, getTextValue, setTextValue } from './text-lines.js'
 import {
   getRotationAngle, getBBox as utilsGetBBox, setHref, getStrokedBBoxDefaultVisible
 } from './utilities.js'
@@ -183,12 +184,12 @@ export const changeSelectedAttributeNoUndoMethod = (attr, newValue, elems) => {
       continue
     }
 
-    let oldval = attr === '#text' ? elem.textContent : elem.getAttribute(attr)
+    let oldval = attr === '#text' ? getTextValue(elem) : elem.getAttribute(attr)
     if (!oldval) { oldval = '' }
     if (oldval !== String(newValue)) {
       if (attr === '#text') {
         // const oldW = utilsGetBBox(elem).width;
-        elem.textContent = newValue
+        setTextValue(elem, newValue)
 
         // FF bug occurs on on rotated elements
         if ((/rotate/).test(elem.getAttribute('transform'))) {
@@ -208,6 +209,7 @@ export const changeSelectedAttributeNoUndoMethod = (attr, newValue, elems) => {
       } else {
         elem.removeAttribute(attr)
       }
+      if (attr === 'x') alignTextLines(elem)
 
       // Go into "select" mode for text changes
       // NOTE: Important that this happens AFTER elem.setAttribute() or else attributes like

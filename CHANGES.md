@@ -2,8 +2,13 @@
 
 ## Unreleased
 - Fix: undo and redo restore the document size and the layer list in the built editor.
+- Fix: converting a shape to a path keeps its opacity, class, title and other styles, and the rounded corners of a rectangle.
+- Feature: press Enter while editing text to start a new line (#1062).
+- Fix: undo and redo text edits, one step for each time a text is edited.
+- Fix: redo brings back an underline, overline or line-through that was added or removed.
 - Fix: keep the path editor's selection outline on smooth cubic curves.
 - Fix: keep the fill, stroke and font that shapes inherit from a group when ungrouping it.
+- Fix: keep the opacity and blur of a group when ungrouping it, and undo it in one step.
 - Fix (polystar): keep a polygon in place when its number of sides changes, and undo the change in one step.
 - Fix: save the right drawing when several SVG canvases share a page.
 - Fix: load a drawing into the requested SVG canvas without replacing another canvas’s drawing.
@@ -16,8 +21,10 @@
 - Fix: finish pending toolbar edits before a canvas click changes the selection.
 - Fix: prefer href over xlink:href when opening or importing an SVG.
 - Fix: use the displayed image when both href and xlink:href are set during raster export.
+- Fix: exporting a PDF from the menu downloads the file in Firefox and Safari too. As in Chrome, `exportedPDF` handlers then get no `output`; set `customExportPDF` to keep receiving it there.
 - Fix: keep nested SVG artwork in symbols when saving or viewing SVG source.
 - Fix: undo and redo bring back gradients, blurs and imported drawings that saving had removed while they were not in use.
+- Fix: compare heights when aligning top, middle or bottom to the largest or smallest object.
 - Fix: include translations in bounding boxes when a rotation is also present.
 - Feature: move selected objects in SVG document units independently of zoom and grid snapping.
 - Feature: move objects forward or backward one row in the Layers panel.
@@ -27,6 +34,7 @@
 - Fix: keep group contents intact when pressing Shift+Tab from the group label.
 - Fix: keep the correct page and import sizes when a viewBox contains leading spaces or tabs.
 - Fix: undo a bitmap import in one step without undoing the previous edit.
+- Fix: apply the chosen gradient instead of reusing one with a different transform or spread.
 - Fix: importing distinct SVG files keeps each drawing's own shapes and styles.
 - Fix (opensave): preserve the canvas's configured coordinate precision when saving an SVG.
 - Fix: importing an SVG keeps the gradients and filters that its style sheet refers to.
@@ -36,12 +44,14 @@
 - Fix: keep the current drawing, undo history and save destination when opening an SVG fails.
 - Fix: the published SVG Canvas TypeScript declarations include `importSvgString`.
 - Fix: prevent browser panning during pen drags on the drawing canvas.
+- Fix: keep the opacity saved on a layer when moving the pointer over the Layers panel.
 - Fix: save and undo new shapes immediately without including the editor's fade in the drawing.
 - Enhancement: provide TypeScript declarations for embedding the editor from the svgedit package.
 - Localization: clarify Hindi file prompts and translate clipboard conflict choices.
 - Fix: opening an SVG applies inline styles as browsers do, so repeated or `!important` declarations keep the right color.
 - Fix: opening or importing an SVG keeps the fill, stroke, opacity and font set on its root element, as icon sets do.
 - Docs: show how to configure the editor before initialization (#833)
+- Fix (markers): bring a line back when undoing a middle marker, and keep its dashes, caps and rotation when adding one.
 - Fix: keep drop shadows, lighting, blend modes and other filter settings when opening and saving SVG files.
 - Fix: keep gradients, filters and markers that only a style sheet refers to when saving, as in files from Illustrator.
 - Testing (UI): collect Playwright coverage from embedded editors.

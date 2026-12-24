@@ -302,6 +302,10 @@ export default {
     QerrorsRevertToSource: 'There were parsing errors in your SVG source.\n' +
       'Revert back to original SVG source?',
     QignoreSourceChanges: 'Ignore changes made to SVG source?',
+    clipboardDefsConflict: '貼上的內容引用了與現有定義 ID 相同但內容不同的定義。衝突的 ID：{{ids}}。請選擇如何處理所有衝突。替換現有定義可能會改變目前繪圖中已有的元素。',
+    clipboardUseExisting: '使用現有定義',
+    clipboardReplaceExisting: '替換現有定義',
+    clipboardKeepBoth: '兩者都保留',
     featNotSupported: 'Feature not supported',
     enterNewImgURL: 'Enter the new image URL',
     defsFailOnSave: 'NOTE: Due to a bug in your browser, this image may appear wrong (missing gradients or elements). It will however appear correct once actually saved.',
