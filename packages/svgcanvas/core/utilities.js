@@ -754,13 +754,13 @@ export const getPathDFromElement = (elem) => {
  * Get a set of attributes from an element that is useful for convertToPath.
  * @function module:utilities.getExtraAttributesForConvertToPath
  * @param {Element} elem - The element to be probed
- * @returns {PlainObject<"marker-start"|"marker-end"|"marker-mid"|"filter"|"clip-path", string>} An object with attributes.
+ * @returns {PlainObject<string, string>} The style, marker and reference attributes that the element has.
  */
 export const getExtraAttributesForConvertToPath = (elem) => {
   // TODO: make this list global so that we can properly maintain it
   // TODO: what about @transform, etc?
   const attributeNames = [
-    'class', 'style', 'opacity', 'filter', 'mask', 'clip-path', 'clip-rule',
+    'class', 'style', 'color', 'opacity', 'filter', 'mask', 'clip-path', 'clip-rule',
     'fill', 'fill-opacity', 'fill-rule',
     'stroke', 'stroke-width', 'stroke-opacity', 'stroke-dasharray', 'stroke-dashoffset',
     'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit',
@@ -901,6 +901,7 @@ export const convertToPath = (elem, attrs, svgCanvas) => {
     batchCmd.addSubCommand(new svgCanvas.history.InsertElementCommand(path))
     path.setAttribute('id', id)
     path.removeAttribute('visibility')
+    if (elem.hasAttribute('display')) path.setAttribute('display', elem.getAttribute('display'))
     svgCanvas.addToSelection([path], true)
 
     svgCanvas.addCommandToHistory(batchCmd)

@@ -47,6 +47,22 @@ test.describe('Convert to path', () => {
     await expect(page.locator('path#shape')).toHaveCSS('stroke', 'none')
   })
 
+  test('keeps the text color and does not show a hidden shape', async ({ page }) => {
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+      <g class="layer"><title>Layer 1</title>
+        <rect id="colored" x="10" y="10" width="80" height="50" color="teal" fill="currentColor"/>
+        <rect id="hidden" x="100" y="80" width="80" height="50" display="none"/>
+      </g>
+    </svg>`)
+    await page.evaluate(() => {
+      for (const id of ['colored', 'hidden']) {
+        window.svgEditor.svgCanvas.convertToPath(document.getElementById(id))
+      }
+    })
+    await expect(page.locator('path#colored')).toHaveCSS('fill', 'rgb(0, 128, 128)')
+    await expect(page.locator('path#hidden')).toHaveCSS('display', 'none')
+  })
+
   for (const [name, radii, inside, outside] of [
     ['only rx is set', 'rx="20"', [107, 87], [103, 83]],
     ['only ry is set', 'ry="20"', [107, 87], [103, 83]],
