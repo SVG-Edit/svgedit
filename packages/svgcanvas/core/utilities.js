@@ -784,7 +784,7 @@ export const getExtraAttributesForConvertToPath = (elem) => {
   const attributeNames = [
     'class', 'style', 'color', 'opacity', 'filter', 'mask', 'clip-path', 'clip-rule',
     'fill', 'fill-opacity', 'fill-rule',
-    'stroke', 'stroke-width', 'stroke-opacity', 'stroke-dasharray', 'stroke-dashoffset',
+    'stroke', 'stroke-width', 'stroke-opacity', 'stroke-dasharray', 'stroke-dashoffset', 'pathLength',
     'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit',
     'marker-start', 'marker-end', 'marker-mid',
     'paint-order', 'vector-effect', 'shape-rendering'
