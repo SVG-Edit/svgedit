@@ -18,6 +18,14 @@ editor.svgCanvas?.setConfig({ show_outside_canvas: false, selectNew: false })
 await editor.loadFromString('<svg xmlns="http://www.w3.org/2000/svg"/>')
 const drawing: string | undefined = editor.svgCanvas?.getSvgString()
 void drawing
+if (editor.svgCanvas) {
+  const currentId: string = editor.svgCanvas.getId()
+  const nextId: string = editor.svgCanvas.getNextId()
+  void currentId
+  void nextId
+  // @ts-expect-error The drawing chooses the next ID.
+  editor.svgCanvas.getNextId('prefix')
+}
 editor.svgCanvas?.cloneSelectedElements(20, 20)
 // @ts-expect-error Clone offsets must be numbers.
 editor.svgCanvas?.cloneSelectedElements('20', 20)
