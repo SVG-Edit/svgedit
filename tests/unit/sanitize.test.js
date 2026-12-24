@@ -347,4 +347,47 @@ describe('sanitize', function () {
     assert.equal(path.getAttribute('color'), '#00f')
     assert.equal(path.getAttribute('stroke'), 'currentColor')
   })
+
+  it('sanitizeSvg() keeps how shapes and text are drawn', function () {
+    const kept = {
+      rect: { 'paint-order': 'stroke', 'shape-rendering': 'crispEdges', visibility: 'hidden' },
+      image: { visibility: 'hidden' },
+      use: { 'marker-mid': 'url(#dot)', 'paint-order': 'stroke', visibility: 'hidden' },
+      g: { direction: 'rtl', 'font-variant': 'small-caps', 'letter-spacing': '6', 'marker-start': 'url(#dot)', visibility: 'hidden' },
+      a: { 'font-size': '20', 'text-anchor': 'middle', 'text-decoration': 'underline' },
+      text: { dx: '20', dy: '10', 'font-variant': 'small-caps', rotate: '30', 'writing-mode': 'vertical-rl' },
+      tspan: { 'baseline-shift': 'super', 'letter-spacing': '6', 'paint-order': 'stroke', 'text-decoration': 'underline', 'word-spacing': '4' },
+      textPath: { fill: 'red', 'font-size': '20', 'font-weight': 'bold', 'letter-spacing': '6', stroke: 'blue', 'text-anchor': 'end', textLength: '60' }
+    }
+    for (const [name, attributes] of Object.entries(kept)) {
+      const elem = createSvgElement(name)
+      const all = name === 'use' ? { ...attributes, href: '#shape' } : attributes
+      Object.entries(all).forEach(([attr, value]) => elem.setAttribute(attr, value))
+      elem.setAttribute('onclick', 'alert(1)')
+      svg.append(elem)
+
+      sanitize.sanitizeSvg(elem)
+      assert.deepEqual(Object.fromEntries([...elem.attributes].map(attr => [attr.name, attr.value])), all, name)
+    }
+  })
+
+  it('sanitizeSvg() keeps how a style attribute draws text', function () {
+    const tspan = createSvgElement('tspan')
+    tspan.setAttribute('style', 'letter-spacing:6px;visibility:hidden')
+    svg.append(tspan)
+
+    sanitize.sanitizeSvg(tspan)
+    assert.equal(tspan.getAttribute('letter-spacing'), '6px')
+    assert.equal(tspan.getAttribute('visibility'), 'hidden')
+    assert.equal(tspan.hasAttribute('style'), false)
+  })
+
+  it('sanitizeSvg() removes a marker of another file from a group', function () {
+    const g = createSvgElement('g')
+    g.setAttribute('marker-end', 'url(https://example.com/a.svg#dot)')
+    svg.append(g)
+
+    sanitize.sanitizeSvg(g)
+    assert.equal(g.hasAttribute('marker-end'), false)
+  })
 })
