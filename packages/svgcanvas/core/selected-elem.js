@@ -31,6 +31,7 @@ import {
 } from './math.js'
 import { recalculateDimensions, withStartTransform } from './recalculate.js'
 import { getParents } from '../common/util.js'
+import { convertToNum } from './units.js'
 import { createClipboardPayload } from './clipboard.js'
 
 const {
@@ -1168,6 +1169,37 @@ const linkedPaint = (element) => {
 }
 
 /**
+ * @param {Element} use
+ * @param {Element} symbol The element it refers to
+ * @returns {string} The transform from the artwork of the symbol to the place
+ * where the instance shows it, with the `transform` of the instance left out
+ */
+const getUseTransform = (use, symbol) => {
+  const x = Number(use.getAttribute('x')) || 0
+  const y = Number(use.getAttribute('y')) || 0
+  const [minX, minY, vbWidth, vbHeight] = (symbol.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number)
+  const size = name => convertToNum(name, use.getAttribute(name) || symbol.getAttribute(name) || '100%', svgCanvas)
+  const width = size('width')
+  const height = size('height')
+  if (![vbWidth, vbHeight, width, height].every(length => length > 0)) {
+    return `translate(${x - (minX || 0)},${y - (minY || 0)})`
+  }
+
+  let scaleX = width / vbWidth
+  let scaleY = height / vbHeight
+  const [align, fit] = (symbol.getAttribute('preserveAspectRatio') || 'xMidYMid').trim().split(/\s+/)
+  if (align !== 'none') {
+    scaleX = scaleY = fit === 'slice' ? Math.max(scaleX, scaleY) : Math.min(scaleX, scaleY)
+  }
+  // The space left over on each axis goes after, around or before the artwork
+  const offset = (axis, space) => align.includes(`${axis}Min`) || align === 'none' ? 0 : align.includes(`${axis}Max`) ? space : space / 2
+  const left = x + offset('x', width - vbWidth * scaleX) - minX * scaleX
+  const top = y + offset('Y', height - vbHeight * scaleY) - minY * scaleY
+  const scale = scaleX === 1 && scaleY === 1 ? '' : ` scale(${scaleX},${scaleY})`
+  return `translate(${left},${top})${scale}`
+}
+
+/**
  * Converts a linked `<use>` element to a group.
  * @function module:selected-elem.SvgCanvas#convertToGroup
  * @param {Element} elem
@@ -1187,21 +1219,7 @@ const convertToGroup = (elem, batchCmd) => {
     }
 
     ts = $elem.getAttribute('transform') || ''
-    const pos = {
-      x: Number($elem.getAttribute('x')),
-      y: Number($elem.getAttribute('y'))
-    }
-
-    const vb = elem.getAttribute('viewBox')
-
-    if (vb) {
-      const nums = vb.trim().split(/[\s,]+/)
-      pos.x -= Number(nums[0])
-      pos.y -= Number(nums[1])
-    }
-
-    // Not ideal, but works
-    ts += ' translate(' + (pos.x || 0) + ',' + (pos.y || 0) + ')'
+    ts += ` ${getUseTransform($elem, elem)}`
 
     const useParent = $elem.parentNode
     const useNextSibling = $elem.nextSibling
