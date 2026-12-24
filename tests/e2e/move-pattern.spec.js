@@ -6,24 +6,25 @@ test.describe('move a shape with a pattern', () => {
     await visitAndApproveStorage(page)
   })
 
-  const open = (page, shape) => setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="400" height="300">
+  const drawing = shape => `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="400" height="300">
     <defs>
       <pattern id="dots" patternUnits="userSpaceOnUse" width="30" height="30"><rect width="15" height="10" fill="red"/></pattern>
       <pattern id="turned" xlink:href="#dots" patternTransform="rotate(30)"/>
     </defs>
     <g class="layer"><title>Layer 1</title>${shape}</g>
-  </svg>`)
+  </svg>`
 
-  // The picture that would be saved, moved or mirrored by a matrix
-  const picture = (page, matrix = [1, 0, 0, 1, 0, 0]) => page.evaluate(async matrix => {
+  const open = (page, shape) => setSvgSource(page, drawing(shape))
+
+  // The picture of a drawing, by default of the one that would be saved
+  const picture = (page, source) => page.evaluate(async source => {
     const image = new Image()
-    image.src = `data:image/svg+xml,${encodeURIComponent(window.svgEditor.svgCanvas.svgCanvasToString())}`
+    image.src = `data:image/svg+xml,${encodeURIComponent(source ?? window.svgEditor.svgCanvas.svgCanvasToString())}`
     await image.decode()
     const context = new OffscreenCanvas(400, 300).getContext('2d')
-    context.setTransform(...matrix)
     context.drawImage(image, 0, 0)
     return [...context.getImageData(0, 0, 400, 300).data]
-  }, matrix)
+  }, source)
 
   const changedPixels = (before, after) => {
     let count = 0
@@ -87,11 +88,14 @@ test.describe('move a shape with a pattern', () => {
   }
 
   test('flips the pattern', async ({ page }) => {
-    await open(page, '<rect id="shape" x="60" y="60" width="100" height="70" fill="url(#dots)"/>')
-    const mirrored = await picture(page, [-1, 0, 0, 1, 220, 0])
+    const shape = '<rect id="shape" x="60" y="60" width="100" height="70" fill="url(#dots)"/>'
+    await open(page, shape)
+    // Mirroring the pixels instead can differ at the edges of the pattern (Firefox)
+    const mirrored = await picture(page, drawing(`<g transform="matrix(-1 0 0 1 220 0)">${shape}</g>`))
+    expect(changedPixels(await picture(page), mirrored)).toBeGreaterThan(500)
     await page.locator('#shape').click()
     await page.locator('#tool_flip_h').click()
-    expect(changedPixels(await picture(page), mirrored)).toBeLessThan(30)
+    expect(changedPixels(await picture(page), mirrored)).toBe(0)
   })
 
   const rect = (id, x) => `<rect id="${id}" class="a" x="${x}" y="60" width="100" height="70"/>`
