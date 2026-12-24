@@ -142,8 +142,11 @@ const applyToPattern = (pattern, matrix) => {
 
 // Whether only this element refers to a definition
 const isOnlyUser = (elem, { id }) => {
-  const isReference = value => value === `#${id}` || [')', '"', "'"].some(end => value.includes(`#${id}${end}`))
-  return ![...svgCanvas.getSvgContent().querySelectorAll('*')].some(other =>
+  // A style sheet can refer to other IDs with escapes, so do not rely on those
+  if (!/^[a-z_][\w-]*$/i.test(id)) return false
+  const isReference = value => value.split(`#${id}`).slice(1).some(rest => !/^[\w-]/.test(rest))
+  const root = svgCanvas.getSvgContent()
+  return ![root, ...root.querySelectorAll('*')].some(other =>
     other !== elem && (
       [...other.attributes].some(({ value }) => isReference(value)) ||
       (other.localName === 'style' && isReference(other.textContent))
@@ -190,11 +193,12 @@ const movePatterns = (selected, matrix, initial, batchCmd) => {
       selected.setAttribute(type, paint)
     }
     // The style attribute and a style sheet have priority over the attribute
-    if (getRefElem(getComputedStyle(selected)[type]) !== moved) {
+    for (const priority of ['', ' !important']) {
+      if (getRefElem(getComputedStyle(selected)[type]) === moved) break
       if (!('style' in initial)) initial.style = selected.getAttribute('style')
       selected.style.removeProperty(type)
       // In front, as a style that starts with `pointer-events` is not saved
-      selected.setAttribute('style', `${type}: ${paint}; ${selected.getAttribute('style') ?? ''}`)
+      selected.setAttribute('style', `${type}: ${paint}${priority}; ${selected.getAttribute('style') ?? ''}`)
     }
   }
 }

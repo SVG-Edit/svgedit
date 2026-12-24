@@ -94,10 +94,34 @@ test.describe('move a shape with a pattern', () => {
     expect(changedPixels(await picture(page), mirrored)).toBeLessThan(30)
   })
 
-  test('leaves another shape with the same pattern alone', async ({ page }) => {
-    await open(page, '<rect id="shape" x="60" y="60" width="100" height="70" fill="url(#dots)"/><rect id="other" x="200" y="60" width="100" height="70" fill="url(#dots)"/>')
-    await move(page, 40, 20)
-    await expect(page.locator('#other')).toHaveAttribute('fill', 'url(#dots)')
-    await expect(page.locator('#dots')).not.toHaveAttribute('patternTransform')
+  const rect = (id, x) => `<rect id="${id}" class="a" x="${x}" y="60" width="100" height="70"/>`
+  for (const [name, start] of Object.entries({
+    'a group': '<g fill="url(#turned)">',
+    'a style sheet': '<style>.a { fill: url( #turned ) }</style><g>',
+    'an important rule': "<style>.a { fill: url('#dots') !important }</style><g>"
+  })) {
+    test(`moves one of two shapes with a pattern from ${name}`, async ({ page }) => {
+      // What is drawn on either side of x = 180
+      const half = (pixels, right) => pixels.map((value, i) => (i % 1600 >= 720) === right ? value : 0)
+      await open(page, `${start}${rect('shape', 60)}${rect('other', 200)}</g>`)
+      const before = await picture(page)
+      await move(page, 10, 20)
+      const after = await picture(page)
+      expect(changedPixels(half(after, false), moved(half(before, false), 10, 20))).toBeLessThan(30)
+      expect(changedPixels(half(after, true), half(before, true))).toBe(0)
+    })
+  }
+
+  test('leaves other shapes alone when the drawing itself has the pattern', async ({ page }) => {
+    await open(page, `${rect('shape', 60)}${rect('other', 200)}`)
+    const transform = await page.evaluate(() => {
+      const { svgCanvas } = window.svgEditor
+      svgCanvas.getSvgContent().setAttribute('fill', 'url(#turned)')
+      svgCanvas.selectOnly([document.getElementById('shape')], true)
+      svgCanvas.moveSelectedElements(10, 20, true)
+      return document.getElementById('turned').getAttribute('patternTransform')
+    })
+    expect(transform).toBe('rotate(30)')
+    await expect(page.locator('#shape')).toHaveAttribute('fill', /^url/)
   })
 })
