@@ -41,9 +41,9 @@ const flipBoxCoordinate = (value) => {
   return Number.isNaN(num) ? str : String(1 - num)
 }
 
-// The value of a gradient attribute, which a gradient takes from the one it
+// The value of a gradient or pattern attribute, which it takes from the one it
 // refers to when it has none itself
-const getGradientAttribute = (grad, attr) => {
+export const getGradientAttribute = (grad, attr) => {
   const seen = new Set()
   while (grad && !seen.has(grad)) {
     if (grad.hasAttribute(attr)) return grad.getAttribute(attr)
