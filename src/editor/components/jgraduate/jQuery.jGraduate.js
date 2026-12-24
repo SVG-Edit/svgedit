@@ -515,11 +515,17 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
       e.target.value = 1.0
     }
 
-    if (!(isOpening && curGradient.hasAttribute(attr)) &&
+    if (!isOpening &&
       !(attr[0] === 'f' &&
       !showFocus) &&
       ((isRadial && curType === 'radialGradient') || (!isRadial && curType === 'linearGradient'))) {
       curGradient.setAttribute(attr, e.target.value)
+      if (attr[0] === 'c') {
+        // The ellipse and angle stay centered on the center
+        cX = Number.parseFloat(attrInput.cx.value)
+        cY = Number.parseFloat(attrInput.cy.value)
+        xform()
+      }
     }
 
     const $elem = isRadial
@@ -718,11 +724,12 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
   */
   function importRadialTransform () {
     const transforms = [...curGradient.gradientTransform.baseVal]
-    if (!transforms.length) return
+    // The numbers of a user space gradient that the canvas could not convert are not fractions.
+    if (!transforms.length || curGradient.getAttribute('gradientUnits') === 'userSpaceOnUse') return
     const read = (attr, fallback) => {
-      const value = curGradient.getAttribute(attr)
-      if (!value) return fallback
-      return Number.parseFloat(value) / (value.trim().endsWith('%') ? 100 : 1)
+      const value = curGradient.getAttribute(attr) ?? ''
+      const number = Number.parseFloat(value) / (value.trim().endsWith('%') ? 100 : 1)
+      return Number.isFinite(number) ? number : fallback
     }
     const cx = read('cx', 0.5)
     const cy = read('cy', 0.5)
@@ -1141,7 +1148,7 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
           if (val > 0) {
             scaleY = 1 - (val / 100)
           } else {
-            scaleX = -(val / 100) - 1
+            scaleX = Math.max(1 + val / 100, 0.01)
           }
 
           xpos = SLIDERW * ((val + 100) / 2) / 100

@@ -74,6 +74,9 @@ test.describe('opening and accepting the fill picker', () => {
     'an ellipse from a matrix': `<radialGradient id="paint" cx="0" cy="0" r="1" gradientTransform="matrix(.3 .2 -.4 .6 .5 .4)">${stops}</radialGradient>`,
     'a center outside the shape': `<radialGradient id="paint" cx="-.2" cy="1.3" r="1.2">${stops}</radialGradient>`,
     'a skewed gradient': `<radialGradient id="paint" gradientTransform="skewX(20)">${stops}</radialGradient>`,
+    'an ellipse with an invalid center': `<radialGradient id="paint" cx="none" gradientTransform="translate(0 .2) scale(1 .5)">${stops}</radialGradient>`,
+    'an ellipse with inherited geometry': `<radialGradient id="base" cx=".3" cy=".3" r=".3"/><radialGradient id="paint" href="#base" gradientTransform="translate(0 .2) scale(1 .5)">${stops}</radialGradient>`,
+    'a line with inherited geometry': `<linearGradient id="base" x1=".4" x2=".6"/><linearGradient id="paint" href="#base">${stops}</linearGradient>`,
     'a line that starts outside the shape': `<linearGradient id="paint" x1="-.4" x2="1.5">${stops}</linearGradient>`
   })) {
     test(`keeps the look of ${name}`, async ({ page }) => {
@@ -103,5 +106,41 @@ test.describe('opening and accepting the fill picker', () => {
     expect(Math.hypot(a, b) * r).toBeCloseTo(0.25, 4)
     expect(Math.hypot(c, d) * r).toBeCloseTo(0.8, 4)
     expect(Math.atan2(b, a) * 180 / Math.PI).toBeCloseTo(30, 4)
+  })
+
+  const fill = async (page, field, value) => {
+    const input = page.locator(`#fill_color input[id$="_jGraduate_${field}"]`)
+    await input.fill(value)
+    await input.blur()
+  }
+  const readGradient = page => page.evaluate(() => {
+    const { svgCanvas } = window.svgEditor
+    const id = document.getElementById('shape').getAttribute('fill').match(/#([^)"]+)/)[1]
+    const gradient = svgCanvas.getSvgContent().querySelector(`#${id}`)
+    const { a, b, c, d, e, f } = gradient.gradientTransform.baseVal.consolidate().matrix
+    const cx = Number(gradient.getAttribute('cx'))
+    const cy = Number(gradient.getAttribute('cy'))
+    return { a, d, center: [a * cx + c * cy + e, b * cx + d * cy + f] }
+  })
+
+  test('moves an ellipse to the center that is typed in', async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, drawing(`<radialGradient id="paint" gradientTransform="translate(0 .25) scale(1 .5)">${stops}</radialGradient>`))
+    await accept(page, async () => {
+      await fill(page, 'cx', '0.3')
+      await fill(page, 'cy', '0.8')
+    })
+    const { center: [x, y] } = await readGradient(page)
+    expect(x).toBeCloseTo(0.3, 4)
+    expect(y).toBeCloseTo(0.8, 4)
+  })
+
+  test('does not mirror an ellipse when a negative value is typed in', async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, drawing(`<radialGradient id="paint" fx=".7" fy=".5">${stops}</radialGradient>`))
+    await accept(page, () => fill(page, 'EllipInput', '-40'))
+    const { a, d } = await readGradient(page)
+    expect(a).toBeCloseTo(0.6, 4)
+    expect(d).toBeCloseTo(1, 4)
   })
 })
