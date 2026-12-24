@@ -173,6 +173,7 @@ describe('Rotation recalculation on attribute change', function () {
       // Change x from 0 to 20 (new bbox center at 70, 50)
       rect.setAttribute('x', '20')
       const change = new history.ChangeElementCommand(rect, { x: '0' })
+      rect.setAttribute('x', '0') // as it is after an undo
 
       // Apply should update the rotation center to (70, 50)
       change.apply()
@@ -187,7 +188,7 @@ describe('Rotation recalculation on attribute change', function () {
     })
 
     it('geometric attribute change on compound transform uses only post-rotation transforms for center', function () {
-      // Element with translate(100, 50) rotate(30)
+      // Element with translate(100, 50) rotate(30, 50, 50)
       // When x changes, the rotation center should be computed from the
       // bbox center WITHOUT the pre-rotation translate leaking in.
       const rect = createSvgRect({
@@ -195,7 +196,7 @@ describe('Rotation recalculation on attribute change', function () {
         y: '0',
         width: '100',
         height: '100',
-        transform: 'translate(100, 50) rotate(30)'
+        transform: 'translate(100, 50) rotate(30, 50, 50)'
       })
 
       utilities.mock({
@@ -210,6 +211,7 @@ describe('Rotation recalculation on attribute change', function () {
       // Change x from 0 to 20
       rect.setAttribute('x', '20')
       const change = new history.ChangeElementCommand(rect, { x: '0' })
+      rect.setAttribute('x', '0') // as it is after an undo
 
       change.apply()
       const tlist = getTransformList(rect)

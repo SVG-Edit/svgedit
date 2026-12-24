@@ -1,6 +1,7 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
+- Fix: unlinking a `use` of a shape, text or group keeps the original and leaves a copy in its place.
 - Fix: undo and redo restore the document size and the layer list in the built editor.
 - Fix: flipping an image works again, and a mirrored image stays mirrored when it is moved.
 - Fix: converting a shape to a path keeps its opacity, class, title and other styles, and the rounded corners of a rectangle.
@@ -41,12 +42,14 @@
 - Fix: undo a bitmap import in one step without undoing the previous edit.
 - Fix: moving a scaled shape keeps its stroke width, dashes, rounded corners and ellipse shape (#1211).
 - Fix: apply the chosen gradient instead of reusing one with a different transform or spread.
+- Fix: changing the size or position of a shape that is rotated around another point, such as a clock hand, no longer makes it jump, and undo restores it.
 - Fix: importing distinct SVG files keeps each drawing's own shapes and styles.
 - Fix (opensave): preserve the canvas's configured coordinate precision when saving an SVG.
 - Fix: importing an SVG keeps the gradients and filters that its style sheet refers to.
 - Fix: restore the original dash pattern when undoing a solid stroke applied with the Eyedropper.
 - Fix: save the visible drawing and page size after undoing or redoing an SVG source edit.
 - Fix: draw on the new layer after choosing New Image while editing a group.
+- Fix: export shapes outside the group being edited at their own opacity.
 - Fix: keep the current drawing, undo history and save destination when opening an SVG fails.
 - Fix: the published SVG Canvas TypeScript declarations include `importSvgString`.
 - Fix: prevent browser panning during pen drags on the drawing canvas.
