@@ -58,6 +58,8 @@ export default {
     line_x2: 'Modifica la coordinata finale x della linea',
     line_y1: 'Modifica la coordinata iniziale y della linea',
     line_y2: 'Modifica la coordinata finale y della linea',
+    width: 'Change width',
+    height: 'Change height',
     rect_height: "Cambia l'altezza rettangolo",
     rect_width: 'Cambia la larghezza rettangolo',
     corner_radius: "Cambia il raggio dell'angolo",
@@ -197,6 +199,7 @@ export default {
     square_rect_tool: 'Square/Rect Tool',
     remember_this_choice: 'Remember this choice?',
     remember_this_choice_title: 'If you choose to opt out of storage while remembering this choice, the URL will change so as to avoid asking again.',
+    keep_ratio: 'Keep proportions',
     flip_horizontal: 'Capovolgi orizzontalmente',
     flip_vertical: 'Capovolgi verticalmente'
   },

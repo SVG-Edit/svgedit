@@ -58,6 +58,8 @@ export default {
     line_x2: 'Зміна кінцевої x координати лінії',
     line_y1: 'Зміна початкової y координати лінії',
     line_y2: 'Зміна кінцевої y координати лінії',
+    width: 'Change width',
+    height: 'Change height',
     rect_height: 'Зміна висоти прямокутника',
     rect_width: 'Зміна ширини прямокутника',
     corner_radius: 'Зміна Радіусу Кутів прямокутника',
@@ -194,6 +196,7 @@ export default {
     square_rect_tool: 'Квадрат/Прямокутник',
     remember_this_choice: 'Запамʼятати цей вибір?',
     remember_this_choice_title: 'Якщо ви вирішите не використовувати Storage, запам’ятовуючи цей вибір - URL-адреса зміниться, щоб уникнути повторного запиту.',
+    keep_ratio: 'Keep proportions',
     flip_horizontal: 'Відобразити горизонтально',
     flip_vertical: 'Відобразити вертикально'
   },

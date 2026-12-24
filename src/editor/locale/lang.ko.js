@@ -58,6 +58,8 @@ export default {
     line_x2: '선의 끝 x 좌표 변경',
     line_y1: '선의 시작 y 좌표 변경',
     line_y2: '선의 끝 y 좌표 변경',
+    width: 'Change width',
+    height: 'Change height',
     rect_height: '사각형 높이 변경',
     rect_width: '사각형 너비 변경',
     corner_radius: '사각형 모서리 반지름 변경',
@@ -197,6 +199,7 @@ export default {
     square_rect_tool: '정사각형/사각형 도구',
     remember_this_choice: '이 선택을 기억할까요?',
     remember_this_choice_title: '이 선택을 기억하면서 저장하지 않기를 선택하면, 다시 묻지 않도록 URL이 변경됩니다.',
+    keep_ratio: 'Keep proportions',
     flip_horizontal: '좌우 뒤집기',
     flip_vertical: '상하 뒤집기'
   },

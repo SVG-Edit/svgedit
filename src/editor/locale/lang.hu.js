@@ -58,6 +58,8 @@ export default {
     line_x2: 'A sor vége az x koordináta',
     line_y1: 'A sor kezd y koordináta',
     line_y2: 'A sor vége az y koordináta',
+    width: 'Change width',
+    height: 'Change height',
     rect_height: 'Change téglalap magassága',
     rect_width: 'Change téglalap szélessége',
     corner_radius: 'Change téglalap sarok sugara',
@@ -197,6 +199,7 @@ export default {
     square_rect_tool: 'Square/Rect Tool',
     remember_this_choice: 'Remember this choice?',
     remember_this_choice_title: 'If you choose to opt out of storage while remembering this choice, the URL will change so as to avoid asking again.',
+    keep_ratio: 'Keep proportions',
     flip_horizontal: 'Flip vízszintesen',
     flip_vertical: 'Flip függőlegesen'
   },

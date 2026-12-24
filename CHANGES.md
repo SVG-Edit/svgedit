@@ -1,7 +1,10 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
+- Fix: removing the link from an instance of a symbol keeps the instance.
+- Fix: unlinking a symbol with a `viewBox` keeps the size and place of the artwork.
 - Fix: unlinking a `use` of a shape, text or group keeps the original and leaves a copy in its place.
+- Fix: unlinking a `use` keeps its opacity, filter, outline width and other styles.
 - Fix: undo and redo restore the document size and the layer list in the built editor.
 - Fix: flipping an image works again, and a mirrored image stays mirrored when it is moved.
 - Fix: converting a shape to a path keeps its opacity, class, title and other styles, and the rounded corners of a rectangle.
@@ -33,6 +36,7 @@
 - Fix: include translations in bounding boxes when a rotation is also present.
 - Feature: move selected objects in SVG document units independently of zoom and grid snapping.
 - Feature: move objects forward or backward one row in the Layers panel.
+- Feature: set the width and height of groups, paths, polygons and polylines in the top panel, with a button to keep proportions (#836).
 - Fix: drag-select the shapes inside the selection box when editing a transformed group.
 - Fix: make resize grips follow the pointer for untransformed shapes inside axis-aligned, positively scaled groups.
 - Fix: keep the shape of paths with arcs, horizontal, vertical or relative segments when they are resized or take over a group's transform.
@@ -40,6 +44,8 @@
 - Fix: keep the correct page and import sizes when a viewBox contains leading spaces or tabs.
 - Fix: export JPEG and BMP images on a white background instead of a black one.
 - Fix: undo a bitmap import in one step without undoing the previous edit.
+- Fix: include the scaled outline when selecting or aligning a scaled shape.
+- Fix: moving a scaled shape keeps its stroke width, dashes, rounded corners and ellipse shape (#1211).
 - Fix: apply the chosen gradient instead of reusing one with a different transform or spread.
 - Fix: changing the size or position of a shape that is rotated around another point, such as a clock hand, no longer makes it jump, and undo restores it.
 - Fix: importing distinct SVG files keeps each drawing's own shapes and styles.

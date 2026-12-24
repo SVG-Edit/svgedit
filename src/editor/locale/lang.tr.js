@@ -58,6 +58,8 @@ export default {
     line_x2: 'Çizginin bitiş x değerini değiştir',
     line_y1: 'Çizginin başlangıç y değerini değiştir',
     line_y2: "Change line's ending y coordinate",
+    width: 'Change width',
+    height: 'Change height',
     rect_height: 'Üçgenin yüksekliğini değiştir',
     rect_width: 'Üçgenin enini değiştir',
     corner_radius: 'Üçgenin Köşe Yarıçapını değiştir',
@@ -194,6 +196,7 @@ export default {
     square_rect_tool: 'Kare/Dörtgen Aracı',
     remember_this_choice: 'Bu seçenek hatırlansın mı?',
     remember_this_choice_title: 'Bu seçenek seçilirse, seçiminiz hatırlanacak biçimde URL değiştirilecek.',
+    keep_ratio: 'Keep proportions',
     flip_horizontal: 'Yatay çevir',
     flip_vertical: 'Dikey çevir'
   },

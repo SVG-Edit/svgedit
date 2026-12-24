@@ -58,6 +58,8 @@ export default {
     line_x2: 'Spremeni končno X koordinato',
     line_y1: 'Spremeni začetno Y koordinato',
     line_y2: 'Spremeni končno Y koordinato',
+    width: 'Change width',
+    height: 'Change height',
     rect_height: 'Spremeni višino pravokotnika',
     rect_width: 'Spremeni širino pravokotnika',
     corner_radius: 'Spremeni Pravokotnik Corner Radius',
@@ -197,6 +199,7 @@ export default {
     square_rect_tool: 'Square/Rect Tool',
     remember_this_choice: 'Remember this choice?',
     remember_this_choice_title: 'If you choose to opt out of storage while remembering this choice, the URL will change so as to avoid asking again.',
+    keep_ratio: 'Keep proportions',
     flip_horizontal: 'Obrni vodoravno',
     flip_vertical: 'Obrnite navpično'
   },

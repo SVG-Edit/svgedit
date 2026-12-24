@@ -1134,7 +1134,9 @@ const makeHyperlinkMethod = (url) => {
 * @returns {void}
 */
 const removeHyperlinkMethod = () => {
-  svgCanvas.ungroupSelectedElement()
+  // A link around a single element is not selected itself, its content is
+  const link = svgCanvas.getSelectedElements()[0]?.closest('a')
+  if (link) svgCanvas.ungroupSelectedElement(link)
 }
 
 /**

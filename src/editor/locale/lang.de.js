@@ -58,6 +58,8 @@ export default {
     line_x2: 'X-Koordinate des Linienendes ändern',
     line_y1: 'Y-Koordinate des Linienanfangs ändern',
     line_y2: 'Y-Koordinate des Linienendes ändern',
+    width: 'Change width',
+    height: 'Change height',
     rect_height: 'Höhe des Rechtecks ändern',
     rect_width: 'Breite des Rechtecks ändern',
     corner_radius: 'Eckenradius des Rechtecks ändern',
@@ -197,6 +199,7 @@ export default {
     square_rect_tool: 'Square/Rect Tool',
     remember_this_choice: 'Remember this choice?',
     remember_this_choice_title: 'If you choose to opt out of storage while remembering this choice, the URL will change so as to avoid asking again.',
+    keep_ratio: 'Keep proportions',
     flip_horizontal: 'Horizontal spiegeln',
     flip_vertical: 'Vertikal spiegeln'
   },

@@ -58,6 +58,8 @@ export default {
     line_x2: 'Change Mpya&#39;s kuishia x kuratibu',
     line_y1: 'Change Mpya&#39;s mapya y kuratibu',
     line_y2: 'Change Mpya&#39;s kuishia y kuratibu',
+    width: 'Change width',
+    height: 'Change height',
     rect_height: 'Change Mstatili height',
     rect_width: 'Change Mstatili width',
     corner_radius: 'Change Mstatili Corner Radius',
@@ -194,6 +196,7 @@ export default {
     square_rect_tool: 'Square/Rect Tool',
     remember_this_choice: 'Remember this choice?',
     remember_this_choice_title: 'If you choose to opt out of storage while remembering this choice, the URL will change so as to avoid asking again.',
+    keep_ratio: 'Keep proportions',
     flip_horizontal: 'Flip usawa',
     flip_vertical: 'Flip wima'
   },

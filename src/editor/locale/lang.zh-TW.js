@@ -58,6 +58,8 @@ export default {
     line_x2: '更改行的終點x坐標',
     line_y1: '更改行的起點的y坐標',
     line_y2: '更改行的終點y坐標',
+    width: 'Change width',
+    height: 'Change height',
     rect_height: '更改矩形的高度',
     rect_width: '更改矩形的寬度',
     corner_radius: '角半徑：',
@@ -197,6 +199,7 @@ export default {
     square_rect_tool: 'Square/Rect Tool',
     remember_this_choice: 'Remember this choice?',
     remember_this_choice_title: 'If you choose to opt out of storage while remembering this choice, the URL will change so as to avoid asking again.',
+    keep_ratio: 'Keep proportions',
     flip_horizontal: '水平翻轉',
     flip_vertical: '垂直翻轉'
   },

@@ -58,6 +58,8 @@ export default {
     line_x2: 'Ubah baris&#39;s Berakhir x koordinat',
     line_y1: 'Ubah baris mulai y koordinat',
     line_y2: 'Ubah baris di tiap akhir y koordinat',
+    width: 'Change width',
+    height: 'Change height',
     rect_height: 'Perubahan quality persegi panjang',
     rect_width: 'Tukar persegi panjang lebar',
     corner_radius: 'Tukar Corner Rectangle Radius',
@@ -194,6 +196,7 @@ export default {
     square_rect_tool: 'Square/Rect Tool',
     remember_this_choice: 'Remember this choice?',
     remember_this_choice_title: 'If you choose to opt out of storage while remembering this choice, the URL will change so as to avoid asking again.',
+    keep_ratio: 'Keep proportions',
     flip_horizontal: 'Flip secara mendatar',
     flip_vertical: 'Flip secara menegak'
   },

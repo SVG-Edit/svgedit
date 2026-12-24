@@ -46,6 +46,34 @@ const hasOffAxisTransform = (matrix) => {
   return Math.abs(matrix.b) > NEAR_ZERO || Math.abs(matrix.c) > NEAR_ZERO
 }
 
+const isNear = (value, target) => Math.abs(value - target) < 1e-4
+
+// True for a move, a rotation and a mirror, along any axis
+const keepsLengths = ({ a, b, c, d }) =>
+  isNear(a * a + b * b, 1) && isNear(c * c + d * d, 1) && isNear(a * c + b * d, 0)
+
+const determinant = ({ a, b, c, d }) => a * d - b * c
+
+/**
+ * Whether an element had a scale or skew before this change, and the change only moves
+ * or mirrors it. The stroke width, dashes and rounded corners are drawn with
+ * that scale, so the element needs to keep it.
+ * @param {SVGMatrix} matrix - The current transform of the element
+ * @param {SVGSVGElement} svgroot
+ * @returns {boolean}
+ */
+const keepsScale = (matrix, svgroot) => {
+  const startTransform = svgCanvas.getStartTransform()
+  if (!startTransform) return false
+  const elem = svgroot.ownerDocument.createElementNS(NS.SVG, 'g')
+  elem.setAttribute('transform', startTransform)
+  const start = transformListToTransform(getTransformList(elem)).matrix
+  if (keepsLengths(start) || !determinant(start)) return false
+  const change = matrixMultiply(matrix, start.inverse())
+  const isMove = isNear(change.a, 1) && isNear(change.d, 1) && isNear(change.b, 0) && isNear(change.c, 0)
+  return isMove || (keepsLengths(change) && determinant(change) < 0)
+}
+
 const appendMatrixTransform = (tlist, svgroot, matrix) => {
   const transform = svgroot.createSVGTransform()
   transform.setMatrix(matrix)
@@ -115,7 +143,8 @@ const bakeTransformsIntoAttributes = (selected, changes, tlist, svgroot) => {
 
   if (
     (geometryLimitedElements.has(selected.tagName) && hasOffAxisTransform(bakeMatrix)) ||
-    (elementsWithContent.has(selected.tagName) && isMirrored(bakeMatrix))
+    (elementsWithContent.has(selected.tagName) && isMirrored(bakeMatrix)) ||
+    keepsScale(totalMatrix, svgroot)
   ) {
     normalizeRetainedTransformList(selected, tlist, svgroot)
     return true
@@ -660,6 +689,10 @@ export const recalculateDimensions = selected => {
     ) {
       operation = 1
       const m = tlist.getItem(0).matrix
+      if (keepsScale(m, svgroot)) {
+        batchCmd.addSubCommand(new ChangeElementCommand(selected, initial))
+        return batchCmd
+      }
       const children = selected.childNodes
       let c = children.length
       while (c--) {
@@ -685,7 +718,8 @@ export const recalculateDimensions = selected => {
         svgCanvas.setStartTransform(oldStartTransform)
 
         const sw = child.getAttribute('stroke-width')
-        if (child.getAttribute('stroke') !== 'none' && !Number.isNaN(Number(sw))) {
+        // A transform that stays on the child already scales its stroke
+        if (!hasMatrixTransform(childTlist) && child.getAttribute('stroke') !== 'none' && !Number.isNaN(Number(sw))) {
           const avg = (Math.abs(em.a) + Math.abs(em.d)) / 2
           child.setAttribute('stroke-width', Number(sw) * avg)
         }

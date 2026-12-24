@@ -58,6 +58,8 @@ export default {
     line_x2: 'Schimbarea coordonatei x a punctului final',
     line_y1: 'Schimbarea coordonatei y a punctului de start',
     line_y2: 'Schimbare coordonatei y a punctului final',
+    width: 'Change width',
+    height: 'Change height',
     rect_height: 'Schimbarea înălţimii dreptunghiului',
     rect_width: 'Schimbarea lăţimii dreptunghiului',
     corner_radius: 'Schimbarea razei colţului dreptunghiului',
@@ -197,6 +199,7 @@ export default {
     square_rect_tool: 'Square/Rect Tool',
     remember_this_choice: 'Remember this choice?',
     remember_this_choice_title: 'If you choose to opt out of storage while remembering this choice, the URL will change so as to avoid asking again.',
+    keep_ratio: 'Keep proportions',
     flip_horizontal: 'Întoarceți pe orizontală',
     flip_vertical: 'Întoarceți pe verticală'
   },

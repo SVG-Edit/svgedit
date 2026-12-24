@@ -58,6 +58,8 @@ export default {
     line_x2: 'Mainīt līnijas beigu x koordinēt',
     line_y1: 'Mainīt līnijas sākas y koordinātu',
     line_y2: 'Mainīt līnijas beigu y koordinātu',
+    width: 'Change width',
+    height: 'Change height',
     rect_height: 'Change Taisnstūra augstums',
     rect_width: 'Change taisnstūra platums',
     corner_radius: 'Maina Taisnstūris Corner Rādiuss',
@@ -194,6 +196,7 @@ export default {
     square_rect_tool: 'Square/Rect Tool',
     remember_this_choice: 'Remember this choice?',
     remember_this_choice_title: 'If you choose to opt out of storage while remembering this choice, the URL will change so as to avoid asking again.',
+    keep_ratio: 'Keep proportions',
     flip_horizontal: 'Apgriezt horizontāli',
     flip_vertical: 'Apgriezt vertikāli'
   },

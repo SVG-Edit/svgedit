@@ -58,6 +58,8 @@ export default {
     line_x2: "Change line's ending x coordinate",
     line_y1: "Change line's starting y coordinate",
     line_y2: "Change line's ending y coordinate",
+    width: 'Change width',
+    height: 'Change height',
     rect_height: 'Change rectangle height',
     rect_width: 'Change rectangle width',
     corner_radius: 'Change Rectangle Corner Radius',
@@ -194,6 +196,7 @@ export default {
     square_rect_tool: 'Square/Rect Tool',
     remember_this_choice: 'Remember this choice?',
     remember_this_choice_title: 'If you choose to opt out of storage while remembering this choice, the URL will change so as to avoid asking again.',
+    keep_ratio: 'Keep proportions',
     flip_horizontal: 'Üfüqi şəkildə çevirin',
     flip_vertical: 'Şaquarcasına çevirmək'
   },
