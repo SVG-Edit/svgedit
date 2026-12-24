@@ -1,3 +1,4 @@
+import type { IssueCode, RasterExportResult } from '@svgedit/svgcanvas'
 import Editor, { type EditorConfig } from 'svgedit'
 
 const container = document.getElementById('container')
@@ -20,6 +21,27 @@ void drawing
 editor.svgCanvas?.cloneSelectedElements(20, 20)
 // @ts-expect-error Clone offsets must be numbers.
 editor.svgCanvas?.cloneSelectedElements('20', 20)
+
+if (editor.svgCanvas) {
+  const pngExport = editor.svgCanvas.rasterExport()
+  const jpegExport = editor.svgCanvas.rasterExport('JPEG', 0.8, 'Preview', { avoidEvent: true })
+  pngExport satisfies Promise<RasterExportResult>
+  jpegExport satisfies Promise<RasterExportResult>
+  const png = await pngExport
+  const jpeg = await jpegExport
+  const codes: IssueCode[] = png.issueCodes
+  void codes
+  // @ts-expect-error An unknown result property must not be accepted, even via Promise<any>.
+  void jpeg.unknownProperty
+  const urls: string[] = [png.datauri, jpeg.bloburl]
+  void urls
+  URL.revokeObjectURL(png.bloburl)
+  URL.revokeObjectURL(jpeg.bloburl)
+  // @ts-expect-error PDF is not a raster format.
+  await editor.svgCanvas.rasterExport('PDF')
+  // @ts-expect-error Quality must be numeric.
+  await editor.svgCanvas.rasterExport('WEBP', 'high')
+}
 
 // @ts-expect-error The override controls belong to the second argument.
 editor.setConfig({ allowInitialUserOverride: true })
