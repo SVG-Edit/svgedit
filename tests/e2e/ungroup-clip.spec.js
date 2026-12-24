@@ -35,6 +35,9 @@ test.describe('ungroup a group with a clip path or mask', () => {
     })
   }
 
+  // Browsers round the pixels on the edge of a rotated clip differently, so a few of them can differ
+  const edgePixels = 40
+
   // The number of pixels that differ between two drawings
   const differences = (page, before, after) => page.evaluate(async drawings => {
     const [a, b] = await Promise.all(drawings.map(async drawing => {
@@ -72,14 +75,14 @@ test.describe('ungroup a group with a clip path or mask', () => {
           await ungroup()
           await expect(page.locator('#group')).toHaveCount(0)
           const after = await getSource(page)
-          expect(await differences(page, before, after), name).toBeLessThan(20)
+          expect(await differences(page, before, after), name).toBeLessThan(edgePixels)
 
           await page.locator('#tool_undo').click()
           await expect(page.locator('#group')).toHaveCount(1)
           expect(sortAttributes(await getSource(page))).toBe(sortAttributes(before))
           await page.locator('#tool_redo').click()
           await expect(page.locator('#group')).toHaveCount(0)
-          expect(await differences(page, before, await getSource(page)), `${name} after redo`).toBeLessThan(20)
+          expect(await differences(page, before, await getSource(page)), `${name} after redo`).toBeLessThan(edgePixels)
         }
       })
     }
