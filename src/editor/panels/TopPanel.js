@@ -402,7 +402,7 @@ class TopPanel {
           $id('tool_text_length').value = elem.getAttribute('textLength') ?? 0
           $id('tool_length_adjust').value =
             elem.getAttribute('lengthAdjust') ?? 0
-          $id('text').value = elem.textContent
+          $id('text').value = this.editor.svgCanvas.getText()
           if (this.editor.svgCanvas.addedNew) {
             // Timeout needed for IE9
             setTimeout(() => {
@@ -523,13 +523,13 @@ class TopPanel {
    */
   clickUndo () {
     const { undoMgr, textActions } = this.editor.svgCanvas
+    const isTyping = this.editor.svgCanvas.getMode() === 'textedit'
+    if (isTyping) textActions.recordEdit()
     if (undoMgr.getUndoStackSize() > 0) {
       undoMgr.undo()
       this.editor.layersPanel.populateLayers()
-      if (this.editor.svgCanvas.getMode() === 'textedit') {
-        textActions.clear()
-      }
     }
+    if (isTyping) textActions.clear()
   }
 
   /**
@@ -537,11 +537,14 @@ class TopPanel {
    * @returns {void}
    */
   clickRedo () {
-    const { undoMgr } = this.editor.svgCanvas
+    const { undoMgr, textActions } = this.editor.svgCanvas
+    const isTyping = this.editor.svgCanvas.getMode() === 'textedit'
+    if (isTyping) textActions.recordEdit()
     if (undoMgr.getRedoStackSize() > 0) {
       undoMgr.redo()
       this.editor.layersPanel.populateLayers()
     }
+    if (isTyping) textActions.clear()
   }
 
   /**

@@ -95,7 +95,8 @@ class Editor extends EditorStartup {
       'tr',
       'uk',
       'zh-CN',
-      'zh-TW'
+      'zh-TW',
+      'zh-HK'
     ]
 
     const modKey = isMac() ? 'meta+' : 'ctrl+'

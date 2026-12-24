@@ -43,6 +43,29 @@ test.describe('Text tools', () => {
     await page.locator('#tool_italic').click()
   })
 
+  test('redo brings back an added or removed text decoration', async ({ page }) => {
+    await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
+      <text id="decorated" x="200" y="200" text-decoration="overline">AB</text>
+    </svg>`)
+    const text = page.locator('#decorated')
+
+    await text.click()
+    await page.locator('#tool_text_decoration_underline').click()
+    await expect(text).toHaveAttribute('text-decoration', 'overline underline')
+    await page.locator('#tool_undo').click()
+    await expect(text).toHaveAttribute('text-decoration', 'overline')
+    await page.locator('#tool_redo').click()
+    await expect(text).toHaveAttribute('text-decoration', 'overline underline')
+
+    await text.click()
+    await page.locator('#tool_text_decoration_overline').click()
+    await expect(text).toHaveAttribute('text-decoration', 'underline')
+    await page.locator('#tool_undo').click()
+    await expect(text).toHaveAttribute('text-decoration', 'overline underline')
+    await page.locator('#tool_redo').click()
+    await expect(text).toHaveAttribute('text-decoration', 'underline')
+  })
+
   test('Shift+Tab from a group label keeps the artwork intact', async ({ page }) => {
     await setSvgSource(page, `<svg width="360" height="240" xmlns="http://www.w3.org/2000/svg">
       <g id="sky"><title>Sky</title><rect id="blue" x="60" y="60" width="80" height="50" fill="blue"/></g>

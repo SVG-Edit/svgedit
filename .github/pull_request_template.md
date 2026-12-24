@@ -5,13 +5,10 @@
 
 ## Checklist
 
-Note that we require UI tests to ensure that the added feature will not be
-nixed by some future fix and that there is at least some test-as-documentation
-to indicate how the fix or enhancement is expected to behave.
+For UI changes, add a Playwright regression test so future contributors can
+see the expected behavior. See [Testing and coverage](https://github.com/SVG-Edit/svgedit/blob/master/docs/Development.md#testing-and-coverage)
+for setup instructions.
 
-- [ ] - Added Cypress UI tests
-- [ ] - Ran `npm test`, ensuring linting passes and that Cypress UI tests keep
-        coverage to at least the same percent (reflected in the coverage badge
-        that should be updated after the tests run)
-- [ ] - Added any user documentation. Though not required, this can be a big
-        help both for future users and for the PR reviewer.
+- [ ] Added or updated relevant tests (Playwright for UI changes, Vitest for unit tests).
+- [ ] Ran `npm test` and checked that coverage did not decrease.
+- [ ] Updated user documentation where applicable.
