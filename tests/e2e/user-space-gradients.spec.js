@@ -1,0 +1,85 @@
+import { test, expect } from './fixtures.js'
+import { setSvgSource, visitAndApproveStorage } from './helpers.js'
+
+test.describe('gradients in user space', () => {
+  test.beforeEach(async ({ page }) => {
+    await visitAndApproveStorage(page)
+  })
+
+  // Counts the pixels that differ between the drawing and an SVG file
+  const countChanged = (page, source) => page.evaluate(async source => {
+    const { svgCanvas } = window.svgEditor
+    svgCanvas.clearSelection()
+    const [before, after] = await Promise.all([source, svgCanvas.getSvgString()].map(async svg => {
+      const image = new Image()
+      image.src = `data:image/svg+xml,${encodeURIComponent(svg)}`
+      await image.decode()
+      const context = new OffscreenCanvas(300, 200).getContext('2d')
+      context.drawImage(image, 0, 0)
+      return context.getImageData(0, 0, 300, 200).data
+    }))
+    let count = 0
+    for (let i = 0; i < before.length; i += 4) {
+      if ([0, 1, 2, 3].some(channel => Math.abs(before[i + channel] - after[i + channel]) > 12)) count++
+    }
+    return count
+  }, source)
+
+  const stops = '<stop offset="0" stop-color="red"/><stop offset="0.5" stop-color="yellow"/><stop offset="1" stop-color="blue"/>'
+  const units = 'id="paint" gradientUnits="userSpaceOnUse"'
+  const gradients = {
+    linear: `<linearGradient ${units} x1="40" y1="30" x2="220" y2="90">${stops}</linearGradient>`,
+    'linear, with a transform': `<linearGradient ${units} x1="40" y1="30" x2="220" y2="90" gradientTransform="matrix(.8 .2 -.1 1.1 5 8)">${stops}</linearGradient>`,
+    'linear, with percentages': `<linearGradient ${units} x1="10%" y1="0%" x2="80%" y2="50%">${stops}</linearGradient>`,
+    'linear, from a template': `<linearGradient id="base" gradientTransform="rotate(30 100 80)">${stops}</linearGradient><linearGradient ${units} href="#base" x1="40" y1="30" x2="220" y2="90"/>`,
+    radial: `<radialGradient ${units} cx="110" cy="80" r="90" fx="80" fy="100">${stops}</radialGradient>`,
+    'radial, with a transform': `<radialGradient ${units} cx="0" cy="0" r="1" gradientTransform="matrix(90 20 0 40 110 80)">${stops}</radialGradient>`
+  }
+  const shapes = {
+    'one shape': '<rect x="40" y="40" width="200" height="60" fill="url(#paint)"/>',
+    'two shapes': '<rect x="40" y="40" width="80" height="60" fill="url(#paint)"/><path d="M130 60h110v70h-90z" fill="url(#paint)"/>',
+    'a group': '<g fill="url(#paint)"><rect x="40" y="40" width="80" height="60"/><path d="M130 60h110v70h-90z"/><path d="M10 10h20v30h-20z" fill="green"/></g>'
+  }
+  // A few pixels at the edges can differ
+  const limit = 20
+
+  for (const [name, gradient] of Object.entries(gradients)) {
+    test(`look the same after opening and unlinking (${name})`, async ({ page }) => {
+      for (const [on, artwork] of Object.entries(shapes)) {
+        const drawing = `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">
+          <defs>${gradient}</defs>
+          <g class="layer"><title>Layer 1</title>${artwork}</g>
+        </svg>`
+        await setSvgSource(page, drawing)
+        expect(await countChanged(page, drawing), `${on}, opened`).toBeLessThan(limit)
+
+        const linked = `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">
+          <defs><symbol id="symbol">${gradient}${artwork}</symbol></defs>
+          <g class="layer"><title>Layer 1</title><use id="instance" href="#symbol" transform="translate(10 5) scale(.8)"/></g>
+        </svg>`
+        await setSvgSource(page, linked)
+        await page.evaluate(() => {
+          const { svgCanvas } = window.svgEditor
+          svgCanvas.selectOnly([svgCanvas.getElement('instance')], true)
+        })
+        await page.locator('#tool_unlink_use').click()
+        await expect(page.locator('#instance')).toHaveCount(0)
+        expect(await countChanged(page, linked), `${on}, unlinked`).toBeLessThan(limit)
+        await page.locator('#tool_undo').click()
+        expect(await countChanged(page, linked), `${on}, undone`).toBeLessThan(limit)
+      }
+    })
+  }
+
+  test('an ellipse shows up in the fill picker', async ({ page }) => {
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">
+      <defs><radialGradient ${units} cx="140" cy="70" r="50">${stops}</radialGradient></defs>
+      <g class="layer"><title>Layer 1</title>${shapes['one shape']}</g>
+    </svg>`)
+    const gradient = page.locator('#paint')
+    await expect(gradient).toHaveAttribute('cx', '0.5')
+    await expect(gradient).toHaveAttribute('r', '0.25')
+    // One scale is 1, so the picker reads this as its own ellipse setting
+    await expect(gradient).toHaveAttribute('gradientTransform', /^translate\(0 -[\d.]+\) scale\(1 3\.3333\d*\)$/)
+  })
+})
