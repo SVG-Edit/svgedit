@@ -13,6 +13,8 @@
 - Fix: unlinking a `use` of a shape, text or group keeps the original and leaves a copy in its place.
 - Fix: unlinking a `use` keeps its opacity, filter, outline width and other styles.
 - Fix: undo and redo restore the document size and the layer list in the built editor.
+- Fix: flipping a circle, ellipse or rectangle with a dashed outline also flips its dashes.
+- Fix: typing a new position for a mirrored image moves it the right way.
 - Fix: flipping an image works again, and a mirrored image stays mirrored when it is moved.
 - Fix: converting a shape to a path keeps its opacity, class, title and other styles, and the rounded corners of a rectangle.
 - Fix: converting a dashed circle, ellipse or rounded rectangle to a path keeps its dashes in place.
