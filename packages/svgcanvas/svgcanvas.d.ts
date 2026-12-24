@@ -124,6 +124,21 @@ export interface Logger {
   getConfig(): { currentLevel: LogLevel; enabled: boolean; prefix: string }
 }
 
+export type RasterFormat = 'PNG' | 'JPEG' | 'WEBP' | 'BMP' | 'ICO'
+
+export interface RasterExportResult {
+  datauri: string
+  bloburl: string
+  svg: string
+  issues: string[]
+  issueCodes: string[]
+  type: RasterFormat
+  /** Requested MIME type. Browsers may encode unsupported formats as PNG. */
+  mimeType: 'image/png' | 'image/jpeg' | 'image/webp' | 'image/bmp'
+  quality: number
+  windowName: string
+}
+
 // Main SvgCanvas class
 export default class SvgCanvas {
   constructor(container: HTMLElement, config?: Partial<Config>)
@@ -133,6 +148,12 @@ export default class SvgCanvas {
   getSvgContent(): SVGSVGElement
   getSvgRoot(): SVGSVGElement
   getSvgString(): string
+  rasterExport(
+    imgType?: RasterFormat,
+    quality?: number,
+    windowName?: string,
+    opts?: { avoidEvent?: boolean }
+  ): Promise<RasterExportResult>
   setSvgString(xmlString: string, options?: boolean | { preventUndo?: boolean, resetDocument?: boolean }): boolean
   /** Imports SVG into the current drawing and returns the inserted element, or null on failure. */
   importSvgString(

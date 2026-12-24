@@ -21,6 +21,19 @@ editor.svgCanvas?.cloneSelectedElements(20, 20)
 // @ts-expect-error Clone offsets must be numbers.
 editor.svgCanvas?.cloneSelectedElements('20', 20)
 
+if (editor.svgCanvas) {
+  const png = await editor.svgCanvas.rasterExport()
+  const jpeg = await editor.svgCanvas.rasterExport('JPEG', 0.8, 'Preview', { avoidEvent: true })
+  const urls: string[] = [png.datauri, jpeg.bloburl]
+  void urls
+  URL.revokeObjectURL(png.bloburl)
+  URL.revokeObjectURL(jpeg.bloburl)
+  // @ts-expect-error PDF is not a raster format.
+  await editor.svgCanvas.rasterExport('PDF')
+  // @ts-expect-error Quality must be numeric.
+  await editor.svgCanvas.rasterExport('WEBP', 'high')
+}
+
 // @ts-expect-error The override controls belong to the second argument.
 editor.setConfig({ allowInitialUserOverride: true })
 // @ts-expect-error A drawing needs two dimensions.
