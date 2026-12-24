@@ -733,8 +733,8 @@ const addTextDecorationMethod = (value) => {
     const oldValue = elem.getAttribute('text-decoration') || ''
     // Add the new text decoration value if it did not exist
     if (!oldValue.includes(value)) {
-      batchCmd.addSubCommand(new ChangeElementCommand(elem, { 'text-decoration': oldValue }))
       svgCanvas.changeSelectedAttributeNoUndo('text-decoration', `${oldValue} ${value}`.trim(), [elem])
+      batchCmd.addSubCommand(new ChangeElementCommand(elem, { 'text-decoration': oldValue }))
     }
   })
   if (!batchCmd.isEmpty()) {
@@ -758,8 +758,8 @@ const removeTextDecorationMethod = (value) => {
   const batchCmd = new BatchCommand()
   textElements.forEach(elem => {
     const actualValues = elem.getAttribute('text-decoration') || ''
-    batchCmd.addSubCommand(new ChangeElementCommand(elem, { 'text-decoration': actualValues }))
     svgCanvas.changeSelectedAttributeNoUndo('text-decoration', actualValues.replace(value, '').trim(), [elem])
+    batchCmd.addSubCommand(new ChangeElementCommand(elem, { 'text-decoration': actualValues }))
   })
   if (!batchCmd.isEmpty()) {
     svgCanvas.undoMgr.addCommandToHistory(batchCmd)
