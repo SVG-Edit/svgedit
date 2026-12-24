@@ -35,7 +35,7 @@ test.describe('Export', () => {
     expect(colors).toEqual([[0, 0, 255, 255], [255, 0, 0, 255]])
   })
 
-  test('raster export puts formats without transparency on a white background', async ({ page }) => {
+  test('raster export puts formats without transparency on a white background', async ({ page, browserName }) => {
     const pixels = await page.evaluate(async () => {
       const canvas = window.svgEditor.svgCanvas
       canvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="80" height="60">
@@ -43,7 +43,7 @@ test.describe('Export', () => {
         <rect x="40" y="10" width="20" height="40" opacity="0.5"/>
       </svg>`)
       const result = {}
-      for (const type of ['PNG', 'WEBP', 'JPEG', 'BMP']) {
+      for (const type of ['PNG', 'WEBP', 'JPEG', 'BMP', 'ICO']) {
         const { datauri, bloburl } = await canvas.rasterExport(type, 1, '', { avoidEvent: true })
         URL.revokeObjectURL(bloburl)
         const image = new Image()
@@ -59,14 +59,20 @@ test.describe('Export', () => {
     const clear = [0, 0, 0, 0]
     const white = [255, 255, 255, 255]
     const black = [0, 0, 0, 255]
+    // Compression and rounding may shift a channel by up to 4
+    const near = pixel => pixel.map(value => expect.closeTo(value, -1))
     for (const type of ['PNG', 'WEBP']) {
       expect(pixels[type].slice(0, 2)).toEqual([clear, black])
-      expect(pixels[type][2][3]).toBeCloseTo(128, -1)
+      expect(pixels[type][2]).toEqual(near([0, 0, 0, 128]))
     }
     for (const type of ['JPEG', 'BMP']) {
       expect(pixels[type].slice(0, 2)).toEqual([white, black])
-      expect(pixels[type][2][0]).toBeCloseTo(128, -1)
+      expect(pixels[type][2]).toEqual(near([128, 128, 128, 255]))
     }
+    // An icon isn't put on white. Chromium returns a PNG for it and Firefox a BMP.
+    expect(pixels.ICO).toEqual(browserName === 'firefox'
+      ? [black, black, near(black)]
+      : [clear, black, near([0, 0, 0, 128])])
   })
 
   test('export button visible in menu', async ({ page }) => {
