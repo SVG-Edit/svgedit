@@ -1,6 +1,7 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
+- Fix: ungrouping or unlinking a scaled shape keeps its outline width, dashes and rounded corners.
 - Fix: removing the link from an instance of a symbol keeps the instance.
 - Fix: unlinking a symbol with a `viewBox` keeps the size and place of the artwork.
 - Fix: unlinking a `use` of a shape, text or group keeps the original and leaves a copy in its place.

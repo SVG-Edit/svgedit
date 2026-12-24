@@ -29,7 +29,7 @@ import {
   getTransformList,
   getRotationCenterFromRotateTransform
 } from './math.js'
-import { recalculateDimensions, withStartTransform } from './recalculate.js'
+import { keepsLengths, recalculateDimensions, withStartTransform } from './recalculate.js'
 import { getParents } from '../common/util.js'
 import { createClipboardPayload } from './clipboard.js'
 
@@ -975,6 +975,23 @@ const groupSelectedElements = (type, urlArg) => {
 }
 
 /**
+ * Whether a shape would look different if its scale or skew became part of its
+ * position and size. An outline, dashes and rounded corners would not scale
+ * with it, and a circle would not become an ellipse.
+ * @param {Element} elem
+ * @returns {boolean}
+ */
+const needsScale = elem => {
+  if (!elem.matches('circle, ellipse, line, path, polygon, polyline, rect')) return false
+  const matrix = transformListToTransform(getTransformList(elem)).matrix
+  if (keepsLengths(matrix)) return false
+  if (elem.matches('rect[rx], rect[ry]')) return true
+  if (elem.localName === 'circle' && Math.abs(Math.abs(matrix.a) - Math.abs(matrix.d)) > 1e-4) return true
+  const { stroke, strokeWidth } = getComputedStyle(elem)
+  return stroke !== 'none' && Number.parseFloat(strokeWidth) > 0
+}
+
+/**
  * Normalizes a child after a parent group's transform has been pushed onto it.
  * @param {Element} elem
  * @param {string|null} oldTransform
@@ -984,13 +1001,15 @@ const groupSelectedElements = (type, urlArg) => {
  */
 const normalizePushedGroupChild = (elem, oldTransform, batchCmd, undoable) => {
   const oldTransformValue = oldTransform || ''
+  // Starting from the current transform makes this a change that keeps the scale
+  const keepScale = needsScale(elem)
   let cmd = withStartTransform(
     svgCanvas,
-    oldTransformValue,
+    keepScale ? elem.getAttribute('transform') : oldTransformValue,
     () => recalculateDimensions(elem)
   )
 
-  if (!cmd && (elem.getAttribute('transform') || '') !== oldTransformValue) {
+  if ((!cmd || keepScale) && (elem.getAttribute('transform') || '') !== oldTransformValue) {
     cmd = new ChangeElementCommand(elem, { transform: oldTransformValue })
   }
 

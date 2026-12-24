@@ -49,7 +49,7 @@ const hasOffAxisTransform = (matrix) => {
 const isNear = (value, target) => Math.abs(value - target) < 1e-4
 
 // True for a move, a rotation and a mirror, along any axis
-const keepsLengths = ({ a, b, c, d }) =>
+export const keepsLengths = ({ a, b, c, d }) =>
   isNear(a * a + b * b, 1) && isNear(c * c + d * d, 1) && isNear(a * c + b * d, 0)
 
 const determinant = ({ a, b, c, d }) => a * d - b * c
