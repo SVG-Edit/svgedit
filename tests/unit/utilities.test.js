@@ -196,6 +196,7 @@ describe('utilities', function () {
   it('Test getUrlFromAttr', function () {
     assert.equal(utilities.getUrlFromAttr('url(#foo)'), '#foo')
     assert.equal(utilities.getUrlFromAttr('url(somefile.svg#foo)'), 'somefile.svg#foo')
+    assert.equal(utilities.getUrlFromAttr(' \n url(somefile.svg#foo) '), 'somefile.svg#foo')
     assert.equal(utilities.getUrlFromAttr('url("#foo")'), '#foo')
     assert.equal(utilities.getUrlFromAttr('url("#foo")'), '#foo')
   })

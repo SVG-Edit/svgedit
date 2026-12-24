@@ -27,6 +27,7 @@
 - Fix: preserve percentage stroke widths on shapes in the drawing viewport during resize previews.
 - Fix: keep shared user-space linear gradients aligned when breaking a symbol link.
 - Fix: keep the focal point of a radial gradient when breaking a symbol link.
+- Fix: opening a drawing keeps hidden shapes hidden, and keeps letter spacing, underlines, small caps, text on a path and other text and outline styles.
 - Fix (connector): preview new connectors and keep them attached to their shapes during grid-snapped drags.
 - Fix: finish pending toolbar edits before a canvas click changes the selection.
 - Fix: hide the buttons to make a link, convert to a path and reorient a path when they do not apply. Making a link of a link put one inside the other.

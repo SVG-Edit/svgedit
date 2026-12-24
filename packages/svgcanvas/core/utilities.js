@@ -356,6 +356,7 @@ export const walkTreePost = (elem, cbFn) => {
  * @returns {string|null} String with just the URL, like "someFile.svg#foo"
  */
 export const getUrlFromAttr = (attrVal) => {
+  attrVal = attrVal?.trim()
   // CSS function names are case-insensitive
   const head = attrVal?.slice(0, 5).toLowerCase()
   if (!head?.startsWith('url(')) return null
