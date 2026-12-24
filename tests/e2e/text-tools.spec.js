@@ -197,4 +197,90 @@ test.describe('Text tools', () => {
       await expect(line).toHaveAttribute('fill', '#ff0000')
     })
   })
+
+  test.describe('editing text with lines and styled parts', () => {
+    const lines = '<tspan id="one" x="100" y="100">First</tspan><tspan id="two" x="100" y="140">Second</tspan>'
+    const forms = {
+      lines,
+      'indented lines': `
+          <tspan id="one" x="100" y="100">First</tspan>
+          <tspan id="two" x="100" y="140">Second</tspan>
+        `
+    }
+
+    const openText = async (page, content) => {
+      await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
+        <g class="layer"><title>Layer 1</title><text id="word" x="100" y="100" font-size="34">${content}</text>
+        <rect id="box" x="300" y="300" width="60" height="60"/></g>
+      </svg>`)
+      await expect(page.locator('#word')).toBeVisible()
+    }
+
+    for (const [name, content] of Object.entries(forms)) {
+      test(`typing keeps ${name}`, async ({ page }) => {
+        const errors = []
+        page.on('pageerror', error => errors.push(error.message))
+        await openText(page, content)
+        const one = page.locator('#one')
+        const two = page.locator('#two')
+        const { height } = await page.locator('#word').boundingBox()
+        const source = await page.locator('#word').evaluate(el => el.textContent)
+
+        await two.dblclick()
+        await page.keyboard.press('End')
+        await expect(page.locator('#text_cursor')).toHaveAttribute('visibility', 'visible')
+        expect(await page.locator('#word').evaluate(el => el.textContent)).toBe(source)
+        await page.keyboard.type(' line')
+        await expect(two).toHaveText('Second line')
+        await page.keyboard.press('Home')
+        await page.keyboard.type('My ')
+        await expect(one).toHaveText('My First')
+        await expect(two).toHaveText('Second line')
+        expect((await page.locator('#word').boundingBox()).height).toBeCloseTo(height, 0)
+
+        await page.locator('#box').click()
+        await page.locator('#tool_undo').click()
+        await expect(one).toHaveText('First')
+        await expect(two).toHaveText('Second')
+        expect(await page.locator('#word').evaluate(el => el.textContent)).toBe(source)
+        await page.locator('#tool_redo').click()
+        await expect(one).toHaveText('My First')
+        await expect(two).toHaveText('Second line')
+
+        await page.locator('#tool_source').click()
+        await page.locator('#tool_source_save').click()
+        await expect(one).toHaveText('My First')
+        await expect(two).toHaveAttribute('y', '140')
+        expect(errors).toEqual([])
+      })
+    }
+
+    test('typing keeps a styled part and its neighbours', async ({ page }) => {
+      await openText(page, 'Plain <tspan id="bold" font-weight="bold">bold</tspan> end')
+      await page.locator('#word').dblclick()
+      await page.keyboard.press('Home')
+      for (let i = 0; i < 8; i++) await page.keyboard.press('ArrowRight')
+      await page.keyboard.type('X')
+      await expect(page.locator('#bold')).toHaveText('boXld')
+      await expect(page.locator('#word')).toHaveText('Plain boXld end')
+      await page.keyboard.press('Enter')
+      await expect(page.locator('#bold')).toHaveText('boX ld')
+      await page.locator('#box').click()
+      await page.locator('#tool_undo').click()
+      await expect(page.locator('#bold')).toHaveText('bold')
+      await expect(page.locator('#word')).toHaveText('Plain bold end')
+    })
+
+    test('clearing all lines deletes the text and undo brings them back', async ({ page }) => {
+      await openText(page, forms['indented lines'])
+      await page.locator('#two').dblclick()
+      await page.locator('#text').press('ControlOrMeta+a')
+      await page.keyboard.press('Delete')
+      await page.locator('#box').click()
+      await expect(page.locator('#word')).toHaveCount(0)
+      await page.locator('#tool_undo').click()
+      await expect(page.locator('#one')).toHaveText('First')
+      await expect(page.locator('#two')).toHaveText('Second')
+    })
+  })
 })

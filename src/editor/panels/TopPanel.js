@@ -423,13 +423,6 @@ class TopPanel {
           $id('tool_length_adjust').value =
             elem.getAttribute('lengthAdjust') ?? 0
           $id('text').value = this.editor.svgCanvas.getText()
-          if (this.editor.svgCanvas.addedNew) {
-            // Timeout needed for IE9
-            setTimeout(() => {
-              $id('text').focus()
-              $id('text').select()
-            }, 100)
-          }
           // text
         } else if (
           tagName === 'image' &&

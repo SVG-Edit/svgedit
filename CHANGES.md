@@ -2,6 +2,7 @@
 
 ## Unreleased
 - Fix: preserve the current drawing when loading an SVG URL returns an HTTP error.
+- Fix: saving a drawing preserves numeric-looking custom data attribute values.
 - Fix: a clip path or mask moves together with its shape.
 - Fix: removing the link from an instance of a symbol keeps the instance.
 - Fix: unlinking a symbol with a `viewBox` keeps the size and place of the artwork.
@@ -14,6 +15,8 @@
 - Fix: converting a dashed circle, ellipse or rounded rectangle to a path keeps its dashes in place.
 - Fix: converting a dashed rectangle with an `ry` of 0 to a path keeps its dashes in place in Firefox too.
 - Feature: press Enter while editing text to start a new line (#1062).
+- Fix: keep styled parts, and lines made in another program, when their text is edited.
+- Fix: keep the first letters when typing right after adding a text.
 - Fix: undo and redo text edits, one step for each time a text is edited.
 - Fix: warn about unsaved changes after a text was edited.
 - Fix: undo and redo changes to rotated text in Firefox.
@@ -33,6 +36,7 @@
 - Fix: opening a drawing keeps hidden shapes hidden, and keeps letter spacing, underlines, small caps, text on a path and other text and outline styles.
 - Fix (connector): preview new connectors and keep them attached to their shapes during grid-snapped drags.
 - Fix: finish pending toolbar edits before a canvas click changes the selection.
+- Fix: move and edit shapes with a gradient whose ID contains a colon or starts with a digit.
 - Fix: undoing a move or flip restores positions and sizes in units such as `%` and `cm`, instead of plain numbers.
 - Fix: hide the buttons to make a link, convert to a path and reorient a path when they do not apply. Making a link of a link put one inside the other.
 - Fix: show and change the address of a link around several shapes.

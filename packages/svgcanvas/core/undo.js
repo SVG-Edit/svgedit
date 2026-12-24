@@ -187,7 +187,8 @@ export const changeSelectedAttributeNoUndoMethod = (attr, newValue, elems) => {
       const oldCenter = getCenterIfRotated(elem, [attr])
       if (attr === '#text') {
         // const oldW = utilsGetBBox(elem).width;
-        setTextValue(elem, newValue)
+        const isTyping = svgCanvas.getCurrentMode() === 'textedit'
+        setTextValue(elem, newValue, isTyping ? svgCanvas.textActions.getCaret() : undefined)
 
         // FF bug occurs on on rotated elements
         if ((/rotate/).test(elem.getAttribute('transform'))) {

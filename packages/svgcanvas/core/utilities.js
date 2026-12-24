@@ -16,6 +16,7 @@ import {
   getTransformList
 } from './math.js'
 import { getClosest } from '../common/util.js'
+import { getTextValue } from './text-lines.js'
 
 // Much faster than running getBBox() every time
 const visElems =
@@ -524,7 +525,7 @@ export const getBBox = (elem) => {
   let ret = null
   switch (elname) {
     case 'text':
-      if (selected.textContent === '') {
+      if (!/\S/.test(selected.textContent) && !getTextValue(selected)) {
         const lines = [...selected.childNodes]
         selected.textContent = 'a' // Some character needed for the selector to use.
         ret = selected.getBBox()
@@ -1315,8 +1316,10 @@ export const getFeGaussianBlur = ele => {
  * @returns {?Element}
  */
 export const getElement = id => {
-  // querySelector lookup
-  return svgroot_.querySelector(`#${id}`)
+  // An ID with other characters, such as a colon or a leading digit, is not valid after a #
+  if (/^[a-z_][\w-]*$/i.test(id)) return svgroot_.querySelector(`#${id}`)
+  const escaped = String(id).replace(/["\\\n\r\f]/g, char => `\\${char.charCodeAt(0).toString(16)} `)
+  return svgroot_.querySelector(`[id="${escaped}"]`)
 }
 
 /**

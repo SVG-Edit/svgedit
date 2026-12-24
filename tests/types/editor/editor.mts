@@ -34,6 +34,22 @@ editor.svgCanvas?.cloneSelectedElements(20, 20)
 editor.svgCanvas?.cloneSelectedElements('20', 20)
 
 if (editor.svgCanvas) {
+  editor.svgCanvas.setSvgOption('round_digits', 4)
+  editor.svgCanvas.setSvgOption('images', 'embed')
+  editor.svgCanvas.setSvgOption('images', 'ref')
+  editor.svgCanvas.setSvgOption('apply', true)
+  // @ts-expect-error The number of decimal places must be numeric.
+  editor.svgCanvas.setSvgOption('round_digits', '4')
+  // @ts-expect-error Image saving supports only embedding and referencing.
+  editor.svgCanvas.setSvgOption('images', 'inline')
+  // @ts-expect-error The apply flag must be boolean.
+  editor.svgCanvas.setSvgOption('apply', 'true')
+  const embedded = await editor.svgCanvas.embedImage('image.png')
+  false satisfies typeof embedded
+  '' satisfies typeof embedded
+  if (embedded !== false) embedded satisfies string
+  // @ts-expect-error A resolved image may also be false; it is not an element.
+  embedded satisfies Element
   const pngExport = editor.svgCanvas.rasterExport()
   const jpegExport = editor.svgCanvas.rasterExport('JPEG', 0.8, 'Preview', { avoidEvent: true })
   pngExport satisfies Promise<RasterExportResult>
