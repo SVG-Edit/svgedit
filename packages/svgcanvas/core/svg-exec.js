@@ -1052,6 +1052,12 @@ const rasterExport = (
 
         const img = new Image()
         img.onload = () => {
+          // These formats have no transparency, so empty areas would turn black.
+          // Icons can have it, so an ICO request is left alone.
+          if (['JPEG', 'BMP'].includes(imgType.toUpperCase())) {
+            ctx.fillStyle = '#fff'
+            ctx.fillRect(0, 0, canvas.width, canvas.height)
+          }
           ctx.drawImage(img, 0, 0, width, height)
           URL.revokeObjectURL(url)
 

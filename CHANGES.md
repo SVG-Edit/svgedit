@@ -33,6 +33,7 @@
 - Fix: keep the shape of paths with arcs, horizontal, vertical or relative segments when they are resized or take over a group's transform.
 - Fix: keep group contents intact when pressing Shift+Tab from the group label.
 - Fix: keep the correct page and import sizes when a viewBox contains leading spaces or tabs.
+- Fix: export JPEG and BMP images on a white background instead of a black one.
 - Fix: undo a bitmap import in one step without undoing the previous edit.
 - Fix: apply the chosen gradient instead of reusing one with a different transform or spread.
 - Fix: importing distinct SVG files keeps each drawing's own shapes and styles.
