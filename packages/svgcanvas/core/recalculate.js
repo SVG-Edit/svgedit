@@ -74,6 +74,18 @@ const keepsScale = (matrix, svgroot) => {
   return isMove || (keepsLengths(change) && determinant(change) < 0)
 }
 
+/**
+ * Whether a clip path or mask of the element is drawn in its coordinates. It
+ * follows the transform of the element, but not a change of its position or points.
+ * @param {Element} elem
+ * @returns {boolean}
+ */
+const hasOwnClip = elem => [['clip-path', 'clipPathUnits'], ['mask', 'maskContentUnits']].some(([name, units]) => {
+  const value = elem.style?.getPropertyValue(name) || elem.getAttribute(name)
+  const ref = value && getRefElem(value)
+  return Boolean(ref) && ref.getAttribute(units) !== 'objectBoundingBox'
+})
+
 const appendMatrixTransform = (tlist, svgroot, matrix) => {
   const transform = svgroot.createSVGTransform()
   transform.setMatrix(matrix)
@@ -350,7 +362,7 @@ export const recalculateDimensions = selected => {
   const svgroot = svgCanvas.getSvgRoot()
   const dataStorage = svgCanvas.getDataStorage()
   const tlist = getTransformList(selected)
-  const preservesMatrix = ['text', 'tspan', 'use'].includes(selected.tagName)
+  const preservesMatrix = ['text', 'tspan', 'use'].includes(selected.tagName) || hasOwnClip(selected)
 
   // Remove any unnecessary transforms (identity matrices, zero-degree rotations)
   if (tlist?.numberOfItems > 0) {
@@ -481,7 +493,7 @@ export const recalculateDimensions = selected => {
   // Save the start transform value
   initial.transform = svgCanvas.getStartTransform() || ''
 
-  if (['text', 'tspan', 'use'].includes(selected.tagName)) {
+  if (preservesMatrix) {
     const before = transformListSignature(tlist)
     normalizeRetainedTransformList(selected, tlist, svgroot)
     if (tlist.numberOfItems === 0) {
