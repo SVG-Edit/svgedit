@@ -1315,8 +1315,10 @@ export const getFeGaussianBlur = ele => {
  * @returns {?Element}
  */
 export const getElement = id => {
-  // querySelector lookup
-  return svgroot_.querySelector(`#${id}`)
+  // An ID with other characters, such as a colon or a leading digit, is not valid after a #
+  if (/^[a-z_][\w-]*$/i.test(id)) return svgroot_.querySelector(`#${id}`)
+  const escaped = String(id).replace(/["\\\n\r\f]/g, char => `\\${char.charCodeAt(0).toString(16)} `)
+  return svgroot_.querySelector(`[id="${escaped}"]`)
 }
 
 /**
