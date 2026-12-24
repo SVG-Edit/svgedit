@@ -671,12 +671,13 @@ export const getPathDFromElement = (elem) => {
         ry = Number(elem.getAttribute('r'))
         rx = ry
       }
+      // Dashes start where the outline starts: on the right, going clockwise
       d = getPathDFromSegments([
-        ['M', [cx - rx, cy]],
-        ['C', [cx - rx, cy - ry / num, cx - rx / num, cy - ry, cx, cy - ry]],
-        ['C', [cx + rx / num, cy - ry, cx + rx, cy - ry / num, cx + rx, cy]],
+        ['M', [cx + rx, cy]],
         ['C', [cx + rx, cy + ry / num, cx + rx / num, cy + ry, cx, cy + ry]],
         ['C', [cx - rx / num, cy + ry, cx - rx, cy + ry / num, cx - rx, cy]],
+        ['C', [cx - rx, cy - ry / num, cx - rx / num, cy - ry, cx, cy - ry]],
+        ['C', [cx + rx / num, cy - ry, cx + rx, cy - ry / num, cx + rx, cy]],
         ['Z', []]
       ])
       break
@@ -711,7 +712,7 @@ export const getPathDFromElement = (elem) => {
       num = 4 - num // Why? Because!
 
       d =
-        !rx && !ry // Regular rect
+        !rx || !ry // Square corners, also when only one radius is set to 0
           ? getPathDFromSegments([
             ['M', [x, y]],
             ['L', [x + w, y]],
@@ -721,8 +722,8 @@ export const getPathDFromElement = (elem) => {
             ['Z', []]
           ])
           : getPathDFromSegments([
-            ['M', [x, y + ry]],
-            ['C', [x, y + ry / num, x + rx / num, y, x + rx, y]],
+            // The outline of a rounded rectangle starts after its first corner
+            ['M', [x + rx, y]],
             ['L', [x + w - rx, y]],
             ['C', [x + w - rx / num, y, x + w, y + ry / num, x + w, y + ry]],
             ['L', [x + w, y + h - ry]],
@@ -740,6 +741,7 @@ export const getPathDFromElement = (elem) => {
             ['L', [x + rx, y + h]],
             ['C', [x + rx / num, y + h, x, y + h - ry / num, x, y + h - ry]],
             ['L', [x, y + ry]],
+            ['C', [x, y + ry / num, x + rx / num, y, x + rx, y]],
             ['Z', []]
           ])
       break
