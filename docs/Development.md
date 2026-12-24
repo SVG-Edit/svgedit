@@ -60,10 +60,6 @@ updating dependencies ([`npm-check-updates`](https://github.com/tjunnone/npm-che
 is recommended, especially as our repo is configured to ignore updating
 those packages which shouldn't be updated (see `.ncurc.js`)).
 
-(Note that the test and coverage badges are generated automatically during
-testing to ensure they are up to date, so you should not need to call those
-scripts directly, and the license badges are updated before publishing.)
-
 ## Miscellaneous scripts
 
 1. `npm run compress-images` - Compressing images is not part of other
@@ -76,7 +72,16 @@ scripts directly, and the license badges are updated before publishing.)
 
 ## Opening SVG editor from command line
 
-Run `npm start` from the repository root and open
+On a fresh checkout, install dependencies and build the canvas package before
+starting the editor. From the repository root, run
+
+```sh
+npm ci
+npm run build --workspace=packages/svgcanvas
+npm start
+```
+
+Open
 <http://localhost:8000/src/editor/index.html> to test edits interactively.
 Use `npm run start:iife` to build and preview the bundled editor instead.
 Stop the server before running Playwright so it can use port 8000.
