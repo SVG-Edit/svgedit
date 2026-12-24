@@ -32,6 +32,8 @@ test('a line keeps its styling when it gets a middle marker', async ({ page }) =
   await expect(shape).toHaveAttribute('stroke-dasharray', '5,5')
   await expect(shape).toHaveAttribute('stroke-linecap', 'round')
   await expect(shape).toHaveAttribute('transform', 'rotate(30 200 150)')
+  // The editor sets this on every new shape
+  await expect(shape).toHaveAttribute('style', 'pointer-events: inherit;')
 })
 
 test('a line keeps namespaced attributes and does not gain a fill', async ({ page }) => {
@@ -47,6 +49,24 @@ test('a line keeps namespaced attributes and does not gain a fill', async ({ pag
   expect(await shape.evaluate((element, namespace) => (
     element.getAttributeNS(namespace, 'connector')
   ), namespace)).toBe('svg_1 svg_2')
+})
+
+test('a line keeps the styling of a stylesheet rule for lines', async ({ page }) => {
+  await page.evaluate(() => {
+    const style = document.createElementNS('http://www.w3.org/2000/svg', 'style')
+    style.textContent = 'line { stroke: #00ff00; stroke-dasharray: 9 3; opacity: 0.5 } polyline { fill: #0000ff }'
+    document.getElementById('svgcontent').prepend(style)
+  })
+  const shape = page.locator('#svgcontent #shape')
+  await expect(shape).toHaveCSS('stroke', 'rgb(0, 255, 0)')
+  const dashes = await shape.evaluate((element) => getComputedStyle(element).strokeDasharray)
+  await addMidMarker(page)
+
+  await expect(page.locator('#svgcontent polyline#shape')).toHaveCount(1)
+  await expect(shape).toHaveCSS('stroke', 'rgb(0, 255, 0)')
+  await expect(shape).toHaveCSS('stroke-dasharray', dashes)
+  await expect(shape).toHaveCSS('opacity', '0.5')
+  await expect(shape).toHaveCSS('fill', 'none')
 })
 
 test('undo and redo a middle marker on a line', async ({ page }) => {

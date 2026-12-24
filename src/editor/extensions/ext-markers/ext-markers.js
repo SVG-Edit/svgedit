@@ -150,6 +150,14 @@ export default {
       return marker
     }
 
+    // What a stylesheet can set on a line but not on the polyline replacing it
+    const lineStyles = [
+      'clip-path', 'color', 'display', 'filter', 'marker-end', 'marker-start', 'mask',
+      'mix-blend-mode', 'opacity', 'paint-order', 'stroke', 'stroke-dasharray',
+      'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit',
+      'stroke-opacity', 'stroke-width', 'vector-effect', 'visibility'
+    ]
+
     /**
     * @param {Element} elem
     * @returns {SVGPolylineElement}
@@ -184,12 +192,18 @@ export default {
 
       const batchCmd = new BatchCommand()
       elem.insertAdjacentElement('afterend', pline)
-      if (getComputedStyle(pline).fill !== 'none') { pline.style.fill = 'none' }
       batchCmd.addSubCommand(new InsertElementCommand(pline))
       batchCmd.addSubCommand(new RemoveElementCommand(elem, elem.nextSibling, elem.parentNode))
+      const lineStyle = getComputedStyle(elem)
+      const styles = lineStyles.map(name => [name, lineStyle.getPropertyValue(name)])
       elem.remove()
       svgCanvas.clearSelection()
       pline.id = id
+      // A rule such as `line { stroke: red }` no longer applies
+      const plineStyle = getComputedStyle(pline)
+      for (const [name, value] of [...styles, ['fill', 'none']]) {
+        if (plineStyle.getPropertyValue(name) !== value) { pline.style.setProperty(name, value) }
+      }
       svgCanvas.addToSelection([pline])
       svgCanvas.addCommandToHistory(batchCmd)
       return pline
