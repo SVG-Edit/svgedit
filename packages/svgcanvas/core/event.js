@@ -14,6 +14,7 @@ import {
 import {
   transformPoint, hasMatrixTransform, getMatrix, snapToAngle, getTransformList, NEAR_ZERO
 } from './math.js'
+import { copySelectionStyle } from './selection.js'
 import { withStartTransform } from './recalculate.js'
 import * as draw from './draw.js'
 import * as pathModule from './path.js'
@@ -723,32 +724,8 @@ const mouseUpEvent = (evt) => {
         if (!selectedElements[1]) {
           // set our current stroke/fill properties to the element's
           const selected = selectedElements[0]
-          switch (selected.tagName) {
-            case 'g':
-            case 'use':
-            case 'image':
-            case 'foreignObject':
-              break
-            case 'text':
-              svgCanvas.setCurText('font_size', selected.getAttribute('font-size'))
-              svgCanvas.setCurText('font_family', selected.getAttribute('font-family'))
-            // fallthrough
-            default: {
-              const fill = selected.getAttribute('fill')
-              const stroke = selected.getAttribute('stroke')
-              const paintChanged = fill !== svgCanvas.getColor('fill') || stroke !== svgCanvas.getColor('stroke')
-              svgCanvas.setCurProperties('fill', fill)
-              svgCanvas.setCurProperties('fill_opacity', selected.getAttribute('fill-opacity'))
-              svgCanvas.setCurProperties('stroke', stroke)
-              svgCanvas.setCurProperties('stroke_opacity', selected.getAttribute('stroke-opacity'))
-              svgCanvas.setCurProperties('stroke_width', selected.getAttribute('stroke-width'))
-              svgCanvas.setCurProperties('stroke_dasharray', selected.getAttribute('stroke-dasharray'))
-              svgCanvas.setCurProperties('stroke_linejoin', selected.getAttribute('stroke-linejoin'))
-              svgCanvas.setCurProperties('stroke_linecap', selected.getAttribute('stroke-linecap'))
-              // Selection starts on pointer down, but the drawing style is copied on release.
-              if (paintChanged) svgCanvas.call('selectionPaintChanged', selected)
-            }
-          }
+          // Selection starts on pointer down, but the drawing style is copied on release.
+          if (copySelectionStyle(svgCanvas, selected)) svgCanvas.call('selectionPaintChanged', selected)
           svgCanvas.selectorManager.requestSelector(selected).showGrips(true)
         }
         // if it was being dragged/resized
