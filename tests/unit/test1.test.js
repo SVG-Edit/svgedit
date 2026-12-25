@@ -213,6 +213,16 @@ describe('Basic Module', function () {
       assert.equal(hasFoo, false, 'Did not include foo: xmlns')
     })
 
+    it('keeps whitespace between inline HTML elements when saving a foreignObject', function () {
+      svgCanvas.setSvgString(`<svg xmlns="${svgns}" width="100" height="100">
+        <foreignObject width="100" height="100">
+          <p xmlns="http://www.w3.org/1999/xhtml"><span>A</span> <span>B</span></p>
+        </foreignObject>
+      </svg>`)
+      const saved = new DOMParser().parseFromString(svgCanvas.getSvgString(), 'image/svg+xml')
+      assert.equal(saved.querySelector('p').textContent, 'A B')
+    })
+
     it('Test import math elements inside a foreignObject', function () {
       /* const set = */ svgCanvas.setSvgString(
         '<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg" xmlns:se="http://svg-edit.googlecode.com" xmlns:xlink="http://www.w3.org/1999/xlink">' +
