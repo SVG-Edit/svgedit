@@ -306,10 +306,12 @@ const createSvgToString = canvas => (elem, indent) => {
           if (attr.localName === 'd') {
             attrVal = canvas.pathActions.convertPath(elem, true, digits)
           }
-          // Rounding opacity like a coordinate can turn a visible shape transparent.
-          if (!isDataAttr && !opacityAttributes.has(attr.localName) && !isNaN(attrVal) && !isNaN(parseFloat(attrVal))) {
+          // Coordinate rounding can make a shape transparent or collapse adjacent gradient stops.
+          const preserveValue = isDataAttr || opacityAttributes.has(attr.localName) ||
+            (elem.localName === 'stop' && attr.localName === 'offset')
+          if (!preserveValue && !isNaN(attrVal) && !isNaN(parseFloat(attrVal))) {
             attrVal = shortFloat(attrVal, digits)
-          } else if (!isDataAttr && unitRe.test(attrVal)) {
+          } else if (!preserveValue && unitRe.test(attrVal)) {
             attrVal = shortFloat(attrVal, digits) + unit
           }
 
