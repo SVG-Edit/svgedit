@@ -377,6 +377,30 @@ const pasteAcrossDocuments = async (svgCanvas, clipboard, type, x, y) => {
     root && typeof root === 'object'
   ))
   const dependencyIndex = indexDependencies(dependencyRoots)
+  const allReachableRoots = collectReachableRoots(
+    elements,
+    dependencyIndex,
+    () => false
+  )
+  const reachableRootIds = new Set()
+  allReachableRoots.forEach((root) => {
+    dependencyIndex.idsByRoot.get(root)?.forEach((id) => reachableRootIds.add(id))
+  })
+
+  const useTargetIds = new Set(clipboard.useTargetIds)
+  const destination = svgCanvas.getSvgContent()
+  const existing = getTargetElementsById(svgCanvas)
+  const matches = createEquivalenceChecker(svgCanvas, dependencyIndex, existing)
+  const conflicts = [...useTargetIds].filter((id) => (
+    reachableRootIds.has(id) &&
+    existing.has(id) &&
+    !matches(id)
+  )).sort()
+  const policy = await resolveUseConflicts(svgCanvas, conflicts)
+  if (policy === 'cancel' || destination !== svgCanvas.getSvgContent()) return
+
+  // A second paste can finish while the conflict dialog is waiting.
+  // Allocate IDs and resolve replacements against the current document.
   const targetElementsById = getTargetElementsById(svgCanvas)
   const allIncomingIds = new Set([
     ...getJsonNodesById(elements).keys(),
@@ -399,24 +423,6 @@ const pasteAcrossDocuments = async (svgCanvas, clipboard, type, x, y) => {
     dependencyIndex,
     targetElementsById
   )
-  const allReachableRoots = collectReachableRoots(
-    elements,
-    dependencyIndex,
-    () => false
-  )
-  const reachableRootIds = new Set()
-  allReachableRoots.forEach((root) => {
-    dependencyIndex.idsByRoot.get(root)?.forEach((id) => reachableRootIds.add(id))
-  })
-
-  const useTargetIds = new Set(clipboard.useTargetIds)
-  const conflicts = [...useTargetIds].filter((id) => (
-    reachableRootIds.has(id) &&
-    targetElementsById.has(id) &&
-    !isEquivalent(id)
-  )).sort()
-  const policy = await resolveUseConflicts(svgCanvas, conflicts)
-  if (policy === 'cancel') return
   const target = pasteTarget(type, x, y)
 
   const conflictIds = new Set(conflicts)

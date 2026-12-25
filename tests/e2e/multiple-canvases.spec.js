@@ -463,3 +463,31 @@ test('an offset paste moves the pattern in the destination drawing only', async 
   })
   expect(result).toEqual([3, 2, 3, true])
 })
+
+test('flip, resize and path editing follow the drawing even with identical IDs', async ({ page }) => {
+  const state = await page.evaluate(() => {
+    const a = window.makeCanvas('a', [160, 100])
+    const b = window.makeCanvas('b', [160, 100])
+    const add = (canvas, w) => canvas.addSVGElementsFromJson({ element: 'rect', attr: { id: 'tile', width: w, height: 10 } })
+    const red = add(a, 20)
+    const blue = add(b, 15)
+    b.selectOnly([blue], true)
+    a.selectOnly([red], true)
+    a.setSelectedElementSize(50, 25)
+    const sizes = [red.getAttribute('width'), blue.getAttribute('width')]
+    const triangle = (owner, length) => owner.addSVGElementsFromJson({ element: 'path', attr: { id: 'shared', d: `M0 0L${length} 0L0 20Z` } })
+    const first = triangle(a, 30)
+    const second = triangle(b, 10)
+    b.selectOnly([second], true)
+    a.selectOnly([first], true)
+    const before = second.getAttribute('d')
+    const other = b.getPath_(second)
+    const path = a.getPath_(first)
+    a.flipSelectedElements(-1, 1)
+    const flipped = first.getAttribute('d') !== 'M0 0L30 0L0 20Z' || !!first.getAttribute('transform')
+    a.cutSelectedElements()
+    return [sizes, flipped, second.getAttribute('d') === before, path !== other,
+      b.getPath_(second) === other, a.getPath_(first) !== path, b.undoMgr.getUndoStackSize()]
+  })
+  expect(state).toEqual([['50', '15'], true, true, true, true, true, 0])
+})

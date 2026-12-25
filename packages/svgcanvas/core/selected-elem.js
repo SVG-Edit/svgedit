@@ -8,7 +8,6 @@
 
 import { NS } from './namespaces.js'
 import * as hstry from './history.js'
-import * as pathModule from './path.js'
 import { warn, error } from '../common/logger.js'
 import {
   getStrokedBBoxDefaultVisible,
@@ -66,8 +65,8 @@ export const init = canvas => {
   svgCanvas.cycleElement = cycleElement // Select the next/previous element within the current layer.
   canvas.deleteSelectedElements = () => deleteSelectedElements(canvas) // Removes all selected elements from the DOM and adds the change to the history
   svgCanvas.getElementSize = getElementSize // Gets the width and height of an element, without its stroke
-  svgCanvas.setSelectedElementSize = setSelectedElementSize // Sets the width and height of the selected element
-  svgCanvas.flipSelectedElements = flipSelectedElements // Flips selected elements horizontally or vertically
+  canvas.setSelectedElementSize = setSelectedElementSize.bind(null, canvas) // Sets the width and height of the selected element
+  canvas.flipSelectedElements = flipSelectedElements.bind(null, canvas) // Flips selected elements horizontally or vertically
 }
 
 /**
@@ -732,7 +731,7 @@ const deleteSelectedElements = (svgCanvas) => {
       // this will unselect the element and remove the selectedOutline
       svgCanvas.gettingSelectorManager().releaseSelector(t)
       // Remove the path if present.
-      pathModule.removePath_(t.id)
+      svgCanvas.removePath_(t.id)
       // Get the parent if it's a single-child anchor
       if (parent.tagName === 'a' && parent.childNodes.length === 1) {
         t = parent
@@ -757,12 +756,13 @@ const deleteSelectedElements = (svgCanvas) => {
 /**
  * Flips selected elements horizontally or vertically by transforming actual coordinates.
  * @function module:selected-elem.SvgCanvas#flipSelectedElements
+ * @param {module:svgcanvas.SvgCanvas} svgCanvas - Owner of the selection
  * @param {number} scaleX - Scale factor for X axis (-1 for horizontal flip, 1 for no flip)
  * @param {number} scaleY - Scale factor for Y axis (1 for no flip, -1 for vertical flip)
  * @fires module:selected-elem.SvgCanvas#event:changed
  * @returns {void}
  */
-const flipSelectedElements = (scaleX, scaleY) => {
+const flipSelectedElements = (svgCanvas, scaleX, scaleY) => {
   const selectedElements = svgCanvas.getSelectedElements()
   const batchCmd = new BatchCommand('Flip Elements')
   const svgRoot = svgCanvas.getSvgRoot()
@@ -798,7 +798,7 @@ const flipSelectedElements = (scaleX, scaleY) => {
     const cmd = withStartTransform(
       svgCanvas,
       existingTransform,
-      () => recalculateDimensions(selected)
+      () => svgCanvas.recalculateDimensions(selected)
     )
 
     if (cmd) {
@@ -844,12 +844,13 @@ const getElementSize = elem => {
  * keep their `x` and `y`, as when setting one side. The flat side of a straight
  * path can't be changed.
  * @function module:selected-elem.SvgCanvas#setSelectedElementSize
+ * @param {module:svgcanvas.SvgCanvas} svgCanvas - Owner of the selection
  * @param {Float} width
  * @param {Float} height
  * @fires module:selected-elem.SvgCanvas#event:changed
  * @returns {boolean} Whether the size changed
  */
-const setSelectedElementSize = (width, height) => {
+const setSelectedElementSize = (svgCanvas, width, height) => {
   const [selected] = svgCanvas.getSelectedElements()
   const size = selected && getElementSize(selected)
   const isValid = (value, old) => value > 0 || value === old
@@ -876,7 +877,7 @@ const setSelectedElementSize = (width, height) => {
     scale.setScale(scaleX, scaleY)
     origin.setTranslate(-x, -y)
     for (const transform of [back, scale, origin]) tlist.appendItem(transform)
-    const cmd = withStartTransform(svgCanvas, existingTransform, () => recalculateDimensions(selected))
+    const cmd = withStartTransform(svgCanvas, existingTransform, () => svgCanvas.recalculateDimensions(selected))
     batchCmd.addSubCommand(cmd || new ChangeElementCommand(selected, { transform: existingTransform }))
   }
 
