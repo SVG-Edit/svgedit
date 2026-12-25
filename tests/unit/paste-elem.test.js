@@ -282,6 +282,18 @@ describe('paste-elem', () => {
     expect(svgCanvas.getSvgContent().querySelector(`#${importedId} rect`).getAttribute('fill')).toBe('#f00')
   })
 
+  it('leaves the drawing and history alone if the paste position fails', async () => {
+    prepareUseConflict()
+    svgCanvas.bind('resolveClipboardConflicts', () => 'replace-existing')
+    const before = svgCanvas.getSvgContent().innerHTML
+    const size = svgCanvas.undoMgr.getUndoStackSize()
+
+    await expect(svgCanvas.pasteElements(() => { throw new Error('no position') })).rejects.toThrow('no position')
+
+    expect(svgCanvas.getSvgContent().innerHTML).toBe(before)
+    expect(svgCanvas.undoMgr.getUndoStackSize()).toBe(size)
+  })
+
   it('can replace a direct use target as one undoable paste', async () => {
     prepareUseConflict()
     svgCanvas.bind('resolveClipboardConflicts', () => 'replace-existing')

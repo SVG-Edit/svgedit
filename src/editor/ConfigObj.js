@@ -344,6 +344,7 @@ export default class ConfigObj {
     * @returns {void}
   */
   loadContentAndPrefs () {
+    if (this.editor.siteStorageDenied) return
     if (!this.curConfig.forceStorage &&
       (this.curConfig.noStorageOnLoad ||
           !(/(?:^|;\s*)svgeditstore=(?:prefsAndContent|prefsOnly)/).test(document.cookie)

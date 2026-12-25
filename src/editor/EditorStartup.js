@@ -60,8 +60,17 @@ class EditorStartup {
   * @returns {void}
   */
   async init () {
-    if ('localStorage' in window) {
-      this.storage = window.localStorage
+    try {
+      if ('localStorage' in window) {
+        const storage = window.localStorage
+        // Some browsers expose the object but deny reads.
+        storage.getItem('svg-edit-lang')
+        this.storage = storage
+      }
+    } catch (error) {
+      if (error.name !== 'SecurityError') throw error
+      // A browser can expose localStorage while denying access to the site.
+      this.siteStorageDenied = true
     }
     this.configObj.load()
     const { i18next } = await putLocale(this.configObj.pref('lang'), this.goodLangs)

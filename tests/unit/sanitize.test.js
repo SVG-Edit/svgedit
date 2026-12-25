@@ -350,9 +350,13 @@ describe('sanitize', function () {
 
   it('sanitizeSvg() keeps how shapes and text are drawn', function () {
     const kept = {
-      circle: { 'marker-start': 'url(#dot)' },
-      ellipse: { 'marker-mid': 'url(#dot)' },
-      rect: { 'marker-end': 'url(#dot)', 'paint-order': 'stroke', 'shape-rendering': 'crispEdges', visibility: 'hidden' },
+      circle: { 'marker-start': 'url(#dot)', pathLength: '100' },
+      ellipse: { 'marker-mid': 'url(#dot)', pathLength: '100' },
+      line: { pathLength: '100' },
+      path: { pathLength: '100' },
+      polygon: { pathLength: '100' },
+      polyline: { pathLength: '100' },
+      rect: { 'marker-end': 'url(#dot)', pathLength: '100', 'paint-order': 'stroke', 'shape-rendering': 'crispEdges', visibility: 'hidden' },
       image: { visibility: 'hidden' },
       foreignObject: { visibility: 'hidden' },
       use: { 'marker-mid': 'url(#dot)', 'paint-order': 'stroke', visibility: 'hidden' },

@@ -203,6 +203,20 @@ const movePatterns = (selected, matrix, initial, batchCmd) => {
   }
 }
 
+// Dashes start at a fixed point of these outlines and run clockwise. New
+// attributes cannot mirror them, unlike those of a path.
+const hasFixedDashes = elem => ['circle', 'ellipse', 'rect'].includes(elem.tagName) &&
+  !['', 'none'].includes(getComputedStyle(elem).strokeDasharray ?? '')
+
+const getMirror = (svgroot, { x, y, width, height }, mirrorX, mirrorY) => {
+  const cx = x + width / 2
+  const cy = y + height / 2
+  return svgroot.createSVGMatrix()
+    .translate(cx, cy)
+    .scaleNonUniform(mirrorX ? -1 : 1, mirrorY ? -1 : 1)
+    .translate(-cx, -cy)
+}
+
 const bakeTransformsIntoAttributes = (selected, changes, tlist, svgroot, initial, batchCmd) => {
   if (!tlist?.numberOfItems) return false
 
@@ -230,6 +244,11 @@ const bakeTransformsIntoAttributes = (selected, changes, tlist, svgroot, initial
   }
 
   const oldBox = getBBox(selected)
+  // Mirror in place, so that the position and size stay those that are shown
+  const [mirrorX, mirrorY] = [bakeMatrix.a < 0, bakeMatrix.d < 0]
+  const box = (mirrorX || mirrorY) && hasFixedDashes(selected) && oldBox
+  if (box) bakeMatrix = matrixMultiply(bakeMatrix, getMirror(svgroot, box, mirrorX, mirrorY))
+
   remapElement(selected, changes, bakeMatrix)
   tlist.clear()
 
@@ -246,6 +265,9 @@ const bakeTransformsIntoAttributes = (selected, changes, tlist, svgroot, initial
 
   if (rotationTransform) {
     tlist.appendItem(rotationTransform)
+  }
+  if (box) {
+    appendMatrixTransform(tlist, svgroot, getMirror(svgroot, getBBox(selected), mirrorX, mirrorY))
   }
 
   return true

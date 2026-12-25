@@ -148,30 +148,29 @@ const insertVisibleElements = (elements, batchCmd) => {
   return pasted
 }
 
+// Resolve the centre after any conflict dialog, but before changing the drawing.
+const pasteTarget = (type, x, y) => {
+  if (typeof type === 'function') {
+    const point = type()
+    return { x: point.x, y: point.y }
+  }
+  return type === 'point' ? { x, y } : type
+}
+
 /**
  * Positions pasted elements, records history, and announces the change.
  * @param {Element[]} pasted
  * @param {module:history.BatchCommand} batchCmd
- * @param {'in_place'|'point'|void} type
- * @param {Integer|void} x
- * @param {Integer|void} y
+ * @param {'in_place'|module:math.XYObject|void} target
  * @returns {void}
  */
-const finishPaste = (pasted, batchCmd, type, x, y) => {
+const finishPaste = (pasted, batchCmd, target) => {
   if (!pasted.length) return
   svgCanvas.selectOnly(pasted)
 
-  if (type !== 'in_place') {
-    let ctrX
-    let ctrY
-
-    if (!type) {
-      ctrX = svgCanvas.getLastClickPoint('x')
-      ctrY = svgCanvas.getLastClickPoint('y')
-    } else if (type === 'point') {
-      ctrX = x
-      ctrY = y
-    }
+  if (target !== 'in_place') {
+    const ctrX = target ? target.x : svgCanvas.getLastClickPoint('x')
+    const ctrY = target ? target.y : svgCanvas.getLastClickPoint('y')
 
     const bbox = getStrokedBBoxDefaultVisible(pasted)
     if (bbox && Number.isFinite(ctrX) && Number.isFinite(ctrY)) {
@@ -191,12 +190,13 @@ const finishPaste = (pasted, batchCmd, type, x, y) => {
 /**
  * Preserves the established same-document and legacy clipboard behavior.
  * @param {module:svgcanvas.SVGAsJSON[]} clipboardElements
- * @param {'in_place'|'point'|void} type
+ * @param {'in_place'|'point'|function():module:math.XYObject|void} type
  * @param {Integer|void} x
  * @param {Integer|void} y
  * @returns {void}
  */
 const pasteInSameDocument = (clipboardElements, type, x, y) => {
+  const target = pasteTarget(type, x, y)
   let elements = clipboardElements
   const batchCmd = new BatchCommand('Paste elements')
   /** @type {module:svgcanvas.ChangedIDs} */
@@ -241,7 +241,7 @@ const pasteInSameDocument = (clipboardElements, type, x, y) => {
 
   const pasted = insertVisibleElements(elements, batchCmd)
   svgCanvas.setUseData(svgCanvas.getSvgContent())
-  finishPaste(pasted, batchCmd, type, x, y)
+  finishPaste(pasted, batchCmd, target)
 }
 
 /**
@@ -368,7 +368,7 @@ const resolveUseConflicts = async (conflicts) => {
 /**
  * Pastes elements and the minimal dependency closure into another document.
  * @param {{elements: module:svgcanvas.SVGAsJSON[], dependencies: module:svgcanvas.SVGAsJSON[], useTargetIds: string[]}} clipboard
- * @param {'in_place'|'point'|void} type
+ * @param {'in_place'|'point'|function():module:math.XYObject|void} type
  * @param {Integer|void} x
  * @param {Integer|void} y
  * @returns {Promise<void>}
@@ -418,6 +418,7 @@ const pasteAcrossDocuments = async (clipboard, type, x, y) => {
   )).sort()
   const policy = await resolveUseConflicts(conflicts)
   if (policy === 'cancel') return
+  const target = pasteTarget(type, x, y)
 
   const conflictIds = new Set(conflicts)
   const getDependencyAction = (id) => {
@@ -533,13 +534,13 @@ const pasteAcrossDocuments = async (clipboard, type, x, y) => {
 
   const pasted = insertVisibleElements(elements, batchCmd)
   svgCanvas.setUseData(svgCanvas.getSvgContent())
-  finishPaste(pasted, batchCmd, type, x, y)
+  finishPaste(pasted, batchCmd, target)
 }
 
 /**
  * Pastes clipboard elements and, across documents, their required defs.
  * @function module:svgcanvas.SvgCanvas#pasteElements
- * @param {'in_place'|'point'|void} type
+ * @param {'in_place'|'point'|function():module:math.XYObject|void} type
  * @param {Integer|void} x Expected if type is "point"
  * @param {Integer|void} y Expected if type is "point"
  * @fires module:svgcanvas.SvgCanvas#event:changed
@@ -547,7 +548,7 @@ const pasteAcrossDocuments = async (clipboard, type, x, y) => {
  * @returns {Promise<void>}
  */
 export const pasteElementsMethod = async (type, x, y) => {
-  const rawClipboard = sessionStorage.getItem(svgCanvas.getClipboardID())
+  const rawClipboard = svgCanvas.getClipboardData()
   let parsed
   try {
     parsed = JSON.parse(rawClipboard)

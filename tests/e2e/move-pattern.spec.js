@@ -98,6 +98,19 @@ test.describe('move a shape with a pattern', () => {
     expect(changedPixels(await picture(page), mirrored)).toBe(0)
   })
 
+  test('flips the pattern of a shape with a dashed outline', async ({ page }) => {
+    const shape = '<rect id="shape" x="60" y="60" width="100" height="70" fill="url(#dots)" stroke="#000" stroke-width="6" stroke-dasharray="40 25 10 15"/>'
+    await open(page, shape)
+    const before = await picture(page)
+    const mirrored = await picture(page, drawing(`<g transform="matrix(-1 0 0 1 220 0)">${shape}</g>`))
+    expect(changedPixels(before, mirrored)).toBeGreaterThan(500)
+    await page.locator('#shape').click()
+    await page.locator('#tool_flip_h').click()
+    expect(changedPixels(await picture(page), mirrored)).toBeLessThan(30)
+    await page.locator('#tool_undo').click()
+    expect(changedPixels(await picture(page), before)).toBe(0)
+  })
+
   const rect = (id, x) => `<rect id="${id}" class="a" x="${x}" y="60" width="100" height="70"/>`
   for (const [name, start] of Object.entries({
     'a group': '<g fill="url(#turned)">',

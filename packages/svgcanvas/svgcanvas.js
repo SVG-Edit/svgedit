@@ -109,6 +109,15 @@ const THRESHOLD_DIST = 0.8
 const STEP_COUNT = 10
 const CLIPBOARD_ID = 'svgedit_clipboard'
 
+const tryClipboardStorage = (operation) => {
+  try {
+    return operation()
+  } catch (error) {
+    if (error.name !== 'SecurityError' && error.name !== 'QuotaExceededError') throw error
+    return undefined
+  }
+}
+
 /**
  * The main SvgCanvas class that manages all SVG-related functions.
  * @memberof module:svgcanvas
@@ -305,19 +314,24 @@ class SvgCanvas {
       if (!ev.newValue) return // This is a call from removeItem.
       if (ev.key === `${CLIPBOARD_ID}_startup`) {
         // Another tab asked for our sessionStorage.
-        localStorage.removeItem(`${CLIPBOARD_ID}_startup`)
+        tryClipboardStorage(() => localStorage.removeItem(`${CLIPBOARD_ID}_startup`))
         this.flashStorage()
       } else if (ev.key === CLIPBOARD_ID) {
         // Another tab sent data.
-        sessionStorage.setItem(CLIPBOARD_ID, ev.newValue)
+        this.setClipboardData(ev.newValue)
         this.call('clipboardChanged')
       }
     }
 
-    // Listen for changes to localStorage.
-    window.addEventListener('storage', storageChange, false)
-    // Ask other tabs for sessionStorage (this is ONLY to trigger event).
-    localStorage.setItem(`${CLIPBOARD_ID}_startup`, Math.random())
+    this.syncClipboard = tryClipboardStorage(() => {
+      sessionStorage.getItem(CLIPBOARD_ID)
+      // Ask other tabs for their session clipboard through a storage event.
+      localStorage.setItem(`${CLIPBOARD_ID}_startup`, Math.random())
+      return true
+    })
+    if (this.syncClipboard) {
+      window.addEventListener('storage', storageChange, false)
+    }
 
     pasteInit(this)
 
@@ -801,13 +815,25 @@ class SvgCanvas {
     return CLIPBOARD_ID
   }
 
+  getClipboardData () {
+    return this.clipboardInMemory ?? tryClipboardStorage(() => sessionStorage.getItem(CLIPBOARD_ID)) ?? null
+  }
+
+  setClipboardData (data) {
+    const stored = tryClipboardStorage(() => {
+      sessionStorage.setItem(CLIPBOARD_ID, data)
+      return true
+    })
+    this.clipboardInMemory = stored ? undefined : data
+  }
+
   /**
    * Reports whether this tab has clipboard data that can be pasted.
    * @returns {boolean} Whether the clipboard contains at least one element.
    */
   hasClipboardData () {
     try {
-      const data = JSON.parse(sessionStorage.getItem(CLIPBOARD_ID))
+      const data = JSON.parse(this.getClipboardData())
       return hasClipboardElements(data)
     } catch {
       return false
@@ -991,13 +1017,14 @@ class SvgCanvas {
    * @returns {void}
    */
   flashStorage () {
-    if (!this.hasClipboardData()) return
+    if (!this.syncClipboard || this.clipboardInMemory !== undefined || !this.hasClipboardData()) return
 
-    const data = sessionStorage.getItem(CLIPBOARD_ID)
-    localStorage.setItem(CLIPBOARD_ID, data)
-    setTimeout(() => {
-      localStorage.removeItem(CLIPBOARD_ID)
-    }, 1)
+    tryClipboardStorage(() => {
+      localStorage.setItem(CLIPBOARD_ID, this.getClipboardData())
+      setTimeout(() => {
+        tryClipboardStorage(() => localStorage.removeItem(CLIPBOARD_ID))
+      }, 1)
+    })
   }
 
   /**
@@ -1109,6 +1136,20 @@ class SvgCanvas {
    */
   getDocumentTitle () {
     return this.getTitle(this.svgContent)
+  }
+
+  /**
+   * @function module:svgcanvas.SvgCanvas#getPageOrigin
+   * @returns {module:math.XYObject} Top left corner of the page, in the drawing's own coordinates
+   */
+  getPageOrigin () {
+    // Keep decimal coordinates intact and ignore the entire box if it is malformed.
+    const box = this.svgContent.getAttribute('viewBox') || ''
+    const values = box.trim().split(/\s*,\s*|\s+/).map(n => /^[+\d.e-]+$/i.test(n) ? Number(n) : NaN)
+    const [x, y, width, height] = values
+    return values.length === 4 && values.every(Number.isFinite) && width > 0 && height > 0
+      ? { x, y }
+      : { x: 0, y: 0 }
   }
 
   getOffset () {
