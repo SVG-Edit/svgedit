@@ -1,6 +1,7 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
+- Fix: show the translated heading and missing warning descriptions in the image export notice.
 - Fix: keep icons on the page when their viewBox starts away from 0,0.
 - Fix: drawing still works after undoing a new layer with the Layers panel open.
 - Fix: preserve the current drawing when loading an SVG URL returns an HTTP error.

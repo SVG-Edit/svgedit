@@ -30,6 +30,13 @@ import { getParentsUntil } from '@svgedit/svgcanvas/common/util.js'
 
 const { $id, $click, decode64 } = SvgCanvas
 
+const exportWarningKeys = new Map([
+  ['feGaussianBlur', 'notification.exportNoBlur'],
+  ['foreignObject', 'notification.exportNoforeignObject'],
+  ['[stroke-dasharray]', 'notification.exportNoDashArray'],
+  ['text', 'notification.exportNoText']
+])
+
 /**
  *
  */
@@ -513,14 +520,14 @@ class Editor extends EditorStartup {
         type: data.type
       })
 
-      // Check if there are issues
-      if (issues.length) {
+      // The canvas can report an issue code without a localized description.
+      const warnings = issues.map((description, index) => {
+        const key = exportWarningKeys.get(data.issueCodes?.[index])
+        return description || (key && this.i18next.t(key))
+      }).filter(Boolean)
+      if (warnings.length) {
         const pre = '\n \u2022 '
-        note +=
-          '\n\n' +
-          this.i18next.t('notification..noteTheseIssues') +
-          pre +
-          issues.join(pre)
+        note += '\n\n' + this.i18next.t('notification.noteTheseIssues') + pre + warnings.join(pre)
       }
       // Note that this will also prevent the notice even though new issues may appear later.
       // May want to find a way to deal with that without annoying the user

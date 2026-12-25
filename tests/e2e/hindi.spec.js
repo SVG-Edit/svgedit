@@ -46,3 +46,15 @@ test('shows the export format and quality prompts in Hindi', async ({ page }) =>
   await expect(page.locator('#export_select')).toHaveText('निर्यात के लिए छवि का फ़ॉर्मैट चुनें:')
   await expect(page.locator('#se-quality #label')).toHaveText('गुणवत्ता:')
 })
+
+test('includes Hindi warnings in the PNG save notice', async ({ page }) => {
+  await page.evaluate(async () => {
+    const canvas = window.svgEditor.svgCanvas
+    canvas.setSvgString('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="60"><path d="M0 20H70" stroke="red" stroke-dasharray="4 2"/></svg>')
+    const { bloburl } = await canvas.rasterExport('PNG', 1)
+    URL.revokeObjectURL(bloburl)
+  })
+  const notice = page.locator('se-elix-alert-dialog')
+  await expect(notice).toContainText('छवि को PNG फ़ाइल के रूप में')
+  await expect(notice).toContainText('इन समस्याओं पर भी ध्यान दें: • डैश वाली रेखाएँ बिना अंतराल के दिख सकती हैं।')
+})
