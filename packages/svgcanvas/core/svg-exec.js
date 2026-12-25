@@ -1205,7 +1205,8 @@ const renameIdsInStyleSheet = (css, newIds) => {
  * @returns {void}
  */
 const createUniquifyElems = canvas => g => {
-  const ids = {}
+  const ids = Object.create(null)
+  const ariaRefs = []
   // TODO: Handle markers and connectors. These are not yet re-identified properly
   // as their referring elements do not get remapped.
   //
@@ -1255,6 +1256,11 @@ const createUniquifyElems = canvas => g => {
         }
       })
 
+      for (const name of ['aria-labelledby', 'aria-describedby']) {
+        const attr = n.getAttributeNode(name)
+        if (attr) ariaRefs.push(attr)
+      }
+
       // check xlink:href now
       const href = canvas.getHref(n)
       // TODO: what if an <image> or <a> element refers to an element internally?
@@ -1272,7 +1278,7 @@ const createUniquifyElems = canvas => g => {
   })
 
   // in ids, we now have a map of ids, elements and attributes, let's re-identify
-  const newIds = {}
+  const newIds = Object.create(null)
   for (const oldid in ids) {
     if (!oldid) {
       continue
@@ -1301,6 +1307,11 @@ const createUniquifyElems = canvas => g => {
         canvas.setHref(hreffer, '#' + newid)
       }
     }
+  }
+
+  // ARIA references are lists of IDs. Replace each token once, after all IDs are known.
+  for (const attr of ariaRefs) {
+    attr.value = attr.value.replace(/\S+/g, id => newIds[id] ?? id)
   }
 
   for (const style of g.getElementsByTagName('style')) {
