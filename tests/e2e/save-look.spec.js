@@ -34,6 +34,8 @@ for (const [name, content] of Object.entries({
   'without an outline in a symbol with an outlined use': `<defs><symbol id="art">${plain}</symbol></defs><use href="#art" stroke="blue" stroke-width="12"/>`,
   'with default values in a group with other ones': `<g stroke-width="12" stroke-dasharray="20" stroke-linecap="round"
     stroke-linejoin="round" stroke-opacity="0.3" fill-opacity="0.3">${defaults}</g>`,
+  'in an alpha mask': `<defs><mask id="alpha" style="mask-type:alpha"><circle cx="105" cy="90" r="25" fill="black"/></mask></defs>
+    <g mask="url(#alpha)">${plain}</g>`,
   'with an ry of 0': '<rect id="shape" x="60" y="60" width="90" height="60" rx="20" ry="0"/>',
   'with an rx of 0': '<rect id="shape" x="60" y="60" width="90" height="60" rx="0" ry="20"/>',
   'with an ry of 0 and an rx from a style sheet': '<style>.round { rx: 20px }</style><rect id="shape" class="round" x="60" y="60" width="90" height="60" ry="0"/>'

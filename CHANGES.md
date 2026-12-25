@@ -2,6 +2,7 @@
 
 ## Unreleased
 - Fix: undo the color and opacity together after using the fill or stroke picker.
+- Fix: opening a drawing keeps alpha masks (`mask-type`), which Figma uses in its SVG exports.
 - Fix: keep icons on the page when their viewBox starts away from 0,0.
 - Fix: show the translated heading and missing warning descriptions in the image export notice.
 - Fix: drawing still works after undoing a new layer with the Layers panel open.
