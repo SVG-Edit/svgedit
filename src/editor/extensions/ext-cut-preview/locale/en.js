@@ -1,0 +1,20 @@
+export default {
+  name: 'Check for cutting',
+  layers: 'Layers to cut',
+  size: 'Page at 96 px/in',
+  scale: 'Width of this page in mm',
+  unknown: 'Set a reference width to check the scale.',
+  width: 'Page width',
+  close: 'Back to drawing',
+  all: 'Show entire drawing',
+  empty: 'Choose a visible layer with supported shapes.',
+  checks: 'Check open ends, repeated straight segments and invalid paint values. Review curves and the machine scale separately.',
+  open: 'Open contour',
+  duplicate: 'Repeated straight segment',
+  invalid: 'Invalid geometry or paint value',
+  effects: 'Preview omits clipping, masks and filters',
+  unsupported: 'Convert to paths or review separately',
+  none: 'No warnings for the checked contours.',
+  preview: 'Cut outlines',
+  count: 'Shapes'
+}

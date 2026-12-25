@@ -263,6 +263,24 @@ describe('Basic Module', function () {
       assert.deepEqual(offsets, ['0.25', '75%'])
     })
 
+    it('rounds coordinates, but keeps fractions of a bounding box when saving', function () {
+      svgCanvas.setSvgString(`<svg xmlns="${svgns}" width="100" height="100">
+        <defs>
+          <linearGradient id="gradient" x1="0.1234567" x2="0.125"><stop/></linearGradient>
+          <pattern id="tiles" width="0.125" height="0.0625"><circle id="dot" r="1.125"/></pattern>
+          <pattern id="pixels" patternUnits="userSpaceOnUse" width="10.125" height="10"><rect width="5" height="5"/></pattern>
+          <clipPath id="clip"><circle id="hole" r="4.375"/></clipPath>
+        </defs>
+        <rect id="shape" x="4.756" width="90" height="100" fill="url(#gradient)" stroke="url(#tiles)"/>
+        <rect width="90" height="100" fill="url(#pixels)" clip-path="url(#clip)"/>
+      </svg>`)
+      const saved = new DOMParser().parseFromString(svgCanvas.getSvgString(), 'image/svg+xml')
+      const values = Object.entries({
+        gradient: 'x1', tiles: 'height', dot: 'r', pixels: 'width', hole: 'r', shape: 'x'
+      }).map(([id, attr]) => saved.getElementById(id).getAttribute(attr))
+      assert.deepEqual(values, ['0.123457', '0.0625', '1.13', '10.13', '4.38', '4.76'])
+    })
+
     it('Test importing SVG into existing drawing', function () {
       /* const doc = */ svgCanvas.setSvgString(
         '<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">' +

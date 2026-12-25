@@ -14,6 +14,29 @@ To configure which extensions load at startup, call
 creates the editor. See [Setting options programmatically]{@tutorial ConfigOptions}
 for the initialization order.
 
+## Check a drawing before cutting
+
+Open `index.html?extensions=ext-cut-preview` and choose **SVG-Edit → Check for cutting**.
+Select the visible layers you plan to cut. Each warning names the layer and object.
+Click an open contour to see the gap between its endpoints. Click a repeated
+segment to see where a cutter might travel twice. **Show entire drawing**
+returns to the page overview. Close the dialog to edit the drawing and reopen
+it to check your changes.
+
+The dimensions describe the page at 96 CSS pixels per inch. For a drawing with
+dynamic output, enter the intended page width in millimeters. This sets the
+preview scale for the current check. Verify the size in the software that drives
+the cutter.
+
+The preview traces paths, lines, polygons, polylines, rectangles, circles and
+ellipses. It compares the endpoints of straight segments in either direction
+after applying transforms, rounded to six decimal places in drawing units.
+Curves are checked for open ends. Partially overlapping lines and duplicate
+curves need manual inspection. The preview flags text, images and linked
+symbols for separate review and shows the underlying outlines of clipped or
+masked shapes. It also flags NaN and Infinity in opacity, stroke opacity and
+stroke width attributes.
+
 ## Serving extension assets
 
 A `userExtensions` entry tells the editor which JavaScript module to import.

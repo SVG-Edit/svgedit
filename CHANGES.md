@@ -2,7 +2,9 @@
 
 ## Unreleased
 - Fix: aligning a shape and its selection frame use the outline it takes from its group, and no outline when it has none.
+- Fix: renaming a shape keeps local `use` instances linked to it, including after undo and redo.
 - Fix: preserve spaces and line breaks in embedded HTML when opening and saving drawings.
+- Fix: keep the role, accessible name and description of SVG drawings and preserve `aria-hidden` on decorative icons.
 - Fix: undo the color and opacity together after using the fill or stroke picker.
 - Fix: opening a drawing keeps alpha masks (`mask-type`), which Figma uses in its SVG exports.
 - Fix: keep icons on the page when their viewBox starts away from 0,0.
@@ -12,6 +14,7 @@
 - Fix: preserve the current drawing when loading an SVG URL returns an HTTP error.
 - Fix: the eyedropper copies the paint a shape takes from its group or layer, and removes a stroke the source does not have.
 - Fix: saving a drawing keeps the positions of gradient stops even when coordinates are rounded.
+- Fix: saving a drawing keeps gradients, patterns, clip paths and masks that are measured in fractions of a shape.
 - Fix: saving a drawing preserves numeric-looking custom data attribute values.
 - Fix: opening and accepting the fill or stroke picker keeps the look of a gradient (#1227).
 - Fix: a clip path or mask moves together with its shape.

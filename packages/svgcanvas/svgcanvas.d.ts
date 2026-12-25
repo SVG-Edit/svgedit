@@ -169,6 +169,10 @@ export default class SvgCanvas {
     doNotUseExisting?: boolean,
     centerOnPage?: boolean
   ): Element | null
+  getSelectedElements(): Element[]
+  addToSelection(elements: ArrayLike<Element>, showGrips?: boolean): void
+  removeFromSelection(elements: Element[]): void
+  selectAllInCurrentLayer(): void
   clearSelection(noCall?: boolean): void
   selectOnly(elements: Element[], showGrips?: boolean): void
   getVisibleElements(parent?: Element): Element[]

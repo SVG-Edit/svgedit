@@ -14,9 +14,11 @@ import {
   cleanupElement,
   setHref,
   getHref,
+  getLocalHrefId,
   preventClickDefault,
   toXml,
   walkTree,
+  getElementDigits,
   getBBox as utilsGetBBox
 } from './utilities.js'
 import {
@@ -276,6 +278,7 @@ const createSvgToString = canvas => (elem, indent) => {
         return ''
       }
 
+      const elemDigits = getElementDigits(elem, digits)
       const mozAttrs = ['-moz-math-font-style', '_moz-math-font-style']
       // Do not iterate attributes in reverse order!
       for (let i = 0; i < attrs.length; i++) {
@@ -304,15 +307,15 @@ const createSvgToString = canvas => (elem, indent) => {
           }
           out.push(' ')
           if (attr.localName === 'd') {
-            attrVal = canvas.pathActions.convertPath(elem, true, digits)
+            attrVal = canvas.pathActions.convertPath(elem, true, elemDigits)
           }
           // Coordinate rounding can make a shape transparent or collapse adjacent gradient stops.
           const preserveValue = isDataAttr || opacityAttributes.has(attr.localName) ||
             (elem.localName === 'stop' && attr.localName === 'offset')
           if (!preserveValue && !isNaN(attrVal) && !isNaN(parseFloat(attrVal))) {
-            attrVal = shortFloat(attrVal, digits)
+            attrVal = shortFloat(attrVal, elemDigits)
           } else if (!preserveValue && unitRe.test(attrVal)) {
-            attrVal = shortFloat(attrVal, digits) + unit
+            attrVal = shortFloat(attrVal, elemDigits) + unit
           }
 
           // Embed images when saving
@@ -1206,7 +1209,8 @@ const renameIdsInStyleSheet = (css, newIds) => {
  * @returns {void}
  */
 const createUniquifyElems = canvas => g => {
-  const ids = {}
+  const ids = Object.create(null)
+  const ariaRefs = []
   // TODO: Handle markers and connectors. These are not yet re-identified properly
   // as their referring elements do not get remapped.
   //
@@ -1256,6 +1260,11 @@ const createUniquifyElems = canvas => g => {
         }
       })
 
+      for (const name of ['aria-labelledby', 'aria-describedby']) {
+        const attr = n.getAttributeNode(name)
+        if (attr) ariaRefs.push(attr)
+      }
+
       // check xlink:href now
       const href = canvas.getHref(n)
       // TODO: what if an <image> or <a> element refers to an element internally?
@@ -1273,7 +1282,7 @@ const createUniquifyElems = canvas => g => {
   })
 
   // in ids, we now have a map of ids, elements and attributes, let's re-identify
-  const newIds = {}
+  const newIds = Object.create(null)
   for (const oldid in ids) {
     if (!oldid) {
       continue
@@ -1304,6 +1313,11 @@ const createUniquifyElems = canvas => g => {
     }
   }
 
+  // ARIA references are lists of IDs. Replace each token once, after all IDs are known.
+  for (const attr of ariaRefs) {
+    attr.value = attr.value.replace(/\S+/g, id => newIds[id] ?? id)
+  }
+
   for (const style of g.getElementsByTagName('style')) {
     style.textContent = renameIdsInStyleSheet(style.textContent, newIds)
   }
@@ -1329,7 +1343,8 @@ const createSetUseData = canvas => parent => {
     if (!href || !href.startsWith('#')) {
       return
     }
-    const id = href.substr(1)
+    // Keep the existing raw lookup for browser-dependent references.
+    const id = getLocalHrefId(href) ?? href.slice(1)
     const refElem = canvas.getElement(id)
     if (!refElem) {
       return

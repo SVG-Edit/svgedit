@@ -292,6 +292,21 @@ describe('sanitize', function () {
     assert.ok(svg.querySelector('rect'))
   })
 
+  it('sanitizeSvg() preserves the accessible name and description of an SVG', function () {
+    const root = createSvgElement('svg')
+    root.setAttribute('role', 'img')
+    root.setAttribute('aria-labelledby', 'chart-title period')
+    root.setAttribute('aria-describedby', 'summary')
+    root.setAttribute('aria-unknown', 'ignored')
+    svg.append(root)
+
+    sanitize.sanitizeSvg(root)
+    assert.equal(root.getAttribute('role'), 'img')
+    assert.equal(root.getAttribute('aria-labelledby'), 'chart-title period')
+    assert.equal(root.getAttribute('aria-describedby'), 'summary')
+    assert.equal(root.hasAttribute('aria-unknown'), false)
+  })
+
   it('sanitizeSvg() keeps how the root of a file is painted', function () {
     // As in icon sets such as Feather, whose shapes have no attributes of their own
     const attributes = {
