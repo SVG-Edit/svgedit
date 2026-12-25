@@ -54,6 +54,49 @@ describe('selected-elem', () => {
     localStorage.clear()
   })
 
+  it('only relinks effective local use references and restores an absent href on undo', () => {
+    const shape = svgCanvas.addSVGElementsFromJson({ element: 'rect', attr: { id: 'original', width: 40, height: 40 } })
+    const use = (href, legacy) => {
+      const el = document.createElementNS(NS.SVG, 'use')
+      if (href !== null) el.setAttribute('href', href)
+      if (legacy) el.setAttributeNS(NS.XLINK, 'xlink:href', legacy)
+      shape.after(el)
+      return el
+    }
+    const legacy = use(null, '#original')
+    const modern = use('#other', '#original')
+    const external = use('drawing.svg#original')
+    svgCanvas.changeSelectedAttribute('id', 'renamed', [shape])
+
+    expect(svgCanvas.getHref(legacy)).toBe('#renamed')
+    expect(svgCanvas.getDataStorage().get(legacy, 'ref')).toBe(shape)
+    expect(modern.getAttribute('href')).toBe('#other')
+    expect(modern.getAttributeNS(NS.XLINK, 'href')).toBe('#original')
+    expect(svgCanvas.getHref(external)).toBe('drawing.svg#original')
+    svgCanvas.undoMgr.undo()
+    expect(legacy.hasAttribute('href')).toBe(false)
+    expect(legacy.getAttributeNS(NS.XLINK, 'href')).toBe('#original')
+    svgCanvas.undoMgr.redo()
+    expect(svgCanvas.getHref(legacy)).toBe('#renamed')
+  })
+
+  it('does not redirect ambiguous references or record a no-undo rename', () => {
+    const shape = svgCanvas.addSVGElementsFromJson({ element: 'rect', attr: { id: 'original', width: 40, height: 40 } })
+    const duplicate = shape.cloneNode()
+    const instance = document.createElementNS(NS.SVG, 'use')
+    instance.setAttribute('href', '#original')
+    shape.after(duplicate, instance)
+    const before = svgCanvas.undoMgr.getUndoStackSize()
+
+    svgCanvas.changeSelectedAttributeNoUndo('id', 'renamed', [shape])
+    expect(shape.id).toBe('renamed')
+    expect(svgCanvas.getHref(instance)).toBe('#original')
+    svgCanvas.changeSelectedAttributeNoUndo('id', 'remaining', [duplicate])
+    expect(svgCanvas.getHref(instance)).toBe('#remaining')
+    svgCanvas.changeSelectedAttribute('id', 'remaining', [duplicate])
+    expect(svgCanvas.undoMgr.getUndoStackSize()).toBe(before)
+  })
+
   it('copies selection without requiring context menu DOM', () => {
     let clipboardChanges = 0
     svgCanvas.bind('clipboardChanged', () => {
