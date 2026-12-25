@@ -536,6 +536,8 @@ export class BatchCommand extends Command {
     super()
     this.text = text || 'Batch Command'
     this.stack = []
+    // Some batches must publish only the completed, aggregate change.
+    this.notifySubcommands = true
   }
 
   /**
@@ -548,7 +550,7 @@ export class BatchCommand extends Command {
     super.apply(handler, () => {
       this.stack.forEach((stackItem) => {
         console.assert(stackItem, 'stack item should not be null')
-        stackItem && stackItem.apply(handler)
+        stackItem && stackItem.apply(this.notifySubcommands ? handler : null)
       })
     })
   }
@@ -563,7 +565,7 @@ export class BatchCommand extends Command {
     super.unapply(handler, () => {
       [...this.stack].reverse().forEach((stackItem) => {
         console.assert(stackItem, 'stack item should not be null')
-        stackItem && stackItem.unapply(handler)
+        stackItem && stackItem.unapply(this.notifySubcommands ? handler : null)
       })
     })
   }
