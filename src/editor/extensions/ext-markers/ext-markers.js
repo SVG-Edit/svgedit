@@ -31,7 +31,8 @@ const name = 'markers'
 
 const loadExtensionTranslation = async function (svgEditor) {
   let translationModule
-  const lang = svgEditor.configObj.pref('lang')
+  // The preferred language can be one the editor does not have; it then runs in English
+  const lang = svgEditor.i18next.language
   try {
     translationModule = await import(`./locale/${lang}.js`)
   } catch (_error) {
