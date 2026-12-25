@@ -1,5 +1,6 @@
 /* globals seAlert */
 import SvgCanvas from '@svgedit/svgcanvas'
+import { precisionKeys, readPrecision } from '@svgedit/svgcanvas/core/precision.js'
 
 const { $id, $click, convertUnit, isValidUnit } = SvgCanvas
 const homePage = 'https://github.com/SVG-Edit/svgedit'
@@ -93,6 +94,15 @@ class MainMenu {
     if (lang && lang !== this.editor.configObj.pref('lang')) {
       this.editor.configObj.pref('lang', lang)
       seAlert('Changing the language needs reload')
+    }
+
+    for (const key of precisionKeys) {
+      const value = e.detail.precision?.[key]
+      const digits = readPrecision(value)
+      if (value === '' || digits !== undefined) {
+        this.editor.configObj.pref(key, value, true)
+        this.editor.svgCanvas.setSvgOption(key, digits)
+      }
     }
 
     // set grid setting

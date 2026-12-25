@@ -65,6 +65,17 @@ editor.svgCanvas?.cloneSelectedElements('20', 20)
 
 if (editor.svgCanvas) {
   editor.svgCanvas.setSvgOption('round_digits', 4)
+  const exported: string = editor.svgCanvas.svgCanvasToString(true)
+  void exported
+  editor.svgCanvas.setSvgOption('geometry_precision', 3)
+  editor.svgCanvas.setSvgOption('transform_precision', undefined)
+  const geometry: number | undefined = editor.svgCanvas.getSvgOption().geometry_precision
+  const transform: number | undefined = editor.svgCanvas.getSvgOption().transform_precision
+  const applies: boolean | undefined = editor.svgCanvas.getSvgOptionApply()
+  const images: 'embed' | 'ref' | undefined = editor.svgCanvas.getSvgOptionImages()
+  void [geometry, transform, applies, images]
+  // @ts-expect-error Precision takes a number or undefined, not a string.
+  editor.svgCanvas.setSvgOption('transform_precision', '3')
   editor.svgCanvas.setSvgOption('images', 'embed')
   editor.svgCanvas.setSvgOption('images', 'ref')
   editor.svgCanvas.setSvgOption('apply', true)

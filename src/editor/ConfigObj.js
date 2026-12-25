@@ -43,6 +43,8 @@ export default class ConfigObj {
       bkgd_url: '',
       // DOCUMENT PROPERTIES (DIALOG)
       img_save: 'embed',
+      geometry_precision: '',
+      transform_precision: '',
       // ALERT NOTICES
       // Only shows in UI as far as alert notices, but useful to remember, so keeping as pref
       save_notice_done: false,
