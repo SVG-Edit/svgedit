@@ -1049,9 +1049,11 @@ class Editor extends EditorStartup {
   moveSelected (dx, dy) {
     if (this.selectedElement || this.multiselected) {
       if (this.configObj.curConfig.gridSnapping) {
-        // Use grid snap value regardless of zoom level
-        const multi =
-          this.svgCanvas.getZoom() * this.configObj.curConfig.snappingStep
+        // Use grid snap value regardless of zoom level. The step is given in
+        // the base unit, as it is when dragging.
+        const { baseUnit, snappingStep } = this.configObj.curConfig
+        const unit = this.svgCanvas.getTypeMap()[baseUnit] || 1
+        const multi = this.svgCanvas.getZoom() * snappingStep * unit
         dx *= multi
         dy *= multi
       }
