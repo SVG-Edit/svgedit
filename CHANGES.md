@@ -1,6 +1,7 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
+- Fix: opening a drawing keeps alpha masks (`mask-type`), which Figma uses in its SVG exports.
 - Fix: keep icons on the page when their viewBox starts away from 0,0.
 - Fix: drawing still works after undoing a new layer with the Layers panel open.
 - Fix: preserve the current drawing when loading an SVG URL returns an HTTP error.

@@ -353,6 +353,7 @@ describe('sanitize', function () {
       circle: { 'marker-start': 'url(#dot)', pathLength: '100' },
       ellipse: { 'marker-mid': 'url(#dot)', pathLength: '100' },
       line: { pathLength: '100' },
+      mask: { 'mask-type': 'alpha' },
       path: { pathLength: '100' },
       polygon: { pathLength: '100' },
       polyline: { pathLength: '100' },
