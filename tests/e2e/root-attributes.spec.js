@@ -31,3 +31,30 @@ test('an imported icon keeps the paint of its root element', async ({ page }) =>
   await expect(shape).toHaveCount(1)
   expect(await paint(shape)).toEqual(expected)
 })
+
+test('a saved chart keeps its accessible name and description', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90"
+      role="img" aria-labelledby="chart-title period" aria-describedby="summary">
+    <title id="chart-title">Sales</title>
+    <desc id="summary">Sales doubled in March.</desc>
+    <text id="period" x="10" y="20">Q1</text>
+    <rect x="10" y="30" width="60" height="20"/>
+  </svg>`)
+  const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+  await page.setContent(saved)
+  const chart = page.locator('svg')
+  await expect(chart).toHaveAttribute('role', 'img')
+  await expect(chart).toHaveAccessibleName('Sales Q1')
+  await expect(chart).toHaveAccessibleDescription('Sales doubled in March.')
+})
+
+test('a decorative icon stays hidden from assistive technology after saving', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" aria-hidden="true">
+    <circle cx="12" cy="12" r="10"/>
+  </svg>`)
+  const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+  await page.setContent(saved)
+  await expect(page.locator('svg')).toHaveAttribute('aria-hidden', 'true')
+})
