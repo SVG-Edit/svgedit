@@ -14,6 +14,8 @@ const REVERSE_NS = getReverseNS()
 const FONT_ATTRIBUTES = ['font-family', 'font-size', 'font-stretch', 'font-style', 'font-variant', 'font-weight']
 // How text is laid out. Like the font, text inherits most of these from the elements around it.
 const TEXT_LAYOUT_ATTRIBUTES = ['direction', 'letter-spacing', 'text-decoration', 'word-spacing', 'writing-mode']
+// An imported SVG becomes a symbol when saved.
+const ACCESSIBILITY_ATTRIBUTES = ['aria-describedby', 'aria-hidden', 'aria-label', 'aria-labelledby', 'role']
 const MARKER_ATTRIBUTES = ['marker-end', 'marker-mid', 'marker-start']
 // How any drawn element is rendered
 const RENDERING_ATTRIBUTES = ['paint-order', 'shape-rendering', 'visibility']
@@ -56,7 +58,7 @@ const svgWhiteList_ = {
   line: ['clip-path', 'clip-rule', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'marker-end', 'marker-mid', 'marker-start', 'mask', 'opacity', 'requiredFeatures', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'x1', 'x2', 'y1', 'y2'],
   linearGradient: ['gradientTransform', 'gradientUnits', 'requiredFeatures', 'spreadMethod', 'systemLanguage', 'x1', 'x2', 'href', 'xlink:href', 'y1', 'y2'],
   marker: ['markerHeight', 'markerUnits', 'markerWidth', 'orient', 'preserveAspectRatio', 'refX', 'refY', 'se_type', 'systemLanguage', 'viewBox'],
-  mask: ['height', 'maskContentUnits', 'maskUnits', 'width', 'x', 'y'],
+  mask: ['height', 'mask-type', 'maskContentUnits', 'maskUnits', 'width', 'x', 'y'],
   metadata: [],
   path: ['clip-path', 'clip-rule', 'd', 'enable-background', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'marker-end', 'marker-mid', 'marker-start', 'mask', 'opacity', 'requiredFeatures', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage'],
   pattern: ['height', 'patternContentUnits', 'patternTransform', 'patternUnits', 'requiredFeatures', 'systemLanguage', 'viewBox', 'width', 'x', 'href', 'xlink:href', 'y'],
@@ -66,9 +68,9 @@ const svgWhiteList_ = {
   rect: ['clip-path', 'clip-rule', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'height', 'mask', 'opacity', 'requiredFeatures', 'rx', 'ry', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'width', 'x', 'y'],
   stop: ['offset', 'requiredFeatures', 'stop-opacity', 'systemLanguage', 'stop-color', 'gradientUnits', 'gradientTransform'],
   style: ['type'],
-  svg: [...FONT_ATTRIBUTES, 'aria-label', 'clip-path', 'clip-rule', 'enable-background', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'height', 'mask', 'oi:animations', 'opacity', 'preserveAspectRatio', 'requiredFeatures', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'text-anchor', 'version', 'viewBox', 'width', 'x', 'xml:space', 'xmlns', 'xmlns:oi', 'xmlns:se', 'xmlns:xlink', 'y'],
+  svg: [...ACCESSIBILITY_ATTRIBUTES, ...FONT_ATTRIBUTES, 'clip-path', 'clip-rule', 'enable-background', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'height', 'mask', 'oi:animations', 'opacity', 'preserveAspectRatio', 'requiredFeatures', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'text-anchor', 'version', 'viewBox', 'width', 'x', 'xml:space', 'xmlns', 'xmlns:oi', 'xmlns:se', 'xmlns:xlink', 'y'],
   switch: ['requiredFeatures', 'systemLanguage'],
-  symbol: [...FONT_ATTRIBUTES, 'fill', 'fill-opacity', 'fill-rule', 'filter', 'opacity', 'overflow', 'preserveAspectRatio', 'requiredFeatures', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'viewBox', 'width', 'height'],
+  symbol: [...ACCESSIBILITY_ATTRIBUTES, ...FONT_ATTRIBUTES, 'fill', 'fill-opacity', 'fill-rule', 'filter', 'opacity', 'overflow', 'preserveAspectRatio', 'requiredFeatures', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'viewBox', 'width', 'height'],
   text: [...FONT_ATTRIBUTES, 'clip-path', 'clip-rule', 'alignment-baseline', 'dominant-baseline', 'dx', 'dy', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'mask', 'opacity', 'requiredFeatures', 'rotate', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'text-anchor', 'letter-spacing', 'word-spacing', 'text-decoration', 'textLength', 'lengthAdjust', 'x', 'xml:space', 'y'],
   textPath: ['clip-path', 'dominant-baseline', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'href', 'lengthAdjust', 'mask', 'method', 'opacity', 'requiredFeatures', 'spacing', 'startOffset', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'textLength', 'xlink:href'],
   title: [],
@@ -155,6 +157,8 @@ addAttributes([
 addAttributes([...containers, ...textElements], [...FONT_ATTRIBUTES, ...TEXT_LAYOUT_ATTRIBUTES, 'text-anchor'])
 // SVG 2 allows markers on every shape, even though not every browser draws them
 addAttributes([...containers, 'circle', 'ellipse', 'rect'], MARKER_ATTRIBUTES)
+// Dashes and text on a path are measured in it
+addAttributes(['circle', 'ellipse', 'line', 'path', 'polygon', 'polyline', 'rect'], ['pathLength'])
 
 // add generic attributes to all elements of the whitelist
 for (const [element, attrs] of Object.entries(svgWhiteList_)) {
@@ -288,8 +292,9 @@ export const sanitizeSvg = (node) => {
 const sanitizeNode = (node, context) => {
   // Cleanup text nodes
   if (node.nodeType === 3) { // 3 === TEXT_NODE
-    // Spaces in nested spans and text paths are part of the text.
-    if (!node.parentElement?.closest('text')) {
+    // Spaces between spans matter in both SVG text and embedded HTML.
+    const parent = node.parentElement
+    if (parent?.namespaceURI !== NS.HTML && !parent?.closest('text')) {
       node.nodeValue = node.nodeValue.trim()
     }
     // Remove if empty

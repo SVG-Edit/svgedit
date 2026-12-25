@@ -1,0 +1,62 @@
+import { test, expect } from './fixtures.js'
+import { setSvgSource, visitAndApproveStorage } from './helpers.js'
+
+const target = '<rect id="painted" x="250" y="50" width="80" height="60" fill="red" stroke="blue" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>'
+const source = '<rect id="sample" x="50" y="50" width="80" height="60"/>'
+const wrap = content => `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
+  <g class="layer"><title>Layer 1</title>${content}${target}</g>
+</svg>`
+const look = locator => locator.evaluate(elem => {
+  const { opacity, fill, fillOpacity, stroke, strokeOpacity, strokeWidth, strokeDasharray, strokeLinecap, strokeLinejoin } = getComputedStyle(elem)
+  return { opacity, fill, fillOpacity, stroke, strokeOpacity, strokeWidth, strokeDasharray, strokeLinecap, strokeLinejoin }
+})
+
+test.beforeEach(async ({ page }) => {
+  await visitAndApproveStorage(page)
+})
+
+for (const [name, content] of Object.entries({
+  'that takes its look from a group': `<g fill="lime" fill-opacity="0.5" stroke="black" stroke-width="3" stroke-linejoin="bevel">${source}</g>`,
+  'that has no attributes of its own': source,
+  'styled by a style sheet': '<style>.lined { fill: lime; stroke: black; stroke-width: 3px; stroke-dasharray: 8px 4px; opacity: 0.5 }</style>' +
+    source.replace('<rect', '<rect class="lined" fill="red" stroke="none"'),
+  'filled with the current color of its group': `<g color="lime">${source.replace('<rect', '<rect fill="currentColor"')}</g>`,
+  'in a group with a gradient': `<defs><linearGradient id="fade2px"><stop stop-color="red"/><stop offset="1" stop-color="blue"/></linearGradient></defs>
+    <g fill="url(#fade2px)">${source}</g>`
+})) {
+  test(`the eyedropper copies the look of a shape ${name}`, async ({ page }) => {
+    await setSvgSource(page, wrap(content))
+    await page.evaluate(() => window.svgEditor.svgCanvas.selectOnly([document.getElementById('sample')], true))
+    const expected = await look(page.locator('#sample'))
+
+    await page.locator('#tool_eyedropper').click()
+    await page.locator('#painted').click()
+
+    expect(await look(page.locator('#painted'))).toEqual(expected)
+  })
+}
+
+test('the eyedropper gives a solid outline to a shape in a dashed group', async ({ page }) => {
+  await setSvgSource(page, wrap(source.replace('<rect', '<rect stroke="black"')).replace(target, `<g stroke-dasharray="10">${target.replace('<rect', '<rect stroke-dasharray="4"')}</g>`))
+  await page.evaluate(() => window.svgEditor.svgCanvas.selectOnly([document.getElementById('sample')], true))
+
+  await page.locator('#tool_eyedropper').click()
+  await page.locator('#painted').click()
+
+  await expect(page.locator('#painted')).toHaveCSS('stroke-dasharray', 'none')
+  await page.locator('#tool_undo').click()
+  await expect(page.locator('#painted')).toHaveAttribute('stroke-dasharray', '4')
+})
+
+test('the eyedropper copies the paint of the drawing, not of the wireframe view', async ({ page }) => {
+  await setSvgSource(page, wrap(source.replace('<rect', '<rect fill="lime"')))
+  const expected = await look(page.locator('#sample'))
+  await page.locator('#tool_wireframe').click()
+  await page.evaluate(() => window.svgEditor.svgCanvas.selectOnly([document.getElementById('sample')], true))
+
+  await page.locator('#tool_eyedropper').click()
+  await page.locator('#painted').click({ position: { x: 1, y: 30 } })
+  await page.locator('#tool_wireframe').click()
+
+  expect(await look(page.locator('#painted'))).toEqual(expected)
+})

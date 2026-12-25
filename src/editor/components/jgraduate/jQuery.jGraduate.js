@@ -20,6 +20,7 @@
 */
 import SvgCanvas from '@svgedit/svgcanvas'
 import { jPickerDefaults, jPickerMethod } from './jQuery.jPicker.js'
+import { centerRadialTransform } from './radialTransform.js'
 import { findPos } from '@svgedit/svgcanvas/common/util.js'
 
 /**
@@ -441,6 +442,11 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
     }
   }
 
+  // Showing the settings must not write them back: the fields round and clamp the values.
+  let isOpening = true
+  let scaleX = 1; let scaleY = 1; let angle = 0
+  if (curType === 'radialGradient') importRadialTransform()
+
   const x1 = Number.parseFloat(grad.getAttribute('x1') || 0.0)
   const y1 = Number.parseFloat(grad.getAttribute('y1') || 0.0)
   const x2 = Number.parseFloat(grad.getAttribute('x2') || 1.0)
@@ -509,10 +515,17 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
       e.target.value = 1.0
     }
 
-    if (!(attr[0] === 'f' &&
+    if (!isOpening &&
+      !(attr[0] === 'f' &&
       !showFocus) &&
       ((isRadial && curType === 'radialGradient') || (!isRadial && curType === 'linearGradient'))) {
       curGradient.setAttribute(attr, e.target.value)
+      if (attr[0] === 'c') {
+        // The ellipse and angle stay centered on the center
+        cX = Number.parseFloat(attrInput.cx.value)
+        cY = Number.parseFloat(attrInput.cy.value)
+        xform()
+      }
     }
 
     const $elem = isRadial
@@ -703,15 +716,54 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
     drag = null
   }
 
-  let scaleX = 1; let scaleY = 1; let angle = 0
-
   let cX = cx
   let cY = cy
+  /**
+  * Takes over the ellipse and angle of the gradient that the picker opens with.
+  * @returns {void}
+  */
+  function importRadialTransform () {
+    const transforms = [...curGradient.gradientTransform.baseVal]
+    // The numbers of a user space gradient that the canvas could not convert are not fractions.
+    if (!transforms.length || curGradient.getAttribute('gradientUnits') === 'userSpaceOnUse') return
+    const read = (attr, fallback) => {
+      const value = curGradient.getAttribute(attr) ?? ''
+      const number = Number.parseFloat(value) / (value.trim().endsWith('%') ? 100 : 1)
+      return Number.isFinite(number) ? number : fallback
+    }
+    const cx = read('cx', 0.5)
+    const cy = read('cy', 0.5)
+    const old = { cx, cy, fx: read('fx', cx), fy: read('fy', cy), r: read('r', 0.5) }
+    const centered = centerRadialTransform(
+      old,
+      transforms.map(({ matrix }) => matrix).reduce((all, matrix) => all.multiply(matrix))
+    )
+    if (!centered) return
+    ;({ angle, scaleX, scaleY } = centered)
+    // A gradient that the picker made is in this form already: leave its numbers as they are.
+    if (Object.keys(old).every((attr) => Math.abs(old[attr] - centered[attr]) < 1e-6)) return
+    for (const attr of Object.keys(old)) {
+      if (attr[0] !== 'f' || curGradient.hasAttribute('fx') || curGradient.hasAttribute('fy')) {
+        curGradient.setAttribute(attr, centered[attr])
+      }
+    }
+    writeRadialTransform(centered.cx, centered.cy)
+  }
+
   /**
   *
   * @returns {void}
   */
   function xform () {
+    writeRadialTransform(cX, cY)
+  }
+
+  /**
+  * @param {Float} cX
+  * @param {Float} cY
+  * @returns {void}
+  */
+  function writeRadialTransform (cX, cY) {
     const rot = angle ? 'rotate(' + angle + ',' + cX + ',' + cY + ') ' : ''
     if (scaleX === 1 && scaleY === 1) {
       curGradient.removeAttribute('gradientTransform')
@@ -1027,41 +1079,10 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
     slider.input.value = x
   }
 
-  let ellipVal = 0; let angleVal = 0
+  const ellipVal = Math.round((scaleX - scaleY) * 100)
+  const angleVal = Math.round(angle)
+  const imported = { scaleX, scaleY, angle }
 
-  if (curType === 'radialGradient') {
-    const tlist = curGradient.gradientTransform.baseVal
-    if (tlist.numberOfItems === 2) {
-      const t = tlist.getItem(0)
-      const s = tlist.getItem(1)
-      if (t.type === 2 && s.type === 3) {
-        const m = s.matrix
-        if (m.a !== 1) {
-          ellipVal = Math.round(-(1 - m.a) * 100)
-        } else if (m.d !== 1) {
-          ellipVal = Math.round((1 - m.d) * 100)
-        }
-      }
-    } else if (tlist.numberOfItems === 3) {
-      // Assume [R][T][S]
-      const r = tlist.getItem(0)
-      const t = tlist.getItem(1)
-      const s = tlist.getItem(2)
-
-      if (r.type === 4 &&
-        t.type === 2 &&
-        s.type === 3
-      ) {
-        angleVal = Math.round(r.angle)
-        const m = s.matrix
-        if (m.a !== 1) {
-          ellipVal = Math.round(-(1 - m.a) * 100)
-        } else if (m.d !== 1) {
-          ellipVal = Math.round((1 - m.d) * 100)
-        }
-      }
-    }
-  }
   const sliders = {
     radius: {
       handle: '#' + id + '_jGraduate_RadiusArrows',
@@ -1107,7 +1128,7 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
       let xpos = 0
       switch (type) {
         case 'radius':
-          if (isRad) curGradient.setAttribute('r', val / 100)
+          if (isRad && !isOpening) curGradient.setAttribute('r', val / 100)
           xpos = (((val / 100) ** (1 / 2.5)) / 2) * SLIDERW
           break
 
@@ -1127,11 +1148,11 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
           if (val > 0) {
             scaleY = 1 - (val / 100)
           } else {
-            scaleX = -(val / 100) - 1
+            scaleX = Math.max(1 + val / 100, 0.01)
           }
 
           xpos = SLIDERW * ((val + 100) / 2) / 100
-          if (isRad) xform()
+          if (isRad && !isOpening) xform()
           break
 
         case 'angle':
@@ -1139,7 +1160,7 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
           xpos = angle / 180
           xpos += 0.5
           xpos *= SLIDERW
-          if (isRad) xform()
+          if (isRad && !isOpening) xform()
       }
       if (xpos > SLIDERW) {
         xpos = SLIDERW
@@ -1150,6 +1171,8 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
     })
     sInput.dispatchEvent(new Event('change'))
   }
+  ;({ scaleX, scaleY, angle } = imported)
+  isOpening = false
 
   const dragSlider = function (evt) {
     setSlider(evt)

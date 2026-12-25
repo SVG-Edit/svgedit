@@ -147,8 +147,13 @@ export default class SvgCanvas {
   
   // Core methods
   setConfig(options: Config): void
+  setSvgOption(key: 'round_digits', value: number): void
+  setSvgOption(key: 'images', value: 'embed' | 'ref'): void
+  setSvgOption(key: 'apply', value: boolean): void
   getSvgContent(): SVGSVGElement
   getSvgRoot(): SVGSVGElement
+  getId(): string
+  getNextId(): string
   getSvgString(): string
   rasterExport(
     imgType?: RasterFormat,
@@ -164,8 +169,16 @@ export default class SvgCanvas {
     doNotUseExisting?: boolean,
     centerOnPage?: boolean
   ): Element | null
+  getSelectedElements(): Element[]
+  addToSelection(elements: ArrayLike<Element>, showGrips?: boolean): void
+  removeFromSelection(elements: Element[]): void
+  selectAllInCurrentLayer(): void
   clearSelection(noCall?: boolean): void
   selectOnly(elements: Element[], showGrips?: boolean): void
+  getVisibleElements(parent?: Element): Element[]
+  /** Defaults to visible elements. Returns false for an empty list and null if no bounds could be measured. */
+  getStrokedBBox(elements?: Element[]): BBox | false | null
+  getPageOrigin(): { x: number, y: number }
   getResolution(): Resolution
   setResolution(width: number | string, height: number | string): boolean
   getZoom(): number
@@ -184,7 +197,7 @@ export default class SvgCanvas {
   deleteSelectedElements(): void
   cutSelectedElements(): void
   copySelectedElements(): void
-  pasteElements(type?: string, x?: number, y?: number): Promise<void>
+  pasteElements(type?: string | (() => { x: number, y: number }), x?: number, y?: number): Promise<void>
   groupSelectedElements(type?: string, urlArg?: string): Element | null
   ungroupSelectedElement(g?: Element): void
   moveToTopSelectedElement(): void
@@ -247,7 +260,7 @@ export default class SvgCanvas {
   addExtension(name: string, extFunc: Function): void
   
   // Export
-  embedImage(dataURI: string): Promise<Element>
+  embedImage(src: string): Promise<string | false>
   
   // Other utilities
   getPrivateMethods(): any

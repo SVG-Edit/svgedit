@@ -228,6 +228,7 @@ const setResolutionMethod = (x, y) => {
   const { ChangeElementCommand, BatchCommand } = svgCanvas.history
   const res = svgCanvas.getResolution()
   const { w, h } = res
+  const origin = svgCanvas.getPageOrigin()
   let batchCmd
 
   if (x === 'fit') {
@@ -240,8 +241,8 @@ const setResolutionMethod = (x, y) => {
       svgCanvas.addToSelection(visEls)
       const dx = []; const dy = []
       visEls.forEach((_item, _i) => {
-        dx.push(bbox.x * -1)
-        dy.push(bbox.y * -1)
+        dx.push(origin.x - bbox.x)
+        dy.push(origin.y - bbox.y)
       })
 
       const cmd = svgCanvas.moveSelectedElements(dx, dy, false)
@@ -270,7 +271,7 @@ const setResolutionMethod = (x, y) => {
 
     svgCanvas.contentW = newW
     svgCanvas.contentH = newH
-    svgContent.setAttribute('viewBox', [0, 0, newW, newH].join(' '))
+    svgContent.setAttribute('viewBox', [origin.x, origin.y, newW, newH].join(' '))
     batchCmd.addSubCommand(new ChangeElementCommand(svgContent, { width: w, height: h, viewBox: oldViewBox }))
 
     svgCanvas.addCommandToHistory(batchCmd)
@@ -354,7 +355,7 @@ const setBBoxZoomMethod = (val, editorW, editorH) => {
     } case 'canvas': {
       const res = svgCanvas.getResolution()
       spacer = 0.95
-      bb = { width: res.w, height: res.h, x: 0, y: 0 }
+      bb = { width: res.w, height: res.h, ...svgCanvas.getPageOrigin() }
       break
     } case 'content':
       bb = getStrokedBBoxDefaultVisible()
@@ -386,7 +387,8 @@ const setZoomMethod = (zoomLevel) => {
   if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) {
     return
   }
-  svgCanvas.getSvgContent().setAttribute('viewBox', `0 0 ${w} ${h}`)
+  const origin = svgCanvas.getPageOrigin()
+  svgCanvas.getSvgContent().setAttribute('viewBox', `${origin.x} ${origin.y} ${w} ${h}`)
   svgCanvas.setZoom(zoomLevel)
   selectedElements.forEach((elem) => {
     if (!elem) { return }
@@ -406,7 +408,9 @@ const setZoomMethod = (zoomLevel) => {
 * @fires module:elem-get-set.SvgCanvas#event:changed
 * @returns {void}
 */
-const setColorMethod = (type, val, preventUndo) => {
+const setColorMethod = (type, val, preventUndo) => applyColor(type, val, preventUndo)
+
+const applyColor = (type, val, preventUndo, opacity) => {
   const selectedElements = svgCanvas.getSelectedElements()
   svgCanvas.setCurShape(type, val)
   svgCanvas.setCurProperties(`${type}_paint`, { type: 'solidColor' })
@@ -436,14 +440,23 @@ const setColorMethod = (type, val, preventUndo) => {
       }
     }
   }
-  if (elems.length > 0) {
-    if (!preventUndo) {
-      svgCanvas.changeSelectedAttribute(type, val, elems)
-      svgCanvas.call('changed', elems)
-    } else {
-      svgCanvas.changeSelectedAttributeNoUndo(type, val, elems)
-    }
+  if (opacity !== undefined) {
+    // A group gets the opacity, but its children get the color. Keep both
+    // changes open until Firefox has finished replacing any rotated text.
+    const { undoMgr } = svgCanvas
+    undoMgr.beginUndoableChange(type, elems)
+    undoMgr.beginUndoableChange(`${type}-opacity`, selectedElements)
+    svgCanvas.setPaintOpacity(type, opacity, true)
+    svgCanvas.changeSelectedAttributeNoUndo(type, val, elems)
+    const alpha = undoMgr.finishUndoableChange()
+    const color = undoMgr.finishUndoableChange()
+    if (!alpha.isEmpty()) color.addSubCommand(alpha)
+    if (!color.isEmpty()) svgCanvas.addCommandToHistory(color)
+  } else if (elems.length) {
+    if (preventUndo) return svgCanvas.changeSelectedAttributeNoUndo(type, val, elems)
+    svgCanvas.changeSelectedAttribute(type, val, elems)
   }
+  if (elems.length) svgCanvas.call('changed', elems)
 }
 
 /**
@@ -452,7 +465,9 @@ const setColorMethod = (type, val, preventUndo) => {
 * @param {"fill"|"stroke"} type - String indicating "fill" or "stroke" to apply to an element
 * @returns {void}
 */
-const setGradientMethod = (type) => {
+const setGradientMethod = (type) => applyGradient(type)
+
+const applyGradient = (type, opacity) => {
   if (!svgCanvas.getCurProperties(`${type}_paint`) ||
     svgCanvas.getCurProperties(`${type}_paint`).type === 'solidColor') { return }
   const canvas = svgCanvas
@@ -471,7 +486,7 @@ const setGradientMethod = (type) => {
   } else { // use existing gradient
     grad = duplicateGrad
   }
-  svgCanvas.setColor(type, `url(#${grad.id})`)
+  applyColor(type, `url(#${grad.id})`, false, opacity)
 }
 
 /**
@@ -574,19 +589,21 @@ const findDuplicateGradient = (grad) => {
 const setPaintMethod = (type, paint) => {
   // make a copy
   const p = new Paint(paint)
-  svgCanvas.setPaintOpacity(type, p.alpha / 100, true)
+  const opacity = p.alpha / 100
 
   // now set the current paint object
   svgCanvas.setCurProperties(`${type}_paint`, p)
   switch (p.type) {
     case 'solidColor':
-      svgCanvas.setColor(type, p.solidColor !== 'none' ? `#${p.solidColor}` : 'none')
+      applyColor(type, p.solidColor !== 'none' ? `#${p.solidColor}` : 'none', false, opacity)
       break
     case 'linearGradient':
     case 'radialGradient':
       svgCanvas.setCanvas(type + 'Grad', p[p.type])
-      svgCanvas.setGradient(type)
+      applyGradient(type, opacity)
       break
+    default:
+      svgCanvas.setPaintOpacity(type, opacity)
   }
 }
 

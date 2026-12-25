@@ -8,6 +8,7 @@
 import { NS } from './namespaces.js'
 import {
   getBBox,
+  getElementDigits,
   getStrokedBBoxDefaultVisible
 } from './utilities.js'
 import {
@@ -57,8 +58,8 @@ const hasTransformGeometryChange = (elem, oldValues) => {
 export const init = (canvas) => {
   svgCanvas = canvas
   svgCanvas.getMouseTarget = getMouseTargetMethod
-  svgCanvas.clearSelection = clearSelectionMethod
-  svgCanvas.addToSelection = addToSelectionMethod
+  canvas.clearSelection = clearSelectionMethod.bind(null, canvas)
+  canvas.addToSelection = addToSelectionMethod.bind(null, canvas)
   svgCanvas.getIntersectionList = getIntersectionListMethod
   canvas.runExtensions = createRunExtensions(canvas)
   canvas.groupSvgElem = createGroupSvgElem(canvas)
@@ -74,9 +75,7 @@ export const init = (canvas) => {
  * @type {module:draw.DrawCanvasInit#clearSelection|module:path.EditorContext#clearSelection}
  * @fires module:selection.SvgCanvas#event:selected
  */
-// Document loads and history replay supply their owner explicitly. Keep
-// ordinary selection changes paired with addToSelection on the active canvas.
-const clearSelectionMethod = (noCall, canvas = svgCanvas) => {
+const clearSelectionMethod = (canvas, noCall) => {
   const selectedElements = canvas.getSelectedElements()
   selectedElements.forEach((elem) => {
     if (!elem) {
@@ -93,12 +92,38 @@ const clearSelectionMethod = (noCall, canvas = svgCanvas) => {
 }
 
 /**
+ * Copy a selected shape's drawing style and report whether its paint changed.
+ * @param {module:svgcanvas.SvgCanvas} canvas
+ * @param {Element} selected
+ * @returns {boolean}
+ */
+export const copySelectionStyle = (canvas, selected) => {
+  if (['g', 'use', 'image', 'foreignObject'].includes(selected.tagName)) return false
+  if (selected.tagName === 'text') {
+    canvas.setCurText('font_size', selected.getAttribute('font-size'))
+    canvas.setCurText('font_family', selected.getAttribute('font-family'))
+  }
+  const fill = selected.getAttribute('fill')
+  const stroke = selected.getAttribute('stroke') || 'none'
+  const paintChanged = fill !== canvas.getColor('fill') || stroke !== canvas.getColor('stroke')
+  canvas.setCurProperties('fill', fill)
+  canvas.setCurProperties('fill_opacity', selected.getAttribute('fill-opacity'))
+  canvas.setCurProperties('stroke', stroke)
+  canvas.setCurProperties('stroke_opacity', selected.getAttribute('stroke-opacity'))
+  canvas.setCurProperties('stroke_width', selected.getAttribute('stroke-width'))
+  canvas.setCurProperties('stroke_dasharray', selected.getAttribute('stroke-dasharray'))
+  canvas.setCurProperties('stroke_linejoin', selected.getAttribute('stroke-linejoin'))
+  canvas.setCurProperties('stroke_linecap', selected.getAttribute('stroke-linecap'))
+  return paintChanged
+}
+
+/**
  * Adds a list of elements to the selection. The 'selected' handler is then called.
  * @name module:selection.SvgCanvas#addToSelection
  * @type {module:path.EditorContext#addToSelection}
  * @fires module:selection.SvgCanvas#event:selected
  */
-const addToSelectionMethod = (elemsToAdd, showGrips, canvas = svgCanvas) => {
+const addToSelectionMethod = (canvas, elemsToAdd, showGrips) => {
   const selectedElements = canvas.getSelectedElements()
   if (!elemsToAdd.length) {
     return
@@ -432,7 +457,7 @@ const createPrepareSvg = canvas => (newDoc) => {
   // convert paths into absolute commands
   const paths = [...newDoc.getElementsByTagNameNS(NS.SVG, 'path')]
   paths.forEach((path) => {
-    const convertedPath = canvas.pathActions.convertPath(path, false, canvas.getRoundDigits())
+    const convertedPath = canvas.pathActions.convertPath(path, false, getElementDigits(path, canvas.getRoundDigits()))
     path.setAttribute('d', convertedPath)
     canvas.pathActions.fixEnd(path)
   })

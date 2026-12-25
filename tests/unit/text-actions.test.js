@@ -33,6 +33,7 @@ describe('TextActions', () => {
     // Mock text measurement methods
     textElement.getStartPositionOfChar = vi.fn((i) => ({ x: 100 + i * 10, y: 100 }))
     textElement.getEndPositionOfChar = vi.fn((i) => ({ x: 100 + (i + 1) * 10, y: 100 }))
+    textElement.getNumberOfChars = vi.fn(() => textElement.textContent.length)
     textElement.getCharNumAtPosition = vi.fn(() => 0)
     textElement.getBBox = vi.fn(() => ({
       x: 100,
@@ -72,6 +73,8 @@ describe('TextActions', () => {
       selectorManager: mockSelectorManager,
       getrootSctm: () => svgRoot.getScreenCTM?.() || { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 },
       $click: vi.fn(),
+      getOffset: () => ({ x: 640, y: 480 }),
+      getPageOrigin: () => ({ x: 0, y: 0 }),
       contentW: 640,
       textActions: textActionsMethod
     }
@@ -187,6 +190,19 @@ describe('TextActions', () => {
   })
 
   describe('toSelectMode', () => {
+    it('deletes a text with a title only if its words were deleted', () => {
+      textElement.innerHTML = '<title>Tip</title>'
+      textActionsMethod.select(textElement, 100, 100)
+      textActionsMethod.toSelectMode(false)
+      expect(svgCanvas.deleteSelectedElements).not.toHaveBeenCalled()
+
+      textElement.append('Test')
+      textActionsMethod.select(textElement, 100, 100)
+      textElement.lastChild.data = ''
+      textActionsMethod.toSelectMode(false)
+      expect(svgCanvas.deleteSelectedElements).toHaveBeenCalled()
+    })
+
     it('should switch to select mode', () => {
       textActionsMethod.start(textElement)
       textActionsMethod.toSelectMode(false)
@@ -285,6 +301,21 @@ describe('TextActions', () => {
   })
 
   describe('setCursor', () => {
+    it('converts outer SVG character positions back to the page at zoom', () => {
+      svgCanvas.getZoom = () => 2
+      svgCanvas.getOffset = () => ({ x: 700, y: 500 })
+      svgCanvas.getPageOrigin = () => ({ x: -100, y: -50 })
+      textElement.getStartPositionOfChar = i => ({ x: 1100 + i * 20 })
+      textElement.getEndPositionOfChar = i => ({ x: 1120 + i * 20 })
+      textActionsMethod.start(textElement)
+      textActionsMethod.init()
+      const cursor = svgRoot.querySelector('#text_cursor')
+      textActionsMethod.setCursor(0)
+      expect(cursor.getAttribute('x1')).toBe('200')
+      textActionsMethod.setCursor(4)
+      expect(cursor.getAttribute('x1')).toBe('280')
+    })
+
     it('should set cursor position', () => {
       textActionsMethod.start(textElement)
       textActionsMethod.init()

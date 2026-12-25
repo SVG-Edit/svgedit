@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.js'
-import { setSvgSource, visitAndApproveStorage } from './helpers.js'
+import { clickDrawing, setSvgSource, visitAndApproveStorage } from './helpers.js'
 
 // The square fills the viewBox, so it shows how the symbol fits the instance.
 const cases = [
@@ -27,7 +27,7 @@ test.describe('unlink a symbol with a viewBox', () => {
         <g class="layer" font-size="20"><title>Layer 1</title><use id="instance" href="#icon" ${use.includes('x=') ? '' : 'x="100" y="50"'} ${use}/></g>
       </svg>`)
 
-      await page.locator('#instance').click()
+      await clickDrawing(page, expected[0] + 10, expected[1] + 10)
       await page.locator('#tool_unlink_use').click()
       await expect(page.locator('#instance')).toHaveCount(0)
 

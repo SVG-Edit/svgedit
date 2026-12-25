@@ -5,7 +5,7 @@
  * @copyright 2011 Jeff Schiller
  */
 import {
-  assignAttributes, cleanupElement, getElement, getRotationAngle, snapToGrid, walkTree,
+  assignAttributes, cleanupNewElement, getElement, getRotationAngle, snapToGrid, walkTree,
   preventClickDefault, setHref, getBBox
 } from './utilities.js'
 import {
@@ -14,6 +14,7 @@ import {
 import {
   transformPoint, hasMatrixTransform, getMatrix, snapToAngle, getTransformList, NEAR_ZERO
 } from './math.js'
+import { copySelectionStyle } from './selection.js'
 import { withStartTransform } from './recalculate.js'
 import * as draw from './draw.js'
 import * as pathModule from './path.js'
@@ -723,26 +724,8 @@ const mouseUpEvent = (evt) => {
         if (!selectedElements[1]) {
           // set our current stroke/fill properties to the element's
           const selected = selectedElements[0]
-          switch (selected.tagName) {
-            case 'g':
-            case 'use':
-            case 'image':
-            case 'foreignObject':
-              break
-            case 'text':
-              svgCanvas.setCurText('font_size', selected.getAttribute('font-size'))
-              svgCanvas.setCurText('font_family', selected.getAttribute('font-family'))
-            // fallthrough
-            default:
-              svgCanvas.setCurProperties('fill', selected.getAttribute('fill'))
-              svgCanvas.setCurProperties('fill_opacity', selected.getAttribute('fill-opacity'))
-              svgCanvas.setCurProperties('stroke', selected.getAttribute('stroke'))
-              svgCanvas.setCurProperties('stroke_opacity', selected.getAttribute('stroke-opacity'))
-              svgCanvas.setCurProperties('stroke_width', selected.getAttribute('stroke-width'))
-              svgCanvas.setCurProperties('stroke_dasharray', selected.getAttribute('stroke-dasharray'))
-              svgCanvas.setCurProperties('stroke_linejoin', selected.getAttribute('stroke-linejoin'))
-              svgCanvas.setCurProperties('stroke_linecap', selected.getAttribute('stroke-linecap'))
-          }
+          // Selection starts on pointer down, but the drawing style is copied on release.
+          if (copySelectionStyle(svgCanvas, selected)) svgCanvas.call('selectionPaintChanged', selected)
           svgCanvas.selectorManager.requestSelector(selected).showGrips(true)
         }
         // if it was being dragged/resized
@@ -1047,7 +1030,7 @@ const mouseUpEvent = (evt) => {
     const { opacity } = svgCanvas.getStyle()
     element.setAttribute('opacity', opacity)
     element.setAttribute('style', 'pointer-events:inherit')
-    cleanupElement(element)
+    cleanupNewElement(element)
     if (svgCanvas.getCurrentMode() === 'path') {
       svgCanvas.pathActions.toEditMode(element)
     } else if (svgCanvas.getCurConfig().selectNew) {

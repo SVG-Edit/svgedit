@@ -1,3 +1,4 @@
+import { vi } from 'vitest'
 import * as utilities from '../../packages/svgcanvas/core/utilities.js'
 import { NS } from '../../packages/svgcanvas/core/namespaces.js'
 
@@ -193,6 +194,17 @@ describe('utilities', function () {
     assert.equal(obj.height, 4)
   })
 
+  it('Test getElement with any ID', function () {
+    utilities.init({ getSvgRoot: () => svgroot })
+    for (const id of ['plain_1-a', 'with:colon', '1digit', 'a.b', 'quote"d', 'back\\slash', 'line\nbreak\r\f0']) {
+      const elem = document.createElementNS('http://www.w3.org/2000/svg', 'g')
+      elem.id = id
+      svgroot.append(elem)
+      assert.equal(utilities.getElement(id), elem, id)
+      elem.remove()
+    }
+  })
+
   it('Test getUrlFromAttr', function () {
     assert.equal(utilities.getUrlFromAttr('url(#foo)'), '#foo')
     assert.equal(utilities.getUrlFromAttr('url(somefile.svg#foo)'), 'somefile.svg#foo')
@@ -261,6 +273,12 @@ describe('utilities', function () {
       attr: { id: 'flatrect', x: '0', y: '1', rx: '2', ry: '0', width: '5', height: '10' }
     })
     svgroot.append(elem)
+    assert.equal(getPathDFromElement(elem), 'M0,1 L5,1 L5,11 L0,11 L0,1 Z')
+    elem.getPointAtLength = () => ({ x: 0, y: 1 })
+    assert.equal(getPathDFromElement(elem), 'M0,1 L5,1 L5,11 L0,11 L0,1 Z')
+    elem.getPointAtLength = () => ({ x: 2, y: 1 }) // As in Firefox
+    assert.equal(getPathDFromElement(elem), 'M2,1 L5,1 L5,11 L0,11 L0,1 Z')
+    elem.getPointAtLength = () => { throw new DOMException('No outline', 'InvalidStateError') }
     assert.equal(getPathDFromElement(elem), 'M0,1 L5,1 L5,11 L0,11 L0,1 Z')
     elem.remove()
 
@@ -416,5 +434,31 @@ describe('utilities', function () {
     const { isNullish } = utilities
     const result = isNullish(false)
     assert.ok(result === false)
+  })
+
+  it.each([
+    ['rect', { rx: '20', ry: '0' }, { rx: '20', ry: '0' }],
+    ['rect', { ry: '0' }, { ry: '0' }],
+    ['ellipse', { rx: '0', ry: '0' }, { rx: '0', ry: '0' }],
+    ['stop', { 'stop-opacity': '1' }, {}],
+    ['rect', { opacity: '1', stroke: 'none', 'fill-opacity': '1' }, { stroke: 'none', 'fill-opacity': '1' }]
+  ])('cleanupElement keeps the look of a %s with %j', (element, attr, expected) => {
+    const elem = mockCreateSVGElement({ element, attr })
+    utilities.cleanupElement(elem)
+    expect(Object.fromEntries([...elem.attributes].map(({ name, value }) => [name, value]))).toEqual(expected)
+  })
+
+  it('cleanupNewElement keeps a missing outline and the defaults that differ from the group', () => {
+    const elem = mockCreateSVGElement({
+      element: 'rect',
+      attr: { stroke: 'none', 'stroke-width': '1', 'stroke-linecap': 'butt', 'fill-opacity': '1', opacity: '1' }
+    })
+    svgroot.append(elem)
+    const style = { stroke: 'none', 'stroke-width': '1px', 'stroke-linecap': 'butt', 'fill-opacity': '0.5' }
+    const spy = vi.spyOn(window, 'getComputedStyle').mockReturnValue({ getPropertyValue: name => style[name] ?? '' })
+    utilities.cleanupNewElement(elem)
+    spy.mockRestore()
+    expect(elem.getAttributeNames()).toEqual(['stroke', 'fill-opacity'])
+    elem.remove()
   })
 })

@@ -61,8 +61,9 @@ After the canvas is initialized, use its save option to change coordinate
 precision: `svgEditor.svgCanvas.setSvgOption('round_digits', 4)`. With
 this setting, Save and Save As write a rectangle's x coordinate of
 `90.123456` as `90.1235`. Use an integer from 0 to 100; other values use
-the default of two decimal places. This is a canvas option, not a URL
-parameter or an Editor Preferences control.
+the default of two decimal places. Fractions of a bounding box, such as the
+`x1` of most gradients, always keep at least six. This is a canvas option, not
+a URL parameter or an Editor Preferences control.
 
 #### Overwrite configuration
 

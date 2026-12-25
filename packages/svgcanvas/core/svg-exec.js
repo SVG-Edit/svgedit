@@ -14,9 +14,11 @@ import {
   cleanupElement,
   setHref,
   getHref,
+  getLocalHrefId,
   preventClickDefault,
   toXml,
   walkTree,
+  getElementDigits,
   getBBox as utilsGetBBox
 } from './utilities.js'
 import {
@@ -29,7 +31,6 @@ import { isGecko, isChrome, isWebkit } from '../common/browser.js'
 import * as pathModule from './path.js'
 import { NS } from './namespaces.js'
 import * as draw from './draw.js'
-import { recalculateDimensions } from './recalculate.js'
 import { getClosest } from '../common/util.js'
 
 const {
@@ -195,12 +196,15 @@ const createSvgToString = canvas => (elem, indent) => {
         }
         out.push(` viewBox="${vb}" xmlns="${NS.SVG}"`)
       } else {
+        // Without its origin, artwork outside 0,0 to width,height would be cut off.
+        const { x, y } = canvas.getPageOrigin()
+        if (x || y) vb = ` viewBox="${x} ${y} ${res.w} ${res.h}"`
         if (unit !== 'px') {
           res.w = convertUnit(res.w, unit, digits) + unit
           res.h = convertUnit(res.h, unit, digits) + unit
         }
         out.push(
-          ' width="' + res.w + '" height="' + res.h + '" xmlns="' + NS.SVG + '"'
+          ' width="' + res.w + '" height="' + res.h + '"' + vb + ' xmlns="' + NS.SVG + '"'
         )
       }
 
@@ -274,11 +278,13 @@ const createSvgToString = canvas => (elem, indent) => {
         return ''
       }
 
+      const elemDigits = getElementDigits(elem, digits)
       const mozAttrs = ['-moz-math-font-style', '_moz-math-font-style']
       // Do not iterate attributes in reverse order!
       for (let i = 0; i < attrs.length; i++) {
         const attr = attrs[i]
         let attrVal = toXml(attr.value)
+        const isDataAttr = /^data-/i.test(attr.localName)
         // remove bogus attributes added by Gecko
         if (mozAttrs.includes(attr.localName)) {
           continue
@@ -301,13 +307,15 @@ const createSvgToString = canvas => (elem, indent) => {
           }
           out.push(' ')
           if (attr.localName === 'd') {
-            attrVal = canvas.pathActions.convertPath(elem, true, digits)
+            attrVal = canvas.pathActions.convertPath(elem, true, elemDigits)
           }
-          // Rounding opacity like a coordinate can turn a visible shape transparent.
-          if (!opacityAttributes.has(attr.localName) && !isNaN(attrVal) && !isNaN(parseFloat(attrVal))) {
-            attrVal = shortFloat(attrVal, digits)
-          } else if (unitRe.test(attrVal)) {
-            attrVal = shortFloat(attrVal, digits) + unit
+          // Coordinate rounding can make a shape transparent or collapse adjacent gradient stops.
+          const preserveValue = isDataAttr || opacityAttributes.has(attr.localName) ||
+            (elem.localName === 'stop' && attr.localName === 'offset')
+          if (!preserveValue && !isNaN(attrVal) && !isNaN(parseFloat(attrVal))) {
+            attrVal = shortFloat(attrVal, elemDigits)
+          } else if (!preserveValue && unitRe.test(attrVal)) {
+            attrVal = shortFloat(attrVal, elemDigits) + unit
           }
 
           // Embed images when saving
@@ -337,7 +345,7 @@ const createSvgToString = canvas => (elem, indent) => {
           }
         } else {
           // Do not skip data attribute even they are empty!
-          if ((/^data[-]/i).test(attr.localName)) {
+          if (isDataAttr) {
             // map various namespaces to our fixed namespace prefixes
             // (the default xmlns attribute itself does not get a prefix)
             if (
@@ -359,8 +367,8 @@ const createSvgToString = canvas => (elem, indent) => {
     if (elem.hasChildNodes()) {
       out.push('>')
       indent++
-      // Whitespace inside <text> contributes to the drawing, including between spans.
-      const inText = Boolean(elem.closest('text'))
+      // Trimming or indenting text can change SVG labels and embedded HTML.
+      const inText = elem.namespaceURI === NS.HTML || Boolean(elem.closest('text'))
       let bOneLine = inText
 
       for (let i = 0; i < childs.length; i++) {
@@ -855,7 +863,7 @@ const createImportSvgString = svgCanvas => (xmlString, preserveDimension, doNotU
 
     if (!preserveDimension) {
       useEl.setAttribute('transform', ts)
-      recalculateDimensions(useEl)
+      svgCanvas.recalculateDimensions(useEl)
     }
     dataStorage.put(useEl, 'symbol', symbol)
     dataStorage.put(useEl, 'ref', symbol)
@@ -1201,7 +1209,8 @@ const renameIdsInStyleSheet = (css, newIds) => {
  * @returns {void}
  */
 const createUniquifyElems = canvas => g => {
-  const ids = {}
+  const ids = Object.create(null)
+  const ariaRefs = []
   // TODO: Handle markers and connectors. These are not yet re-identified properly
   // as their referring elements do not get remapped.
   //
@@ -1251,6 +1260,11 @@ const createUniquifyElems = canvas => g => {
         }
       })
 
+      for (const name of ['aria-labelledby', 'aria-describedby']) {
+        const attr = n.getAttributeNode(name)
+        if (attr) ariaRefs.push(attr)
+      }
+
       // check xlink:href now
       const href = canvas.getHref(n)
       // TODO: what if an <image> or <a> element refers to an element internally?
@@ -1268,7 +1282,7 @@ const createUniquifyElems = canvas => g => {
   })
 
   // in ids, we now have a map of ids, elements and attributes, let's re-identify
-  const newIds = {}
+  const newIds = Object.create(null)
   for (const oldid in ids) {
     if (!oldid) {
       continue
@@ -1299,6 +1313,11 @@ const createUniquifyElems = canvas => g => {
     }
   }
 
+  // ARIA references are lists of IDs. Replace each token once, after all IDs are known.
+  for (const attr of ariaRefs) {
+    attr.value = attr.value.replace(/\S+/g, id => newIds[id] ?? id)
+  }
+
   for (const style of g.getElementsByTagName('style')) {
     style.textContent = renameIdsInStyleSheet(style.textContent, newIds)
   }
@@ -1324,7 +1343,8 @@ const createSetUseData = canvas => parent => {
     if (!href || !href.startsWith('#')) {
       return
     }
-    const id = href.substr(1)
+    // Keep the existing raw lookup for browser-dependent references.
+    const id = getLocalHrefId(href) ?? href.slice(1)
     const refElem = canvas.getElement(id)
     if (!refElem) {
       return
