@@ -667,6 +667,27 @@ const startsAfterCorner = (rect, x, rx) => {
 }
 
 /**
+ * @param {SVGElement} elem
+ * @param {string} attr - Name of a length attribute, such as `cx`
+ * @returns {Float} The length in user units, 0 when the attribute is missing
+ */
+const getLength = (elem, attr) => {
+  const value = elem.getAttribute(attr) ?? 0
+  // Let the browser convert units and percentages
+  return isNaN(value) ? elem[attr].baseVal.value : Number(value)
+}
+
+/**
+ * A missing radius takes the value of the other one.
+ * @param {SVGEllipseElement|SVGRectElement} elem
+ * @returns {Float[]} The horizontal and the vertical radius
+ */
+const getRadii = (elem) => [
+  getLength(elem, elem.hasAttribute('rx') ? 'rx' : 'ry'),
+  getLength(elem, elem.hasAttribute('ry') ? 'ry' : 'rx')
+]
+
+/**
  * Make a path 'd' attribute from a simple SVG element shape.
  * @function module:utilities.getPathDFromElement
  * @param {Element} elem - The element to be converted
@@ -681,13 +702,13 @@ export const getPathDFromElement = (elem) => {
   switch (elem.tagName) {
     case 'ellipse':
     case 'circle': {
-      rx = Number(elem.getAttribute('rx'))
-      ry = Number(elem.getAttribute('ry'))
-      const cx = Number(elem.getAttribute('cx'))
-      const cy = Number(elem.getAttribute('cy'))
+      const cx = getLength(elem, 'cx')
+      const cy = getLength(elem, 'cy')
       if (elem.tagName === 'circle' && elem.hasAttribute('r')) {
-        ry = Number(elem.getAttribute('r'))
+        ry = getLength(elem, 'r')
         rx = ry
+      } else {
+        [rx, ry] = getRadii(elem)
       }
       // Dashes start where the outline starts: on the right, going clockwise
       d = getPathDFromSegments([
@@ -704,10 +725,7 @@ export const getPathDFromElement = (elem) => {
       d = elem.getAttribute('d')
       break
     case 'line': {
-      const x1 = elem.getAttribute('x1')
-      const y1 = elem.getAttribute('y1')
-      const x2 = elem.getAttribute('x2')
-      const y2 = elem.getAttribute('y2')
+      const [x1, y1, x2, y2] = ['x1', 'y1', 'x2', 'y2'].map(attr => getLength(elem, attr))
       d = `M${x1},${y1}L${x2},${y2}`
       break
     }
@@ -722,11 +740,10 @@ export const getPathDFromElement = (elem) => {
       const { x, y } = b
       const w = b.width
       const h = b.height
-      // A missing radius takes the value of the other one, and neither exceeds half the side
-      const rxAttr = elem.getAttribute('rx')
-      const ryAttr = elem.getAttribute('ry')
-      rx = Math.min(Number(rxAttr ?? ryAttr), w / 2)
-      ry = Math.min(Number(ryAttr ?? rxAttr), h / 2)
+      // Neither radius exceeds half the side
+      const radii = getRadii(elem)
+      rx = Math.min(radii[0], w / 2)
+      ry = Math.min(radii[1], h / 2)
       num = 4 - num // Why? Because!
       const startX = rx && !ry && startsAfterCorner(elem, x, rx) ? x + rx : x
 
