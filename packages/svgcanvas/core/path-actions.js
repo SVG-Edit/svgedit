@@ -7,6 +7,7 @@
  */
 
 import { NS } from './namespaces.js'
+import { remapArcEllipse } from './coords.js'
 import { shortFloat } from './units.js'
 import { ChangeElementCommand, BatchCommand } from './history.js'
 import {
@@ -916,6 +917,13 @@ class PathActions {
           const pt = transformPoint(x, y, m)
           pts.push(pt.x, pt.y)
         }
+      }
+      if (type === 10) {
+        const { r1, r2, angle, largeArcFlag, sweepFlag } = seg
+        const ellipse = { r1, r2, angle }
+        remapArcEllipse(ellipse, m)
+        const isMirrored = m.a * m.d < m.b * m.c
+        pts.push(ellipse.r1, ellipse.r2, ellipse.angle, largeArcFlag, isMirrored ? !sweepFlag : sweepFlag)
       }
       svgCanvas.replacePathSeg(type, i, pts, pth)
     }
