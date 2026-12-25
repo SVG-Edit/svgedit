@@ -10,7 +10,7 @@ test.beforeEach(async ({ page }) => {
 })
 
 // The grid step is given in the unit of the rulers. An inch is 96px.
-for (const [unit, step, pixels] of [['px', 10, 10], ['in', 0.25, 24], ['cm', 1, 96 / 2.54]]) {
+for (const [unit, step, pixels] of [['px', 10, 10], ['in', 0.25, 24], ['cm', 1, 96 / 2.54], ['unknown', 10, 10]]) {
   test(`arrow keys move by one grid step in ${unit}`, async ({ page }) => {
     await setSvgSource(page, svg)
     await page.evaluate(([unit, step]) => {

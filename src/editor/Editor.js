@@ -1045,7 +1045,7 @@ class Editor extends EditorStartup {
         // Use grid snap value regardless of zoom level. The step is given in
         // the base unit, as it is when dragging.
         const { baseUnit, snappingStep } = this.configObj.curConfig
-        const unit = baseUnit === 'px' ? 1 : this.svgCanvas.getTypeMap()[baseUnit]
+        const unit = this.svgCanvas.getTypeMap()[baseUnit] || 1
         const multi = this.svgCanvas.getZoom() * snappingStep * unit
         dx *= multi
         dy *= multi
