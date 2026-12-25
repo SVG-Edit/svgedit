@@ -56,9 +56,8 @@ let pathFuncs = []
 
 let linkControlPts = true
 
-// Stores references to paths via IDs.
-// TODO: Make this cross-document happy.
-let pathData = {}
+// SVG IDs are local to each drawing and can change while editing.
+let pathData = new WeakMap()
 
 /**
 * @function module:path.setLinkControlPoints
@@ -228,7 +227,7 @@ export const init = (canvas) => {
   svgCanvas = canvas
   svgCanvas.replacePathSeg = replacePathSegMethod
   svgCanvas.addPointGrip = addPointGripMethod
-  svgCanvas.removePath_ = removePath_
+  canvas.removePath_ = id => removePath_(id, canvas)
   svgCanvas.getPath_ = getPath_
   svgCanvas.addCtrlGrip = addCtrlGripMethod
   svgCanvas.getCtrlLine = getCtrlLineMethod
@@ -411,9 +410,10 @@ export const smoothControlPoints = (ct1, ct2, pt) => {
 * @returns {module:path.Path}
 */
 export const getPath_ = (elem) => {
-  let p = pathData[elem.id]
+  let p = pathData.get(elem)
   if (!p) {
-    p = pathData[elem.id] = new Path(elem)
+    p = new Path(elem)
+    pathData.set(elem, p)
   }
   return p
 }
@@ -421,10 +421,11 @@ export const getPath_ = (elem) => {
 /**
 * @function module:path.removePath_
 * @param {string} id
+* @param {module:svgcanvas.SvgCanvas} [canvas] Drawing containing the path
 * @returns {void}
 */
-export const removePath_ = (id) => {
-  if (id in pathData) { delete pathData[id] }
+export const removePath_ = (id, canvas = svgCanvas) => {
+  pathData.delete(canvas.getElement(id))
 }
 
 let newcx; let newcy; let oldcx; let oldcy; let angle
@@ -559,7 +560,7 @@ export const recalcRotatedPath = () => {
 * @returns {void}
 */
 export const clearData = () => {
-  pathData = {}
+  pathData = new WeakMap()
 }
 
 // Making public for mocking

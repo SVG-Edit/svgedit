@@ -333,3 +333,161 @@ for (const event of ['beforeClear', 'sourcechanged', 'afterClear']) {
     expect(state).toEqual(event === 'beforeClear' ? [false, 'old', ['old'], 'old'] : [true, 'new', [], 'new'])
   })
 }
+
+test('selection and cut history stay with the owner of each shape', async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const a = window.makeCanvas('a', [160, 100])
+    const b = window.makeCanvas('b', [160, 100])
+    const shape = (canvas, fill) => canvas.addSVGElementsFromJson({
+      element: 'rect', attr: { id: 'same', width: 20, height: 10, fill }
+    })
+    const red = shape(a, 'red')
+    const blue = shape(b, 'blue')
+    b.selectOnly([blue], true)
+    const other = b.getSvgRoot().outerHTML
+    a.selectOnly([red], true)
+    const selected = a.getSelectedElements()[0] === red && b.getSelectedElements()[0] === blue
+    const read = () => [red.isConnected, b.getSvgRoot().outerHTML === other,
+      b.getSelectedElements()[0] === blue, a.undoMgr.getUndoStackSize(), b.undoMgr.getUndoStackSize()]
+    a.cutSelectedElements()
+    const cut = read()
+    a.undoMgr.undo()
+    const undone = read()
+    a.undoMgr.redo()
+    return [selected, cut, undone, read()]
+  })
+  const cut = [false, true, true, 1, 0]
+  expect(result).toEqual([true, cut, [true, true, true, 0, 0], cut])
+})
+
+test('paste targets the requested drawing and preserves the other selection', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const a = window.makeCanvas('a', [160, 100])
+    const b = window.makeCanvas('b', [160, 100])
+    const shape = (canvas, fill) => canvas.addSVGElementsFromJson({
+      element: 'rect', attr: { id: 'same', width: 20, height: 10, fill }
+    })
+    const blue = shape(b, 'blue')
+    const red = shape(a, 'red')
+    b.selectOnly([blue], true)
+    b.copySelectedElements()
+    const other = b.getSvgRoot().outerHTML
+    await a.pasteElements('point', 40, 30)
+    const copy = a.getSelectedElements()[0]
+    const read = () => [red.isConnected, copy?.isConnected, copy?.getAttribute('fill'),
+      copy?.getAttribute('x'), copy?.getAttribute('y'), b.getSvgRoot().outerHTML === other,
+      b.getSelectedElements()[0] === blue, a.undoMgr.getUndoStackSize(), b.undoMgr.getUndoStackSize()]
+    const pasted = read()
+    a.undoMgr.undo()
+    const undone = !copy?.isConnected && red.isConnected && b.getSvgRoot().outerHTML === other
+    a.undoMgr.redo()
+    return [pasted, undone, read()]
+  })
+  const pasted = [true, true, 'blue', '30', '25', true, true, 1, 0]
+  expect(result).toEqual([pasted, true, pasted])
+})
+
+for (const second of [false, true]) {
+  test('the outline follows a moved clone ' + (second ? 'with a second canvas' : 'on a single canvas'), async ({ page }) => {
+    const result = await page.evaluate(second => {
+      const a = window.makeCanvas('a', [160, 100])
+      const rect = a.addSVGElementsFromJson({ element: 'rect', attr: { id: 'same', width: 20, height: 10 } })
+      a.selectOnly([rect], true)
+      const b = second && window.makeCanvas('b', [160, 100])
+      if (b) {
+        const other = b.addSVGElementsFromJson({ element: 'rect', attr: { id: 'same', width: 30, height: 10 } })
+        b.selectOnly([other], true)
+      }
+      const before = b && b.getSvgRoot().outerHTML
+      a.cloneSelectedElements(20, 20)
+      const copy = a.getSelectedElements()[0]
+      const outline = a.selectorManager.selectorMap[copy.id].selectorRect
+      const pos = () => [copy.getBoundingClientRect().x, outline.getBoundingClientRect().x]
+      const [x, left] = pos()
+      a.moveSelectedElements(15, 0)
+      const [moved, resized] = pos()
+      return [copy !== rect, x - rect.getBoundingClientRect().x, moved - x, resized - left,
+        !b || b.getSvgRoot().outerHTML === before, a.undoMgr.getUndoStackSize()]
+    }, second)
+    expect(result).toEqual([true, 20, 15, 15, true, 2])
+  })
+}
+
+test('a shared clipboard keeps conflicting gradients in the destination drawing', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const a = window.makeCanvas('a', [160, 100])
+    const b = window.makeCanvas('b', [160, 100])
+    const drawing = color => `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100">
+      <defs><linearGradient id="paint"><stop stop-color="${color}"/></linearGradient></defs>
+      <rect id="same" width="20" height="10" fill="url(#paint)"/></svg>`
+    a.setSvgString(drawing('red'))
+    b.setSvgString(drawing('blue'))
+    a.selectOnly([a.getElement('same')], true)
+    a.copySelectedElements()
+    const source = a.getSvgRoot().outerHTML
+    await b.pasteElements('in_place')
+    const copy = b.getSelectedElements()[0]
+    const fill = copy?.getAttribute('fill')
+    const gradient = b.getElement(fill?.slice(5, -1))
+    const colors = () => [...b.getSvgContent().querySelectorAll('stop')].map(stop => stop.getAttribute('stop-color')).sort()
+    const pasted = colors()
+    b.undoMgr.undo()
+    const undone = colors()
+    b.undoMgr.redo()
+    return [pasted, undone, colors(), gradient?.querySelector('stop').getAttribute('stop-color'),
+      b.getElement('same').getAttribute('fill'), a.getSvgRoot().outerHTML === source]
+  })
+  expect(result).toEqual([['blue', 'red'], ['blue'], ['blue', 'red'], 'red', 'url(#paint)', true])
+})
+
+test('an offset paste moves the pattern in the destination drawing only', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const a = window.makeCanvas('a', [160, 100])
+    const b = window.makeCanvas('b', [160, 100])
+    const drawing = color => `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="160" height="100">
+      <defs><pattern id="tiles" patternUnits="${color === 'red' ? 'userSpaceOnUse' : 'objectBoundingBox'}" width="10" height="10"><rect width="5" height="5" fill="${color}"/></pattern>
+      <pattern id="paint" xlink:href="#tiles"/></defs>
+      <rect id="same" width="20" height="10" fill="url(#paint)"/></svg>`
+    a.setSvgString(drawing('red'))
+    b.setSvgString(drawing('blue'))
+    const before = b.getSvgRoot().outerHTML
+    a.selectOnly([a.getElement('same')], true)
+    a.copySelectedElements()
+    await a.pasteElements('point', 40, 30)
+    const patterns = () => a.getSvgContent().querySelectorAll('pattern').length
+    const pasted = patterns()
+    a.undoMgr.undo()
+    const undone = patterns()
+    a.undoMgr.redo()
+    return [pasted, undone, patterns(), b.getSvgRoot().outerHTML === before]
+  })
+  expect(result).toEqual([3, 2, 3, true])
+})
+
+test('flip, resize and path editing follow the drawing even with identical IDs', async ({ page }) => {
+  const state = await page.evaluate(() => {
+    const a = window.makeCanvas('a', [160, 100])
+    const b = window.makeCanvas('b', [160, 100])
+    const add = (canvas, w) => canvas.addSVGElementsFromJson({ element: 'rect', attr: { id: 'tile', width: w, height: 10 } })
+    const red = add(a, 20)
+    const blue = add(b, 15)
+    b.selectOnly([blue], true)
+    a.selectOnly([red], true)
+    a.setSelectedElementSize(50, 25)
+    const sizes = [red.getAttribute('width'), blue.getAttribute('width')]
+    const triangle = (owner, length) => owner.addSVGElementsFromJson({ element: 'path', attr: { id: 'shared', d: `M0 0L${length} 0L0 20Z` } })
+    const first = triangle(a, 30)
+    const second = triangle(b, 10)
+    b.selectOnly([second], true)
+    a.selectOnly([first], true)
+    const before = second.getAttribute('d')
+    const other = b.getPath_(second)
+    const path = a.getPath_(first)
+    a.flipSelectedElements(-1, 1)
+    const flipped = first.getAttribute('d') !== 'M0 0L30 0L0 20Z' || !!first.getAttribute('transform')
+    a.cutSelectedElements()
+    return [sizes, flipped, second.getAttribute('d') === before, path !== other,
+      b.getPath_(second) === other, a.getPath_(first) !== path, b.undoMgr.getUndoStackSize()]
+  })
+  expect(state).toEqual([['50', '15'], true, true, true, true, true, 0])
+})

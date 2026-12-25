@@ -11,7 +11,7 @@ import { getRotationAngle, getBBox, getStrokedBBox, getStrokeOffset } from './ut
 import { transformListToTransform, transformBox, transformPoint, matrixMultiply, getTransformList } from './math.js'
 import { warn } from '../common/logger.js'
 
-let svgCanvas
+let defaultCanvas
 // change radius if touch screen
 const gripRadius = window.ontouchstart ? 10 : 4
 
@@ -27,8 +27,8 @@ class SelectModule {
    * @returns {void}
    */
   init (canvas) {
-    svgCanvas = canvas
-    this.#selectorManager = new SelectorManager()
+    defaultCanvas = canvas
+    this.#selectorManager = new SelectorManager(canvas)
   }
 
   /**
@@ -48,8 +48,11 @@ export class Selector {
   * @param {Integer} id - Internally identify the selector
   * @param {Element} elem - DOM element associated with this selector
   * @param {module:utilities.BBoxObject} [bbox] - Optional bbox to use for initialization (prevents duplicate `getBBox` call).
+  * @param {SelectorManager} [manager] - Manager that owns the grips for this selector
   */
-  constructor (id, elem, bbox) {
+  constructor (id, elem, bbox, manager = getSelectorManager()) {
+    this.manager = manager
+    const svgCanvas = manager.canvas
     // this is the selector's unique number
     this.id = id
 
@@ -113,7 +116,7 @@ export class Selector {
   * @param {boolean} show - Indicates whether grips should be shown or not
   * @returns {void}
   */
-  showGrips (show, mgr = selectModule.getSelectorManager()) {
+  showGrips (show, mgr = this.manager) {
     const bShow = show ? 'inline' : 'none'
     if (show) {
       this.updateGrips()
@@ -123,7 +126,7 @@ export class Selector {
     this.hasGrips = show
     if (elem && show) {
       this.selectorGroup.append(mgr.selectorGripsGroup)
-      Selector.updateGripCursors(getRotationAngle(elem))
+      Selector.updateGripCursors(getRotationAngle(elem), mgr)
     }
   }
 
@@ -133,6 +136,7 @@ export class Selector {
   * @returns {void}
   */
   resize (bbox) {
+    const svgCanvas = this.manager.canvas
     const dataStorage = svgCanvas.getDataStorage()
     const selectedBox = this.selectorRect
     const selected = this.selectedElement
@@ -256,7 +260,7 @@ export class Selector {
       }
       selectedBox.setAttribute('d', dstr)
       this.selectorGroup.setAttribute('transform', xform)
-      const mgr = selectModule.getSelectorManager()
+      const mgr = this.manager
       if (this.hasGrips && mgr.selectorGripsGroup.parentNode === this.selectorGroup) {
         this.updateGrips()
       }
@@ -267,7 +271,7 @@ export class Selector {
     if (!this.gripCoords.n) {
       return
     }
-    const mgr = selectModule.getSelectorManager()
+    const mgr = this.manager
     Object.entries(this.gripCoords).forEach(([dir, coords]) => {
       mgr.selectorGrips[dir].setAttribute('cx', coords[0])
       mgr.selectorGrips[dir].setAttribute('cy', coords[1])
@@ -286,17 +290,18 @@ export class Selector {
   /**
   * Updates cursors for corner grips on rotation so arrows point the right way.
   * @param {Float} angle - Current rotation angle in degrees
+  * @param {SelectorManager} [manager] - Manager whose grips should be updated
   * @returns {void}
   */
-  static updateGripCursors (angle) {
-    const dirArr = Object.keys(selectModule.getSelectorManager().selectorGrips)
+  static updateGripCursors (angle, manager = getSelectorManager()) {
+    const dirArr = Object.keys(manager.selectorGrips)
     let steps = Math.round(angle / 45)
     if (steps < 0) { steps += 8 }
     while (steps > 0) {
       dirArr.push(dirArr.shift())
       steps--
     }
-    Object.values(selectModule.getSelectorManager().selectorGrips).forEach((gripElement, i) => {
+    Object.values(manager.selectorGrips).forEach((gripElement, i) => {
       gripElement.setAttribute('style', `cursor:${dirArr[i]}-resize`)
     })
   }
@@ -309,7 +314,8 @@ export class SelectorManager {
   /**
    * Sets up properties and calls `initGroup`.
    */
-  constructor () {
+  constructor (canvas = defaultCanvas) {
+    this.canvas = canvas
     // this will hold the <g> element that contains all selector rects/grips
     this.selectorParentGroup = null
 
@@ -347,6 +353,7 @@ export class SelectorManager {
   * @returns {void}
   */
   initGroup () {
+    const svgCanvas = this.canvas
     const dataStorage = svgCanvas.getDataStorage()
     // remove old selector parent group if it existed
     if (this.selectorParentGroup?.parentNode) {
@@ -481,7 +488,7 @@ export class SelectorManager {
       }
     }
     // if we reached here, no available selectors were found, we create one
-    this.selectors[N] = new Selector(N, elem, bbox)
+    this.selectors[N] = new Selector(N, elem, bbox, this)
     this.firstFreeSelector = N + 1
     this.selectorParentGroup.append(this.selectors[N].selectorGroup)
     this.selectorMap[elem.id] = this.selectors[N]
@@ -521,7 +528,7 @@ export class SelectorManager {
   getRubberBandBox () {
     if (!this.rubberBandBox) {
       this.rubberBandBox =
-        svgCanvas.createSVGElement({
+        this.canvas.createSVGElement({
           element: 'rect',
           attr: {
             id: 'selectorRubberBand',

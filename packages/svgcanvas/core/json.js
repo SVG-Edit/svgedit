@@ -8,8 +8,7 @@
 import { getElement, assignAttributes, cleanupElement, cleanupNewElement } from './utilities.js'
 import { NS } from './namespaces.js'
 
-let svgCanvas = null
-let svgdoc_ = null
+let defaultCanvas = null
 
 /**
  * @function module:json.jsonContext#getSelectedElements
@@ -26,8 +25,7 @@ let svgdoc_ = null
 * @returns {void}
 */
 export const init = (canvas) => {
-  svgCanvas = canvas
-  svgdoc_ = canvas.getDOMDocument?.() || (typeof document !== 'undefined' ? document : null)
+  defaultCanvas = canvas
 }
 /**
 * @function module:json.getJsonFromSvgElements Iterate element and return json format
@@ -80,27 +78,21 @@ export const getJsonFromSvgElements = (data) => {
 * @type {module:utilities.EditorContext#addSVGElementsFromJson|module:path.EditorContext#addSVGElementsFromJson}
 */
 
-export const addSVGElementsFromJson = (data) => {
-  if (!svgdoc_) { return null }
-  if (data === null || data === undefined) return svgdoc_.createTextNode('')
-  if (typeof data === 'string') return svgdoc_.createTextNode(data)
+export const addSVGElementsFromJson = data => createElementFromJson(defaultCanvas, data)
+
+export const createElementFromJson = (svgCanvas, data) => {
+  const doc = svgCanvas?.getDOMDocument?.() || (typeof document !== 'undefined' ? document : null)
+  if (!doc) { return null }
+  if (data === null || data === undefined) return doc.createTextNode('')
+  if (typeof data === 'string') return doc.createTextNode(data)
 
   const attrs = data.attr || {}
   const id = attrs.id
   let shape = null
   if (typeof id === 'string' && id) {
-    try {
-      shape = getElement(id)
-    } catch (e) {
-      // Ignore (CSS selector may be invalid); fallback to getElementById below
-    }
-    if (!shape) {
-      const byId = svgdoc_.getElementById?.(id)
-      const svgRoot = svgCanvas?.getSvgRoot?.()
-      if (byId && (!svgRoot || svgRoot.contains(byId))) {
-        shape = byId
-      }
-    }
+    const root = svgCanvas?.getSvgRoot?.()
+    // Several drawings on the same page may use this ID.
+    shape = root?.getElementById ? root.getElementById(id) : getElement(id, root)
   }
   // if shape is a path but we need to create a rect/ellipse, then remove the path
   const currentLayer = svgCanvas?.getDrawing?.()?.getCurrentLayer?.()
@@ -110,12 +102,12 @@ export const addSVGElementsFromJson = (data) => {
   }
   if (!shape) {
     const ns = data.namespace || NS.SVG
-    shape = svgdoc_.createElementNS(ns, data.element)
+    shape = doc.createElementNS(ns, data.element)
     if (currentLayer) {
       (svgCanvas.getCurrentGroup() || currentLayer).append(shape)
     }
   }
-  const curShape = svgCanvas.getCurShape?.() || {}
+  const curShape = svgCanvas?.getCurShape?.() || {}
   if (data.curStyles) {
     const curOpacity = Number(curShape.opacity)
     const opacity = Number.isFinite(curOpacity) ? (curOpacity / 2) : 0.5
@@ -142,7 +134,7 @@ export const addSVGElementsFromJson = (data) => {
       shape.firstChild.remove()
     }
     data.children.forEach((child) => {
-      const childNode = addSVGElementsFromJson(child)
+      const childNode = createElementFromJson(svgCanvas, child)
       if (childNode) {
         shape.append(childNode)
       }

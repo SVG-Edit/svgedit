@@ -29,7 +29,6 @@ import { isGecko, isChrome, isWebkit } from '../common/browser.js'
 import * as pathModule from './path.js'
 import { NS } from './namespaces.js'
 import * as draw from './draw.js'
-import { recalculateDimensions } from './recalculate.js'
 import { getClosest } from '../common/util.js'
 
 const {
@@ -859,7 +858,7 @@ const createImportSvgString = svgCanvas => (xmlString, preserveDimension, doNotU
 
     if (!preserveDimension) {
       useEl.setAttribute('transform', ts)
-      recalculateDimensions(useEl)
+      svgCanvas.recalculateDimensions(useEl)
     }
     dataStorage.put(useEl, 'symbol', symbol)
     dataStorage.put(useEl, 'ref', symbol)
