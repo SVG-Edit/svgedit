@@ -36,6 +36,34 @@ test.describe('Convert to path', () => {
   })
 
   for (const [name, shape] of Object.entries({
+    'circle in cm': '<circle id="shape" cx="5cm" cy="4cm" r="1cm"',
+    'circle in percent': '<circle id="shape" cx="50%" cy="50%" r="10%"',
+    'ellipse in mm': '<ellipse id="shape" cx="50mm" cy="40mm" rx="20mm" ry="10mm"',
+    'ellipse with only one radius': '<ellipse id="shape" cx="150" cy="120" rx="50"',
+    'rounded rectangle in cm': '<rect id="shape" x="1cm" y="1cm" width="4cm" height="3cm" rx="1cm"',
+    'line in cm': '<line id="shape" x1="1cm" y1="1cm" x2="5cm" y2="3cm"',
+    'line from the origin': '<line id="shape" x2="100" y2="80"'
+  })) {
+    test(`keeps the outline of a ${name}`, async ({ page }) => {
+      await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+        <g class="layer"><title>Layer 1</title>
+          ${shape} fill="green" stroke="#111" stroke-width="6"/>
+        </g>
+      </svg>`)
+      const outline = () => page.locator('#shape').evaluate(elem => {
+        const length = elem.getTotalLength()
+        return Array.from({ length: 10 }, (_, i) => elem.getPointAtLength(length * i / 10)).flatMap(({ x, y }) => [x, y])
+      })
+      const before = await outline()
+      await page.locator('#shape').click()
+      await page.locator('#tool_topath').click()
+      await expect(page.locator('path#shape')).toHaveCount(1)
+      const after = await outline()
+      after.forEach((value, i) => expect(Math.abs(value - before[i])).toBeLessThan(1))
+    })
+  }
+
+  for (const [name, shape] of Object.entries({
     circle: '<circle id="shape" cx="150" cy="120" r="40"',
     ellipse: '<ellipse id="shape" cx="150" cy="120" rx="50" ry="30"',
     'rounded rectangle': '<rect id="shape" x="100" y="80" width="90" height="60" rx="20" ry="10"',

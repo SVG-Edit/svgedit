@@ -26,6 +26,7 @@
 - Fix: converting a dashed circle, ellipse or rounded rectangle to a path keeps its dashes in place.
 - Fix: opening a drawing keeps the `pathLength` of a shape, which sets the size of its dashes, for example in a ring chart.
 - Fix: converting a dashed rectangle with an `ry` of 0 to a path keeps its dashes in place in Firefox too.
+- Fix: converting a shape to a path works with units and percentages, and when a line leaves out coordinates that are 0.
 - Feature: press Enter while editing text to start a new line (#1062).
 - Fix: keep styled parts, and lines made in another program, when their text is edited.
 - Fix: keep the first letters when typing right after adding a text.
