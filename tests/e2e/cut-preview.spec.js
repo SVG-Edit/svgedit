@@ -67,7 +67,8 @@ test('rechecks the current shapes when reopened and flags invalid paint and unsu
     el.removeAttribute('opacity')
     el.parentNode.querySelector('text').remove()
   })
-  await open(page)
+  // Exercise the same command again after the first dialog has been disposed.
+  await page.locator('#tool_cut_preview').evaluate(item => item.click())
   await expect(dialog.locator('#warnings')).toHaveText('No warnings for the checked contours.')
 })
 
