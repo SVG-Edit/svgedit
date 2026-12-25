@@ -127,4 +127,13 @@ describe('locale loader', () => {
     expect(t('properties.linecap_butt')).toBe('Linjeände: rak')
     expect(t('notification.clipboardUseExisting')).toBe('Använd befintliga')
   })
+
+  test('loads Brazilian Portuguese when pt-BR is in the allowed language list', async () => {
+    const { langParam, i18next } = await putLocale('pt-BR', ['en', 'pt-BR'])
+    expect(langParam).toBe('pt-BR')
+    expect(t('tools.export_img')).toBe('Exportar')
+    expect(t('config.jgraduate_linear_gradient')).toBe('Gradiente linear')
+    expect(t('notification.clipboardKeepBoth')).toBe('Manter ambas')
+    expect(i18next.t('notification.clipboardDefsConflict', { ids: 'grad1, grad2' })).toContain('IDs em conflito: grad1, grad2.')
+  })
 })
