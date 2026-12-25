@@ -82,6 +82,7 @@
 - Fix: save and undo new shapes immediately without including the editor's fade in the drawing.
 - Fix: saving, viewing the source and pasting keep a shape without an outline in a group with one, and the square corners of a rectangle with an `rx` or `ry` of 0.
 - Enhancement: provide TypeScript declarations for embedding the editor from the svgedit package.
+- Localization: translate size controls and image loading, saving and export prompts into Hindi.
 - Localization: clarify Hindi file prompts and translate clipboard conflict choices.
 - Fix: opening an SVG applies inline styles as browsers do, so repeated or `!important` declarations keep the right color.
 - Fix: opening or importing an SVG keeps the fill, stroke, opacity and font set on its root element, as icon sets do.
