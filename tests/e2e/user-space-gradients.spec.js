@@ -88,6 +88,7 @@ test.describe('gradients in user space', () => {
     await page.evaluate(() => window.svgEditor.svgCanvas.selectOnly([document.querySelector('#svgcontent rect')], true))
     await page.locator('#fill_color #picker').click()
     await expect(page.locator('#fill_color input[id$="_jGraduate_cx"]')).toHaveValue('0.5')
-    await expect(page.locator('#fill_color input[id$="_jGraduate_EllipInput"]')).toHaveValue('-233')
+    // The setting ends at -100, so the picker shows the same ellipse as a larger circle made 70% narrower
+    await expect(page.locator('#fill_color input[id$="_jGraduate_EllipInput"]')).toHaveValue('-70')
   })
 })

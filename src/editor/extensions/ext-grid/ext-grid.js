@@ -87,6 +87,13 @@ export default {
     })
     $id('canvasGrid').appendChild(gridBox)
 
+    const positionGrid = zoom => {
+      // Count the lines from 0,0 in the drawing, like snapping and the rulers.
+      const origin = svgCanvas.getPageOrigin()
+      gridPattern.setAttribute('x', -origin.x * zoom)
+      gridPattern.setAttribute('y', -origin.y * zoom)
+    }
+
     /**
      *
      * @param {Float} zoom
@@ -138,6 +145,7 @@ export default {
       gridimg.setAttribute('height', bigInt)
       gridimg.parentNode.setAttribute('width', bigInt)
       gridimg.parentNode.setAttribute('height', bigInt)
+      positionGrid(zoom)
       svgCanvas.setHref(gridimg, datauri)
     }
 
@@ -156,6 +164,9 @@ export default {
       name: svgEditor.i18next.t(`${name}:name`),
       zoomChanged (zoom) {
         if (showGrid) { updateGrid(zoom) }
+      },
+      canvasUpdated () {
+        if (showGrid) { positionGrid(svgCanvas.getZoom()) }
       },
       callback () {
         // Add the button and its handler(s)

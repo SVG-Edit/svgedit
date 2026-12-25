@@ -1,4 +1,4 @@
-import type { IssueCode, RasterExportResult } from '@svgedit/svgcanvas'
+import type { BBox, IssueCode, RasterExportResult } from '@svgedit/svgcanvas'
 import Editor, { type EditorConfig } from 'svgedit'
 
 const container = document.getElementById('container')
@@ -18,11 +18,68 @@ editor.svgCanvas?.setConfig({ show_outside_canvas: false, selectNew: false })
 await editor.loadFromString('<svg xmlns="http://www.w3.org/2000/svg"/>')
 const drawing: string | undefined = editor.svgCanvas?.getSvgString()
 void drawing
+if (editor.svgCanvas) {
+  type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends
+    (<T>() => T extends B ? 1 : 2) ? true : false
+  type Assert<T extends true> = T
+  type CurrentIdIsString = Assert<Equal<ReturnType<typeof editor.svgCanvas.getId>, string>>
+  type NextIdIsString = Assert<Equal<ReturnType<typeof editor.svgCanvas.getNextId>, string>>
+  const visible = editor.svgCanvas.getVisibleElements(editor.svgCanvas.getSvgContent())
+  editor.svgCanvas.selectAllInCurrentLayer()
+  const selected = editor.svgCanvas.getSelectedElements()
+  type SelectedElements = Assert<Equal<typeof selected, Element[]>>
+  editor.svgCanvas.removeFromSelection(selected)
+  editor.svgCanvas.addToSelection(visible)
+  editor.svgCanvas.addToSelection(visible, true)
+  const shapes = editor.svgCanvas.getSvgContent().querySelectorAll('rect')
+  editor.svgCanvas.addToSelection(shapes)
+  // @ts-expect-error Selection uses the receiving canvas and takes no canvas override.
+  editor.svgCanvas.addToSelection(visible, undefined, editor.svgCanvas)
+  // @ts-expect-error Selection takes a list of elements.
+  editor.svgCanvas.addToSelection(visible[0])
+  // @ts-expect-error The resize grips flag must be boolean.
+  editor.svgCanvas.addToSelection(visible, 'true')
+  // @ts-expect-error Removing a selection needs elements, not IDs.
+  editor.svgCanvas.removeFromSelection(['shape'])
+  // @ts-expect-error Select all uses the current layer.
+  editor.svgCanvas.selectAllInCurrentLayer('Layer 1')
+  const bounds = editor.svgCanvas.getStrokedBBox(visible)
+  type VisibleElements = Assert<Equal<typeof visible, Element[]>>
+  type StrokedBounds = Assert<Equal<typeof bounds, BBox | false | null>>
+  if (bounds) {
+    const right: number = bounds.x + bounds.width
+    void right
+  }
+  editor.svgCanvas.getVisibleElements()
+  editor.svgCanvas.getStrokedBBox()
+  // @ts-expect-error Pass a list of elements, not a single element.
+  editor.svgCanvas.getStrokedBBox(visible[0])
+  editor.svgCanvas.getId()
+  editor.svgCanvas.getNextId()
+  // @ts-expect-error The drawing chooses the next ID.
+  editor.svgCanvas.getNextId('prefix')
+}
 editor.svgCanvas?.cloneSelectedElements(20, 20)
 // @ts-expect-error Clone offsets must be numbers.
 editor.svgCanvas?.cloneSelectedElements('20', 20)
 
 if (editor.svgCanvas) {
+  editor.svgCanvas.setSvgOption('round_digits', 4)
+  editor.svgCanvas.setSvgOption('images', 'embed')
+  editor.svgCanvas.setSvgOption('images', 'ref')
+  editor.svgCanvas.setSvgOption('apply', true)
+  // @ts-expect-error The number of decimal places must be numeric.
+  editor.svgCanvas.setSvgOption('round_digits', '4')
+  // @ts-expect-error Image saving supports only embedding and referencing.
+  editor.svgCanvas.setSvgOption('images', 'inline')
+  // @ts-expect-error The apply flag must be boolean.
+  editor.svgCanvas.setSvgOption('apply', 'true')
+  const embedded = await editor.svgCanvas.embedImage('image.png')
+  false satisfies typeof embedded
+  '' satisfies typeof embedded
+  if (embedded !== false) embedded satisfies string
+  // @ts-expect-error A resolved image may also be false; it is not an element.
+  embedded satisfies Element
   const pngExport = editor.svgCanvas.rasterExport()
   const jpegExport = editor.svgCanvas.rasterExport('JPEG', 0.8, 'Preview', { avoidEvent: true })
   pngExport satisfies Promise<RasterExportResult>

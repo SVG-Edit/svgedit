@@ -11,7 +11,7 @@ test.describe('Tool selection', () => {
     const canvas = page.locator('#svgroot')
     await expect(canvas).toHaveCSS('touch-action', 'pinch-zoom')
     await expect(page.locator('#workarea')).toHaveCSS('touch-action', 'auto')
-    const box = await page.locator('#canvasBackground').boundingBox()
+    const box = await page.locator('#canvasBackground > rect').boundingBox()
     await page.mouse.move(box.x + 100, box.y + 100)
     await page.mouse.down()
     await page.mouse.move(box.x + 160, box.y + 140)
@@ -107,4 +107,50 @@ test('disabled stroke tools explain how to restore a stroke from the palette', a
     await expect(tool).not.toHaveAttribute('disabled')
     await expect(tool.locator('div')).toHaveAttribute('title', titles[index])
   }
+})
+
+const loadStrokeTools = async page => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+    <rect id="plain" x="80" y="80" width="100" height="60" fill="red"/>
+    <rect id="outlined" x="220" y="80" width="100" height="60" fill="red" stroke="green"/>
+  </svg>`)
+  return ['#tool_line', '#tool_fhpath'].map(id => page.locator(id))
+}
+
+test('Line and Pencil follow the stroke of the selected shape', async ({ page }) => {
+  const tools = await loadStrokeTools(page)
+  await page.locator('#plain').click()
+  for (const tool of tools) {
+    await expect(tool).toHaveAttribute('disabled', 'true')
+    await expect(tool.locator('div')).toHaveAttribute('title', /shift-click to change stroke color/i)
+  }
+
+  await page.locator('#outlined').click()
+  for (const tool of tools) {
+    await expect(tool).not.toHaveAttribute('disabled')
+  }
+  await page.locator('#tool_line').click()
+  const box = await page.locator('#outlined').boundingBox()
+  await page.mouse.move(box.x, box.y + box.height + 40)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width, box.y + box.height + 65)
+  await page.mouse.up()
+  await expect(page.locator('#svgcontent line')).toHaveCSS('stroke', 'rgb(0, 128, 0)')
+  await expect(page.locator('#plain')).toHaveCSS('stroke', 'none')
+})
+
+test('cycling the selection updates the stroke tools in both directions', async ({ page }) => {
+  const tools = await loadStrokeTools(page)
+  await page.locator('#outlined').click()
+  await page.keyboard.press('Shift+o')
+  await expect.poll(() => page.evaluate(() => window.svgEditor.svgCanvas.getColor('stroke'))).toBe('none')
+  for (const tool of tools) {
+    await expect(tool).toHaveAttribute('disabled', 'true')
+  }
+  await page.keyboard.press('Shift+p')
+  for (const tool of tools) {
+    await expect(tool).not.toHaveAttribute('disabled')
+  }
+  await expect.poll(() => page.evaluate(() => window.svgEditor.svgCanvas.getColor('stroke'))).toBe('green')
 })

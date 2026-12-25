@@ -93,3 +93,10 @@ export async function dragOnCanvas (page, start, end) {
   await page.mouse.move(endX, endY)
   await page.mouse.up()
 }
+
+// Clicks a point of the drawing. Use it for an instance of a symbol, because
+// browsers disagree on the box of a `use`.
+export async function clickDrawing (page, x, y, options) {
+  const drawing = await page.locator('#canvasBackground > rect').boundingBox()
+  await page.mouse.click(drawing.x + x, drawing.y + y, options)
+}

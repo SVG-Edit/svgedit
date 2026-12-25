@@ -7,7 +7,7 @@
  */
 
 import { NS } from './namespaces.js'
-import { alignTextLines, getTextValue, setTextValue } from './text-lines.js'
+import { alignTextLines, getTextState, setTextState } from './text-lines.js'
 import { getHref, setHref, getBBox } from './utilities.js'
 import {
   getRotationCenterFromRotateTransform, getTransformList, transformListToTransform, transformPoint
@@ -33,21 +33,37 @@ const findRotation = (tlist) => {
 }
 
 /**
-* Get the center of a rotated element before a change that may move it.
+* Find a matrix that mirrors an element, without a scale or skew.
+* @param {SVGTransformList} tlist
+* @returns {number} The index of the last one, or -1
+*/
+const findMirror = (tlist) => {
+  let n = (tlist?.numberOfItems ?? 0) - 1
+  const isMirror = ({ type, matrix: { a, b, c, d } }) =>
+    type === 1 && Math.abs(a) === 1 && Math.abs(d) === 1 && !b && !c && (a < 0 || d < 0)
+  while (n >= 0 && !isMirror(tlist.getItem(n))) n--
+  return n
+}
+
+/**
+* Get the center of a rotated or mirrored element before a change that may move it.
 * @param {Element} elem - SVG element
 * @param {string[]} attrs - names of the attributes that will change
-* @returns {module:math.XYObject|null} `null` if the rotation can stay as it is
+* @returns {module:math.XYObject|null} `null` if the transform can stay as it is
 */
 export const getCenterIfRotated = (elem, attrs) => {
-  if (!attrs.some(attr => BBOX_AFFECTING_ATTRS.has(attr)) || findRotation(getTransformList(elem)) < 0) return null
+  if (!attrs.some(attr => BBOX_AFFECTING_ATTRS.has(attr))) return null
+  const tlist = getTransformList(elem)
+  if (findRotation(tlist) < 0 && findMirror(tlist) < 0) return null
   const box = getBBox(elem)
   return box ? { x: box.x + box.width / 2, y: box.y + box.height / 2 } : null
 }
 
 /**
-* Move the rotation center along with the center of the element. An element
+* Move the rotation center, and the line in which the element is mirrored,
+* along with the center of the element. An element
 * that turns around another point, such as a clock hand, keeps doing so.
-* Only the rotation in the transform list changes, not a translate or scale.
+* Only these change in the transform list, not a translate or scale.
 * @param {Element} elem - SVG element
 * @param {module:math.XYObject|null} oldCenter - from `getCenterIfRotated`
 * @returns {void}
@@ -57,17 +73,33 @@ export const relocateRotationCenter = (elem, oldCenter) => {
   if (!box) return
 
   const tlist = getTransformList(elem)
+  const last = tlist.numberOfItems - 1
+  const getMatrixAfter = n => n < last
+    ? transformListToTransform(tlist, n + 1, last).matrix
+    : elem.ownerSVGElement.createSVGMatrix() // identity
+  const newCenter = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+
   const n = findRotation(tlist)
+  // The rotation center is in the coordinates after the transforms that follow it
+  const from = n < 0 ? null : transformPoint(oldCenter.x, oldCenter.y, getMatrixAfter(n))
+
+  const m = findMirror(tlist)
+  if (m >= 0) {
+    // Without this, the element would move the opposite way
+    const start = transformPoint(oldCenter.x, oldCenter.y, getMatrixAfter(m))
+    const end = transformPoint(newCenter.x, newCenter.y, getMatrixAfter(m))
+    const { matrix } = tlist.getItem(m)
+    matrix.e += (1 - matrix.a) * (end.x - start.x)
+    matrix.f += (1 - matrix.d) * (end.y - start.y)
+    const mirror = elem.ownerSVGElement.createSVGTransform()
+    mirror.setMatrix(matrix)
+    tlist.replaceItem(mirror, m)
+  }
+
   if (n < 0) return
   const xform = tlist.getItem(n)
 
-  // The rotation center is in the coordinates after the transforms that follow it
-  const last = tlist.numberOfItems - 1
-  const matrix = n < last
-    ? transformListToTransform(tlist, n + 1, last).matrix
-    : elem.ownerSVGElement.createSVGMatrix() // identity
-  const from = transformPoint(oldCenter.x, oldCenter.y, matrix)
-  const to = transformPoint(box.x + box.width / 2, box.y + box.height / 2, matrix)
+  const to = transformPoint(newCenter.x, newCenter.y, getMatrixAfter(n))
   const center = getRotationCenterFromRotateTransform(xform)
   // Reading the center back is not exact, so do not let the error add up
   const move = (value, start, end) => Math.abs(value - start) < 0.001 ? end : shorten(value + end - start)
@@ -396,7 +428,7 @@ export class ChangeElementCommand extends Command {
     this.oldValues = attrs
     for (const attr in attrs) {
       if (attr === '#text') {
-        this.newValues[attr] = (elem) ? getTextValue(elem) : ''
+        this.newValues[attr] = (elem) ? getTextState(elem) : ''
       } else if (attr === '#href') {
         this.newValues[attr] = getHref(elem)
       } else {
@@ -418,7 +450,7 @@ export class ChangeElementCommand extends Command {
       Object.entries(this.newValues).forEach(([attr, value]) => {
         const isNullishOrEmpty = value === null || value === undefined || value === ''
         if (attr === '#text') {
-          setTextValue(this.elem, value)
+          setTextState(this.elem, value)
         } else if (attr === '#href') {
           if (isNullishOrEmpty) {
             this.elem.removeAttribute('href')
@@ -457,7 +489,7 @@ export class ChangeElementCommand extends Command {
       Object.entries(this.oldValues).forEach(([attr, value]) => {
         const isNullishOrEmpty = value === null || value === undefined || value === ''
         if (attr === '#text') {
-          setTextValue(this.elem, value)
+          setTextState(this.elem, value)
         } else if (attr === '#href') {
           if (isNullishOrEmpty) {
             this.elem.removeAttribute('href')
@@ -504,6 +536,8 @@ export class BatchCommand extends Command {
     super()
     this.text = text || 'Batch Command'
     this.stack = []
+    // Some batches must publish only the completed, aggregate change.
+    this.notifySubcommands = true
   }
 
   /**
@@ -516,7 +550,7 @@ export class BatchCommand extends Command {
     super.apply(handler, () => {
       this.stack.forEach((stackItem) => {
         console.assert(stackItem, 'stack item should not be null')
-        stackItem && stackItem.apply(handler)
+        stackItem && stackItem.apply(this.notifySubcommands ? handler : null)
       })
     })
   }
@@ -531,7 +565,7 @@ export class BatchCommand extends Command {
     super.unapply(handler, () => {
       [...this.stack].reverse().forEach((stackItem) => {
         console.assert(stackItem, 'stack item should not be null')
-        stackItem && stackItem.unapply(handler)
+        stackItem && stackItem.unapply(this.notifySubcommands ? handler : null)
       })
     })
   }

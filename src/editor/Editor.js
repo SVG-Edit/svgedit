@@ -30,6 +30,13 @@ import { getParentsUntil } from '@svgedit/svgcanvas/common/util.js'
 
 const { $id, $click, decode64 } = SvgCanvas
 
+const exportWarningKeys = new Map([
+  ['feGaussianBlur', 'notification.exportNoBlur'],
+  ['foreignObject', 'notification.exportNoforeignObject'],
+  ['[stroke-dasharray]', 'notification.exportNoDashArray'],
+  ['text', 'notification.exportNoText']
+])
+
 /**
  *
  */
@@ -513,14 +520,14 @@ class Editor extends EditorStartup {
         type: data.type
       })
 
-      // Check if there are issues
-      if (issues.length) {
+      // The canvas can report an issue code without a localized description.
+      const warnings = issues.map((description, index) => {
+        const key = exportWarningKeys.get(data.issueCodes?.[index])
+        return description || (key && this.i18next.t(key))
+      }).filter(Boolean)
+      if (warnings.length) {
         const pre = '\n \u2022 '
-        note +=
-          '\n\n' +
-          this.i18next.t('notification..noteTheseIssues') +
-          pre +
-          issues.join(pre)
+        note += '\n\n' + this.i18next.t('notification.noteTheseIssues') + pre + warnings.join(pre)
       }
       // Note that this will also prevent the notice even though new issues may appear later.
       // May want to find a way to deal with that without annoying the user
@@ -605,8 +612,9 @@ class Editor extends EditorStartup {
         y: newY
       }
     } else {
-      newCtr.x += offset.x
-      newCtr.y += offset.y
+      const origin = this.svgCanvas.getPageOrigin()
+      newCtr.x += offset.x - origin.x * zoom
+      newCtr.y += offset.y - origin.y * zoom
     }
 
     if (center) {
@@ -1011,21 +1019,16 @@ class Editor extends EditorStartup {
    * @returns {void}
    */
   pasteInCenter () {
-    const { workarea } = this
-    const zoom = this.svgCanvas.getZoom()
-    const x =
-      (workarea.scrollLeft +
-        parseFloat(getComputedStyle(workarea, null).width.replace('px', '')) /
-          2) /
-        zoom -
-      this.svgCanvas.contentW
-    const y =
-      (workarea.scrollTop +
-        parseFloat(getComputedStyle(workarea, null).height.replace('px', '')) /
-          2) /
-        zoom -
-      this.svgCanvas.contentH
-    this.svgCanvas.pasteElements('point', x, y)
+    this.svgCanvas.pasteElements(() => {
+      const { workarea } = this
+      const zoom = this.svgCanvas.getZoom()
+      const offset = this.svgCanvas.getOffset()
+      const origin = this.svgCanvas.getPageOrigin()
+      return {
+        x: (workarea.scrollLeft + workarea.clientWidth / 2 - offset.x) / zoom + origin.x,
+        y: (workarea.scrollTop + workarea.clientHeight / 2 - offset.y) / zoom + origin.y
+      }
+    })
   }
 
   /**
@@ -1046,9 +1049,11 @@ class Editor extends EditorStartup {
   moveSelected (dx, dy) {
     if (this.selectedElement || this.multiselected) {
       if (this.configObj.curConfig.gridSnapping) {
-        // Use grid snap value regardless of zoom level
-        const multi =
-          this.svgCanvas.getZoom() * this.configObj.curConfig.snappingStep
+        // Use grid snap value regardless of zoom level. The step is given in
+        // the base unit, as it is when dragging.
+        const { baseUnit, snappingStep } = this.configObj.curConfig
+        const unit = this.svgCanvas.getTypeMap()[baseUnit] || 1
+        const multi = this.svgCanvas.getZoom() * snappingStep * unit
         dx *= multi
         dy *= multi
       }
@@ -1366,7 +1371,7 @@ class Editor extends EditorStartup {
     return this.ready(() => {
       return new Promise((resolve, reject) => {
         fetch(url, { cache: cache ? 'force-cache' : 'no-cache' })
-          .then((response) => {
+          .then(async (response) => {
             if (!response.ok) {
               if (noAlert) {
                 reject(new Error('URLLoadFail'))
@@ -1374,10 +1379,9 @@ class Editor extends EditorStartup {
               }
               seAlert(this.i18next.t('notification.URLLoadFail'))
               resolve()
+              return
             }
-            return response.text()
-          })
-          .then((str) => {
+            const str = await response.text()
             this.loadSvgString(str, { noAlert })
             resolve(str)
           })

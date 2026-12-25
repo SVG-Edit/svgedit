@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.js'
-import { visitAndApproveStorage, setSvgSource } from './helpers.js'
+import { dragOnCanvas, visitAndApproveStorage, setSvgSource } from './helpers.js'
 
 const layerNames = async (page) => {
   return page.$$eval('#layerlist tbody tr.layer td.layername', (nodes) =>
@@ -231,6 +231,32 @@ async function openObjectList (page, shapes) {
   </svg>`)
   await page.locator('div#sidepanel_handle').first().click()
   return page.locator('#objectlist')
+}
+
+for (const editingGroup of [false, true]) {
+  test(`drawing after undoing a new layer${editingGroup ? ' while editing a group' : ''}`, async ({ page }) => {
+    const errors = []
+    page.on('pageerror', error => errors.push(error.message))
+    const objects = await openObjectList(page, '<g id="group"><circle id="dot" cx="320" cy="240" r="30"/></g>')
+    if (editingGroup) {
+      await page.locator('#dot').dblclick()
+      await expect(objects.locator('option')).toHaveText(['circle #dot'])
+    }
+
+    page.once('dialog', dialog => dialog.accept('Draft'))
+    await page.locator('#layer_new').click()
+    await expect(page.locator('#layerlist td.layername')).toHaveText(['Draft', 'Shapes'])
+    await page.locator('#tool_undo').click()
+    await page.locator('#tools_rect').click()
+    await dragOnCanvas(page, { x: 760, y: 600 }, { x: 840, y: 660 })
+
+    const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+    await setSvgSource(page, saved)
+    await expect(page.locator('#layerlist td.layername')).toHaveText(['Shapes'])
+    await expect(page.locator('#svgcontent > g > rect')).toHaveAttribute('width', '80')
+    await expect(page.locator('#group > #dot')).toHaveCount(1)
+    expect(errors).toEqual([])
+  })
 }
 
 test('reorders adjacent objects in Layers even when they do not overlap', async ({ page }) => {

@@ -87,6 +87,12 @@ describe('locale loader', () => {
     expect(t('notification.clipboardKeepBoth')).toBe('दोनों रखें')
   })
 
+  test('keeps the export format and SVG extension in Hindi save instructions', async () => {
+    const { i18next } = await putLocale('hi', ['en', 'hi'])
+    expect(i18next.t('notification.saveFromBrowser', { type: 'PNG' })).toBe('छवि को PNG फ़ाइल के रूप में सहेजने के लिए ब्राउज़र के फ़ाइल मेन्यू या राइट-क्लिक मेन्यू से “इस रूप में सहेजें…” चुनें।')
+    expect(t('notification.source_dialog_note')).toBe('इस बॉक्स की सामग्री को कॉपी करके टेक्स्ट एडिटर में पेस्ट करें और फ़ाइल को .svg एक्सटेंशन के साथ सहेजें।')
+  })
+
   test('loads Korean when ko is in the allowed language list', async () => {
     const result = await putLocale('ko', ['en', 'ko'])
     expect(result.langParam).toBe('ko')

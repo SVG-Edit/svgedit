@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.js'
-import { setSvgSource, visitAndApproveStorage } from './helpers.js'
+import { clickDrawing, setSvgSource, visitAndApproveStorage } from './helpers.js'
 
 test.describe('unlink a use of a shape', () => {
   test.beforeEach(async ({ page }) => {
@@ -116,13 +116,13 @@ test.describe('unlink a use of a shape', () => {
         <g class="layer"><title>Layer 1</title><use id="instance" x="100" y="50" ${attributes}/></g>
         <defs>${defs}</defs>
       </svg>`)
-      await page.locator('#instance').click()
+      await clickDrawing(page, 150, 90)
       if (opacity) {
         await page.evaluate(value => window.svgEditor.svgCanvas.setOpacity(value), opacity)
       }
       expect(await countChanged(page)).toBeGreaterThan(500)
 
-      await page.locator('#instance').click()
+      await clickDrawing(page, 150, 90)
       await page.locator('#tool_unlink_use').click()
       await expect(page.locator('#instance')).toHaveCount(0)
       expect(await countChanged(page)).toBe(0)
