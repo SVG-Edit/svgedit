@@ -294,6 +294,28 @@ describe('paste-elem', () => {
     expect(svgCanvas.undoMgr.getUndoStackSize()).toBe(size)
   })
 
+  it('rechecks replacement targets when two conflict dialogs overlap', async () => {
+    prepareUseConflict()
+    const choices = []
+    svgCanvas.bind('resolveClipboardConflicts', () => new Promise(resolve => choices.push(resolve)))
+    const first = svgCanvas.pasteElements('in_place')
+    const second = svgCanvas.pasteElements('in_place')
+    expect(choices).toHaveLength(2)
+    choices[0]('replace-existing')
+    await first
+    choices[1]('replace-existing')
+    await second
+    const content = svgCanvas.getSvgContent()
+    expect(content.querySelectorAll('#shared-symbol')).toHaveLength(1)
+    expect(content.querySelectorAll('use')).toHaveLength(2)
+    expect(new Set([...content.querySelectorAll('use')].map(node => node.id)).size).toBe(2)
+    svgCanvas.undoMgr.undo()
+    expect(content.querySelectorAll('#shared-symbol')).toHaveLength(1)
+    expect(content.querySelectorAll('use')).toHaveLength(1)
+    svgCanvas.undoMgr.undo()
+    expect(content.querySelector('#shared-symbol rect').getAttribute('fill')).toBe('#00f')
+  })
+
   it('can replace a direct use target as one undoable paste', async () => {
     prepareUseConflict()
     svgCanvas.bind('resolveClipboardConflicts', () => 'replace-existing')

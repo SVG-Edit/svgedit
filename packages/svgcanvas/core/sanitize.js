@@ -292,8 +292,9 @@ export const sanitizeSvg = (node) => {
 const sanitizeNode = (node, context) => {
   // Cleanup text nodes
   if (node.nodeType === 3) { // 3 === TEXT_NODE
-    // Spaces in nested spans and text paths are part of the text.
-    if (!node.parentElement?.closest('text')) {
+    // Spaces between spans matter in both SVG text and embedded HTML.
+    const parent = node.parentElement
+    if (parent?.namespaceURI !== NS.HTML && !parent?.closest('text')) {
       node.nodeValue = node.nodeValue.trim()
     }
     // Remove if empty

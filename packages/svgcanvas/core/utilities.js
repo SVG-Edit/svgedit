@@ -667,6 +667,27 @@ const startsAfterCorner = (rect, x, rx) => {
 }
 
 /**
+ * @param {SVGElement} elem
+ * @param {string} attr - Name of a length attribute, such as `cx`
+ * @returns {Float} The length in user units, 0 when the attribute is missing
+ */
+const getLength = (elem, attr) => {
+  const value = elem.getAttribute(attr) ?? 0
+  // Let the browser convert units and percentages
+  return isNaN(value) ? elem[attr].baseVal.value : Number(value)
+}
+
+/**
+ * A missing radius takes the value of the other one.
+ * @param {SVGEllipseElement|SVGRectElement} elem
+ * @returns {Float[]} The horizontal and the vertical radius
+ */
+const getRadii = (elem) => [
+  getLength(elem, elem.hasAttribute('rx') ? 'rx' : 'ry'),
+  getLength(elem, elem.hasAttribute('ry') ? 'ry' : 'rx')
+]
+
+/**
  * Make a path 'd' attribute from a simple SVG element shape.
  * @function module:utilities.getPathDFromElement
  * @param {Element} elem - The element to be converted
@@ -681,13 +702,13 @@ export const getPathDFromElement = (elem) => {
   switch (elem.tagName) {
     case 'ellipse':
     case 'circle': {
-      rx = Number(elem.getAttribute('rx'))
-      ry = Number(elem.getAttribute('ry'))
-      const cx = Number(elem.getAttribute('cx'))
-      const cy = Number(elem.getAttribute('cy'))
+      const cx = getLength(elem, 'cx')
+      const cy = getLength(elem, 'cy')
       if (elem.tagName === 'circle' && elem.hasAttribute('r')) {
-        ry = Number(elem.getAttribute('r'))
+        ry = getLength(elem, 'r')
         rx = ry
+      } else {
+        [rx, ry] = getRadii(elem)
       }
       // Dashes start where the outline starts: on the right, going clockwise
       d = getPathDFromSegments([
@@ -704,10 +725,7 @@ export const getPathDFromElement = (elem) => {
       d = elem.getAttribute('d')
       break
     case 'line': {
-      const x1 = elem.getAttribute('x1')
-      const y1 = elem.getAttribute('y1')
-      const x2 = elem.getAttribute('x2')
-      const y2 = elem.getAttribute('y2')
+      const [x1, y1, x2, y2] = ['x1', 'y1', 'x2', 'y2'].map(attr => getLength(elem, attr))
       d = `M${x1},${y1}L${x2},${y2}`
       break
     }
@@ -722,11 +740,10 @@ export const getPathDFromElement = (elem) => {
       const { x, y } = b
       const w = b.width
       const h = b.height
-      // A missing radius takes the value of the other one, and neither exceeds half the side
-      const rxAttr = elem.getAttribute('rx')
-      const ryAttr = elem.getAttribute('ry')
-      rx = Math.min(Number(rxAttr ?? ryAttr), w / 2)
-      ry = Math.min(Number(ryAttr ?? rxAttr), h / 2)
+      // Neither radius exceeds half the side
+      const radii = getRadii(elem)
+      rx = Math.min(radii[0], w / 2)
+      ry = Math.min(radii[1], h / 2)
       num = 4 - num // Why? Because!
       const startX = rx && !ry && startsAfterCorner(elem, x, rx) ? x + rx : x
 
@@ -810,10 +827,9 @@ export const getBBoxOfElementAsPath = (
   addSVGElementsFromJson,
   pathActions
 ) => {
-  const path = addSVGElementsFromJson({
-    element: 'path',
-    attr: getExtraAttributesForConvertToPath(elem)
-  })
+  // Without its paint, because resetOrientation() adds a copy of a gradient to the drawing
+  const { fill, stroke, ...attr } = getExtraAttributesForConvertToPath(elem)
+  const path = addSVGElementsFromJson({ element: 'path', attr })
 
   const eltrans = elem.getAttribute('transform')
   if (eltrans) {
@@ -980,61 +996,6 @@ export const getBBoxWithTransform = (
   let bb = getBBox(elem)
   if (!bb) return null
 
-  const transformAttr = elem.getAttribute?.('transform') ?? ''
-  // A rotation about a point can be handled directly. For a list of
-  // transforms, preserve the order by using the composed matrix below.
-  const rotation = transformAttr.match(/^\s*rotate\s*\(([^()]*)\)\s*$/)
-  if (rotation) {
-    const nums = rotation[1].match(/-?\d*\.?\d+(?:e[+-]?\d+)?/gi)?.map(Number) || []
-    const [angle = 0, cx = 0, cy = 0] = nums
-    const rad = angle * Math.PI / 180
-    const cos = Math.cos(rad)
-    const sin = Math.sin(rad)
-    const tag = elem.tagName?.toLowerCase()
-    let points = []
-    if (tag === 'path') {
-      const d = elem.getAttribute('d') || ''
-      const coords = (d.match(/-?\d*\.?\d+/g) || []).map(Number).filter(n => !Number.isNaN(n))
-      for (let i = 0; i < coords.length; i += 2) {
-        points.push({ x: coords[i], y: coords[i + 1] ?? 0 })
-      }
-    } else if (tag === 'rect') {
-      const x = Number(elem.getAttribute('x') ?? 0)
-      const y = Number(elem.getAttribute('y') ?? 0)
-      const w = Number(elem.getAttribute('width') ?? 0)
-      const h = Number(elem.getAttribute('height') ?? 0)
-      points = [
-        { x, y },
-        { x: x + w, y },
-        { x, y: y + h },
-        { x: x + w, y: y + h }
-      ]
-    }
-    if (points.length) {
-      const rotatedPts = points.map(pt => {
-        const dx = pt.x - cx
-        const dy = pt.y - cy
-        return {
-          x: cx + (dx * cos - dy * sin),
-          y: cy + (dx * sin + dy * cos)
-        }
-      })
-      const xs = rotatedPts.map(p => p.x)
-      const ys = rotatedPts.map(p => p.y)
-      const rotatedBBox = {
-        x: Math.min(...xs),
-        y: Math.min(...ys),
-        width: Math.max(...xs) - Math.min(...xs),
-        height: Math.max(...ys) - Math.min(...ys)
-      }
-      const isRightAngle = Math.abs(angle % 90) < 0.001
-      if (tag !== 'path' && isRightAngle && typeof addSVGElementsFromJson === 'function') {
-        addSVGElementsFromJson({ element: 'path', attr: {} })
-      }
-      return rotatedBBox
-    }
-  }
-
   const tlist = getTransformList(elem)
   const angle = getRotationAngleFromTransformList(tlist)
   const hasMatrixXForm = hasMatrixTransform(tlist)
@@ -1045,8 +1006,7 @@ export const getBBoxWithTransform = (
     let goodBb = false
     if ((angle || hasMatrixXForm) && bBoxCanBeOptimizedOverNativeGetBBox(angle, hasMatrixXForm)) {
       // Get the BBox from the raw path for these elements
-      // TODO: why ellipse and not circle
-      const elemNames = ['ellipse', 'path', 'line', 'polyline', 'polygon']
+      const elemNames = ['ellipse', 'circle', 'path', 'line', 'polyline', 'polygon']
       if (elemNames.includes(elem.tagName)) {
         const pathBox = getBBoxOfElementAsPath(
           elem,
@@ -1278,14 +1238,15 @@ export let getRotationAngle = (elem, toRad) => {
  * Get the reference element associated with the given attribute value.
  * @function module:utilities.getRefElem
  * @param {string} attrVal - The attribute value as a string
+ * @param {SVGSVGElement} [root] - Root of the drawing containing the reference
  * @returns {Element} Reference element
  */
-export const getRefElem = attrVal => {
+export const getRefElem = (attrVal, root = svgroot_) => {
   if (!attrVal) return null
   const url = getUrlFromAttr(attrVal)
   if (!url) return null
   const id = url[0] === '#' ? url.slice(1) : url
-  return getElement(id)
+  return getElement(id, root)
 }
 /**
  * Get the reference element associated with the given attribute value.
@@ -1312,13 +1273,15 @@ export const getFeGaussianBlur = ele => {
  * Get a DOM element by ID within the SVG root element.
  * @function module:utilities.getElement
  * @param {string} id - String with the element's new ID
+ * @param {SVGSVGElement} [root] - Root of the drawing to search
  * @returns {?Element}
  */
-export const getElement = id => {
+export const getElement = (id, root = svgroot_) => {
+  if (!root) return null
   // An ID with other characters, such as a colon or a leading digit, is not valid after a #
-  if (/^[a-z_][\w-]*$/i.test(id)) return svgroot_.querySelector(`#${id}`)
+  if (/^[a-z_][\w-]*$/i.test(id)) return root.querySelector(`#${id}`)
   const escaped = String(id).replace(/["\\\n\r\f]/g, char => `\\${char.charCodeAt(0).toString(16)} `)
-  return svgroot_.querySelector(`[id="${escaped}"]`)
+  return root.querySelector(`[id="${escaped}"]`)
 }
 
 /**
@@ -1412,11 +1375,13 @@ export const cleanupNewElement = element => {
  * Round value to for snapping.
  * @function module:utilities.snapToGrid
  * @param {Float} value
+ * @param {module:svgcanvas.SvgCanvas} [canvas] - Canvas with the grid settings
  * @returns {Integer}
  */
-export const snapToGrid = value => {
-  const unit = svgCanvas.getBaseUnit()
-  let stepSize = svgCanvas.getSnappingStep()
+export const snapToGrid = (value, canvas = svgCanvas) => {
+  const settings = canvas.getSnappingStep ? canvas : svgCanvas
+  const unit = settings.getBaseUnit()
+  let stepSize = settings.getSnappingStep()
   if (unit !== 'px') {
     stepSize *= getTypeMap()[unit]
   }
