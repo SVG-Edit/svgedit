@@ -399,6 +399,19 @@ export let setHref = (elem, val) => {
 }
 
 /**
+ * Gets an unambiguous local fragment ID, decoding ASCII percent escapes once.
+ * Browsers disagree on percent-escaped non-ASCII bytes and some raw
+ * URL whitespace; leave these references alone instead of guessing.
+ * @param {string|null} href - Effective href
+ * @returns {string|null} A local ID, or null for other or ambiguous references
+ */
+export const getLocalHrefId = (href) => {
+  if (!href?.startsWith('#') || /%[89a-f][0-9a-f]/i.test(href)) return null
+  if (/[\t\r\n]/.test(href) || href.charCodeAt(href.length - 1) <= 0x20) return null
+  return href.slice(1).replace(/%([0-7][0-9a-f])/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+}
+
+/**
  * @function module:utilities.findDefs
  * @returns {SVGDefsElement} The document's `<defs>` element, creating it first if necessary
  */

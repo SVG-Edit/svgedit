@@ -10,7 +10,7 @@ import { NS } from './namespaces.js'
 import { getCenterIfRotated, relocateRotationCenter } from './history.js'
 import { alignTextLines, getTextValue, setTextValue } from './text-lines.js'
 import {
-  getBBox as utilsGetBBox, getHref, setHref, getStrokedBBoxDefaultVisible
+  getBBox as utilsGetBBox, getHref, setHref, getLocalHrefId, getStrokedBBoxDefaultVisible
 } from './utilities.js'
 import {
   isGecko
@@ -149,18 +149,26 @@ const renameElement = (elem, newId, recordHistory) => {
   // Another element with the old ID makes the reference ambiguous.
   if (relink && !content.getElementById(oldId)) {
     let changed = false
+    // Escape literal percent signs and ASCII whitespace, while keeping
+    // Unicode IDs literal for the browsers that do not decode their escapes.
+    const newHref = `#${elem.id.replace(/[% \t\r\n]/g, encodeURIComponent)}`
     for (const use of content.getElementsByTagNameNS(NS.SVG, 'use')) {
-      if (getHref(use) !== `#${oldId}`) continue
+      if (getLocalHrefId(getHref(use)) !== oldId) continue
       // Leave any xlink:href in place: undoing a modern override of a
       // legacy-only reference must remove href, not create a second attribute.
       const href = use.getAttribute('href')
-      setHref(use, `#${newId}`)
+      setHref(use, newHref)
       batch?.addSubCommand(new hstry.ChangeElementCommand(use, { href }))
       changed = true
     }
     if (changed) {
       svgCanvas.setUseData(content)
-      if (batch) batch.refreshUseData = true
+      if (batch) {
+        batch.refreshUseData = true
+        // Do not let changed listeners observe the ID and its uses halfway
+        // through the rename. Refresh the use data before the batch event.
+        batch.notifySubcommands = false
+      }
     }
   }
   svgCanvas.addToSelection([elem], true)

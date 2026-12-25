@@ -80,6 +80,146 @@ describe('selected-elem', () => {
     expect(svgCanvas.getHref(legacy)).toBe('#renamed')
   })
 
+  it('publishes only a complete change when undoing and redoing a rename with uses', () => {
+    const shape = svgCanvas.addSVGElementsFromJson({ element: 'rect', attr: { id: 'original', width: 40, height: 40 } })
+    const instances = Array.from({ length: 2 }, () => {
+      const use = document.createElementNS(NS.SVG, 'use')
+      use.setAttribute('href', '#original')
+      shape.after(use)
+      return use
+    })
+    svgCanvas.changeSelectedAttribute('id', 'renamed', [shape])
+    const content = svgCanvas.getSvgContent()
+    const changes = []
+    svgCanvas.bind('changed', (win, elems) => {
+      changes.push({
+        id: shape.id,
+        hrefs: instances.map(use => svgCanvas.getHref(use)),
+        resolved: instances.every(use => content.getElementById(svgCanvas.getHref(use).slice(1)) === shape),
+        cached: instances.every(use => svgCanvas.getDataStorage().get(use, 'ref') === shape),
+        elems: new Set(elems)
+      })
+    })
+    const completeChange = id => ({
+      id,
+      hrefs: [`#${id}`, `#${id}`],
+      resolved: true,
+      cached: true,
+      elems: new Set([shape, ...instances])
+    })
+    // Ensure the post-history refresh, not stale data from the initial rename,
+    // supplies the cache observed by the changed listener.
+    instances.forEach(use => svgCanvas.getDataStorage().remove(use, 'ref'))
+    svgCanvas.undoMgr.undo()
+    expect(changes).toEqual([completeChange('original')])
+    changes.length = 0
+    instances.forEach(use => svgCanvas.getDataStorage().remove(use, 'ref'))
+    svgCanvas.undoMgr.redo()
+    expect(changes).toEqual([completeChange('renamed')])
+  })
+
+  it('keeps the normal child and batch notifications for a rename without uses', () => {
+    const shape = svgCanvas.addSVGElementsFromJson({ element: 'rect', attr: { id: 'original', width: 40, height: 40 } })
+    svgCanvas.changeSelectedAttribute('id', 'renamed', [shape])
+    const changes = []
+    svgCanvas.bind('changed', (win, elems) => changes.push({ id: shape.id, elems }))
+    svgCanvas.undoMgr.undo()
+    expect(changes).toEqual([
+      { id: 'original', elems: [shape] },
+      { id: 'original', elems: [shape] }
+    ])
+    changes.length = 0
+    svgCanvas.undoMgr.redo()
+    expect(changes).toEqual([
+      { id: 'renamed', elems: [shape] },
+      { id: 'renamed', elems: [shape] }
+    ])
+  })
+
+  it('does not relink raw whitespace that browsers interpret differently', () => {
+    const shape = svgCanvas.addSVGElementsFromJson({ element: 'rect', attr: { id: 'a ', width: 40, height: 40 } })
+    const other = svgCanvas.addSVGElementsFromJson({ element: 'rect', attr: { id: 'a', width: 20, height: 20 } })
+    const instance = href => {
+      const use = document.createElementNS(NS.SVG, 'use')
+      use.setAttribute('href', href)
+      other.after(use)
+      return use
+    }
+    const trailing = instance('#%61 ')
+    const embedded = instance('#a\t')
+    const escaped = instance('#a%20')
+    svgCanvas.changeSelectedAttribute('id', 'renamed', [shape])
+    expect(svgCanvas.getHref(trailing)).toBe('#%61 ')
+    expect(svgCanvas.getHref(embedded)).toBe('#a\t')
+    expect(svgCanvas.getHref(escaped)).toBe('#renamed')
+    svgCanvas.undoMgr.undo()
+    expect(svgCanvas.getHref(escaped)).toBe('#a%20')
+    expect(svgCanvas.getDataStorage().get(escaped, 'ref')).toBe(shape)
+  })
+
+  it('relinks percent-escaped local IDs without confusing literal percent IDs', () => {
+    const shape = svgCanvas.addSVGElementsFromJson({ element: 'rect', attr: { id: 'foo', width: 40, height: 40 } })
+    const other = svgCanvas.addSVGElementsFromJson({ element: 'rect', attr: { id: '%66oo', width: 20, height: 20 } })
+    const instance = href => {
+      const use = document.createElementNS(NS.SVG, 'use')
+      use.setAttribute('href', href)
+      other.after(use)
+      return use
+    }
+    const encoded = instance('#%66oo')
+    const literal = instance('#%2566oo')
+    const unrelated = instance('other.svg#%66oo')
+    svgCanvas.setUseData(svgCanvas.getSvgContent())
+    expect(svgCanvas.getDataStorage().get(encoded, 'ref')).toBe(shape)
+    expect(svgCanvas.getDataStorage().get(literal, 'ref')).toBe(other)
+
+    svgCanvas.changeSelectedAttribute('id', 'new%20id', [shape])
+    expect(svgCanvas.getHref(encoded)).toBe('#new%2520id')
+    expect(svgCanvas.getHref(literal)).toBe('#%2566oo')
+    expect(svgCanvas.getHref(unrelated)).toBe('other.svg#%66oo')
+    expect(svgCanvas.getDataStorage().get(encoded, 'ref')).toBe(shape)
+    svgCanvas.undoMgr.undo()
+    expect(svgCanvas.getHref(encoded)).toBe('#%66oo')
+    expect(svgCanvas.getDataStorage().get(encoded, 'ref')).toBe(shape)
+    svgCanvas.undoMgr.redo()
+    expect(svgCanvas.getHref(encoded)).toBe('#new%2520id')
+    expect(svgCanvas.getDataStorage().get(literal, 'ref')).toBe(other)
+  })
+
+  it('does not guess at divergent non-ASCII escapes and safely handles malformed escapes', () => {
+    const shape = svgCanvas.addSVGElementsFromJson({ element: 'rect', attr: { id: 'café', width: 40, height: 40 } })
+    const literal = svgCanvas.addSVGElementsFromJson({ element: 'rect', attr: { id: 'caf%C3%A9', width: 20, height: 20 } })
+    const malformed = svgCanvas.addSVGElementsFromJson({ element: 'rect', attr: { id: 'a%QZ', width: 40, height: 40 } })
+    const instance = href => {
+      const use = document.createElementNS(NS.SVG, 'use')
+      use.setAttribute('href', href)
+      malformed.after(use)
+      return use
+    }
+    const raw = instance('#café')
+    const ambiguous = instance('#caf%C3%A9')
+    const literalPercent = instance('#caf%25C3%25A9')
+    const partlyEscaped = instance('#%61%QZ')
+    const malformedUtf8 = instance('#a%FF')
+    svgCanvas.setUseData(svgCanvas.getSvgContent())
+    // Preserve the pre-existing raw fallback in the editor's cache for this
+    // browser-dependent reference; it must not influence relinking.
+    expect(svgCanvas.getDataStorage().get(ambiguous, 'ref')).toBe(literal)
+    svgCanvas.changeSelectedAttribute('id', '猫', [shape])
+    expect(svgCanvas.getHref(raw)).toBe('#猫')
+    expect(svgCanvas.getHref(ambiguous)).toBe('#caf%C3%A9')
+    expect(svgCanvas.getHref(literalPercent)).toBe('#caf%25C3%25A9')
+    svgCanvas.changeSelectedAttribute('id', 'literal', [literal])
+    expect(svgCanvas.getHref(ambiguous)).toBe('#caf%C3%A9')
+    expect(svgCanvas.getHref(literalPercent)).toBe('#literal')
+    svgCanvas.changeSelectedAttribute('id', 'fixed', [malformed])
+    expect(svgCanvas.getHref(partlyEscaped)).toBe('#fixed')
+    expect(svgCanvas.getHref(malformedUtf8)).toBe('#a%FF')
+    svgCanvas.undoMgr.undo()
+    expect(svgCanvas.getHref(partlyEscaped)).toBe('#%61%QZ')
+    expect(svgCanvas.getDataStorage().get(partlyEscaped, 'ref')).toBe(malformed)
+  })
+
   it('does not redirect ambiguous references or record a no-undo rename', () => {
     const shape = svgCanvas.addSVGElementsFromJson({ element: 'rect', attr: { id: 'original', width: 40, height: 40 } })
     const duplicate = shape.cloneNode()

@@ -14,6 +14,7 @@ import {
   cleanupElement,
   setHref,
   getHref,
+  getLocalHrefId,
   preventClickDefault,
   toXml,
   walkTree,
@@ -1342,7 +1343,8 @@ const createSetUseData = canvas => parent => {
     if (!href || !href.startsWith('#')) {
       return
     }
-    const id = href.substr(1)
+    // Keep the existing raw lookup for browser-dependent references.
+    const id = getLocalHrefId(href) ?? href.slice(1)
     const refElem = canvas.getElement(id)
     if (!refElem) {
       return

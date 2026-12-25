@@ -34,3 +34,68 @@ test('renaming a shape keeps its local instances through undo, redo and reopenin
   await setSvgSource(page, saved)
   await check('renamed')
 })
+
+test('renaming percent-escaped uses keeps each undo and redo notification coherent', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">
+    <g class="layer"><title>Layer 1</title>
+      <rect id="original" x="20" y="20" width="40" height="40" fill="red"/>
+      <use id="encoded" href="#%6Friginal" x="100"/>
+      <use id="plain" href="#original" x="180"/>
+    </g>
+  </svg>`)
+
+  const read = () => page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    const uses = ['encoded', 'plain'].map(id => canvas.getElement(id))
+    return {
+      hrefs: uses.map(use => canvas.getHref(use)),
+      widths: uses.map(use => use.getBBox().width)
+    }
+  })
+  expect(await read()).toEqual({ hrefs: ['#%6Friginal', '#original'], widths: [40, 40] })
+  await page.locator('#original').click()
+  const input = page.locator('#elem_id input')
+  await input.fill('renamed')
+  await input.press('Enter')
+  expect(await read()).toEqual({ hrefs: ['#renamed', '#renamed'], widths: [40, 40] })
+
+  await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    window.renameChanges = []
+    const listener = canvas.bind('changed', (win, elems) => {
+      const uses = ['encoded', 'plain'].map(id => canvas.getElement(id))
+      const shape = canvas.getElement('original') || canvas.getElement('renamed')
+      window.renameChanges.push({
+        id: shape.id,
+        hrefs: uses.map(use => canvas.getHref(use)),
+        widths: uses.map(use => use.getBBox().width),
+        cached: uses.every(use => canvas.getDataStorage().get(use, 'ref') === shape),
+        affected: elems.map(elem => elem.id).sort()
+      })
+      return listener?.(win, elems)
+    })
+  })
+  const clearUseRefs = () => page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    for (const id of ['encoded', 'plain']) canvas.getDataStorage().remove(canvas.getElement(id), 'ref')
+  })
+  await clearUseRefs()
+  await page.locator('#tool_undo').click()
+  expect(await page.evaluate(() => window.renameChanges.splice(0))).toEqual([{
+    id: 'original',
+    hrefs: ['#%6Friginal', '#original'],
+    widths: [40, 40],
+    cached: true,
+    affected: ['encoded', 'original', 'plain']
+  }])
+  await clearUseRefs()
+  await page.locator('#tool_redo').click()
+  expect(await page.evaluate(() => window.renameChanges)).toEqual([{
+    id: 'renamed',
+    hrefs: ['#renamed', '#renamed'],
+    widths: [40, 40],
+    cached: true,
+    affected: ['encoded', 'plain', 'renamed']
+  }])
+})
