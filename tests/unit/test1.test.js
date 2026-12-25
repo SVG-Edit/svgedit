@@ -244,11 +244,12 @@ describe('Basic Module', function () {
             <stop offset="75%" stop-color="blue"/>
           </radialGradient>
         </defs>
-        <rect width="100" height="100" fill="url(#glow)"/>
+        <rect id="shape" x="4.75" width="90" height="100" fill="url(#glow)"/>
       </svg>`)
       svgCanvas.setSvgOption('round_digits', 0)
       const saved = new DOMParser().parseFromString(svgCanvas.getSvgString(), 'image/svg+xml')
       const offsets = Array.from(saved.querySelectorAll('stop'), stop => stop.getAttribute('offset'))
+      assert.equal(saved.getElementById('shape').getAttribute('x'), '5')
       assert.deepEqual(offsets, ['0.25', '75%'])
     })
 
