@@ -53,6 +53,7 @@ const percentages = {
   'a text': '<text x="50%" y="50%" text-anchor="middle" font-size="20">Hi<tspan x="10%" dy="20%">yo</tspan></text>',
   'a nested viewport': '<svg x="10%" y="10%" width="50%" height="50%" viewBox="0 0 10 10"><rect width="100%" height="50%"/></svg>',
   'a nested viewport without a size': '<svg viewBox="0 0 10 10"><rect width="100%" height="50%"/></svg>',
+  'a nested viewport with an automatic size': '<svg width="auto" height="auto" viewBox="0 0 10 10"><rect width="100%" height="50%"/></svg>',
   'a nested symbol': '<use href="#inner" x="10%" width="50%" height="50%"/>',
   'a nested symbol without a size': '<use href="#inner"/>'
 }
@@ -102,4 +103,35 @@ test.describe('unlink a symbol with percentages', () => {
       })
     }
   }
+})
+
+test.describe('unlink a symbol with percentages in other places', () => {
+  const unlink = async (page, symbol) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">
+      <defs><symbol id="icon" viewBox="0 0 100 100" ${symbol}</symbol></defs>
+      <g class="layer"><title>Layer 1</title><use id="instance" href="#icon" width="100" height="100"/></g>
+    </svg>`)
+    await page.evaluate(() => {
+      const { svgCanvas } = window.svgEditor
+      svgCanvas.selectOnly([svgCanvas.getElement('instance')], true)
+    })
+    await page.locator('#tool_unlink_use').click()
+    await expect(page.locator('#instance')).toHaveCount(0)
+    return page.locator('#svgcontent .layer rect')
+  }
+
+  for (const [value, expected] of [['calc(50% - 10px)', 40], ['min(50%, 60px)', 50], ['calc(10px + 2.5e1%)', 35]]) {
+    test(`keeps the width in ${value}`, async ({ page }) => {
+      const rect = await unlink(page, `><rect width="${value}" height="40%"/>`)
+      expect(await rect.evaluate(rect => rect.getBBox().width)).toBeCloseTo(expected, 3)
+      await page.locator('#tool_undo').click()
+      await expect(page.locator('#icon rect')).toHaveAttribute('width', value)
+    })
+  }
+
+  test('keeps an outline width from the symbol', async ({ page }) => {
+    const rect = await unlink(page, 'stroke="red" stroke-width="8%"><rect x="20" y="20" width="50" height="40"/>')
+    await expect(rect).toHaveAttribute('stroke-width', '8')
+  })
 })

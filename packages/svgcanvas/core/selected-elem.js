@@ -1383,27 +1383,30 @@ const ownPercentages = [
 /**
  * Artwork that leaves its symbol also leaves the viewport that its percentages
  * refer to, so this replaces them with numbers.
- * @param {Element} root The copied artwork, not in the drawing yet
+ * @param {Element} root The group with the copied artwork, not in the drawing yet
  * @param {{width: Float, height: Float}} viewport
  * @returns {void}
  */
 const resolvePercentages = (root, { width, height }) => {
   const container = { getWidth: () => width, getHeight: () => height }
-  for (const elem of root.querySelectorAll('*')) {
+  for (const elem of [root, ...root.querySelectorAll('*')]) {
     if (elem.matches(ownPercentages)) continue
     // Without a size, a nested viewport is as large as the one around it
     const target = elem.localName === 'use' ? svgCanvas.getSvgContent().getElementById(getHref(elem)?.slice(1)) : elem
     if (['svg', 'symbol'].includes(target?.localName)) {
       for (const name of ['width', 'height']) {
         const size = [elem, target].map(source => source.getAttribute(name)).find(Boolean)
-        if (!size || size.endsWith('%')) elem.setAttribute(name, size || '100%')
+        const isAuto = !size || (size === 'auto' && elem.localName === 'svg')
+        if (isAuto || size.includes('%')) elem.setAttribute(name, isAuto ? '100%' : size)
       }
     }
     for (const name of lengthAttributes) {
       const value = elem.getAttribute(name)
       if (!value?.includes('%')) continue
       const axis = name.replace(/^d(?=[xy]$)/, '')
-      elem.setAttribute(name, value.replace(/[^\s,]+%/g, length => convertToNum(axis, length, container)))
+      // In a function such as calc(), only a length with a unit can replace a percentage
+      const unit = value.includes('(') ? 'px' : ''
+      elem.setAttribute(name, value.replace(/[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?%/gi, length => convertToNum(axis, length, container) + unit))
     }
   }
 }
@@ -1474,7 +1477,6 @@ const convertToGroup = (elem, batchCmd) => {
       }
       g.append(clone)
     }
-    if (isContainer) resolvePercentages(g, viewport)
 
     // A symbol can mix its own paint with definitions from the drawing.
     // Copy referenced paint into the group before IDs and units change.
@@ -1512,6 +1514,7 @@ const convertToGroup = (elem, batchCmd) => {
       const value = !paint.has(name) && styleOf(name)
       if (value) g.setAttribute(name, value)
     }
+    if (isContainer) resolvePercentages(g, viewport)
     const opacity = styled.reduce((product, source) => product * getOpacityValue(source), 1)
     if (opacity !== 1) g.setAttribute('opacity', opacity)
     const filter = styleOf('filter')
