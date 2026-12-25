@@ -28,7 +28,7 @@ import {
   getTransformList,
   getRotationCenterFromRotateTransform
 } from './math.js'
-import { keepsLengths, recalculateDimensions, withStartTransform } from './recalculate.js'
+import { determinant, keepsLengths, recalculateDimensions, withStartTransform } from './recalculate.js'
 import { getParents } from '../common/util.js'
 import { copySelectionStyle } from './selection.js'
 import { createClipboardPayload } from './clipboard.js'
@@ -974,19 +974,22 @@ const groupSelectedElements = (type, urlArg) => {
 
 /**
  * Whether a shape would look different if its scale or skew became part of its
- * position and size. An outline, dashes and rounded corners would not scale
- * with it, and a circle would not become an ellipse.
+ * position and size. An outline, dashes, markers, rounded corners, a pattern and
+ * a filter would not scale with it, and a circle would not become an ellipse.
  * @param {Element} elem
  * @returns {boolean}
  */
 const needsScale = elem => {
   if (!elem.matches('circle, ellipse, line, path, polygon, polyline, rect')) return false
   const matrix = transformListToTransform(getTransformList(elem)).matrix
-  if (keepsLengths(matrix)) return false
-  if (elem.matches('rect[rx], rect[ry]')) return true
+  // Nothing is left to see of a shape that is scaled to zero
+  if (keepsLengths(matrix) || !determinant(matrix)) return false
   if (elem.localName === 'circle' && Math.abs(Math.abs(matrix.a) - Math.abs(matrix.d)) > 1e-4) return true
-  const { stroke, strokeWidth } = getComputedStyle(elem)
-  return stroke !== 'none' && Number.parseFloat(strokeWidth) > 0
+  const style = getComputedStyle(elem)
+  if (elem.localName === 'rect' && [style.rx, style.ry].some(radius => Number.parseFloat(radius) > 0)) return true
+  if ([style.filter, style.markerStart, style.markerMid, style.markerEnd].some(value => value && value !== 'none')) return true
+  if ([style.fill, style.stroke].some(paint => getRefElem(paint)?.localName === 'pattern')) return true
+  return style.stroke !== 'none' && Number.parseFloat(style.strokeWidth) > 0
 }
 
 /**
