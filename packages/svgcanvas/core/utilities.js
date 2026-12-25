@@ -1278,14 +1278,15 @@ export let getRotationAngle = (elem, toRad) => {
  * Get the reference element associated with the given attribute value.
  * @function module:utilities.getRefElem
  * @param {string} attrVal - The attribute value as a string
+ * @param {SVGSVGElement} [root] - Root of the drawing containing the reference
  * @returns {Element} Reference element
  */
-export const getRefElem = attrVal => {
+export const getRefElem = (attrVal, root = svgroot_) => {
   if (!attrVal) return null
   const url = getUrlFromAttr(attrVal)
   if (!url) return null
   const id = url[0] === '#' ? url.slice(1) : url
-  return getElement(id)
+  return getElement(id, root)
 }
 /**
  * Get the reference element associated with the given attribute value.
@@ -1312,13 +1313,15 @@ export const getFeGaussianBlur = ele => {
  * Get a DOM element by ID within the SVG root element.
  * @function module:utilities.getElement
  * @param {string} id - String with the element's new ID
+ * @param {SVGSVGElement} [root] - Root of the drawing to search
  * @returns {?Element}
  */
-export const getElement = id => {
+export const getElement = (id, root = svgroot_) => {
+  if (!root) return null
   // An ID with other characters, such as a colon or a leading digit, is not valid after a #
-  if (/^[a-z_][\w-]*$/i.test(id)) return svgroot_.querySelector(`#${id}`)
+  if (/^[a-z_][\w-]*$/i.test(id)) return root.querySelector(`#${id}`)
   const escaped = String(id).replace(/["\\\n\r\f]/g, char => `\\${char.charCodeAt(0).toString(16)} `)
-  return svgroot_.querySelector(`[id="${escaped}"]`)
+  return root.querySelector(`[id="${escaped}"]`)
 }
 
 /**
@@ -1412,11 +1415,13 @@ export const cleanupNewElement = element => {
  * Round value to for snapping.
  * @function module:utilities.snapToGrid
  * @param {Float} value
+ * @param {module:svgcanvas.SvgCanvas} [canvas] - Canvas with the grid settings
  * @returns {Integer}
  */
-export const snapToGrid = value => {
-  const unit = svgCanvas.getBaseUnit()
-  let stepSize = svgCanvas.getSnappingStep()
+export const snapToGrid = (value, canvas = svgCanvas) => {
+  const settings = canvas.getSnappingStep ? canvas : svgCanvas
+  const unit = settings.getBaseUnit()
+  let stepSize = settings.getSnappingStep()
   if (unit !== 'px') {
     stepSize *= getTypeMap()[unit]
   }

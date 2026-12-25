@@ -51,20 +51,20 @@ let svgCanvas = null
  */
 export const init = canvas => {
   svgCanvas = canvas
-  svgCanvas.copySelectedElements = copySelectedElements
+  canvas.copySelectedElements = () => copySelectedElements(canvas)
   svgCanvas.groupSelectedElements = groupSelectedElements // Wraps all the selected elements in a group (`g`) element.
   svgCanvas.pushGroupProperties = pushGroupProperty // Pushes all appropriate parent group properties down to its children
   svgCanvas.ungroupSelectedElement = ungroupSelectedElement // Unwraps all the elements in a selected group (`g`) element
   svgCanvas.moveToTopSelectedElement = moveToTopSelectedElem // Repositions the selected element to the bottom in the DOM to appear on top
   svgCanvas.moveToBottomSelectedElement = moveToBottomSelectedElem // Repositions the selected element to the top in the DOM to appear under other elements
   svgCanvas.moveUpDownSelected = moveUpDownSelected // Moves the select element up or down the stack, based on the visibly
-  svgCanvas.moveSelectedElements = moveSelectedElements // Moves selected elements on the X/Y axis.
+  canvas.moveSelectedElements = moveOnCanvas.bind(null, canvas) // Moves selected elements on the X/Y axis.
   canvas.moveSelectedElementsInDocument = (dx, dy, undoable = true) => moveInDocument(canvas, dx, dy, undoable)
-  svgCanvas.cloneSelectedElements = cloneSelectedElements // Create deep DOM copies (clones) of all selected elements and move them slightly
+  canvas.cloneSelectedElements = cloneSelectedElements.bind(null, canvas) // Create deep DOM copies (clones) of all selected elements and move them slightly
   canvas.alignSelectedElements = alignSelectedElements.bind(null, canvas) // Aligns selected elements.
   canvas.updateCanvas = createUpdateCanvas(canvas)
   svgCanvas.cycleElement = cycleElement // Select the next/previous element within the current layer.
-  svgCanvas.deleteSelectedElements = deleteSelectedElements // Removes all selected elements from the DOM and adds the change to the history
+  canvas.deleteSelectedElements = () => deleteSelectedElements(canvas) // Removes all selected elements from the DOM and adds the change to the history
   svgCanvas.getElementSize = getElementSize // Gets the width and height of an element, without its stroke
   svgCanvas.setSelectedElementSize = setSelectedElementSize // Sets the width and height of the selected element
   svgCanvas.flipSelectedElements = flipSelectedElements // Flips selected elements horizontally or vertically
@@ -202,9 +202,7 @@ const moveUpDownSelected = dir => {
  * @returns {BatchCommand|void} Batch command for the move
  */
 
-const moveSelectedElements = (dx, dy, undoable = true) => moveOnCanvas(svgCanvas, dx, dy, undoable)
-
-const moveOnCanvas = (svgCanvas, dx, dy, undoable) => {
+const moveOnCanvas = (svgCanvas, dx, dy, undoable = true) => {
   const selectedElements = svgCanvas.getSelectedElements()
   const zoom = svgCanvas.getZoom()
   // if undoable is not sent, default to true
@@ -239,7 +237,7 @@ const moveOnCanvas = (svgCanvas, dx, dy, undoable) => {
       const cmd = withStartTransform(
         svgCanvas,
         existingTransform,
-        () => recalculateDimensions(selected)
+        () => svgCanvas.recalculateDimensions(selected)
       )
       if (cmd) {
         batchCmd.addSubCommand(cmd)
@@ -379,7 +377,7 @@ const finishMove = (canvas, selectedElements, batchCmd, undoable) => {
  * @param {Float} y Float with the distance to move on the y-axis
  * @returns {void}
  */
-const cloneSelectedElements = (x, y) => {
+const cloneSelectedElements = (svgCanvas, x, y) => {
   const selectedElements = svgCanvas.getSelectedElements()
   const currentGroup = svgCanvas.getCurrentGroup()
   let i
@@ -431,7 +429,7 @@ const cloneSelectedElements = (x, y) => {
 
   if (!batchCmd.isEmpty()) {
     svgCanvas.addToSelection(copiedElements.reverse()) // Need to reverse for correct selection-adding
-    moveSelectedElements(x, y, false)
+    svgCanvas.moveSelectedElements(x, y, false)
     svgCanvas.addCommandToHistory(batchCmd)
   }
 }
@@ -722,7 +720,7 @@ const _getNormalDistances = (type, selectedElements, bboxes, minx, maxx, miny, m
  * @fires module:selected-elem.SvgCanvas#event:changed
  * @returns {void}
  */
-const deleteSelectedElements = () => {
+const deleteSelectedElements = (svgCanvas) => {
   const selectedElements = svgCanvas.getSelectedElements()
   const batchCmd = new BatchCommand('Delete Elements')
   const selectedCopy = [] // selectedElements is being deleted
@@ -893,7 +891,7 @@ const setSelectedElementSize = (width, height) => {
  * @function module:selected-elem.SvgCanvas#copySelectedElements
  * @returns {void}
  */
-const copySelectedElements = () => {
+const copySelectedElements = (svgCanvas) => {
   const selectedElements = svgCanvas.getSelectedElements().filter(Boolean)
   const data = JSON.stringify(createClipboardPayload(svgCanvas, selectedElements))
   svgCanvas.setClipboardData(data)

@@ -25,7 +25,7 @@ import {
 } from './math.js'
 import { convertToNum } from './units.js'
 
-let svgCanvas = null
+let defaultCanvas = null
 
 const flipBoxCoordinate = (value) => {
   if (value === null || value === undefined) return null
@@ -43,19 +43,19 @@ const flipBoxCoordinate = (value) => {
 
 // The value of a gradient or pattern attribute, which it takes from the one it
 // refers to when it has none itself
-export const getGradientAttribute = (grad, attr) => {
+export const getGradientAttribute = (grad, attr, root = defaultCanvas.getSvgRoot()) => {
   const seen = new Set()
   while (grad && !seen.has(grad)) {
     if (grad.hasAttribute(attr)) return grad.getAttribute(attr)
     seen.add(grad)
     const href = getHref(grad)
-    grad = href?.startsWith('#') ? svgCanvas.getSvgRoot().getElementById(href.slice(1)) : null
+    grad = href?.startsWith('#') ? root.getElementById(href.slice(1)) : null
   }
   return null
 }
 
-const flipAttributeInBoxUnits = (elem, attr, defaultValue = null) => {
-  const value = getGradientAttribute(elem, attr) ?? defaultValue
+const flipAttributeInBoxUnits = (root, elem, attr, defaultValue = null) => {
+  const value = getGradientAttribute(elem, attr, root) ?? defaultValue
   if (value === null) return
 
   const flipped = flipBoxCoordinate(value)
@@ -71,7 +71,7 @@ const flipAttributeInBoxUnits = (elem, attr, defaultValue = null) => {
  * @returns {void}
  */
 export const init = canvas => {
-  svgCanvas = canvas
+  defaultCanvas = canvas
 }
 
 // Map path segment types to their corresponding commands
@@ -141,9 +141,10 @@ const remapArcEllipse = (seg, m) => {
  * @param {Element} selected - The DOM element to remap
  * @param {Object} changes - An object containing attribute changes
  * @param {SVGMatrix} m - The transformation matrix
+ * @param {module:svgcanvas.SvgCanvas} [svgCanvas] - Owner of the transformed element
  * @returns {void}
  */
-export const remapElement = (selected, changes, m) => {
+export const remapElement = (selected, changes, m, svgCanvas = defaultCanvas) => {
   const remap = (x, y) => transformPoint(x, y, m)
   const remapVector = (x, y) => transformVector(x, y, m)
   const scalew = (w) => m.a * w
@@ -164,7 +165,7 @@ export const remapElement = (selected, changes, m) => {
     if (doSnapping) {
       for (const [attr, value] of Object.entries(changes)) {
         if (keepSize && (attr === 'width' || attr === 'height')) continue
-        changes[attr] = snapToGrid(value)
+        changes[attr] = snapToGrid(value, svgCanvas)
       }
     }
     assignAttributes(selected, changes, 1000, true)
@@ -176,17 +177,18 @@ export const remapElement = (selected, changes, m) => {
   ;['fill', 'stroke'].forEach(type => {
     const attrVal = selected.getAttribute(type)
     if (attrVal?.startsWith('url(') && (m.a < 0 || m.d < 0)) {
-      const grad = getRefElem(attrVal)
+      const root = svgCanvas.getSvgRoot?.()
+      const grad = getRefElem(attrVal, root)
       if (!grad) return
 
       const tagName = (grad.tagName || '').toLowerCase()
       if (!['lineargradient', 'radialgradient'].includes(tagName)) return
 
       // userSpaceOnUse gradients do not need object-bounding-box correction.
-      if (getGradientAttribute(grad, 'gradientUnits') === 'userSpaceOnUse') return
+      if (getGradientAttribute(grad, 'gradientUnits', root) === 'userSpaceOnUse') return
 
       const newgrad = grad.cloneNode(true)
-      const transform = getGradientAttribute(grad, 'gradientTransform')
+      const transform = getGradientAttribute(grad, 'gradientTransform', root)
       if (transform) {
         // The transform applies to the coordinates, so flip its result
         const [a, e] = m.a < 0 ? [-1, 1] : [1, 0]
@@ -196,12 +198,12 @@ export const remapElement = (selected, changes, m) => {
         for (const [axis, flip] of [['x', m.a < 0], ['y', m.d < 0]]) {
           if (!flip) continue
           if (tagName === 'lineargradient') {
-            flipAttributeInBoxUnits(newgrad, `${axis}1`, '0%')
-            flipAttributeInBoxUnits(newgrad, `${axis}2`, axis === 'x' ? '100%' : '0%')
+            flipAttributeInBoxUnits(root, newgrad, `${axis}1`, '0%')
+            flipAttributeInBoxUnits(root, newgrad, `${axis}2`, axis === 'x' ? '100%' : '0%')
           } else {
             // Without values, both are in the center, where a flip keeps them
-            flipAttributeInBoxUnits(newgrad, `c${axis}`)
-            flipAttributeInBoxUnits(newgrad, `f${axis}`)
+            flipAttributeInBoxUnits(root, newgrad, `c${axis}`)
+            flipAttributeInBoxUnits(root, newgrad, `f${axis}`)
           }
         }
       }
@@ -214,7 +216,7 @@ export const remapElement = (selected, changes, m) => {
         return
       }
       newgrad.id = generatedId
-      findDefs().append(newgrad)
+      findDefs(svgCanvas.getSvgContent?.()).append(newgrad)
       selected.setAttribute(type, `url(#${newgrad.id})`)
     }
   })
