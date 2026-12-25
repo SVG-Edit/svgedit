@@ -53,6 +53,36 @@ for (const [name, content] of Object.entries({
   })
 }
 
+const stripes = '<stop offset="0.5" stop-color="gold"/><stop offset="0.5" stop-color="teal"/>'
+const heart = 'M0.5 0.875 L0.125 0.4375 A0.1875 0.1875 0 0 1 0.5 0.3125 A0.1875 0.1875 0 0 1 0.875 0.4375 Z'
+for (const [name, defs, attrs] of [
+  ['with a striped gradient', `<linearGradient id="paint" x2="0.0125" spreadMethod="repeat">${stripes}</linearGradient>`, 'fill="url(#paint)"'],
+  ['with a gradient that covers a small part of it', '<linearGradient id="paint" x1="0.498" x2="0.502"><stop offset="0" stop-color="gold"/><stop offset="1" stop-color="teal"/></linearGradient>', 'fill="url(#paint)"'],
+  ['with rings', `<radialGradient id="paint" cx="0.375" r="0.0375" spreadMethod="repeat">${stripes}</radialGradient>`, 'fill="url(#paint)"'],
+  ['with a pattern', '<pattern id="paint" width="0.0125" height="1"><rect width="2" height="200" fill="teal"/></pattern>', 'fill="url(#paint)"'],
+  ['with a clip path', `<clipPath id="clip" clipPathUnits="objectBoundingBox"><path d="${heart}"/></clipPath>`, 'clip-path="url(#clip)"'],
+  ['with a mask', '<mask id="mask" maskContentUnits="objectBoundingBox"><circle cx="0.4375" cy="0.5" r="0.1875" fill="white"/></mask>', 'mask="url(#mask)"']
+]) {
+  test(`saving keeps the look of a wide shape ${name}`, async ({ page }) => {
+    const source = wrap(`<defs>${defs}</defs><rect x="0" y="50" width="400" height="200" ${attrs}/>`)
+    await setSvgSource(page, source)
+    const saved = await save(page)
+    expect(await render(page, saved)).toBe(await render(page, source))
+
+    await setSvgSource(page, saved)
+    expect(await save(page)).toBe(saved)
+  })
+}
+
+test('saving keeps the width of the stripes of a gradient in pixels', async ({ page }) => {
+  await setSvgSource(page, wrap(`<defs><linearGradient id="paint" gradientUnits="userSpaceOnUse" x1="0" x2="6" spreadMethod="repeat">${stripes}</linearGradient></defs>
+    <rect x="0" y="50" width="400" height="200" fill="url(#paint)"/>`))
+  // Opening the drawing turned the 6 pixels into a fraction of the 400
+  const x2 = await page.evaluate(svg => new DOMParser().parseFromString(svg, 'image/svg+xml')
+    .getElementById('paint').getAttribute('x2'), await save(page))
+  expect(x2 * 400).toBeCloseTo(6)
+})
+
 test('undo and redo after a save keep an outline turned off in a group with one', async ({ page }) => {
   await setSvgSource(page, wrap('<g id="group" stroke="blue" stroke-width="12"><rect id="shape" x="60" y="60" width="90" height="60" stroke="red"/></g>'))
   await page.evaluate(() => {

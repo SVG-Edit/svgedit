@@ -949,6 +949,32 @@ export const convertToPath = (elem, attrs, svgCanvas) => {
   return null
 }
 
+// Their own numbers are fractions of a bounding box, unless they say otherwise
+const boxUnits = {
+  linearGradient: 'gradientUnits',
+  radialGradient: 'gradientUnits',
+  pattern: 'patternUnits',
+  mask: 'maskUnits',
+  filter: 'filterUnits'
+}
+// And these can use such fractions for their contents
+const boxContents = 'clipPath[clipPathUnits="objectBoundingBox"], mask[maskContentUnits="objectBoundingBox"], ' +
+  'pattern[patternContentUnits="objectBoundingBox"], filter[primitiveUnits="objectBoundingBox"]'
+const FRACTION_DIGITS = 6
+
+/**
+ * A step of 0.01 is small for a coordinate, but it is 6 pixels for a fraction of a box of 600 pixels.
+ * @function module:utilities.getElementDigits
+ * @param {Element} elem
+ * @param {Integer} digits - The number of decimals that coordinates get
+ * @returns {Integer} The number of decimals that the numbers of `elem` need
+ */
+export const getElementDigits = (elem, digits) => {
+  const units = boxUnits[elem.localName]
+  const hasFractions = units ? elem.getAttribute(units) !== 'userSpaceOnUse' : elem.closest(boxContents)
+  return hasFractions ? Math.max(digits, FRACTION_DIGITS) : digits
+}
+
 /**
  * Can the bbox be optimized over the native getBBox? The optimized bbox is the same as the native getBBox when
  * the rotation angle is a multiple of 90 degrees and there are no complex transforms.
