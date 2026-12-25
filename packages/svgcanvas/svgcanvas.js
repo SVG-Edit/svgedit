@@ -13,7 +13,7 @@ import Paint from './core/paint.js'
 import * as pathModule from './core/path.js'
 import * as history from './core/history.js'
 import * as draw from './core/draw.js'
-import { init as pasteInit, pasteElementsMethod } from './core/paste-elem.js'
+import { pasteElementsMethod } from './core/paste-elem.js'
 import {
   hasClipboardElements,
   resetClipboardDocumentId
@@ -31,7 +31,7 @@ import { init as eventInit } from './core/event.js'
 import {
   init as jsonInit,
   getJsonFromSvgElements,
-  addSVGElementsFromJson
+  createElementFromJson
 } from './core/json.js'
 import * as elemGetSet from './core/elem-get-set.js'
 import { init as selectedElemInit } from './core/selected-elem.js'
@@ -332,8 +332,6 @@ class SvgCanvas {
     if (this.syncClipboard) {
       window.addEventListener('storage', storageChange, false)
     }
-
-    pasteInit(this)
 
     this.contentW = this.getResolution().w
     this.contentH = this.getResolution().h
@@ -1348,7 +1346,7 @@ class SvgCanvas {
 
   initializeSvgCanvasMethods () {
     this.getJsonFromSvgElements = getJsonFromSvgElements
-    this.addSVGElementsFromJson = addSVGElementsFromJson
+    this.addSVGElementsFromJson = data => createElementFromJson(this, data)
     this.clearSvgContentElement = () => clearSvgContentElementInit(this)
     this.textActions = textActionsMethod
     this.getStrokedBBox = elems => getStrokedBBoxDefaultVisible(elems, this)
@@ -1373,10 +1371,10 @@ class SvgCanvas {
     this.getRefElem = getRefElem
     this.assignAttributes = assignAttributes
     this.cleanupElement = cleanupElement
-    this.remapElement = remapElement
-    this.recalculateDimensions = recalculateDimensions
+    this.remapElement = (elem, changes, matrix) => remapElement(elem, changes, matrix, this)
+    this.recalculateDimensions = elem => recalculateDimensions(elem, this)
     this.sanitizeSvg = sanitizeSvg
-    this.pasteElements = pasteElementsMethod // Remembers the current selected elements on the clipboard.
+    this.pasteElements = pasteElementsMethod.bind(null, this)
     this.identifyLayers = () => draw.identifyLayers(this)
     this.createLayer = draw.createLayer
     this.cloneLayer = draw.cloneLayer

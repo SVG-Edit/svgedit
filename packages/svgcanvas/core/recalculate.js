@@ -28,7 +28,7 @@ import {
 } from './math.js'
 import { mergeDeep } from '../common/util.js'
 
-let svgCanvas
+let defaultCanvas
 
 const geometryLimitedElements = new Set([
   'circle',
@@ -63,7 +63,7 @@ const determinant = ({ a, b, c, d }) => a * d - b * c
  * @param {SVGSVGElement} svgroot
  * @returns {boolean}
  */
-const keepsScale = (matrix, svgroot) => {
+const keepsScale = (svgCanvas, matrix, svgroot) => {
   const startTransform = svgCanvas.getStartTransform()
   if (!startTransform) return false
   const elem = svgroot.ownerDocument.createElementNS(NS.SVG, 'g')
@@ -133,7 +133,7 @@ const isClippedOrMasked = elem => {
   return [clipPath, maskImage].some(value => value && value !== 'none')
 }
 
-const applyToPattern = (pattern, matrix) => {
+const applyToPattern = (svgCanvas, pattern, matrix) => {
   const tlist = getTransformList(pattern)
   const transform = svgCanvas.getSvgRoot().createSVGTransform()
   transform.setMatrix(matrixMultiply(matrix, transformListToTransform(tlist).matrix))
@@ -141,7 +141,7 @@ const applyToPattern = (pattern, matrix) => {
 }
 
 // Whether only this element refers to a definition
-const isOnlyUser = (elem, { id }) => {
+const isOnlyUser = (svgCanvas, elem, { id }) => {
   // A style sheet can refer to other IDs with escapes, so do not rely on those
   if (!/^[a-z_][\w-]*$/i.test(id)) return false
   const isReference = value => value.split(`#${id}`).slice(1).some(rest => !/^[\w-]/.test(rest))
@@ -155,31 +155,32 @@ const isOnlyUser = (elem, { id }) => {
 
 // A pattern in `userSpaceOnUse` units is drawn in the coordinates of the element,
 // so it stays behind when these change. Give the element a moved pattern instead.
-const movePatterns = (selected, matrix, initial, batchCmd) => {
+const movePatterns = (svgCanvas, selected, matrix, initial, batchCmd) => {
   // Resizing an element shows more or less of its pattern
   if (!keepsLengths(matrix)) return
 
+  const root = svgCanvas.getSvgRoot()
   const movedPatterns = new Map()
   for (const type of ['fill', 'stroke']) {
-    const pattern = getRefElem(getComputedStyle(selected)[type])
+    const pattern = getRefElem(getComputedStyle(selected)[type], root)
     if (pattern?.localName !== 'pattern') continue
-    if (getGradientAttribute(pattern, 'patternUnits') !== 'userSpaceOnUse') continue
+    if (getGradientAttribute(pattern, 'patternUnits', root) !== 'userSpaceOnUse') continue
 
     if (!movedPatterns.has(pattern)) {
       let moved = pattern
       // One that was made here before can move itself
-      if (!pattern.childElementCount && pattern.hasAttribute('patternTransform') && isOnlyUser(selected, pattern)) {
+      if (!pattern.childElementCount && pattern.hasAttribute('patternTransform') && isOnlyUser(svgCanvas, selected, pattern)) {
         const patternTransform = pattern.getAttribute('patternTransform')
-        applyToPattern(pattern, matrix)
+        applyToPattern(svgCanvas, pattern, matrix)
         batchCmd.addSubCommand(new ChangeElementCommand(pattern, { patternTransform }))
       } else {
         moved = pattern.cloneNode(false)
         moved.id = svgCanvas.getNextId()
         // Without content of its own it draws that of the original
         if (pattern.childElementCount) setHref(moved, `#${pattern.id}`)
-        moved.setAttribute('patternTransform', getGradientAttribute(pattern, 'patternTransform') ?? '')
-        findDefs().append(moved)
-        applyToPattern(moved, matrix)
+        moved.setAttribute('patternTransform', getGradientAttribute(pattern, 'patternTransform', root) ?? '')
+        findDefs(svgCanvas.getSvgContent?.()).append(moved)
+        applyToPattern(svgCanvas, moved, matrix)
         batchCmd.addSubCommand(new InsertElementCommand(moved))
       }
       movedPatterns.set(pattern, moved)
@@ -194,7 +195,7 @@ const movePatterns = (selected, matrix, initial, batchCmd) => {
     }
     // The style attribute and a style sheet have priority over the attribute
     for (const priority of ['', ' !important']) {
-      if (getRefElem(getComputedStyle(selected)[type]) === moved) break
+      if (getRefElem(getComputedStyle(selected)[type], root) === moved) break
       if (!('style' in initial)) initial.style = selected.getAttribute('style')
       selected.style.removeProperty(type)
       // In front, as a style that starts with `pointer-events` is not saved
@@ -217,7 +218,7 @@ const getMirror = (svgroot, { x, y, width, height }, mirrorX, mirrorY) => {
     .translate(-cx, -cy)
 }
 
-const bakeTransformsIntoAttributes = (selected, changes, tlist, svgroot, initial, batchCmd) => {
+const bakeTransformsIntoAttributes = (svgCanvas, selected, changes, tlist, svgroot, initial, batchCmd) => {
   if (!tlist?.numberOfItems) return false
 
   const totalMatrix = transformListToTransform(tlist).matrix
@@ -237,7 +238,7 @@ const bakeTransformsIntoAttributes = (selected, changes, tlist, svgroot, initial
     isClippedOrMasked(selected) ||
     (geometryLimitedElements.has(selected.tagName) && hasOffAxisTransform(bakeMatrix)) ||
     (elementsWithContent.has(selected.tagName) && isMirrored(bakeMatrix)) ||
-    keepsScale(totalMatrix, svgroot)
+    keepsScale(svgCanvas, totalMatrix, svgroot)
   ) {
     normalizeRetainedTransformList(selected, tlist, svgroot)
     return true
@@ -249,7 +250,7 @@ const bakeTransformsIntoAttributes = (selected, changes, tlist, svgroot, initial
   const box = (mirrorX || mirrorY) && hasFixedDashes(selected) && oldBox
   if (box) bakeMatrix = matrixMultiply(bakeMatrix, getMirror(svgroot, box, mirrorX, mirrorY))
 
-  remapElement(selected, changes, bakeMatrix)
+  remapElement(selected, changes, bakeMatrix, svgCanvas)
   tlist.clear()
 
   // Snapping to the grid can change how far the element moves
@@ -260,7 +261,7 @@ const bakeTransformsIntoAttributes = (selected, changes, tlist, svgroot, initial
     const from = transformPoint(x, y, bakeMatrix)
     const to = center(newBox)
     const move = svgroot.createSVGMatrix().translate(to.x - from.x, to.y - from.y)
-    movePatterns(selected, matrixMultiply(move, bakeMatrix), initial, batchCmd)
+    movePatterns(svgCanvas, selected, matrixMultiply(move, bakeMatrix), initial, batchCmd)
   }
 
   if (rotationTransform) {
@@ -309,7 +310,7 @@ const elementTransformStateSignature = (selected, tlist, attributes) => {
  * @returns {void}
  */
 export const init = canvas => {
-  svgCanvas = canvas
+  defaultCanvas = canvas
 }
 
 export const withStartTransform = (canvas, transform, callback) => {
@@ -331,8 +332,8 @@ export const withStartTransform = (canvas, transform, callback) => {
  * @param {Element} elem - The element referencing the clipPath
  * @returns {string|undefined} The clip-path attribute used after updates.
  */
-export const updateClipPath = (attr, tx, ty, elem) => {
-  const clipPath = getRefElem(attr)
+export const updateClipPath = (attr, tx, ty, elem, svgCanvas = defaultCanvas) => {
+  const clipPath = getRefElem(attr, svgCanvas.getSvgRoot())
   if (!clipPath) return undefined
   if (elem && clipPath.id) {
     const svgContent = svgCanvas.getSvgContent?.()
@@ -342,9 +343,9 @@ export const updateClipPath = (attr, tx, ty, elem) => {
       if (users.length > 1) {
         const newClipPath = clipPath.cloneNode(true)
         newClipPath.id = svgCanvas.getNextId()
-        findDefs().append(newClipPath)
+        findDefs(svgCanvas.getSvgContent?.()).append(newClipPath)
         elem.setAttribute('clip-path', `url(#${newClipPath.id})`)
-        return updateClipPath(`url(#${newClipPath.id})`, tx, ty)
+        return updateClipPath(`url(#${newClipPath.id})`, tx, ty, null, svgCanvas)
       }
     }
   }
@@ -413,7 +414,7 @@ export const updateClipPath = (attr, tx, ty, elem) => {
   newTranslate.setTranslate(tx, ty)
 
   cpXform.appendItem(newTranslate)
-  recalculateDimensions(path)
+  recalculateDimensions(path, svgCanvas)
   return attr
 }
 
@@ -421,9 +422,10 @@ export const updateClipPath = (attr, tx, ty, elem) => {
  * Recalculates the dimensions and transformations of a selected element.
  * @function module:recalculate.recalculateDimensions
  * @param {Element} selected - The DOM element to recalculate
+ * @param {module:svgcanvas.SvgCanvas} [svgCanvas] - Owner of the transformed element
  * @returns {Command|null} Undo command object with the resulting change, or null if no change
  */
-export const recalculateDimensions = selected => {
+export const recalculateDimensions = (selected, svgCanvas = defaultCanvas) => {
   if (!selected) return null
 
   if (selected.tagName === 'g' || selected.tagName === 'a') {
@@ -706,7 +708,7 @@ export const recalculateDimensions = selected => {
           childTlist.appendItem(translateOrigin)
         }
 
-        const recalculatedDimensions = recalculateDimensions(child)
+        const recalculatedDimensions = recalculateDimensions(child, svgCanvas)
         if (recalculatedDimensions) {
           batchCmd.addSubCommand(recalculatedDimensions)
         }
@@ -740,7 +742,7 @@ export const recalculateDimensions = selected => {
       if (tx !== 0 || ty !== 0) {
         const selectedClipPath = selected.getAttribute?.('clip-path')
         if (selectedClipPath) {
-          updateClipPath(selectedClipPath, tx, ty, selected)
+          updateClipPath(selectedClipPath, tx, ty, selected, svgCanvas)
         }
 
         const children = selected.childNodes
@@ -753,7 +755,7 @@ export const recalculateDimensions = selected => {
 
           const clipPathAttr = child.getAttribute('clip-path')
           if (clipPathAttr && !clipPathsDone.includes(clipPathAttr)) {
-            const updatedAttr = updateClipPath(clipPathAttr, tx, ty, child)
+            const updatedAttr = updateClipPath(clipPathAttr, tx, ty, child, svgCanvas)
             clipPathsDone.push(updatedAttr || clipPathAttr)
           }
 
@@ -770,7 +772,7 @@ export const recalculateDimensions = selected => {
           } else {
             childTlist.appendItem(newxlate)
           }
-          const recalculatedDimensions = recalculateDimensions(child)
+          const recalculatedDimensions = recalculateDimensions(child, svgCanvas)
           if (recalculatedDimensions) {
             batchCmd.addSubCommand(recalculatedDimensions)
           }
@@ -785,7 +787,7 @@ export const recalculateDimensions = selected => {
               usexlate.setTranslate(-tx, -ty)
               const useTlist = getTransformList(useElem)
               useTlist?.insertItemBefore(usexlate, 0)
-              const useRecalc = recalculateDimensions(useElem)
+              const useRecalc = recalculateDimensions(useElem, svgCanvas)
               if (useRecalc) {
                 batchCmd.addSubCommand(useRecalc)
               }
@@ -802,7 +804,7 @@ export const recalculateDimensions = selected => {
     ) {
       operation = 1
       const m = tlist.getItem(0).matrix
-      if (keepsScale(m, svgroot)) {
+      if (keepsScale(svgCanvas, m, svgroot)) {
         batchCmd.addSubCommand(new ChangeElementCommand(selected, initial))
         return batchCmd
       }
@@ -824,7 +826,7 @@ export const recalculateDimensions = selected => {
         childTlist.clear()
         childTlist.appendItem(e2m)
 
-        const recalculatedDimensions = recalculateDimensions(child)
+        const recalculatedDimensions = recalculateDimensions(child, svgCanvas)
         if (recalculatedDimensions) {
           batchCmd.addSubCommand(recalculatedDimensions)
         }
@@ -904,7 +906,7 @@ export const recalculateDimensions = selected => {
             childTlist.appendItem(newxlate)
           }
 
-          const recalculatedDimensions = recalculateDimensions(child)
+          const recalculatedDimensions = recalculateDimensions(child, svgCanvas)
           if (recalculatedDimensions) {
             batchCmd.addSubCommand(recalculatedDimensions)
           }
@@ -941,7 +943,7 @@ export const recalculateDimensions = selected => {
       const geometryAttributes = Object.keys(initial).filter(attribute => attribute !== 'transform')
       const before = elementTransformStateSignature(selected, tlist, geometryAttributes)
 
-      if (bakeTransformsIntoAttributes(selected, changes, tlist, svgroot, initial, batchCmd)) {
+      if (bakeTransformsIntoAttributes(svgCanvas, selected, changes, tlist, svgroot, initial, batchCmd)) {
         if (tlist.numberOfItems === 0) {
           selected.removeAttribute('transform')
         }
@@ -1032,7 +1034,7 @@ export const recalculateDimensions = selected => {
         tlist.appendItem(newTransform)
       } else {
         // Remap other elements normally
-        remapElement(selected, changes, m)
+        remapElement(selected, changes, m, svgCanvas)
       }
 
       // Restore rotation if needed
@@ -1053,7 +1055,7 @@ export const recalculateDimensions = selected => {
         )
 
         // Remap the element with the extra transformation
-        remapElement(selected, changes, extraTransform)
+        remapElement(selected, changes, extraTransform, svgCanvas)
 
         if (tlist.numberOfItems) {
           tlist.insertItemBefore(newRotation, 0)
@@ -1093,7 +1095,7 @@ export const recalculateDimensions = selected => {
         tlist.appendItem(newTransform)
       } else {
         // Remap other elements normally
-        remapElement(selected, changes, m)
+        remapElement(selected, changes, m, svgCanvas)
       }
 
       // Restore rotation if needed
@@ -1135,7 +1137,7 @@ export const recalculateDimensions = selected => {
         tlist.appendItem(newTransform)
       } else {
         // Remap other elements normally
-        remapElement(selected, changes, m)
+        remapElement(selected, changes, m, svgCanvas)
       }
 
       if (angle) {

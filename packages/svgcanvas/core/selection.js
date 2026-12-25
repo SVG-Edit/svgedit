@@ -57,8 +57,8 @@ const hasTransformGeometryChange = (elem, oldValues) => {
 export const init = (canvas) => {
   svgCanvas = canvas
   svgCanvas.getMouseTarget = getMouseTargetMethod
-  svgCanvas.clearSelection = clearSelectionMethod
-  svgCanvas.addToSelection = addToSelectionMethod
+  canvas.clearSelection = clearSelectionMethod.bind(null, canvas)
+  canvas.addToSelection = addToSelectionMethod.bind(null, canvas)
   svgCanvas.getIntersectionList = getIntersectionListMethod
   canvas.runExtensions = createRunExtensions(canvas)
   canvas.groupSvgElem = createGroupSvgElem(canvas)
@@ -74,9 +74,7 @@ export const init = (canvas) => {
  * @type {module:draw.DrawCanvasInit#clearSelection|module:path.EditorContext#clearSelection}
  * @fires module:selection.SvgCanvas#event:selected
  */
-// Document loads and history replay supply their owner explicitly. Keep
-// ordinary selection changes paired with addToSelection on the active canvas.
-const clearSelectionMethod = (noCall, canvas = svgCanvas) => {
+const clearSelectionMethod = (canvas, noCall) => {
   const selectedElements = canvas.getSelectedElements()
   selectedElements.forEach((elem) => {
     if (!elem) {
@@ -124,7 +122,7 @@ export const copySelectionStyle = (canvas, selected) => {
  * @type {module:path.EditorContext#addToSelection}
  * @fires module:selection.SvgCanvas#event:selected
  */
-const addToSelectionMethod = (elemsToAdd, showGrips, canvas = svgCanvas) => {
+const addToSelectionMethod = (canvas, elemsToAdd, showGrips) => {
   const selectedElements = canvas.getSelectedElements()
   if (!elemsToAdd.length) {
     return

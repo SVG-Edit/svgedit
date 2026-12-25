@@ -1,6 +1,7 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
+- Fix: preserve spaces and line breaks in embedded HTML when opening and saving drawings.
 - Fix: undo the color and opacity together after using the fill or stroke picker.
 - Fix: opening a drawing keeps alpha masks (`mask-type`), which Figma uses in its SVG exports.
 - Fix: keep icons on the page when their viewBox starts away from 0,0.
@@ -9,6 +10,7 @@
 - Fix: with grid snapping on, the arrow keys move by one grid step also when the unit is not px.
 - Fix: preserve the current drawing when loading an SVG URL returns an HTTP error.
 - Fix: the eyedropper copies the paint a shape takes from its group or layer, and removes a stroke the source does not have.
+- Fix: saving a drawing keeps the positions of gradient stops even when coordinates are rounded.
 - Fix: saving a drawing preserves numeric-looking custom data attribute values.
 - Fix: opening and accepting the fill or stroke picker keeps the look of a gradient (#1227).
 - Fix: a clip path or mask moves together with its shape.
@@ -26,6 +28,7 @@
 - Fix: converting a dashed circle, ellipse or rounded rectangle to a path keeps its dashes in place.
 - Fix: opening a drawing keeps the `pathLength` of a shape, which sets the size of its dashes, for example in a ring chart.
 - Fix: converting a dashed rectangle with an `ry` of 0 to a path keeps its dashes in place in Firefox too.
+- Fix: converting a shape to a path works with units and percentages, and when a line leaves out coordinates that are 0.
 - Feature: press Enter while editing text to start a new line (#1062).
 - Fix: keep styled parts, and lines made in another program, when their text is edited.
 - Fix: keep the first letters when typing right after adding a text.
@@ -60,6 +63,9 @@
 - Fix: undo and redo bring back gradients, blurs and imported drawings that saving had removed while they were not in use.
 - Fix: compare heights when aligning top, middle or bottom to the largest or smallest object.
 - Fix: include translations in bounding boxes when a rotation is also present.
+- Fix: align rotated curves, circles and rounded rectangles by their outline, and no longer add an empty path when aligning a rectangle rotated by 90°.
+- Fix: flipping or aligning a rotated rectangle that has units or percentages no longer fails.
+- Fix: measuring a rotated shape adds no copies of its gradient to the drawing, and reorienting a path keeps the shape of its arcs.
 - Feature: move selected objects in SVG document units independently of zoom and grid snapping.
 - Feature: move objects forward or backward one row in the Layers panel.
 - Feature: set the width and height of groups, paths, polygons and polylines in the top panel, with a button to keep proportions (#836).

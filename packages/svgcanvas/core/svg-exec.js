@@ -29,7 +29,6 @@ import { isGecko, isChrome, isWebkit } from '../common/browser.js'
 import * as pathModule from './path.js'
 import { NS } from './namespaces.js'
 import * as draw from './draw.js'
-import { recalculateDimensions } from './recalculate.js'
 import { getClosest } from '../common/util.js'
 
 const {
@@ -307,10 +306,12 @@ const createSvgToString = canvas => (elem, indent) => {
           if (attr.localName === 'd') {
             attrVal = canvas.pathActions.convertPath(elem, true, digits)
           }
-          // Rounding opacity like a coordinate can turn a visible shape transparent.
-          if (!isDataAttr && !opacityAttributes.has(attr.localName) && !isNaN(attrVal) && !isNaN(parseFloat(attrVal))) {
+          // Coordinate rounding can make a shape transparent or collapse adjacent gradient stops.
+          const preserveValue = isDataAttr || opacityAttributes.has(attr.localName) ||
+            (elem.localName === 'stop' && attr.localName === 'offset')
+          if (!preserveValue && !isNaN(attrVal) && !isNaN(parseFloat(attrVal))) {
             attrVal = shortFloat(attrVal, digits)
-          } else if (!isDataAttr && unitRe.test(attrVal)) {
+          } else if (!preserveValue && unitRe.test(attrVal)) {
             attrVal = shortFloat(attrVal, digits) + unit
           }
 
@@ -363,8 +364,8 @@ const createSvgToString = canvas => (elem, indent) => {
     if (elem.hasChildNodes()) {
       out.push('>')
       indent++
-      // Whitespace inside <text> contributes to the drawing, including between spans.
-      const inText = Boolean(elem.closest('text'))
+      // Trimming or indenting text can change SVG labels and embedded HTML.
+      const inText = elem.namespaceURI === NS.HTML || Boolean(elem.closest('text'))
       let bOneLine = inText
 
       for (let i = 0; i < childs.length; i++) {
@@ -859,7 +860,7 @@ const createImportSvgString = svgCanvas => (xmlString, preserveDimension, doNotU
 
     if (!preserveDimension) {
       useEl.setAttribute('transform', ts)
-      recalculateDimensions(useEl)
+      svgCanvas.recalculateDimensions(useEl)
     }
     dataStorage.put(useEl, 'symbol', symbol)
     dataStorage.put(useEl, 'ref', symbol)

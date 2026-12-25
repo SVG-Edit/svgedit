@@ -66,3 +66,23 @@ for (const [command, button, digits, expectedX] of [
     expect(await page.evaluate(() => window.svgEditor.svgCanvas.getSvgOption().round_digits)).toBe(digits)
   })
 }
+
+test('Save As keeps closely spaced gradient stops distinct when rounding coordinates', async ({ page }) => {
+  await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <linearGradient id="stripe">
+        <stop offset="0.499" stop-color="red"/>
+        <stop offset="0.501" stop-color="blue"/>
+      </linearGradient>
+    </defs>
+    <rect id="shape" x="10.123" width="600" height="100" fill="url(#stripe)"/>
+  </svg>`)
+
+  const source = await downloadSvg(page, '#tool_save_as')
+  await page.reload()
+  await setSvgSource(page, source)
+  await expect(page.locator('#shape')).toHaveAttribute('x', '10.12')
+  const stops = page.locator('#svgcontent linearGradient stop')
+  await expect(stops.nth(0)).toHaveAttribute('offset', '0.499')
+  await expect(stops.nth(1)).toHaveAttribute('offset', '0.501')
+})
