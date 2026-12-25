@@ -19,9 +19,10 @@ for (const [name, content] of Object.entries({
   'that takes its look from a group': `<g fill="lime" fill-opacity="0.5" stroke="black" stroke-width="3" stroke-linejoin="bevel">${source}</g>`,
   'that has no attributes of its own': source,
   'styled by a style sheet': '<style>.lined { fill: lime; stroke: black; stroke-width: 3px; stroke-dasharray: 8px 4px }</style>' +
-    source.replace('<rect', '<rect class="lined"'),
-  'in a group with a gradient': `<defs><linearGradient id="fade"><stop stop-color="red"/><stop offset="1" stop-color="blue"/></linearGradient></defs>
-    <g fill="url(#fade)">${source}</g>`
+    source.replace('<rect', '<rect class="lined" fill="red" stroke="none"'),
+  'filled with the current color of its group': `<g color="lime">${source.replace('<rect', '<rect fill="currentColor"')}</g>`,
+  'in a group with a gradient': `<defs><linearGradient id="fade2px"><stop stop-color="red"/><stop offset="1" stop-color="blue"/></linearGradient></defs>
+    <g fill="url(#fade2px)">${source}</g>`
 })) {
   test(`the eyedropper copies the look of a shape ${name}`, async ({ page }) => {
     await setSvgSource(page, wrap(content))

@@ -71,13 +71,13 @@ export default {
       }
     }
 
-    // Without its own attribute, a shape is painted by its group, its layer or
-    // a style sheet. Ask the browser what that comes to.
+    // A shape can be painted by its own attributes, its group, its layer or a
+    // style sheet. Ask the browser what that comes to.
     const paint = (elem, attr) => {
-      const own = elem.getAttribute(attr)
-      if (own && own !== 'inherit') return own
-      return getComputedStyle(elem).getPropertyValue(attr)
-        .replace(/^url\("(.*)"\)/, 'url($1)')
+      const value = getComputedStyle(elem).getPropertyValue(attr)
+      // Leave the ID in a gradient or pattern reference alone
+      if (value.startsWith('url(')) return value.replace(/^url\("(.*?)"\)/, 'url($1)')
+      return value
         .replace(/(\d)px\b/g, '$1')
         .replace(/^rgb\((\d+), (\d+), (\d+)\)$/, (_, ...rgb) =>
           '#' + rgb.slice(0, 3).map(n => Number(n).toString(16).padStart(2, '0')).join(''))
