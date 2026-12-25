@@ -7,6 +7,7 @@ const config: EditorConfig = {
   dimensions: [320, 240],
   initFill: { color: '0000ff' },
   noDefaultExtensions: true,
+  showClipboardButtons: true,
   extensions: [],
   userExtensions: [{ pathName: './extensions/sample.js', config: { label: 'embed' } }]
 }
@@ -62,6 +63,19 @@ if (editor.svgCanvas) {
 editor.svgCanvas?.cloneSelectedElements(20, 20)
 // @ts-expect-error Clone offsets must be numbers.
 editor.svgCanvas?.cloneSelectedElements('20', 20)
+
+if (editor.svgCanvas) {
+  const canvas = editor.svgCanvas
+  const key: string = canvas.getClipboardID()
+  const payload: string | null = canvas.getClipboardData()
+  const canPaste: boolean = canvas.hasClipboardData()
+  if (canPaste && payload !== null && key) canvas.setClipboardData(payload)
+  // @ts-expect-error The clipboard takes serialized data.
+  canvas.setClipboardData({ elements: [] })
+  // @ts-expect-error The clipboard can be empty.
+  const required: string = canvas.getClipboardData()
+  void required
+}
 
 if (editor.svgCanvas) {
   editor.svgCanvas.setSvgOption('round_digits', 4)

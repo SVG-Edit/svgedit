@@ -233,6 +233,11 @@ class TopPanel {
         : null
 
     const isNode = currentMode === 'pathedit'
+    if (this.clipboardTools) {
+      const inactive = isNode || !(elem || this.editor.multiselected)
+      this.clipboardTools.cut.disabled = inactive
+      this.clipboardTools.copy.disabled = inactive
+    }
     const menuItems = document.getElementById('se-cmenu_canvas')
     this.hideTool('selected_panel')
     this.hideTool('multiselected_panel')
@@ -1010,6 +1015,54 @@ class TopPanel {
   }
 
   /**
+   * Wire optional controls to this editor without querying another editor's toolbar.
+   * @param {HTMLElement} historyPanel
+   * @returns {void}
+   */
+  initClipboardTools (historyPanel) {
+    const { configObj, i18next, svgCanvas } = this.editor
+    const addAction = (id, action, invoke) => {
+      const label = i18next.t('tools.' + action)
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.className = 'svgedit-clipboard-tool'
+      button.setAttribute('data-clipboard-action', id)
+      button.setAttribute('aria-label', label)
+      button.title = label
+      button.disabled = true
+      const icon = document.createElement('img')
+      icon.alt = ''
+      icon.src = `${configObj.curConfig.imgPath}/clipboard_${id}.svg`
+      button.append(icon)
+      button.addEventListener('click', async () => {
+        if (button.disabled) return
+        if (id === 'paste') this.clipboardPastePending = button.disabled = true
+        try {
+          await invoke()
+        } catch {
+          seAlert(i18next.t('notification.clipboardActionFailed', {
+            defaultValue: 'The clipboard action could not be completed.'
+          }))
+        } finally {
+          if (id === 'paste') {
+            this.clipboardPastePending = false
+            button.disabled = !svgCanvas.hasClipboardData()
+          }
+        }
+      })
+      historyPanel.append(button)
+      return button
+    }
+
+    // Paste stays available after Cut clears the selection.
+    this.clipboardTools = {
+      cut: addAction('cut', 'cut', () => this.editor.cutSelected()),
+      copy: addAction('copy', 'copy', () => this.editor.copySelected()),
+      paste: addAction('paste', 'paste_in_place', () => svgCanvas.pasteElements('in_place'))
+    }
+  }
+
+  /**
    * @type {module}
    */
   init () {
@@ -1017,7 +1070,11 @@ class TopPanel {
     const template = document.createElement('template')
     const { i18next } = this.editor
     template.innerHTML = topPanelHTML
-    this.editor.$svgEditor.append(template.content.cloneNode(true))
+    const panel = template.content.cloneNode(true)
+    if (this.editor.configObj.curConfig.showClipboardButtons === true) {
+      this.initClipboardTools(panel.querySelector('#history_panel'))
+    }
+    this.editor.$svgEditor.append(panel)
     // svg editor source dialoag added to DOM
     const newSeEditorDialog = document.createElement(
       'se-svg-source-editor-dialog'

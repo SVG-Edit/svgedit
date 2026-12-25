@@ -95,6 +95,7 @@ export default class ConfigObj {
       * @property {string} [gridColor="#000"] Accepts hex, e.g., '#000'. Set in Editor Options. Defaults to black.
       * @property {string} [baseUnit="px"] Set in Editor Options.
       * @property {Float} [snappingStep=10] Set the default grid snapping value. Set in Editor Options.
+      * @property {boolean} [showClipboardButtons=false] Show Cut, Copy and Paste in Place next to the history controls.
       * @property {boolean} [showRulers=true] Initial state of ruler display (v2.6). Set in Editor Options.
       * @property {string} [initTool="select"] The initially selected tool. Must be either the ID of the button for the tool, or the ID without `tool_` prefix (e.g., "select").
       * @property {boolean} [wireframe=false] Start in wireframe mode
@@ -151,6 +152,7 @@ export default class ConfigObj {
       baseUnit: 'px',
       snappingStep: 10,
       showRulers: true,
+      showClipboardButtons: false,
       // SOURCE OUTPUT BEHAVIOR
       dynamicOutput: false,
       // URL BEHAVIOR CONFIGURATION
@@ -272,6 +274,10 @@ export default class ConfigObj {
 
       if (this.urldata.dimensions) {
         this.urldata.dimensions = this.urldata.dimensions.split(',')
+      }
+
+      if (searchParams.has('showClipboardButtons')) {
+        this.urldata.showClipboardButtons = searchParams.get('showClipboardButtons') === 'true'
       }
 
       if (this.urldata.extensions) {

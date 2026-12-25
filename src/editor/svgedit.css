@@ -338,6 +338,38 @@ hr {
 
 /*—————————————————————————————*/
 
+.svg_editor > #tools_top > #history_panel > button.svgedit-clipboard-tool {
+  box-sizing: border-box;
+  width: 30px;
+  height: 30px;
+  margin: 4px 1px;
+  padding: 3px;
+  border: none;
+  border-radius: 3px;
+  background: var(--icon-bg-color);
+  cursor: pointer;
+}
+
+.svg_editor > #tools_top > #history_panel > button.svgedit-clipboard-tool img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.svg_editor > #tools_top > #history_panel > button.svgedit-clipboard-tool:not(:disabled):hover {
+  background: var(--icon-bg-color-hover);
+}
+
+.svg_editor > #tools_top > #history_panel > button.svgedit-clipboard-tool:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
+.svg_editor > #tools_top > #history_panel > button.svgedit-clipboard-tool:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
 #tools_bottom {
   grid-area: bottom;
   overflow-x: auto;
