@@ -44,6 +44,16 @@ test('aligning a rectangle after a right-angle rotation adds nothing to the draw
   expect(source).not.toContain('<path')
 })
 
+test('a rotated rectangle with a size in inches can be flipped', async ({ page }) => {
+  await open(page, '<rect id="shape" x="1in" y="1in" width="1in" height="0.5in" transform="rotate(30 144 120)"/>')
+  await page.evaluate(() => {
+    const { svgCanvas } = window.svgEditor
+    svgCanvas.selectOnly([document.getElementById('shape')], true)
+    svgCanvas.flipSelectedElements(-1, 1)
+  })
+  await expect(page.locator('#shape')).toHaveAttribute('transform', /^matrix\(-0\.866/)
+})
+
 test('measuring a rotated shape adds no gradients to the drawing', async ({ page }) => {
   await open(page, `<defs><linearGradient id="paint"><stop offset="0" stop-color="red"/><stop offset="1" stop-color="blue"/></linearGradient></defs>
     <circle id="shape" cx="125" cy="125" r="25" fill="url(#paint)" stroke="url(#paint)" transform="rotate(45 125 125)"/>`)
