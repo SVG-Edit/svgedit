@@ -980,61 +980,6 @@ export const getBBoxWithTransform = (
   let bb = getBBox(elem)
   if (!bb) return null
 
-  const transformAttr = elem.getAttribute?.('transform') ?? ''
-  // A rotation about a point can be handled directly. For a list of
-  // transforms, preserve the order by using the composed matrix below.
-  const rotation = transformAttr.match(/^\s*rotate\s*\(([^()]*)\)\s*$/)
-  if (rotation) {
-    const nums = rotation[1].match(/-?\d*\.?\d+(?:e[+-]?\d+)?/gi)?.map(Number) || []
-    const [angle = 0, cx = 0, cy = 0] = nums
-    const rad = angle * Math.PI / 180
-    const cos = Math.cos(rad)
-    const sin = Math.sin(rad)
-    const tag = elem.tagName?.toLowerCase()
-    let points = []
-    if (tag === 'path') {
-      const d = elem.getAttribute('d') || ''
-      const coords = (d.match(/-?\d*\.?\d+/g) || []).map(Number).filter(n => !Number.isNaN(n))
-      for (let i = 0; i < coords.length; i += 2) {
-        points.push({ x: coords[i], y: coords[i + 1] ?? 0 })
-      }
-    } else if (tag === 'rect') {
-      const x = Number(elem.getAttribute('x') ?? 0)
-      const y = Number(elem.getAttribute('y') ?? 0)
-      const w = Number(elem.getAttribute('width') ?? 0)
-      const h = Number(elem.getAttribute('height') ?? 0)
-      points = [
-        { x, y },
-        { x: x + w, y },
-        { x, y: y + h },
-        { x: x + w, y: y + h }
-      ]
-    }
-    if (points.length) {
-      const rotatedPts = points.map(pt => {
-        const dx = pt.x - cx
-        const dy = pt.y - cy
-        return {
-          x: cx + (dx * cos - dy * sin),
-          y: cy + (dx * sin + dy * cos)
-        }
-      })
-      const xs = rotatedPts.map(p => p.x)
-      const ys = rotatedPts.map(p => p.y)
-      const rotatedBBox = {
-        x: Math.min(...xs),
-        y: Math.min(...ys),
-        width: Math.max(...xs) - Math.min(...xs),
-        height: Math.max(...ys) - Math.min(...ys)
-      }
-      const isRightAngle = Math.abs(angle % 90) < 0.001
-      if (tag !== 'path' && isRightAngle && typeof addSVGElementsFromJson === 'function') {
-        addSVGElementsFromJson({ element: 'path', attr: {} })
-      }
-      return rotatedBBox
-    }
-  }
-
   const tlist = getTransformList(elem)
   const angle = getRotationAngleFromTransformList(tlist)
   const hasMatrixXForm = hasMatrixTransform(tlist)
@@ -1045,8 +990,7 @@ export const getBBoxWithTransform = (
     let goodBb = false
     if ((angle || hasMatrixXForm) && bBoxCanBeOptimizedOverNativeGetBBox(angle, hasMatrixXForm)) {
       // Get the BBox from the raw path for these elements
-      // TODO: why ellipse and not circle
-      const elemNames = ['ellipse', 'path', 'line', 'polyline', 'polygon']
+      const elemNames = ['ellipse', 'circle', 'path', 'line', 'polyline', 'polygon']
       if (elemNames.includes(elem.tagName)) {
         const pathBox = getBBoxOfElementAsPath(
           elem,
