@@ -95,7 +95,7 @@ describe('locale loader', () => {
 
   test('shows French clipboard choices and centers on the right axis', async () => {
     const { i18next } = await putLocale('fr', goodLangs)
-    expect(i18next.t('notification.clipboardDefsConflict', { ids: 'grad1' })).toContain('Identifiants en conflit : grad1.')
+    expect(i18next.t('notification.clipboardDefsConflict', { ids: 'cercle7, motif2' })).toContain('Identifiants en conflit : cercle7, motif2.')
     expect(t('notification.clipboardUseExisting')).toBe('Utiliser les définitions existantes')
     expect(t('notification.clipboardReplaceExisting')).toBe('Remplacer les définitions existantes')
     expect(t('notification.clipboardKeepBoth')).toBe('Conserver les deux')
