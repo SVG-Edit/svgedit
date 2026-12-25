@@ -702,12 +702,13 @@ export const getPathDFromElement = (elem) => {
   switch (elem.tagName) {
     case 'ellipse':
     case 'circle': {
-      [rx, ry] = getRadii(elem)
       const cx = getLength(elem, 'cx')
       const cy = getLength(elem, 'cy')
       if (elem.tagName === 'circle' && elem.hasAttribute('r')) {
         ry = getLength(elem, 'r')
         rx = ry
+      } else {
+        [rx, ry] = getRadii(elem)
       }
       // Dashes start where the outline starts: on the right, going clockwise
       d = getPathDFromSegments([

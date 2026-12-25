@@ -38,6 +38,7 @@ test.describe('Convert to path', () => {
   for (const [name, shape] of Object.entries({
     'circle in cm': '<circle id="shape" cx="5cm" cy="4cm" r="1cm"',
     'circle in percent': '<circle id="shape" cx="50%" cy="50%" r="10%"',
+    'circle with an rx that it ignores': '<circle id="shape" cx="150" cy="120" r="40" rx="5mm"',
     'ellipse in mm': '<ellipse id="shape" cx="50mm" cy="40mm" rx="20mm" ry="10mm"',
     'ellipse with only one radius': '<ellipse id="shape" cx="150" cy="120" rx="50"',
     'rounded rectangle in cm': '<rect id="shape" x="1cm" y="1cm" width="4cm" height="3cm" rx="1cm"',
