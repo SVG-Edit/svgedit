@@ -236,6 +236,22 @@ describe('Basic Module', function () {
       assert.equal(math.namespaceURI, 'http://www.w3.org/1998/Math/MathML', 'Preserved MathML namespace')
     })
 
+    it('keeps radial gradient stops when coordinates are rounded to integers', function () {
+      svgCanvas.setSvgString(`<svg xmlns="${svgns}" width="100" height="100">
+        <defs>
+          <radialGradient id="glow">
+            <stop offset="0.25" stop-color="red"/>
+            <stop offset="75%" stop-color="blue"/>
+          </radialGradient>
+        </defs>
+        <rect width="100" height="100" fill="url(#glow)"/>
+      </svg>`)
+      svgCanvas.setSvgOption('round_digits', 0)
+      const saved = new DOMParser().parseFromString(svgCanvas.getSvgString(), 'image/svg+xml')
+      const offsets = Array.from(saved.querySelectorAll('stop'), stop => stop.getAttribute('offset'))
+      assert.deepEqual(offsets, ['0.25', '75%'])
+    })
+
     it('Test importing SVG into existing drawing', function () {
       /* const doc = */ svgCanvas.setSvgString(
         '<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">' +
