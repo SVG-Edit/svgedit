@@ -1053,8 +1053,13 @@ export const getBBoxWithTransform = (
  * horizontal line. The calculated BBox extends way beyond left and right sides.
  */
 export const getStrokeOffset = (elem, matrix = transformListToTransform(getTransformList(elem)).matrix) => {
-  const sw = elem.getAttribute('stroke-width')
-  if (isNaN(sw) || elem.getAttribute('stroke') === 'none') return { x: 0, y: 0 }
+  // The browser knows a stroke that comes from a group, and the default width
+  const style = window.getComputedStyle(elem)
+  const width = style.getPropertyValue('stroke-width')
+  const sw = width.endsWith('%') ? 0 : parseFloat(width)
+  const hasStroke = !['', 'none'].includes(style.getPropertyValue('stroke')) &&
+    !['image', 'foreignObject'].includes(elem.tagName)
+  if (!sw || !hasStroke) return { x: 0, y: 0 }
   const { a, b, c, d } = matrix
   return { x: sw / 2 * Math.hypot(a, c), y: sw / 2 * Math.hypot(b, d) }
 }
