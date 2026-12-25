@@ -1,4 +1,4 @@
-import type { IssueCode, RasterExportResult } from '@svgedit/svgcanvas'
+import type { BBox, IssueCode, RasterExportResult } from '@svgedit/svgcanvas'
 import Editor, { type EditorConfig } from 'svgedit'
 
 const container = document.getElementById('container')
@@ -24,6 +24,18 @@ if (editor.svgCanvas) {
   type Assert<T extends true> = T
   type CurrentIdIsString = Assert<Equal<ReturnType<typeof editor.svgCanvas.getId>, string>>
   type NextIdIsString = Assert<Equal<ReturnType<typeof editor.svgCanvas.getNextId>, string>>
+  const visible = editor.svgCanvas.getVisibleElements(editor.svgCanvas.getSvgContent())
+  const bounds = editor.svgCanvas.getStrokedBBox(visible)
+  type VisibleElements = Assert<Equal<typeof visible, Element[]>>
+  type StrokedBounds = Assert<Equal<typeof bounds, BBox | false | null>>
+  if (bounds) {
+    const right: number = bounds.x + bounds.width
+    void right
+  }
+  editor.svgCanvas.getVisibleElements()
+  editor.svgCanvas.getStrokedBBox()
+  // @ts-expect-error Pass a list of elements, not a single element.
+  editor.svgCanvas.getStrokedBBox(visible[0])
   editor.svgCanvas.getId()
   editor.svgCanvas.getNextId()
   // @ts-expect-error The drawing chooses the next ID.
