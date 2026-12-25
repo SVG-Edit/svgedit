@@ -1,6 +1,7 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
+- Fix: preserve spaces and line breaks in embedded HTML when opening and saving drawings.
 - Fix: undo the color and opacity together after using the fill or stroke picker.
 - Fix: opening a drawing keeps alpha masks (`mask-type`), which Figma uses in its SVG exports.
 - Fix: keep icons on the page when their viewBox starts away from 0,0.

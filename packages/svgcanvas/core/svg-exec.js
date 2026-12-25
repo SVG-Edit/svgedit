@@ -364,8 +364,8 @@ const createSvgToString = canvas => (elem, indent) => {
     if (elem.hasChildNodes()) {
       out.push('>')
       indent++
-      // Whitespace inside <text> contributes to the drawing, including between spans.
-      const inText = Boolean(elem.closest('text'))
+      // Trimming or indenting text can change SVG labels and embedded HTML.
+      const inText = elem.namespaceURI === NS.HTML || Boolean(elem.closest('text'))
       let bOneLine = inText
 
       for (let i = 0; i < childs.length; i++) {
