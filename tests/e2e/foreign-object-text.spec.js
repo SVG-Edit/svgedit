@@ -72,3 +72,33 @@ test('opening and saving keep form and inline HTML elements in a foreignObject',
   await expect(reopened.locator('select')).toHaveValues(['a', 'b'])
   await expect(reopened.locator('button')).toHaveAttribute('type', 'button')
 })
+
+const html = 'xmlns="http://www.w3.org/1999/xhtml"'
+for (const [name, content] of Object.entries({
+  'a paragraph in a body': `<body ${html}><p>Order <span>one</span> <span>two</span> now</p></body>`,
+  'text in an unsupported element': `<section ${html}>Order <span>one</span> <span>two</span> now</section>`,
+  'text right in the foreignObject': `Order <span ${html}>one</span> <span ${html}>two</span> now`
+})) {
+  test(`opening and saving keep ${name}`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    const check = async () => {
+      // An element without the HTML namespace is not drawn
+      const widths = await page.locator('#svgcontent foreignObject span').evaluateAll(spans => spans.map(span => span.getBoundingClientRect().width))
+      expect(widths).toHaveLength(2)
+      expect(Math.min(...widths)).toBeGreaterThan(5)
+      expect((await page.locator('#svgcontent foreignObject').textContent()).trim()).toBe('Order one two now')
+    }
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200">
+      <g class="layer"><title>Layer 1</title>
+        <foreignObject width="320" height="200">${content}</foreignObject>
+      </g>
+    </svg>`)
+    await check()
+
+    const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+    await page.reload()
+    await setSvgSource(page, saved)
+    await check()
+    expect(await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())).toBe(saved)
+  })
+}

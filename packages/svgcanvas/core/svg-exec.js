@@ -368,13 +368,22 @@ const createSvgToString = canvas => (elem, indent) => {
           }
         }
       }
+      // The parent that declared the namespace may be gone, because opening a drawing removes unsupported elements.
+      // SVG is left out: an icon in HTML is opened inside a <g>, and an SVG <g> would hide it there.
+      const parent = elem.parentElement
+      if (
+        [NS.HTML, NS.MATH].includes(elem.namespaceURI) &&
+        parent && parent.namespaceURI !== elem.namespaceURI && !elem.hasAttribute('xmlns')
+      ) {
+        out.push(` xmlns="${elem.namespaceURI}"`)
+      }
     }
 
     if (elem.hasChildNodes()) {
       out.push('>')
       indent++
       // Trimming or indenting text can change SVG labels and embedded HTML.
-      const inText = elem.namespaceURI === NS.HTML || Boolean(elem.closest('text'))
+      const inText = elem.namespaceURI === NS.HTML || elem.localName === 'foreignObject' || Boolean(elem.closest('text'))
       let bOneLine = inText
 
       for (let i = 0; i < childs.length; i++) {

@@ -381,7 +381,7 @@ const sanitizeNode = (node, context) => {
   if (node.nodeType === 3) { // 3 === TEXT_NODE
     // Spaces between spans matter in both SVG text and embedded HTML.
     const parent = node.parentElement
-    if (parent?.namespaceURI !== NS.HTML && !parent?.closest('text')) {
+    if (parent?.namespaceURI !== NS.HTML && parent?.localName !== 'foreignObject' && !parent?.closest('text')) {
       node.nodeValue = node.nodeValue.trim()
     }
     // Remove if empty
