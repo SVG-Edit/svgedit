@@ -11,17 +11,21 @@ function svgNode (tag, attrs) {
 
 function showPreview (editor, labels) {
   const canvas = editor.svgCanvas
+  const content = canvas.getSvgContent()
   const drawing = canvas.getCurrentDrawing()
   const host = document.createElement('div')
   const shadow = host.attachShadow({ mode: 'open' })
-  shadow.innerHTML = template
+  shadow.append(document.createRange().createContextualFragment(template))
   const find = selector => shadow.querySelector(selector)
   const dialog = find('dialog')
   for (const node of shadow.querySelectorAll('[data-label]')) node.textContent = labels[node.dataset.label]
   const preview = find('svg')
   preview.setAttribute('aria-label', labels.preview)
+  const box = content.viewBox.baseVal
   const { x, y } = canvas.getPageOrigin()
-  const { w, h } = canvas.getResolution()
+  // The live viewport includes the zoom. These dimensions belong to the document.
+  const w = canvas.getContentW()
+  const h = canvas.getContentH()
   const reference = find('input[type=number]')
   const format = new Intl.NumberFormat(editor.i18next.language, { maximumFractionDigits: 3 })
   const dimensions = (width, height) => `${format.format(width)} × ${format.format(height)} mm`
@@ -52,7 +56,7 @@ function showPreview (editor, labels) {
     const groups = [...layers].filter(([, input]) => input.checked).map(([name]) => [name, drawing.getLayerByName(name)])
     const { paths, warnings } = inspectLayers(groups)
     const outlines = new Map()
-    const frame = svgNode('rect', { x, y, width: w, height: h, fill: 'white', stroke: '#95aeb7', 'vector-effect': 'non-scaling-stroke' })
+    const frame = svgNode('rect', { x, y, width: box.width || w, height: box.height || h, fill: 'white', stroke: '#95aeb7', 'vector-effect': 'non-scaling-stroke' })
     const marks = svgNode('g', { stroke: '#b13b05', 'stroke-width': 3 })
     preview.replaceChildren(frame)
     for (const { element, matrix, data } of paths) {
@@ -97,7 +101,7 @@ function showPreview (editor, labels) {
           marks.append(path.cloneNode())
         } else {
           const box = element.getBoundingClientRect()
-          const inverse = canvas.getSvgContent().getScreenCTM().inverse()
+          const inverse = content.getScreenCTM().inverse()
           const a = inverse.transformPoint({ x: box.left, y: box.top })
           const b = inverse.transformPoint({ x: box.right, y: box.bottom })
           if (b.x >= a.x && b.y >= a.y) marks.append(svgNode('rect', { x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y, 'vector-effect': 'non-scaling-stroke' }))
@@ -110,10 +114,18 @@ function showPreview (editor, labels) {
     }
   }
   document.body.append(host)
-  dialog.onclose = () => host.remove()
+  const observer = new MutationObserver(() => {
+    if (canvas.getSvgContent() !== content || !content.isConnected) dialog.close()
+  })
+  observer.observe(content.parentNode, { childList: true })
+  dialog.onclose = () => {
+    observer.disconnect()
+    host.remove()
+  }
   find('#close').onclick = () => dialog.close()
   dialog.showModal()
   render()
+  return dialog
 }
 
 export default {
@@ -126,13 +138,22 @@ export default {
     return {
       name: labels.name,
       callback () {
-        const template = document.createElement('template')
-        template.innerHTML = '<se-menu-item id="tool_cut_preview" label="cut-preview:name" src="zoom.svg"></se-menu-item>'
-        editor.svgCanvas.$id('tool_export').after(template.content)
+        let dialog
+        let opening = false
+        const item = document.createRange().createContextualFragment('<se-menu-item id="tool_cut_preview" label="cut-preview:name" src="zoom.svg"></se-menu-item>')
+        editor.svgCanvas.$id('tool_export').after(item)
         editor.svgCanvas.$id('tool_cut_preview').addEventListener('click', async () => {
-          // Let the menu restore focus before the modal takes it.
-          await editor.svgCanvas.$id('main_button').$menu.close()
-          showPreview(editor, labels)
+          if (opening || dialog?.open) return
+          opening = true
+          try {
+            // Let the menu restore focus before the modal takes it.
+            const menu = editor.svgCanvas.$id('main_button').$menu
+            await menu.close()
+            if (!menu.closeFinished) await menu.whenClosed()
+            dialog = showPreview(editor, labels)
+          } finally {
+            opening = false
+          }
         })
       }
     }

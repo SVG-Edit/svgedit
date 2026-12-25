@@ -4,10 +4,17 @@ import svgpath from 'svgpath'
 const pointKey = ({ x, y }) => [x, y].map(n => Math.round(n * 1e6)).join(',')
 
 export const checkContours = (data, matrix, seen, report) => {
-  const path = svgpath(data).abs()
+  let path
+  try {
+    path = svgpath(data)
+    if (!path.err) path.abs()
+  } catch {
+    report('invalid')
+    return false
+  }
   if (path.err || !path.segments.length) {
     report('invalid')
-    return
+    return false
   }
   const project = (x, y) => matrix.transformPoint({ x, y })
   let start
@@ -41,6 +48,7 @@ export const checkContours = (data, matrix, seen, report) => {
     if (close) finish()
   })
   finish()
+  return true
 }
 
 const length = value => value.baseVal.value
@@ -85,6 +93,7 @@ export function inspectLayers (layers) {
   const seen = new Set()
   // Compose SVG transforms without consolidating the live transform lists.
   // Nested SVG viewports can include the editor's pan offset in Firefox.
+  const stack = []
   const visit = (element, layer, parent) => {
     if (ignored.has(element.localName)) return
     const style = getComputedStyle(element)
@@ -97,11 +106,12 @@ export function inspectLayers (layers) {
       if (raw && /NaN|Infinity/i.test(raw)) report('invalid')
     }
     const matrix = DOMMatrix.fromMatrix(parent)
-    for (const transform of Array.from(element.transform?.baseVal || [])) {
-      matrix.multiplySelf(transform.matrix)
+    if (style.transform !== 'none') {
+      const [x, y] = style.transformOrigin.split(' ').map(parseFloat)
+      matrix.translateSelf(x, y).multiplySelf(new DOMMatrix(style.transform)).translateSelf(-x, -y)
     }
     if (['g', 'a'].includes(element.localName)) {
-      for (const child of element.children) visit(child, layer, matrix)
+      for (const child of Array.from(element.children).reverse()) stack.push([child, layer, matrix])
       return
     }
     if (style.visibility !== 'visible') return
@@ -109,9 +119,12 @@ export function inspectLayers (layers) {
     if (data === undefined) return report('unsupported')
     const { a, b, c, d, e, f } = matrix
     if (!data || ![a, b, c, d, e, f].every(Number.isFinite) || matrix.a * matrix.d === matrix.b * matrix.c) return report('invalid')
-    checkContours(data, matrix, seen, report)
+    if (!checkContours(data, matrix, seen, report)) return
     paths.push({ element, matrix, data })
   }
-  for (const [name, group] of layers) visit(group, name, new DOMMatrix())
+  for (const [name, group] of layers) {
+    stack.push([group, name, new DOMMatrix()])
+    while (stack.length) visit(...stack.pop())
+  }
   return { paths, warnings }
 }
