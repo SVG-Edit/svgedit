@@ -93,6 +93,16 @@ describe('locale loader', () => {
     expect(t('notification.source_dialog_note')).toBe('इस बॉक्स की सामग्री को कॉपी करके टेक्स्ट एडिटर में पेस्ट करें और फ़ाइल को .svg एक्सटेंशन के साथ सहेजें।')
   })
 
+  test('shows French clipboard choices and centers on the right axis', async () => {
+    const { i18next } = await putLocale('fr', goodLangs)
+    expect(i18next.t('notification.clipboardDefsConflict', { ids: 'grad1' })).toContain('Identifiants en conflit : grad1.')
+    expect(t('notification.clipboardUseExisting')).toBe('Utiliser les définitions existantes')
+    expect(t('notification.clipboardReplaceExisting')).toBe('Remplacer les définitions existantes')
+    expect(t('notification.clipboardKeepBoth')).toBe('Conserver les deux')
+    expect(t('tools.align_center')).toBe('Centrer horizontalement')
+    expect(t('tools.align_middle')).toBe('Centrer verticalement')
+  })
+
   test('loads Korean when ko is in the allowed language list', async () => {
     const result = await putLocale('ko', ['en', 'ko'])
     expect(result.langParam).toBe('ko')
