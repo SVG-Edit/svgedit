@@ -74,7 +74,12 @@ export default {
     // A shape can be painted by its own attributes, its group, its layer or a
     // style sheet. Ask the browser what that comes to.
     const paint = (elem, attr) => {
+      // Wireframe view repaints every shape, so look past it
+      const { classList } = svgEditor.workarea
+      const wireframe = classList.contains('wireframe')
+      classList.remove('wireframe')
       const value = getComputedStyle(elem).getPropertyValue(attr)
+      classList.toggle('wireframe', wireframe)
       // Leave the ID in a gradient or pattern reference alone
       if (value.startsWith('url(')) return value.replace(/^url\("(.*?)"\)/, 'url($1)')
       return value
@@ -103,7 +108,7 @@ export default {
         currentStyle.strokeDashArray = paint(elem, 'stroke-dasharray')
         currentStyle.strokeLinecap = paint(elem, 'stroke-linecap')
         currentStyle.strokeLinejoin = paint(elem, 'stroke-linejoin')
-        currentStyle.opacity = elem.getAttribute('opacity') || 1.0
+        currentStyle.opacity = paint(elem, 'opacity')
       }
     }
 
@@ -192,7 +197,7 @@ export default {
                   changes['stroke-dasharray'] = target.getAttribute('stroke-dasharray')
                   target.removeAttribute('stroke-dasharray')
                 }
-                if (getComputedStyle(target).strokeDasharray !== 'none') {
+                if (paint(target, 'stroke-dasharray') !== 'none') {
                   change(target, 'stroke-dasharray', 'none')
                 }
               }
