@@ -31,6 +31,11 @@ if (editor.svgCanvas) {
   editor.svgCanvas.removeFromSelection(selected)
   editor.svgCanvas.addToSelection(visible)
   editor.svgCanvas.addToSelection(visible, true)
+  const shapes = editor.svgCanvas.getSvgContent().querySelectorAll('rect')
+  editor.svgCanvas.addToSelection(shapes)
+  editor.svgCanvas.addToSelection(visible, undefined, editor.svgCanvas)
+  // @ts-expect-error The selection context must be a canvas.
+  editor.svgCanvas.addToSelection(visible, false, document)
   // @ts-expect-error Selection takes a list of elements.
   editor.svgCanvas.addToSelection(visible[0])
   // @ts-expect-error The resize grips flag must be boolean.

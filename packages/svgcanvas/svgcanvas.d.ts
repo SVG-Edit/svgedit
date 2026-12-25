@@ -170,7 +170,11 @@ export default class SvgCanvas {
     centerOnPage?: boolean
   ): Element | null
   getSelectedElements(): Element[]
-  addToSelection(elements: Element[], showGrips?: boolean): void
+  /**
+   * Selection defaults to the most recently initialized canvas.
+   * With multiple canvases, pass the intended canvas as the third argument.
+   */
+  addToSelection(elements: ArrayLike<Element>, showGrips?: boolean, canvas?: SvgCanvas): void
   removeFromSelection(elements: Element[]): void
   selectAllInCurrentLayer(): void
   clearSelection(noCall?: boolean): void
