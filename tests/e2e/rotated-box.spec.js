@@ -9,6 +9,7 @@ const open = async (page, markup) => {
 const round = { x: 100, y: 100, width: 50, height: 50 }
 const shapes = {
   'a path with arcs': ['<path id="shape" d="M100,125 A25,25 0 0 1 150,125 A25,25 0 0 1 100,125 Z" transform="rotate(30 125 125)"/>', round],
+  'a path with elliptical arcs': ['<path id="shape" d="M100,125 A50,20 0 0 1 200,125 A50,20 0 0 1 100,125 Z" transform="rotate(30 150 125)"/>', { x: 105.6, y: 94.6, width: 88.9, height: 60.8 }],
   'a path with curves': ['<path id="shape" d="M100,100 C100,300 200,300 200,100 Z" transform="rotate(90 150 150)"/>', { x: 50, y: 100, width: 150, height: 100 }],
   'a circle': ['<circle id="shape" cx="125" cy="125" r="25" transform="rotate(45 125 125)"/>', round],
   'a rounded rectangle': ['<rect id="shape" x="100" y="100" width="50" height="50" rx="25" transform="rotate(45 125 125)"/>', round],
@@ -41,4 +42,30 @@ test('aligning a rectangle after a right-angle rotation adds nothing to the draw
   })
   expect(source).toContain('<rect')
   expect(source).not.toContain('<path')
+})
+
+test('measuring a rotated shape adds no gradients to the drawing', async ({ page }) => {
+  await open(page, `<defs><linearGradient id="paint"><stop offset="0" stop-color="red"/><stop offset="1" stop-color="blue"/></linearGradient></defs>
+    <circle id="shape" cx="125" cy="125" r="25" fill="url(#paint)" stroke="url(#paint)" transform="rotate(45 125 125)"/>`)
+  const count = await page.evaluate(() => {
+    const { svgCanvas } = window.svgEditor
+    svgCanvas.getStrokedBBox([document.getElementById('shape')])
+    return svgCanvas.getSvgContent().querySelectorAll('linearGradient').length
+  })
+  expect(count).toBe(1)
+})
+
+test('reorienting a rotated path keeps the shape of its arcs', async ({ page }) => {
+  await open(page, '<path id="shape" d="M100,125 A50,20 0 0 1 200,125 A50,20 0 0 1 100,125 Z" fill="green" transform="rotate(30 150 125)"/>')
+  const outline = () => page.locator('#shape').evaluate(elem => {
+    const length = elem.getTotalLength()
+    const matrix = elem.parentNode.getCTM().inverse().multiply(elem.getCTM())
+    return Array.from({ length: 10 }, (_, i) => elem.getPointAtLength(length * i / 10).matrixTransform(matrix)).flatMap(({ x, y }) => [x, y])
+  })
+  const before = await outline()
+  await page.locator('#shape').click()
+  await page.locator('#tool_reorient').click()
+  await expect(page.locator('#shape')).not.toHaveAttribute('transform')
+  const after = await outline()
+  after.forEach((value, i) => expect(value).toBeCloseTo(before[i], 0))
 })

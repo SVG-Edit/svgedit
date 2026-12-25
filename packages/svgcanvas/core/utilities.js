@@ -810,10 +810,9 @@ export const getBBoxOfElementAsPath = (
   addSVGElementsFromJson,
   pathActions
 ) => {
-  const path = addSVGElementsFromJson({
-    element: 'path',
-    attr: getExtraAttributesForConvertToPath(elem)
-  })
+  // Without its paint, because resetOrientation() adds a copy of a gradient to the drawing
+  const { fill, stroke, ...attr } = getExtraAttributesForConvertToPath(elem)
+  const path = addSVGElementsFromJson({ element: 'path', attr })
 
   const eltrans = elem.getAttribute('transform')
   if (eltrans) {

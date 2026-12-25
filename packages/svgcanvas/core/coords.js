@@ -104,7 +104,7 @@ const transformVector = (x, y, m) => ({
  * @param {SVGMatrix} m - Matrix to apply
  * @returns {void}
  */
-const remapArcEllipse = (seg, m) => {
+export const remapArcEllipse = (seg, m) => {
   const { r1, r2 } = seg
   const degrees = Number(seg.angle) || 0
   const keepsAxes = m.b === 0 && m.c === 0 &&
