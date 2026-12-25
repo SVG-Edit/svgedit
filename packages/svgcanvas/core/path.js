@@ -6,8 +6,8 @@
  * @copyright 2011 Alexis Deveria, 2011 Jeff Schiller
  */
 
-import { shortFloat } from './units.js'
-import { transformPoint, getTransformList } from './math.js'
+import { convertToNum, shortFloat } from './units.js'
+import { transformPoint, getTransformList, transformListToTransform } from './math.js'
 import {
   getRotationAngle, getBBox,
   getRefElem, findDefs,
@@ -563,53 +563,67 @@ export const clearData = () => {
   pathData = new WeakMap()
 }
 
+const userSpace = { x: 0, y: 0, width: 1, height: 1 }
+
 // Making public for mocking
 /**
+* Turn the linear gradients of an element along with its shape, when a matrix has
+* been written into the shape.
 * @function module:path.reorientGrads
 * @param {Element} elem
 * @param {SVGMatrix} m
+* @param {module:utilities.BBoxObject} oldBox - Bounds of the shape before the matrix was written into it
 * @returns {void}
 */
-export const reorientGrads = (elem, m) => {
-  const bb = utilsGetBBox(elem)
-  for (let i = 0; i < 2; i++) {
-    const type = i === 0 ? 'fill' : 'stroke'
-    const attrVal = elem.getAttribute(type)
-    if (attrVal && attrVal.startsWith('url(')) {
-      const grad = getRefElem(attrVal)
-      if (grad.tagName === 'linearGradient') {
-        let x1 = grad.getAttribute('x1') || 0
-        let y1 = grad.getAttribute('y1') || 0
-        let x2 = grad.getAttribute('x2') || 1
-        let y2 = grad.getAttribute('y2') || 0
+export const reorientGrads = (elem, m, oldBox) => {
+  const paints = ['fill', 'stroke'].filter(type => elem.getAttribute(type)?.startsWith('url('))
+  if (!paints.length) return
+  const newBox = utilsGetBBox(elem)
 
-        // Convert to USOU points
-        x1 = (bb.width * x1) + bb.x
-        y1 = (bb.height * y1) + bb.y
-        x2 = (bb.width * x2) + bb.x
-        y2 = (bb.height * y2) + bb.y
+  for (const type of paints) {
+    const grad = getRefElem(elem.getAttribute(type))
+    if (grad?.tagName !== 'linearGradient') continue
 
-        // Transform those points
-        const pt1 = transformPoint(x1, y1, m)
-        const pt2 = transformPoint(x2, y2, m)
+    // Coordinates are fractions of the bounds, unless they are in user space
+    const inUserSpace = grad.getAttribute('gradientUnits') === 'userSpaceOnUse'
+    const [from, to] = inUserSpace ? [userSpace, userSpace] : [oldBox, newBox]
+    // A gradient in fractions doesn't paint on a shape without an area
+    if (!from.width || !from.height || !to.width || !to.height) continue
 
-        // Convert back to BB points
-        const gCoords = {
-          x1: (pt1.x - bb.x) / bb.width,
-          y1: (pt1.y - bb.y) / bb.height,
-          x2: (pt2.x - bb.x) / bb.width,
-          y2: (pt2.y - bb.y) / bb.height
-        }
-
-        const newgrad = grad.cloneNode(true)
-        for (const [key, value] of Object.entries(gCoords)) {
-          newgrad.setAttribute(key, value)
-        }
-        newgrad.id = svgCanvas.getNextId()
-        findDefs().append(newgrad)
-        elem.setAttribute(type, `url(#${newgrad.id})`)
-      }
+    const coord = (name, fallback) => {
+      const value = grad.getAttribute(name) || fallback
+      if (inUserSpace) return convertToNum(name, value)
+      return Number.parseFloat(value) / (value.endsWith('%') ? 100 : 1)
     }
+    const [x1, y1, x2, y2] = [coord('x1', '0'), coord('y1', '0'), coord('x2', '100%'), coord('y2', '0')]
+    const gradMatrix = transformListToTransform(getTransformList(grad)).matrix
+
+    // Map a point of the old gradient to the new one
+    const remap = (x, y) => {
+      const old = transformPoint(x, y, gradMatrix)
+      const pt = transformPoint(from.x + from.width * old.x, from.y + from.height * old.y, m)
+      return { x: (pt.x - to.x) / to.width, y: (pt.y - to.y) / to.height }
+    }
+    const start = remap(x1, y1)
+    const end = remap(x2, y2)
+
+    // Each color is a line across the gradient. When the bounds aren't square,
+    // these lines can become slanted, so move the end along its line until the
+    // gradient is at right angles to them again.
+    const side = remap(x1 - (y2 - y1), y1 + (x2 - x1))
+    const across = { x: side.x - start.x, y: side.y - start.y }
+    const length = across.x ** 2 + across.y ** 2
+    const shift = length && ((end.x - start.x) * across.x + (end.y - start.y) * across.y) / length
+
+    const newgrad = grad.cloneNode(true)
+    newgrad.removeAttribute('gradientTransform')
+    newgrad.setAttribute('x1', start.x)
+    newgrad.setAttribute('y1', start.y)
+    newgrad.setAttribute('x2', end.x - shift * across.x)
+    newgrad.setAttribute('y2', end.y - shift * across.y)
+    newgrad.id = svgCanvas.getNextId()
+    findDefs().append(newgrad)
+    elem.setAttribute(type, `url(#${newgrad.id})`)
   }
 }
 

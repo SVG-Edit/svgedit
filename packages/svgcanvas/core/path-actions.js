@@ -834,12 +834,15 @@ class PathActions {
     const batchCmd = new BatchCommand('Reorient path')
     const changes = {
       d: elem.getAttribute('d'),
-      transform: elem.getAttribute('transform')
+      transform: elem.getAttribute('transform'),
+      fill: elem.getAttribute('fill'),
+      stroke: elem.getAttribute('stroke')
     }
-    batchCmd.addSubCommand(new ChangeElementCommand(elem, changes))
     svgCanvas.clearSelection()
     this.resetOrientation(elem)
 
+    // The command reads the new values, so create it after the change
+    batchCmd.addSubCommand(new ChangeElementCommand(elem, changes))
     svgCanvas.addCommandToHistory(batchCmd)
 
     // Set matrix to null
@@ -888,6 +891,7 @@ class PathActions {
     if (pth?.nodeName !== 'path') { return false }
     const tlist = getTransformList(pth)
     const m = transformListToTransform(tlist).matrix
+    const oldBox = getBBox(pth)
     tlist.clear()
     pth.removeAttribute('transform')
     const segList = pth.pathSegList
@@ -928,7 +932,7 @@ class PathActions {
       svgCanvas.replacePathSeg(type, i, pts, pth)
     }
 
-    svgCanvas.reorientGrads(pth, m)
+    svgCanvas.reorientGrads(pth, m, oldBox)
     return undefined
   }
 
