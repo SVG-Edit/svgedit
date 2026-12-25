@@ -1,6 +1,7 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
+- Fix: with grid snapping on, the arrow keys move by one grid step also when the unit is not px.
 - Fix: keep icons on the page when their viewBox starts away from 0,0.
 - Fix: drawing still works after undoing a new layer with the Layers panel open.
 - Fix: preserve the current drawing when loading an SVG URL returns an HTTP error.
