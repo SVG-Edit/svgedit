@@ -1,13 +1,15 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
-- Fix: the eyedropper copies the paint a shape takes from its group or layer, and removes a stroke the source does not have.
+- Fix: undo the color and opacity together after using the fill or stroke picker.
 - Fix: keep icons on the page when their viewBox starts away from 0,0.
 - Fix: drawing still works after undoing a new layer with the Layers panel open.
 - Fix: preserve the current drawing when loading an SVG URL returns an HTTP error.
+- Fix: the eyedropper copies the paint a shape takes from its group or layer, and removes a stroke the source does not have.
 - Fix: saving a drawing preserves numeric-looking custom data attribute values.
 - Fix: opening and accepting the fill or stroke picker keeps the look of a gradient (#1227).
 - Fix: a clip path or mask moves together with its shape.
+- Fix: a pattern with `patternUnits="userSpaceOnUse"` moves and flips together with its shape.
 - Fix: removing the link from an instance of a symbol keeps the instance.
 - Fix: unlinking a symbol with a `viewBox` keeps the size and place of the artwork.
 - Fix: opening a drawing or unlinking a symbol keeps the look of gradients with `gradientUnits="userSpaceOnUse"` (#283).

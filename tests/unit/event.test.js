@@ -223,6 +223,7 @@ describe('event', () => {
     canvas.getRStartY = () => canvas.rStartY
     canvas.getJustSelected = () => null
     canvas.setJustSelected = () => {}
+    canvas.getColor = key => rect.getAttribute(key)
     canvas.setCurProperties = () => {}
     canvas.setCurText = () => {}
     canvas.selectorManager.requestSelector = () => ({

@@ -174,6 +174,7 @@ class EditorStartup {
 
     // bind the selected event to our function that handles updates to the UI
     this.svgCanvas.bind('selected', this.selectedChanged.bind(this))
+    this.svgCanvas.bind('selectionPaintChanged', () => this.bottomPanel.updateToolButtonState())
     this.svgCanvas.bind('transition', this.elementTransition.bind(this))
     this.svgCanvas.bind('changed', this.elementChanged.bind(this))
     this.svgCanvas.bind('exported', this.exportHandler.bind(this))
