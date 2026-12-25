@@ -31,6 +31,7 @@ import {
 } from './math.js'
 import { recalculateDimensions, withStartTransform } from './recalculate.js'
 import { getParents } from '../common/util.js'
+import { copySelectionStyle } from './selection.js'
 import { createClipboardPayload } from './clipboard.js'
 
 const {
@@ -1743,6 +1744,8 @@ const cycleElement = next => {
       }
     }
   }
+  if (!elem) return
+  copySelectionStyle(svgCanvas, elem)
   svgCanvas.selectOnly([elem], true)
   svgCanvas.call('selected', selectedElements)
 }
