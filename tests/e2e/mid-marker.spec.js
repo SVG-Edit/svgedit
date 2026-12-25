@@ -92,3 +92,13 @@ test('undo and redo a middle marker on a line', async ({ page }) => {
   await expect(shape).toHaveAttribute('marker-mid', 'url(#mkr_mid_shape)')
   expect(errors).toEqual([])
 })
+
+test('the marker lists show the name of every marker', async ({ page }) => {
+  await expect(page.locator('#mid_marker_list_opts').getByTitle('Select mid marker type')).toBeVisible()
+  const names = await page.evaluate(() => [...document.querySelectorAll('#mid_marker_list_opts se-list-item')]
+    .map((item) => item.shadowRoot.querySelector('img').title))
+  expect(names).toEqual([
+    'No Marker', 'Left Arrow', 'Right Arrow', 'Box', 'Circle',
+    'Open Left Arrow', 'Open Right Arrow', 'Open Box', 'Open Circle'
+  ])
+})

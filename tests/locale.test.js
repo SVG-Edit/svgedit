@@ -42,6 +42,15 @@ describe('locale loader', () => {
     expect(t('misc.powered_by')).toBe('Powered by')
   })
 
+  test('shows English text for strings a language does not have yet', async () => {
+    const { langParam, i18next } = await putLocale('de', goodLangs)
+    expect(langParam).toBe('de')
+    expect(t('tools.align_left')).toBe('Linksbündig ausrichten')
+    expect(t('tools.align_distrib_horiz')).toBe('Distribute Horizontally')
+    expect(t('notification.clipboardKeepBoth')).toBe('Keep both')
+    expect(i18next.t('notification.clipboardDefsConflict', { ids: 'grad1' })).toContain('Conflicting IDs: grad1.')
+  })
+
   test('uses navigator.userLanguage when available', async () => {
     setNavigatorProp('userLanguage', 'fr')
     setNavigatorProp('language', 'en-US')
