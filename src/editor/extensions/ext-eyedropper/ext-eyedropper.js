@@ -52,7 +52,7 @@ export default {
 
         helperCursor.style.background = currentStyle.fillPaint ?? 'transparent'
         helperCursor.style.opacity = currentStyle.opacity ?? 1
-        helperCursor.style.border = (strokeWidthNum > 0 && currentStyle.strokePaint) ? `2px ${borderStyle} ${currentStyle.strokePaint}` : 'none'
+        helperCursor.style.border = (strokeWidthNum > 0 && currentStyle.strokePaint && currentStyle.strokePaint !== 'none') ? `2px ${borderStyle} ${currentStyle.strokePaint}` : 'none'
       }
     }
 
@@ -71,6 +71,18 @@ export default {
       }
     }
 
+    // Without its own attribute, a shape is painted by its group, its layer or
+    // a style sheet. Ask the browser what that comes to.
+    const paint = (elem, attr) => {
+      const own = elem.getAttribute(attr)
+      if (own && own !== 'inherit') return own
+      return getComputedStyle(elem).getPropertyValue(attr)
+        .replace(/^url\("(.*)"\)/, 'url($1)')
+        .replace(/(\d)px\b/g, '$1')
+        .replace(/^rgb\((\d+), (\d+), (\d+)\)$/, (_, ...rgb) =>
+          '#' + rgb.slice(0, 3).map(n => Number(n).toString(16).padStart(2, '0')).join(''))
+    }
+
     /**
      *
      * @param {module:svgcanvas.SvgCanvas#event:ext_selectedChanged|module:svgcanvas.SvgCanvas#event:ext_elementChanged} opts
@@ -83,14 +95,14 @@ export default {
       ) {
         elem = opts.elems[0]
         // grab the current style
-        currentStyle.fillPaint = elem.getAttribute('fill') || 'black'
-        currentStyle.fillOpacity = elem.getAttribute('fill-opacity') || 1.0
-        currentStyle.strokePaint = elem.getAttribute('stroke')
-        currentStyle.strokeOpacity = elem.getAttribute('stroke-opacity') || 1.0
-        currentStyle.strokeWidth = elem.getAttribute('stroke-width')
-        currentStyle.strokeDashArray = elem.getAttribute('stroke-dasharray')
-        currentStyle.strokeLinecap = elem.getAttribute('stroke-linecap')
-        currentStyle.strokeLinejoin = elem.getAttribute('stroke-linejoin')
+        currentStyle.fillPaint = paint(elem, 'fill')
+        currentStyle.fillOpacity = paint(elem, 'fill-opacity')
+        currentStyle.strokePaint = paint(elem, 'stroke')
+        currentStyle.strokeOpacity = paint(elem, 'stroke-opacity')
+        currentStyle.strokeWidth = paint(elem, 'stroke-width')
+        currentStyle.strokeDashArray = paint(elem, 'stroke-dasharray')
+        currentStyle.strokeLinecap = paint(elem, 'stroke-linecap')
+        currentStyle.strokeLinejoin = paint(elem, 'stroke-linejoin')
         currentStyle.opacity = elem.getAttribute('opacity') || 1.0
       }
     }
@@ -160,7 +172,7 @@ export default {
             // If some style is picked - applies it to the target, if no style - picks it from the target
             if (Object.keys(currentStyle).length > 0) {
               const change = function (elem, attrname, newvalue) {
-                changes[attrname] = elem.getAttribute(attrname)
+                if (!(attrname in changes)) changes[attrname] = elem.getAttribute(attrname)
                 elem.setAttribute(attrname, newvalue)
               }
 
@@ -173,11 +185,16 @@ export default {
               if (currentStyle.strokeLinecap) { change(target, 'stroke-linecap', currentStyle.strokeLinecap) }
               if (currentStyle.strokeLinejoin) { change(target, 'stroke-linejoin', currentStyle.strokeLinejoin) }
 
-              if (currentStyle.strokeDashArray) {
+              if (currentStyle.strokeDashArray && currentStyle.strokeDashArray !== 'none') {
                 change(target, 'stroke-dasharray', currentStyle.strokeDashArray)
-              } else if (target.hasAttribute('stroke-dasharray')) {
-                changes['stroke-dasharray'] = target.getAttribute('stroke-dasharray')
-                target.removeAttribute('stroke-dasharray')
+              } else {
+                if (target.hasAttribute('stroke-dasharray')) {
+                  changes['stroke-dasharray'] = target.getAttribute('stroke-dasharray')
+                  target.removeAttribute('stroke-dasharray')
+                }
+                if (getComputedStyle(target).strokeDasharray !== 'none') {
+                  change(target, 'stroke-dasharray', 'none')
+                }
               }
 
               addToHistory(new ChangeElementCommand(target, changes))
