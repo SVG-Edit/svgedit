@@ -17,6 +17,7 @@ import {
   preventClickDefault,
   toXml,
   walkTree,
+  getElementDigits,
   getBBox as utilsGetBBox
 } from './utilities.js'
 import {
@@ -276,6 +277,7 @@ const createSvgToString = canvas => (elem, indent) => {
         return ''
       }
 
+      const elemDigits = getElementDigits(elem, digits)
       const mozAttrs = ['-moz-math-font-style', '_moz-math-font-style']
       // Do not iterate attributes in reverse order!
       for (let i = 0; i < attrs.length; i++) {
@@ -304,15 +306,15 @@ const createSvgToString = canvas => (elem, indent) => {
           }
           out.push(' ')
           if (attr.localName === 'd') {
-            attrVal = canvas.pathActions.convertPath(elem, true, digits)
+            attrVal = canvas.pathActions.convertPath(elem, true, elemDigits)
           }
           // Coordinate rounding can make a shape transparent or collapse adjacent gradient stops.
           const preserveValue = isDataAttr || opacityAttributes.has(attr.localName) ||
             (elem.localName === 'stop' && attr.localName === 'offset')
           if (!preserveValue && !isNaN(attrVal) && !isNaN(parseFloat(attrVal))) {
-            attrVal = shortFloat(attrVal, digits)
+            attrVal = shortFloat(attrVal, elemDigits)
           } else if (!preserveValue && unitRe.test(attrVal)) {
-            attrVal = shortFloat(attrVal, digits) + unit
+            attrVal = shortFloat(attrVal, elemDigits) + unit
           }
 
           // Embed images when saving
