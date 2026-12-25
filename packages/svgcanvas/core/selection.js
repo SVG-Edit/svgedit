@@ -93,6 +93,32 @@ const clearSelectionMethod = (noCall, canvas = svgCanvas) => {
 }
 
 /**
+ * Copy a selected shape's drawing style and report whether its paint changed.
+ * @param {module:svgcanvas.SvgCanvas} canvas
+ * @param {Element} selected
+ * @returns {boolean}
+ */
+export const copySelectionStyle = (canvas, selected) => {
+  if (['g', 'use', 'image', 'foreignObject'].includes(selected.tagName)) return false
+  if (selected.tagName === 'text') {
+    canvas.setCurText('font_size', selected.getAttribute('font-size'))
+    canvas.setCurText('font_family', selected.getAttribute('font-family'))
+  }
+  const fill = selected.getAttribute('fill')
+  const stroke = selected.getAttribute('stroke') || 'none'
+  const paintChanged = fill !== canvas.getColor('fill') || stroke !== canvas.getColor('stroke')
+  canvas.setCurProperties('fill', fill)
+  canvas.setCurProperties('fill_opacity', selected.getAttribute('fill-opacity'))
+  canvas.setCurProperties('stroke', stroke)
+  canvas.setCurProperties('stroke_opacity', selected.getAttribute('stroke-opacity'))
+  canvas.setCurProperties('stroke_width', selected.getAttribute('stroke-width'))
+  canvas.setCurProperties('stroke_dasharray', selected.getAttribute('stroke-dasharray'))
+  canvas.setCurProperties('stroke_linejoin', selected.getAttribute('stroke-linejoin'))
+  canvas.setCurProperties('stroke_linecap', selected.getAttribute('stroke-linecap'))
+  return paintChanged
+}
+
+/**
  * Adds a list of elements to the selection. The 'selected' handler is then called.
  * @name module:selection.SvgCanvas#addToSelection
  * @type {module:path.EditorContext#addToSelection}

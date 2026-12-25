@@ -171,6 +171,9 @@ export default class SvgCanvas {
   ): Element | null
   clearSelection(noCall?: boolean): void
   selectOnly(elements: Element[], showGrips?: boolean): void
+  getVisibleElements(parent?: Element): Element[]
+  /** Defaults to visible elements. Returns false for an empty list and null if no bounds could be measured. */
+  getStrokedBBox(elements?: Element[]): BBox | false | null
   getPageOrigin(): { x: number, y: number }
   getResolution(): Resolution
   setResolution(width: number | string, height: number | string): boolean

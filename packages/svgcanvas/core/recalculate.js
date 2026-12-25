@@ -10,11 +10,12 @@ import {
   getRotationAngle,
   getBBox,
   getHref,
+  setHref,
   getRefElem,
   findDefs
 } from './utilities.js'
-import { BatchCommand, ChangeElementCommand } from './history.js'
-import { remapElement } from './coords.js'
+import { BatchCommand, ChangeElementCommand, InsertElementCommand } from './history.js'
+import { getGradientAttribute, remapElement } from './coords.js'
 import {
   isIdentity,
   matrixMultiply,
@@ -132,6 +133,76 @@ const isClippedOrMasked = elem => {
   return [clipPath, maskImage].some(value => value && value !== 'none')
 }
 
+const applyToPattern = (pattern, matrix) => {
+  const tlist = getTransformList(pattern)
+  const transform = svgCanvas.getSvgRoot().createSVGTransform()
+  transform.setMatrix(matrixMultiply(matrix, transformListToTransform(tlist).matrix))
+  tlist.initialize(transform)
+}
+
+// Whether only this element refers to a definition
+const isOnlyUser = (elem, { id }) => {
+  // A style sheet can refer to other IDs with escapes, so do not rely on those
+  if (!/^[a-z_][\w-]*$/i.test(id)) return false
+  const isReference = value => value.split(`#${id}`).slice(1).some(rest => !/^[\w-]/.test(rest))
+  const root = svgCanvas.getSvgContent()
+  return ![root, ...root.querySelectorAll('*')].some(other =>
+    other !== elem && (
+      [...other.attributes].some(({ value }) => isReference(value)) ||
+      (other.localName === 'style' && isReference(other.textContent))
+    ))
+}
+
+// A pattern in `userSpaceOnUse` units is drawn in the coordinates of the element,
+// so it stays behind when these change. Give the element a moved pattern instead.
+const movePatterns = (selected, matrix, initial, batchCmd) => {
+  // Resizing an element shows more or less of its pattern
+  if (!keepsLengths(matrix)) return
+
+  const movedPatterns = new Map()
+  for (const type of ['fill', 'stroke']) {
+    const pattern = getRefElem(getComputedStyle(selected)[type])
+    if (pattern?.localName !== 'pattern') continue
+    if (getGradientAttribute(pattern, 'patternUnits') !== 'userSpaceOnUse') continue
+
+    if (!movedPatterns.has(pattern)) {
+      let moved = pattern
+      // One that was made here before can move itself
+      if (!pattern.childElementCount && pattern.hasAttribute('patternTransform') && isOnlyUser(selected, pattern)) {
+        const patternTransform = pattern.getAttribute('patternTransform')
+        applyToPattern(pattern, matrix)
+        batchCmd.addSubCommand(new ChangeElementCommand(pattern, { patternTransform }))
+      } else {
+        moved = pattern.cloneNode(false)
+        moved.id = svgCanvas.getNextId()
+        // Without content of its own it draws that of the original
+        if (pattern.childElementCount) setHref(moved, `#${pattern.id}`)
+        moved.setAttribute('patternTransform', getGradientAttribute(pattern, 'patternTransform') ?? '')
+        findDefs().append(moved)
+        applyToPattern(moved, matrix)
+        batchCmd.addSubCommand(new InsertElementCommand(moved))
+      }
+      movedPatterns.set(pattern, moved)
+    }
+    const moved = movedPatterns.get(pattern)
+    if (moved === pattern) continue
+
+    const paint = `url(#${moved.id})`
+    if (!selected.style[type]) {
+      initial[type] = selected.getAttribute(type)
+      selected.setAttribute(type, paint)
+    }
+    // The style attribute and a style sheet have priority over the attribute
+    for (const priority of ['', ' !important']) {
+      if (getRefElem(getComputedStyle(selected)[type]) === moved) break
+      if (!('style' in initial)) initial.style = selected.getAttribute('style')
+      selected.style.removeProperty(type)
+      // In front, as a style that starts with `pointer-events` is not saved
+      selected.setAttribute('style', `${type}: ${paint}${priority}; ${selected.getAttribute('style') ?? ''}`)
+    }
+  }
+}
+
 // Dashes start at a fixed point of these outlines and run clockwise. New
 // attributes cannot mirror them, unlike those of a path.
 const hasFixedDashes = elem => ['circle', 'ellipse', 'rect'].includes(elem.tagName) &&
@@ -146,7 +217,7 @@ const getMirror = (svgroot, { x, y, width, height }, mirrorX, mirrorY) => {
     .translate(-cx, -cy)
 }
 
-const bakeTransformsIntoAttributes = (selected, changes, tlist, svgroot) => {
+const bakeTransformsIntoAttributes = (selected, changes, tlist, svgroot, initial, batchCmd) => {
   if (!tlist?.numberOfItems) return false
 
   const totalMatrix = transformListToTransform(tlist).matrix
@@ -172,13 +243,25 @@ const bakeTransformsIntoAttributes = (selected, changes, tlist, svgroot) => {
     return true
   }
 
+  const oldBox = getBBox(selected)
   // Mirror in place, so that the position and size stay those that are shown
   const [mirrorX, mirrorY] = [bakeMatrix.a < 0, bakeMatrix.d < 0]
-  const box = (mirrorX || mirrorY) && hasFixedDashes(selected) && getBBox(selected)
+  const box = (mirrorX || mirrorY) && hasFixedDashes(selected) && oldBox
   if (box) bakeMatrix = matrixMultiply(bakeMatrix, getMirror(svgroot, box, mirrorX, mirrorY))
 
   remapElement(selected, changes, bakeMatrix)
   tlist.clear()
+
+  // Snapping to the grid can change how far the element moves
+  const newBox = getBBox(selected)
+  if (oldBox && newBox) {
+    const center = ({ x, y, width, height }) => ({ x: x + width / 2, y: y + height / 2 })
+    const { x, y } = center(oldBox)
+    const from = transformPoint(x, y, bakeMatrix)
+    const to = center(newBox)
+    const move = svgroot.createSVGMatrix().translate(to.x - from.x, to.y - from.y)
+    movePatterns(selected, matrixMultiply(move, bakeMatrix), initial, batchCmd)
+  }
 
   if (rotationTransform) {
     tlist.appendItem(rotationTransform)
@@ -858,7 +941,7 @@ export const recalculateDimensions = selected => {
       const geometryAttributes = Object.keys(initial).filter(attribute => attribute !== 'transform')
       const before = elementTransformStateSignature(selected, tlist, geometryAttributes)
 
-      if (bakeTransformsIntoAttributes(selected, changes, tlist, svgroot)) {
+      if (bakeTransformsIntoAttributes(selected, changes, tlist, svgroot, initial, batchCmd)) {
         if (tlist.numberOfItems === 0) {
           selected.removeAttribute('transform')
         }
