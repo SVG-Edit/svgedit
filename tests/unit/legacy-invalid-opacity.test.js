@@ -1,0 +1,17 @@
+import SvgCanvas from '../../packages/svgcanvas/svgcanvas.js'
+
+describe('old drawings with invalid opacity', () => {
+  it.each(['open', 'import'])('repairs legacy opacity when reading and serializing (%s)', mode => {
+    document.body.innerHTML = '<div id="svg_editor"><div id="workarea"><div id="svgcanvas"></div></div><div id="tools_left"></div></div>'
+    const canvas = new SvgCanvas(document.getElementById('svgcanvas'))
+    const drawing = '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="100"><path opacity="NaN" data-note="legacy" fill="none" stroke="black" d="M 8 45 L 110 45"/><ellipse cx="40" cy="40" rx="8" ry="4" style="opacity:NaN"/><rect width="8" height="8" opacity="0"/><circle cx="18" cy="26" r="6" opacity="0.375"/><circle data-note="inline-fallback" cx="22" cy="33" r="3" style="opacity:0.25; opacity:NaN"/></svg>'
+    if (mode === 'open') expect(canvas.setSvgString(drawing, { resetDocument: true })).toBe(true)
+    else expect(canvas.importSvgString(drawing, false, false, false)).not.toBeNull()
+    const saved = new DOMParser().parseFromString(canvas.getSvgString(), 'image/svg+xml')
+    expect(saved.querySelector('[data-note="legacy"]').getAttribute('opacity')).toBeNull()
+    expect(saved.querySelector('ellipse').getAttribute('opacity')).toBeNull()
+    expect(saved.querySelector('rect[opacity]').getAttribute('opacity')).toBe('0')
+    expect(saved.querySelector('circle').getAttribute('opacity')).toBe('0.375')
+    expect(saved.querySelector('[data-note="inline-fallback"]').getAttribute('opacity')).toBe('0.25')
+  })
+})

@@ -10,6 +10,10 @@ import { getReverseNS, NS } from './namespaces.js'
 import { getHref, getRefElem, setHref, getUrlFromAttr } from './utilities.js'
 import { warn } from '../common/logger.js'
 
+// Older SVG-Edit drawings can carry opacity="NaN". Browsers ignore it,
+// but Inkscape renders the affected shape fully transparent (issue #1107).
+const hasNaNOpacity = (name, value) => name === 'opacity' && value.trim() === 'NaN'
+
 const REVERSE_NS = getReverseNS()
 const FONT_ATTRIBUTES = ['font-family', 'font-size', 'font-stretch', 'font-style', 'font-variant', 'font-weight']
 // How text is laid out. Like the font, text inherits most of these from the elements around it.
@@ -237,7 +241,7 @@ const parseStyleDeclarations = (style) => {
     const name = declaration.slice(0, colon).trim().toLowerCase()
     const rawValue = declaration.slice(colon + 1).trim()
     const value = rawValue.replace(/\s*!\s*important$/i, '')
-    if (!name || !value) return
+    if (!name || !value || hasNaNOpacity(name, value)) return
 
     const important = value !== rawValue
     const valid = isValid(name, value)
@@ -347,6 +351,11 @@ const sanitizeNode = (node, context) => {
             node.removeAttributeNS(attrNsURI, attrLocalName)
           }
         }
+      }
+
+      if (hasNaNOpacity(attrName, attr.value)) {
+        node.removeAttribute(attrName)
+        continue
       }
 
       // For the style attribute, rewrite it in terms of XML presentational attributes
