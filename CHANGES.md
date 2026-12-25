@@ -8,6 +8,7 @@
 - Fix: drawing still works after undoing a new layer with the Layers panel open.
 - Fix: with grid snapping on, the arrow keys move by one grid step also when the unit is not px.
 - Fix: preserve the current drawing when loading an SVG URL returns an HTTP error.
+- Fix: the eyedropper copies the paint a shape takes from its group or layer, and removes a stroke the source does not have.
 - Fix: saving a drawing preserves numeric-looking custom data attribute values.
 - Fix: opening and accepting the fill or stroke picker keeps the look of a gradient (#1227).
 - Fix: a clip path or mask moves together with its shape.
