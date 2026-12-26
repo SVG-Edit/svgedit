@@ -1113,12 +1113,16 @@ class PathActions {
     if (!pathActionsMethod.canDeleteNodes) { return }
     path.storeD()
 
-    const selPts = path.selected_pts
-
-    let i = selPts.length
-    while (i--) {
-      const pt = selPts[i]
-      path.deleteSeg(pt)
+    // Go from the last node to the first, so that the others keep their numbers.
+    // The closing node of a sub-path takes the "M" with it, so it goes after
+    // the other nodes of its sub-path.
+    const starts = path.segs.map(({ mate, index }) => mate ? mate.index : index)
+    const selPts = [...path.selected_pts].sort((a, b) => starts[b] - starts[a])
+    for (const pt of selPts) {
+      const seg = path.segs[pt - selPts.filter(other => other > starts[pt] && other < pt).length]
+      // The cleanup removes a sub-path that has no other nodes
+      if (seg.prev !== seg && (seg.prev || seg.next)) path.deleteSeg(seg.index)
+      path.init()
     }
 
     // Cleanup
@@ -1155,8 +1159,8 @@ class PathActions {
             remItems(len - 1, 1)
             cleanup()
             break
-            // Entire path ends with Z M
-          } else if (prevType === 1 && segList.numberOfItems - 1 === len) {
+            // Entire path ends with M
+          } else if (segList.numberOfItems - 1 === len) {
             remItems(len, 1)
             cleanup()
             break
@@ -1170,8 +1174,10 @@ class PathActions {
 
     // Completely delete a path with 1 or 0 segments
     if (path.elem.pathSegList.numberOfItems <= 1) {
+      // Undo has to bring back the whole path
+      path.elem.setAttribute('d', path.last_d)
       pathActionsMethod.toSelectMode(path.elem)
-      svgCanvas.canvas.deleteSelectedElements()
+      svgCanvas.deleteSelectedElements()
       return
     }
 
