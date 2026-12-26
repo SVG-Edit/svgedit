@@ -21,3 +21,54 @@ test('opening and saving keep spaces and line breaks in embedded HTML', async ({
   await setSvgSource(page, saved)
   expect(await readText()).toEqual(expected)
 })
+
+test('opening and saving keep form and inline HTML elements in a foreignObject', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200">
+    <foreignObject width="320" height="200">
+      <div xmlns="http://www.w3.org/1999/xhtml">
+        <p>Order <b>one</b> now</p>
+        <label for="name">Name</label>
+        <input id="name" type="text" value="Ada" placeholder="Your name" onclick="alert(1)"/>
+        <input name="agree" type="checkbox" checked="checked"/>
+        <textarea name="notes">hello</textarea>
+        <select name="choice" multiple="multiple"><option value="a">A</option><option value="b" selected="selected">B</option></select>
+        <button type="submit">Send</button>
+      </div>
+    </foreignObject>
+  </svg>`)
+
+  const check = async () => {
+    const root = page.locator('#svgcontent foreignObject')
+    await expect(root.locator('b')).toHaveText('one')
+    await expect(root.locator('label')).toHaveAttribute('for', 'name')
+    const input = root.locator('input#name')
+    await expect(input).toHaveValue('Ada')
+    await expect(input).toHaveAttribute('placeholder', 'Your name')
+    expect(await input.getAttribute('onclick')).toBeNull()
+    await expect(root.locator('select')).toHaveValues(['b'])
+    await expect(root.locator('button')).toHaveText('Send')
+    // A submit control in a drawing must not submit a host form
+    await expect(root.locator('button')).toHaveAttribute('type', 'button')
+  }
+  await check()
+
+  // Edits made after opening must survive saving and reopening
+  const root = page.locator('#svgcontent foreignObject')
+  await root.locator('input#name').fill('Grace')
+  // The canvas intercepts clicks for selection, so toggle the property
+  await root.locator('input[name="agree"]').evaluate(el => { el.checked = false })
+  await root.locator('textarea').fill('edited')
+  await root.locator('select').selectOption(['a', 'b'])
+
+  const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+  await page.reload()
+  await setSvgSource(page, saved)
+  const reopened = page.locator('#svgcontent foreignObject')
+  await expect(reopened.locator('b')).toHaveText('one')
+  await expect(reopened.locator('input#name')).toHaveValue('Grace')
+  await expect(reopened.locator('input[name="agree"]')).not.toBeChecked()
+  await expect(reopened.locator('textarea')).toHaveValue('edited')
+  await expect(reopened.locator('select')).toHaveValues(['a', 'b'])
+  await expect(reopened.locator('button')).toHaveAttribute('type', 'button')
+})
