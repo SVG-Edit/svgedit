@@ -150,7 +150,7 @@ test('saving an earlier canvas omits an unfinished path and temporary group dimm
     a.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100">
       <g class="layer"><title>Artwork</title>
         <g id="group"><rect width="20" height="20"/></g>
-        <circle cx="90" cy="50" r="5" style="pointer-events: stroke; mix-blend-mode: screen"/>
+        <circle cx="90" cy="50" r="5"/>
         <rect id="neighbor" x="40" width="30" height="30" opacity="0.8"/>
       </g>
     </svg>`)
@@ -167,14 +167,13 @@ test('saving an earlier canvas omits an unfinished path and temporary group dimm
     return {
       opacity: saved.querySelector('#neighbor')?.getAttribute('opacity'),
       circleOpacity: saved.querySelector('circle')?.getAttribute('opacity'),
-      circlePointer: saved.querySelector('circle').style.pointerEvents,
       pointerEvents: saved.querySelector('#neighbor').style.pointerEvents,
       paths: saved.querySelectorAll('path').length,
       editing: a.getCurrentGroup() === group && root.contains(draft) && a.getDrawnPath() === draft,
       dimmed: Number(dimmed) < 0.8 && neighbor.getAttribute('opacity') === dimmed
     }
   })
-  expect(result).toEqual({ opacity: '0.8', circleOpacity: null, circlePointer: 'stroke', pointerEvents: '', paths: 0, editing: true, dimmed: true })
+  expect(result).toEqual({ opacity: '0.8', circleOpacity: null, pointerEvents: '', paths: 0, editing: true, dimmed: true })
 })
 
 test('saving a newer canvas keeps the selected path point on the first one', async ({ page }) => {

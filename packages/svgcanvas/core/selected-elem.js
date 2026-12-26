@@ -22,13 +22,14 @@ import {
   assignAttributes,
   getFeGaussianBlur
 } from './utilities.js'
+import { convertToNum } from './units.js'
 import {
   matrixMultiply,
   transformListToTransform,
   getTransformList,
   getRotationCenterFromRotateTransform
 } from './math.js'
-import { recalculateDimensions, withStartTransform } from './recalculate.js'
+import { determinant, keepsLengths, recalculateDimensions, withStartTransform } from './recalculate.js'
 import { getParents } from '../common/util.js'
 import { copySelectionStyle } from './selection.js'
 import { createClipboardPayload } from './clipboard.js'
@@ -973,6 +974,26 @@ const groupSelectedElements = (type, urlArg) => {
 }
 
 /**
+ * Whether a shape would look different if its scale or skew became part of its
+ * position and size. An outline, dashes, markers, rounded corners, a pattern and
+ * a filter would not scale with it, and a circle would not become an ellipse.
+ * @param {Element} elem
+ * @returns {boolean}
+ */
+const needsScale = elem => {
+  if (!elem.matches('circle, ellipse, line, path, polygon, polyline, rect')) return false
+  const matrix = transformListToTransform(getTransformList(elem)).matrix
+  // Nothing is left to see of a shape that is scaled to zero
+  if (keepsLengths(matrix) || !determinant(matrix)) return false
+  if (elem.localName === 'circle' && Math.abs(Math.abs(matrix.a) - Math.abs(matrix.d)) > 1e-4) return true
+  const style = getComputedStyle(elem)
+  if (elem.localName === 'rect' && [style.rx, style.ry].some(radius => Number.parseFloat(radius) > 0)) return true
+  if ([style.filter, style.markerStart, style.markerMid, style.markerEnd].some(value => value && value !== 'none')) return true
+  if ([style.fill, style.stroke].some(paint => getRefElem(paint)?.localName === 'pattern')) return true
+  return style.stroke !== 'none' && Number.parseFloat(style.strokeWidth) > 0
+}
+
+/**
  * Normalizes a child after a parent group's transform has been pushed onto it.
  * @param {Element} elem
  * @param {string|null} oldTransform
@@ -982,13 +1003,15 @@ const groupSelectedElements = (type, urlArg) => {
  */
 const normalizePushedGroupChild = (elem, oldTransform, batchCmd, undoable) => {
   const oldTransformValue = oldTransform || ''
+  // Starting from the current transform makes this a change that keeps the scale
+  const keepScale = needsScale(elem)
   let cmd = withStartTransform(
     svgCanvas,
-    oldTransformValue,
+    keepScale ? elem.getAttribute('transform') : oldTransformValue,
     () => recalculateDimensions(elem)
   )
 
-  if (!cmd && (elem.getAttribute('transform') || '') !== oldTransformValue) {
+  if ((!cmd || keepScale) && (elem.getAttribute('transform') || '') !== oldTransformValue) {
     cmd = new ChangeElementCommand(elem, { transform: oldTransformValue })
   }
 
@@ -1024,6 +1047,10 @@ const inheritedAttributes = [
 const isInherited = value => !value || /^(inherit|unset)$/i.test(value)
 
 const isNotDrawn = elem => /^(title|desc|metadata|defs)$/.test(elem.localName)
+
+// Elements that are only drawn where something refers to them, in the coordinates of that element.
+// They can be next to the shapes, and their content inherits the style of the group.
+const isDefinition = elem => /^(clipPath|filter|linearGradient|marker|mask|pattern|radialGradient|symbol)$/.test(elem.localName)
 
 // An inline style wins over the attribute
 const getPresentation = (elem, name) => elem.style?.getPropertyValue(name) || elem.getAttribute(name)?.trim()
@@ -1081,7 +1108,7 @@ const pushOpacityAndFilter = (g, batchCmd) => {
   }
 
   for (const elem of g.children) {
-    if (isNotDrawn(elem)) continue
+    if (isNotDrawn(elem) || isDefinition(elem)) continue
 
     if (opacity !== 1) {
       setPresentation(elem, 'opacity', Math.round(getOpacityValue(elem) * opacity * 100) / 100)
@@ -1153,7 +1180,7 @@ const pushClip = (g, name, batchCmd) => {
   if (name === 'mask') ref = getMaskWithGroupArea(ref, g, batchCmd)
 
   for (const elem of [...g.children]) {
-    if (isNotDrawn(elem)) continue
+    if (isNotDrawn(elem) || isDefinition(elem)) continue
     const ownValue = elem.getAttribute(name)
     const hasOwnClip = getClip(elem, 'clip-path') || getClip(elem, 'mask')
     elem.setAttribute(name, `url(#${ref.id})`)
@@ -1250,7 +1277,7 @@ const pushGroupProperty = (g, undoable) => {
   for (let i = 0; i < len; i++) {
     const elem = children[i]
 
-    if (elem.nodeType !== 1) {
+    if (elem.nodeType !== 1 || isDefinition(elem)) {
       continue
     }
 
@@ -1263,12 +1290,7 @@ const pushGroupProperty = (g, undoable) => {
       continue
     }
 
-    let chtlist = getTransformList(elem)
-
-    // Don't process gradient transforms
-    if (elem.tagName.includes('Gradient')) {
-      chtlist = null
-    }
+    const chtlist = getTransformList(elem)
 
     // Hopefully not a problem to add this. Necessary for elements like <desc/>
     if (!chtlist) {
@@ -1331,8 +1353,10 @@ const linkedPaint = (element) => {
 /**
  * @param {Element} use
  * @param {Element} symbol The element it refers to
- * @returns {string} The transform from the artwork of the symbol to the place
- * where the instance shows it, with the `transform` of the instance left out
+ * @returns {{transform: string, viewport: {width: Float, height: Float}}} The
+ * transform from the artwork of the symbol to the place where the instance shows
+ * it, with the `transform` of the instance left out, and the size of the
+ * viewport that percentages in the artwork refer to
  */
 const getUseTransform = (use, symbol) => {
   // The browser reads units and percentages of a <use>, but not of a <symbol>
@@ -1348,7 +1372,7 @@ const getUseTransform = (use, symbol) => {
 
   const [minX, minY, vbWidth, vbHeight] = (symbol.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number)
   if (![vbWidth, vbHeight, width, height].every(length => length > 0)) {
-    return `translate(${x - (minX || 0)},${y - (minY || 0)})`
+    return { transform: `translate(${x - (minX || 0)},${y - (minY || 0)})`, viewport: { width, height } }
   }
 
   let scaleX = width / vbWidth
@@ -1362,7 +1386,50 @@ const getUseTransform = (use, symbol) => {
   const left = x + offset('x', width - vbWidth * scaleX) - minX * scaleX
   const top = y + offset('Y', height - vbHeight * scaleY) - minY * scaleY
   const scale = scaleX === 1 && scaleY === 1 ? '' : ` scale(${scaleX},${scaleY})`
-  return `translate(${left},${top})${scale}`
+  return { transform: `translate(${left},${top})${scale}`, viewport: { width: vbWidth, height: vbHeight } }
+}
+
+const lengthAttributes = [
+  'x', 'y', 'width', 'height', 'cx', 'cy', 'r', 'rx', 'ry', 'x1', 'y1', 'x2', 'y2', 'dx', 'dy',
+  'stroke-width', 'stroke-dasharray', 'stroke-dashoffset'
+]
+
+// A percentage in these refers to a bounding box or to a viewport of their own
+const ownPercentages = [
+  'svg *', 'symbol', 'symbol *', 'marker', 'marker *', 'pattern', 'pattern *', 'filter', 'filter *',
+  'mask:not([maskUnits="userSpaceOnUse"])', '[maskContentUnits="objectBoundingBox"] *', '[clipPathUnits="objectBoundingBox"] *',
+  'linearGradient', 'radialGradient', 'stop'
+].join()
+
+/**
+ * Artwork that leaves its symbol also leaves the viewport that its percentages
+ * refer to, so this replaces them with numbers.
+ * @param {Element} root The group with the copied artwork, not in the drawing yet
+ * @param {{width: Float, height: Float}} viewport
+ * @returns {void}
+ */
+const resolvePercentages = (root, { width, height }) => {
+  const container = { getWidth: () => width, getHeight: () => height }
+  for (const elem of [root, ...root.querySelectorAll('*')]) {
+    if (elem.matches(ownPercentages)) continue
+    // Without a size, a nested viewport is as large as the one around it
+    const target = elem.localName === 'use' ? svgCanvas.getSvgContent().getElementById(getHref(elem)?.slice(1)) : elem
+    if (['svg', 'symbol'].includes(target?.localName)) {
+      for (const name of ['width', 'height']) {
+        const size = [elem, target].map(source => source.getAttribute(name)).find(Boolean)
+        const isAuto = !size || (size === 'auto' && elem.localName === 'svg')
+        if (isAuto || size.includes('%')) elem.setAttribute(name, isAuto ? '100%' : size)
+      }
+    }
+    for (const name of lengthAttributes) {
+      const value = elem.getAttribute(name)
+      if (!value?.includes('%')) continue
+      const axis = name.replace(/^d(?=[xy]$)/, '')
+      // In a function such as calc(), only a length with a unit can replace a percentage
+      const unit = value.includes('(') ? 'px' : ''
+      elem.setAttribute(name, value.replace(/[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?%/gi, length => convertToNum(axis, length, container) + unit))
+    }
+  }
 }
 
 /**
@@ -1390,7 +1457,8 @@ const convertToGroup = (elem, batchCmd) => {
     const artwork = isContainer ? elem.childNodes : [elem]
 
     ts = $elem.getAttribute('transform') || ''
-    ts += ` ${getUseTransform($elem, elem)}`
+    const { transform, viewport } = getUseTransform($elem, elem)
+    ts += ` ${transform}`
 
     const useParent = $elem.parentNode
     const useNextSibling = $elem.nextSibling
@@ -1467,6 +1535,7 @@ const convertToGroup = (elem, batchCmd) => {
       const value = !paint.has(name) && styleOf(name)
       if (value) g.setAttribute(name, value)
     }
+    if (isContainer) resolvePercentages(g, viewport)
     const opacity = styled.reduce((product, source) => product * getOpacityValue(source), 1)
     if (opacity !== 1) g.setAttribute('opacity', opacity)
     const filter = styleOf('filter')
@@ -1507,7 +1576,11 @@ const convertToGroup = (elem, batchCmd) => {
       // The transform of a gradient is paint, not a redundant transform on the geometry
       if (/^(linear|radial)Gradient$/.test(n.localName)) return
       try {
-        recalculateDimensions(n)
+        withStartTransform(
+          svgCanvas,
+          needsScale(n) ? n.getAttribute('transform') : svgCanvas.getStartTransform(),
+          () => recalculateDimensions(n)
+        )
       } catch (e) {
         error('Error recalculating dimensions', e, 'selected-elem')
       }
@@ -1608,7 +1681,7 @@ const ungroupSelectedElement = (g = svgCanvas.getSelectedElements()[0]) => {
       }
 
       parent.insertBefore(elem, anchor)
-      if (elem.localName !== 'defs') children.push(elem)
+      if (elem.localName !== 'defs' && !isDefinition(elem)) children.push(elem)
       batchCmd.addSubCommand(
         new MoveElementCommand(elem, oldNextSibling, oldParent)
       )

@@ -14,7 +14,6 @@ import {
 import {
   transformPoint, hasMatrixTransform, getMatrix, snapToAngle, getTransformList, NEAR_ZERO
 } from './math.js'
-import { restorePointerEvents, setLayerPointerEvents } from './layer.js'
 import { copySelectionStyle } from './selection.js'
 import { withStartTransform } from './recalculate.js'
 import * as draw from './draw.js'
@@ -804,9 +803,19 @@ const mouseUpEvent = (evt) => {
           }
         } // no change in mouse position
 
-        // Only remove the editor's pointer override. Artwork can have inline
-        // CSS such as mix-blend-mode on the selection or its descendants.
-        walkTree(selectedElements[0], restorePointerEvents)
+        // Remove the styles that the editor added, but keep those of the drawing
+        const elem = selectedElements[0]
+        if (elem) {
+          // The contents of a foreignObject can have their own cursor
+          const editorStyles = elem.localName === 'foreignObject'
+            ? ['pointer-events']
+            : ['pointer-events', 'cursor', 'vector-effect']
+          walkTree(elem, (el) => {
+            if (!el.hasAttribute('style')) return
+            editorStyles.forEach(name => el.style.removeProperty(name))
+            if (!el.getAttribute('style')) el.removeAttribute('style')
+          })
+        }
       }
       if (mouseUpMode === 'multiselect' && selectedElements.some(Boolean)) {
         svgCanvas.call('selected', selectedElements)
@@ -1016,7 +1025,7 @@ const mouseUpEvent = (evt) => {
     const previewOpacity = Number.parseFloat(element.getAttribute('opacity'))
     const { opacity } = svgCanvas.getStyle()
     element.setAttribute('opacity', opacity)
-    setLayerPointerEvents(element, 'inherit', true)
+    element.setAttribute('style', 'pointer-events:inherit')
     cleanupNewElement(element)
     if (svgCanvas.getCurrentMode() === 'path') {
       svgCanvas.pathActions.toEditMode(element)

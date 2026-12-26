@@ -30,7 +30,6 @@ import { convertUnit, shortFloat, convertToNum } from './units.js'
 import { isGecko, isChrome, isWebkit } from '../common/browser.js'
 import * as pathModule from './path.js'
 import { NS } from './namespaces.js'
-import { currentPointerOverride, restorePointerEvents } from './layer.js'
 import * as draw from './draw.js'
 import { getClosest } from '../common/util.js'
 
@@ -79,12 +78,6 @@ const copyWithoutDimming = canvas => {
       else if (original !== undefined) copies[i].setAttribute('opacity', original)
     })
   }
-  const styled = copy.querySelectorAll('[style]')
-  content.querySelectorAll('[style]').forEach((elem, i) => {
-    const previous = canvas.getCurrentGroup() && canvas.getDataStorage().get(elem, 'orig_pointer_events')
-    if (previous) styled[i].style.setProperty('pointer-events', ...previous)
-    restorePointerEvents(elem, styled[i])
-  })
   return copy
 }
 
@@ -290,7 +283,10 @@ const createSvgToString = canvas => (elem, indent) => {
       // Do not iterate attributes in reverse order!
       for (let i = 0; i < attrs.length; i++) {
         const attr = attrs[i]
-        let attrVal = toXml(attr.value)
+        // The editor adds its own `pointer-events` to the style of what is drawn
+        let attrVal = toXml(attr.localName === 'style'
+          ? attr.value.replace(/(^|;)\s*pointer-events\s*:[^;]*;?/gi, '$1').replace(/^[;\s]+/, '')
+          : attr.value)
         const isDataAttr = /^data-/i.test(attr.localName)
         // remove bogus attributes added by Gecko
         if (mozAttrs.includes(attr.localName)) {
@@ -306,14 +302,6 @@ const createSvgToString = canvas => (elem, indent) => {
         }
 
         if (attrVal !== '') {
-          const override = attr.localName === 'style' && currentPointerOverride(elem)
-          if (override) {
-            if (elem.style.length === 1 && !override.original[0]) continue
-            // Exclude the editor's pointer override without changing the live drawing.
-            const copy = elem.cloneNode(false)
-            restorePointerEvents(elem, copy)
-            attrVal = toXml(copy.style.cssText)
-          }
           if (attr.localName === 'class' && attrVal.startsWith('se_')) {
             continue
           }

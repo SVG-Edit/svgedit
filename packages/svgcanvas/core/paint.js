@@ -48,17 +48,15 @@ export default class Paint {
 
       const cloneTag = String(clone.tagName || '').toLowerCase()
       const referencedTag = String(referenced.tagName || '').toLowerCase()
-      if (
-        !['lineargradient', 'radialgradient'].includes(referencedTag) ||
-        referencedTag !== cloneTag
-      ) {
-        break
-      }
+      if (!['lineargradient', 'radialgradient'].includes(referencedTag)) break
 
       // Copy missing attributes from referenced gradient (matches SVG href inheritance).
       for (const attr of referenced.attributes || []) {
         const name = attr.name
         if (name === 'id' || name === 'href' || name === 'xlink:href') continue
+        // Linear and radial gradients can share stops and common attributes, not geometry.
+        if (referencedTag !== cloneTag &&
+          !['gradientUnits', 'gradientTransform', 'spreadMethod'].includes(name)) continue
         const current = clone.getAttribute(name)
         if (current === null || current === '') {
           clone.setAttribute(name, attr.value)

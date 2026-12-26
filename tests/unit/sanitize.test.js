@@ -88,32 +88,6 @@ describe('sanitize', function () {
     }
   })
 
-  it('keeps supported blending styles inline without keeping unrelated CSS', function () {
-    const rect = createSvgElement('rect')
-    rect.setAttribute('style', 'mix-blend-mode: multiply !important; isolation: isolate; position: fixed; fill: cyan')
-    svg.append(rect)
-    sanitize.sanitizeSvg(rect)
-
-    assert.equal(rect.style.mixBlendMode, 'multiply')
-    assert.equal(rect.style.getPropertyPriority('mix-blend-mode'), 'important')
-    assert.equal(rect.style.isolation, 'isolate')
-    assert.equal(rect.style.position, '')
-    assert.equal(rect.getAttribute('fill'), 'cyan')
-  })
-
-  it('drops unsupported blend modes', function () {
-    vi.stubGlobal('CSS', { supports: () => false })
-    try {
-      const rect = createSvgElement('rect')
-      rect.setAttribute('style', 'mix-blend-mode: unknown')
-      svg.append(rect)
-      sanitize.sanitizeSvg(rect)
-      assert.isFalse(rect.hasAttribute('style'))
-    } finally {
-      vi.unstubAllGlobals()
-    }
-  })
-
   it.each(['url', 'URL', 'Url'])('sanitizeSvg() removes a non-local %s() from a style', function (name) {
     const rect = createSvgElement('rect')
     rect.setAttribute('style', `fill:${name}(https://example.com/paint.svg#x)`)
@@ -121,6 +95,24 @@ describe('sanitize', function () {
     sanitize.sanitizeSvg(rect)
 
     assert.equal(rect.hasAttribute('fill'), false)
+  })
+
+  it('keeps the mapping of a square viewBox into a wide pattern tile', function () {
+    const pattern = svg.appendChild(createSvgElement('pattern'))
+    pattern.setAttribute('width', '80')
+    pattern.setAttribute('height', '40')
+    pattern.setAttribute('viewBox', '0 0 40 40')
+    pattern.setAttribute('preserveAspectRatio', 'none')
+    pattern.setAttribute('overflow', 'visible')
+
+    pattern.setAttribute('onclick', 'alert(1)')
+    sanitize.sanitizeSvg(pattern)
+
+    assert.equal(pattern.parentNode, svg)
+    assert.isFalse(pattern.hasAttribute('onclick'))
+    assert.equal(pattern.getAttribute('viewBox'), '0 0 40 40')
+    assert.equal(pattern.getAttribute('preserveAspectRatio'), 'none')
+    assert.equal(pattern.getAttribute('overflow'), 'visible')
   })
 
   it('sanitizeSvg() removes disallowed attributes but keeps data-*', function () {

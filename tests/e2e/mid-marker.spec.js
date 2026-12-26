@@ -7,6 +7,14 @@ const addMidMarker = (page) => page.evaluate(() => {
   )
 })
 
+const markerNames = (page) => page.evaluate(() => [...document.querySelectorAll('#mid_marker_list_opts se-list-item')]
+  .map((item) => item.shadowRoot.querySelector('img').title))
+
+const englishNames = [
+  'No Marker', 'Left Arrow', 'Right Arrow', 'Box', 'Circle',
+  'Open Left Arrow', 'Open Right Arrow', 'Open Box', 'Open Circle'
+]
+
 test.beforeEach(async ({ page }) => {
   await visitAndApproveStorage(page)
   await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
@@ -90,5 +98,20 @@ test('undo and redo a middle marker on a line', async ({ page }) => {
   await expect(shape).toHaveCount(1)
   expect(await tagName()).toBe('polyline')
   await expect(shape).toHaveAttribute('marker-mid', 'url(#mkr_mid_shape)')
+  expect(errors).toEqual([])
+})
+
+test('the marker lists show the name of every marker', async ({ page }) => {
+  await expect(page.locator('#mid_marker_list_opts').getByTitle('Select mid marker type')).toBeVisible()
+  expect(await markerNames(page)).toEqual(englishNames)
+})
+
+test('the marker lists are in English when the editor does not have the language', async ({ page }) => {
+  const errors = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.goto('/index.html?lang=pt')
+  await expect(page.locator('#mid_marker_list_opts se-list-item')).toHaveCount(9)
+  expect(await page.evaluate(() => window.svgEditor.configObj.pref('lang'))).toBe('pt')
+  expect(await markerNames(page)).toEqual(englishNames)
   expect(errors).toEqual([])
 })

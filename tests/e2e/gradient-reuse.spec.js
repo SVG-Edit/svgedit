@@ -41,10 +41,143 @@ for (const attribute of ['gradientTransform="rotate(90)"', 'spreadMethod="reflec
   })
 }
 
+test('distinguishes an omitted radial center from zero and reuses equal coordinates', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
+    <defs>
+      <radialGradient id="existing">
+        <stop offset="0" stop-color="#ff0000" />
+        <stop offset="1" stop-color="#0000ff" />
+      </radialGradient>
+    </defs>
+    <g class="layer">
+      <title>Layer 1</title>
+      <rect x="100" width="50" height="50" fill="url(#existing)" />
+      <rect id="shape" width="50" height="50" fill="#00ff00" />
+    </g>
+  </svg>`)
+
+  const apply = cx => page.evaluate(cx => {
+    const { svgCanvas } = window.svgEditor
+    const radialGradient = document.getElementById('existing').cloneNode(true)
+    radialGradient.id = 'picked'
+    radialGradient.setAttribute('cx', cx)
+    const shape = document.getElementById('shape')
+    svgCanvas.addToSelection([shape], true)
+    // Start from a plain color, so the result shows which gradient this call applied
+    svgCanvas.setPaint('fill', { type: 'solidColor', solidColor: '00ff00', alpha: 100 })
+    svgCanvas.setPaint('fill', { type: 'radialGradient', radialGradient, alpha: 100 })
+    return shape.getAttribute('fill')
+  }, cx)
+  const gradients = page.locator('#svgcontent radialGradient')
+
+  const zero = await apply('0')
+  expect(zero).not.toBe('url(#existing)')
+  const percentage = await apply('30%')
+  expect([zero, 'url(#existing)']).not.toContain(percentage)
+  await expect(gradients).toHaveCount(3)
+
+  // Other spellings of the same center
+  expect(await apply('30%')).toBe(percentage)
+  expect(await apply('0.3')).toBe(percentage)
+  expect(await apply('.30')).toBe(percentage)
+  for (const center of ['50%', '0.5', '.5']) {
+    expect(await apply(center)).toBe('url(#existing)')
+  }
+  await expect(gradients).toHaveCount(3)
+})
+
+test('compares percentages in user space as percentages', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
+    <defs>
+      <radialGradient id="existing" gradientUnits="userSpaceOnUse" cx="50%" cy="20" r="30">
+        <stop offset="0" stop-color="#ff0000" />
+        <stop offset="1" stop-color="#0000ff" />
+      </radialGradient>
+    </defs>
+    <g class="layer">
+      <title>Layer 1</title>
+      <rect id="shape" width="50" height="50" fill="#00ff00" />
+    </g>
+  </svg>`)
+  const fills = await page.evaluate(() => ['0.5', '50%'].map(cx => {
+    const { svgCanvas } = window.svgEditor
+    const radialGradient = document.getElementById('existing').cloneNode(true)
+    radialGradient.id = 'picked'
+    radialGradient.setAttribute('cx', cx)
+    const shape = document.getElementById('shape')
+    svgCanvas.addToSelection([shape], true)
+    svgCanvas.setPaint('fill', { type: 'radialGradient', radialGradient, alpha: 100 })
+    return shape.getAttribute('fill')
+  }))
+  expect(fills[0]).not.toBe('url(#existing)')
+  expect(fills[1]).toBe('url(#existing)')
+})
+
+test('compares percentages as percentages when a linked gradient can change the units', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">
+    <defs>
+      <linearGradient id="base" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#ff0000" />
+        <stop offset="1" stop-color="#0000ff" />
+      </linearGradient>
+      <linearGradient id="number" href="#base" x2="0.5" />
+      <linearGradient id="percentage" href="#base" x2="50%" />
+    </defs>
+    <g class="layer"><title>Layer 1</title><rect id="shape" width="200" height="100" fill="#00ff00" /></g>
+  </svg>`)
+  const fills = await page.evaluate(() => {
+    const { svgCanvas } = window.svgEditor
+    const shape = document.getElementById('shape')
+    svgCanvas.addToSelection([shape], true)
+    // Opening a drawing writes the units on every gradient, but an extension can add one without them
+    const gradients = ['number', 'percentage'].map(id => document.getElementById(id))
+    gradients.forEach(gradient => gradient.removeAttribute('gradientUnits'))
+    return gradients.map(gradient => {
+      svgCanvas.setCurProperties('fill_paint', { type: 'linearGradient' })
+      svgCanvas.setCanvas('fillGrad', gradient)
+      svgCanvas.setGradient('fill')
+      return shape.getAttribute('fill')
+    })
+  })
+  expect(fills).toEqual(['url(#number)', 'url(#percentage)'])
+})
+
 test('still reuses a gradient that paints the same', async ({ page }) => {
   await load(page, 'gradientUnits="objectBoundingBox"')
   await applyGradient(page, { spreadMethod: 'pad' })
 
   await expect(page.locator('#shape')).toHaveAttribute('fill', 'url(#existing)')
   await expect(page.locator('#svgcontent linearGradient')).toHaveCount(1)
+})
+
+test('applying a radial gradient keeps stops from a linear template', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
+    <defs>
+      <linearGradient id="colors" x1="20%">
+        <stop offset="0" stop-color="#ff0000" />
+        <stop offset="1" stop-color="#0000ff" />
+      </linearGradient>
+      <radialGradient id="picked" href="#colors" cx="30%" />
+    </defs>
+    <g class="layer">
+      <title>Layer 1</title>
+      <rect id="shape" width="50" height="50" fill="#00ff00" />
+    </g>
+  </svg>`)
+
+  const stops = await page.evaluate(() => {
+    const { svgCanvas } = window.svgEditor
+    const shape = document.getElementById('shape')
+    const radialGradient = document.getElementById('picked')
+    svgCanvas.addToSelection([shape], true)
+    svgCanvas.setPaint('fill', { type: 'radialGradient', radialGradient, alpha: 100 })
+    const fill = document.querySelector(shape.getAttribute('fill').slice(4, -1))
+    return Array.from(fill.querySelectorAll('stop'), stop => stop.getAttribute('stop-color'))
+  })
+
+  expect(stops).toEqual(['#ff0000', '#0000ff'])
 })
