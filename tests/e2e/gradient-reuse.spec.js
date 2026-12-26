@@ -48,3 +48,32 @@ test('still reuses a gradient that paints the same', async ({ page }) => {
   await expect(page.locator('#shape')).toHaveAttribute('fill', 'url(#existing)')
   await expect(page.locator('#svgcontent linearGradient')).toHaveCount(1)
 })
+
+test('applying a radial gradient keeps stops from a linear template', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
+    <defs>
+      <linearGradient id="colors" x1="20%">
+        <stop offset="0" stop-color="#ff0000" />
+        <stop offset="1" stop-color="#0000ff" />
+      </linearGradient>
+      <radialGradient id="picked" href="#colors" cx="30%" />
+    </defs>
+    <g class="layer">
+      <title>Layer 1</title>
+      <rect id="shape" width="50" height="50" fill="#00ff00" />
+    </g>
+  </svg>`)
+
+  const stops = await page.evaluate(() => {
+    const { svgCanvas } = window.svgEditor
+    const shape = document.getElementById('shape')
+    const radialGradient = document.getElementById('picked')
+    svgCanvas.addToSelection([shape], true)
+    svgCanvas.setPaint('fill', { type: 'radialGradient', radialGradient, alpha: 100 })
+    const fill = document.querySelector(shape.getAttribute('fill').slice(4, -1))
+    return Array.from(fill.querySelectorAll('stop'), stop => stop.getAttribute('stop-color'))
+  })
+
+  expect(stops).toEqual(['#ff0000', '#0000ff'])
+})

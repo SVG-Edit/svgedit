@@ -271,18 +271,28 @@ describe('Paint', () => {
     base.remove()
   })
 
-  it('should handle mismatched gradient types', () => {
-    const base = createLinear('baseMismatchGrad')
+  it('inherits stops and shared attributes across gradient types without copying geometry', () => {
+    const base = createRadial('sharedColors')
+    base.setAttribute('spreadMethod', 'reflect')
+    base.setAttribute('gradientUnits', 'userSpaceOnUse')
+    const stop = document.createElementNS('http://www.w3.org/2000/svg', 'stop')
+    stop.setAttribute('stop-color', 'blue')
+    base.append(stop)
     document.body.append(base)
 
-    const top = createRadial('topMismatchGrad')
-    top.setAttribute('href', '#baseMismatchGrad')
-
-    const paint = new Paint({ radialGradient: top })
-    // Should not inherit from mismatched type
-    expect(paint.radialGradient?.id).toBe('topMismatchGrad')
-
+    const top = createLinear('line')
+    top.setAttribute('href', '#sharedColors')
+    top.setAttribute('spreadMethod', 'repeat')
+    const { linearGradient } = new Paint({ linearGradient: top })
     base.remove()
+
+    expect(linearGradient.id).toBe('line')
+    expect(linearGradient.getAttribute('gradientUnits')).toBe('userSpaceOnUse')
+    expect(linearGradient.getAttribute('spreadMethod')).toBe('repeat')
+    expect(linearGradient.hasAttribute('cx')).toBe(false)
+    expect(linearGradient.hasAttribute('href')).toBe(false)
+    expect(linearGradient.querySelector('stop').getAttribute('stop-color')).toBe('blue')
+    expect(base.firstElementChild).toBe(stop)
   })
 
   it('should handle circular gradient references', () => {
