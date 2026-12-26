@@ -1145,6 +1145,10 @@ export const setContext = (elem, canvas = svgCanvas) => {
   if (!elem) {
     return
   }
+  const svgContent = canvas.getSvgContent?.()
+  if (svgContent && !svgContent.contains(elem)) {
+    return
+  }
 
   // Edit inside this group
   canvas.setCurrentGroup(elem)

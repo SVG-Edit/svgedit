@@ -49,6 +49,8 @@ describe('layers and groups on one of several canvases', () => {
     a.cloneLayer('Copy of A')
     expect(layerNames(a)).toEqual(['Layer 1', 'Copy of A'])
     expect(layerNames(b)).toEqual(['Layer 1'])
+    expect(a.indexCurrentLayer()).toBe(1)
+    expect(b.indexCurrentLayer()).toBe(0)
 
     expect(a.setCurrentLayerPosition(0)).toBe(true)
     expect(layerNames(a)).toEqual(['Copy of A', 'Layer 1'])
@@ -114,6 +116,16 @@ describe('layers and groups on one of several canvases', () => {
     expect(stranger.hasAttribute('opacity')).toBe(false)
   })
 
+  it('ignores a foreign group passed to setContext', () => {
+    const group = a.addSVGElementsFromJson({ element: 'g', attr: { id: 'grp' } })
+    const sibling = a.addSVGElementsFromJson({ element: 'rect', attr: { id: 'sib', width: 5, height: 5 } })
+
+    b.setContext(group)
+    expect(b.getCurrentGroup()).toBe(null)
+    expect(a.getCurrentGroup()).toBe(null)
+    expect(sibling.hasAttribute('opacity')).toBe(false)
+  })
+
   it('keeps the group of a mouse double click on its own canvas', () => {
     const group = a.addSVGElementsFromJson({ element: 'g', attr: { id: 'grp' } })
     const child = document.createElementNS('http://www.w3.org/2000/svg', 'rect')
@@ -122,7 +134,10 @@ describe('layers and groups on one of several canvases', () => {
     group.append(child)
     b.setCurrentGroup(null)
 
-    a.setContext(group)
+    a.dblClickEvent({ target: child })
+    expect(a.getCurrentGroup()).toBe(group)
+    expect(b.getCurrentGroup()).toBe(null)
+
     b.leaveContext()
     expect(a.getCurrentGroup()).toBe(group)
   })
