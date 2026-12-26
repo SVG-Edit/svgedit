@@ -252,6 +252,30 @@ const parseStyleDeclarations = (style) => {
   return declarations
 }
 
+const SVG_TRANSFORM = /^(?:(?:matrix|translate|scale|rotate|skewX|skewY)\([\d.,eE+\s-]+\)[\s,]*)+$/
+
+/**
+ * CSS transforms need units and have functions that the `transform` attribute does not know.
+ * @param {string} value - The value of the CSS property
+ * @returns {string|null} The value for the attribute, `null` if there is no such value
+ */
+const toTransformAttribute = (value) => {
+  if (/^(?:none|initial|unset|revert|revert-layer)$/i.test(value)) return ''
+  // Keep the functions where possible, so that the editor still shows the angle of a rotation
+  const plain = value.replace(/(\d)(?:px|deg)\b/gi, '$1')
+  if (SVG_TRANSFORM.test(plain)) return plain
+  if (!globalThis.DOMMatrix) return null
+  try {
+    const { is2D, a, b, c, d, e, f } = new DOMMatrix(value)
+    if (!is2D) return null
+    // Not rounded, because a small scale can belong to a large shape
+    return `matrix(${[a, b, c, d, e, f].join(' ')})`
+  } catch {
+    // The size of the element decides what a percentage means
+    return null
+  }
+}
+
 // An SVG being opened has no active stylesheets yet. Parse their transform
 // selectors once, only if the drawing contains an important inline matrix.
 const transformMatcher = root => {
@@ -328,6 +352,8 @@ const sanitizeNode = (node, context) => {
     while (i--) {
       // if the attribute is not in our whitelist, then remove it
       const attr = node.attributes.item(i)
+      // A style that says `transform: none` also removes the attribute
+      if (!attr) continue
       const attrName = attr.nodeName
       const attrLocalName = attr.localName
       const attrNsURI = attr.namespaceURI
@@ -368,6 +394,17 @@ const sanitizeNode = (node, context) => {
                 node.style.setProperty(name, value, 'important')
                 return
               }
+            }
+            if (name === 'transform' && valid) {
+              const transform = toTransformAttribute(value)
+              if (transform === null) {
+                warn(`transform ${value} in element ${node.nodeName} is not supported and is removed`, null, 'sanitize')
+              } else if (transform) {
+                node.setAttribute(name, transform)
+              } else {
+                node.removeAttribute(name)
+              }
+              return
             }
             node.setAttribute(name, value)
           }
