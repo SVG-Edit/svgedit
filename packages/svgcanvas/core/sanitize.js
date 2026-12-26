@@ -19,6 +19,8 @@ const ACCESSIBILITY_ATTRIBUTES = ['aria-describedby', 'aria-hidden', 'aria-label
 const MARKER_ATTRIBUTES = ['marker-end', 'marker-mid', 'marker-start']
 // How any drawn element is rendered
 const RENDERING_ATTRIBUTES = ['paint-order', 'shape-rendering', 'visibility']
+// Opening a drawing writes these into the transform
+const TRANSFORM_PROPERTIES = ['transform-origin', 'transform-box']
 // Attributes that every filter primitive accepts
 const FILTER_PRIMITIVE_ATTRIBUTES = ['color-interpolation-filters', 'height', 'result', 'width', 'x', 'y']
 
@@ -154,6 +156,10 @@ addAttributes([
   ...containers, ...textElements,
   'circle', 'ellipse', 'foreignObject', 'image', 'line', 'path', 'polygon', 'polyline', 'rect'
 ], RENDERING_ATTRIBUTES)
+addAttributes([
+  'a', 'g', 'switch', 'use', ...textElements,
+  'circle', 'ellipse', 'foreignObject', 'image', 'line', 'path', 'polygon', 'polyline', 'rect'
+], ['transform-origin'])
 addAttributes([...containers, ...textElements], [...FONT_ATTRIBUTES, ...TEXT_LAYOUT_ATTRIBUTES, 'text-anchor'])
 // SVG 2 allows markers on every shape, even though not every browser draws them
 addAttributes([...containers, 'circle', 'ellipse', 'rect'], MARKER_ATTRIBUTES)
@@ -354,6 +360,10 @@ const sanitizeNode = (node, context) => {
         const declarations = parseStyleDeclarations(attr.value)
         node.removeAttribute('style')
         declarations.forEach(({ value, valid, important }, name) => {
+          if (TRANSFORM_PROPERTIES.includes(name) && allowedAttrs.includes('transform-origin')) {
+            node.style.setProperty(name, value, important ? 'important' : '')
+            return
+          }
           // Now check that this attribute is supported, and do not let a value the
           // browser would ignore replace an existing attribute
           if (allowedAttrs.includes(name) && (valid || !node.hasAttribute(name))) {
