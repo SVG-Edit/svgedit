@@ -154,13 +154,18 @@ const renameElement = (elem, newId, recordHistory) => {
     const newHref = `#${elem.id.replace(/[% \t\r\n]/g, encodeURIComponent)}`
     for (const ref of content.querySelectorAll('use, textPath')) {
       if (ref.namespaceURI !== NS.SVG || getLocalHrefId(getHref(ref)) !== oldId) continue
-      // Leave any xlink:href in place: undoing a modern override of a
-      // legacy-only reference must remove href, not create a second attribute.
-      const href = ref.getAttribute('href')
+      const previous = { href: ref.getAttribute('href') }
+      // Scripts can add xlink:href after import. Keep a matching fallback
+      // in sync and let undo restore each spelling independently.
+      const legacy = ref.getAttributeNodeNS(NS.XLINK, 'href')
+      if (legacy?.prefix && getLocalHrefId(legacy.value) === oldId) {
+        previous[legacy.name] = legacy.value
+        legacy.value = newHref
+      }
       setHref(ref, newHref)
       if (ref.localName === 'use') changedUse = true
       if (batch) {
-        batch.addSubCommand(new hstry.ChangeElementCommand(ref, { href }))
+        batch.addSubCommand(new hstry.ChangeElementCommand(ref, previous))
         // Listeners should see the new ID and all its references together.
         batch.notifySubcommands = false
       }
