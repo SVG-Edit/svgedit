@@ -413,32 +413,37 @@ for (const second of [false, true]) {
   })
 }
 
-test('a shared clipboard keeps conflicting gradients in the destination drawing', async ({ page }) => {
-  const result = await page.evaluate(async () => {
-    const a = window.makeCanvas('a', [160, 100])
-    const b = window.makeCanvas('b', [160, 100])
-    const drawing = color => `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100">
-      <defs><linearGradient id="paint"><stop stop-color="${color}"/></linearGradient></defs>
-      <rect id="same" width="20" height="10" fill="url(#paint)"/></svg>`
-    a.setSvgString(drawing('red'))
-    b.setSvgString(drawing('blue'))
-    a.selectOnly([a.getElement('same')], true)
-    a.copySelectedElements()
-    const source = a.getSvgRoot().outerHTML
-    await b.pasteElements('in_place')
-    const copy = b.getSelectedElements()[0]
-    const fill = copy?.getAttribute('fill')
-    const gradient = b.getElement(fill?.slice(5, -1))
-    const colors = () => [...b.getSvgContent().querySelectorAll('stop')].map(stop => stop.getAttribute('stop-color')).sort()
-    const pasted = colors()
-    b.undoMgr.undo()
-    const undone = colors()
-    b.undoMgr.redo()
-    return [pasted, undone, colors(), gradient?.querySelector('stop').getAttribute('stop-color'),
-      b.getElement('same').getAttribute('fill'), a.getSvgRoot().outerHTML === source]
+for (const id of ['paint', 'paint(1)']) {
+  test(`a shared clipboard keeps conflicting gradients in the destination drawing (${id})`, async ({ page }) => {
+    const result = await page.evaluate(async id => {
+      const a = window.makeCanvas('a', [160, 100])
+      const b = window.makeCanvas('b', [160, 100])
+      const paint = id === 'paint' ? 'url(#paint)' : 'url("#paint(1)")'
+      const drawing = color => `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100">
+        <defs><linearGradient id="${id}"><stop stop-color="${color}"/></linearGradient></defs>
+        <rect id="same" width="20" height="10" fill='${paint}'/></svg>`
+      a.setSvgString(drawing('red'))
+      b.setSvgString(drawing('blue'))
+      a.getElement('same').setAttribute('aria-label', paint)
+      a.selectOnly([a.getElement('same')], true)
+      a.copySelectedElements()
+      const source = a.getSvgRoot().outerHTML
+      await b.pasteElements('in_place')
+      const copy = b.getSelectedElements()[0]
+      const fill = copy?.getAttribute('fill')
+      const gradient = b.getElement(fill?.match(/^url\("?#([^"]+?)"?\)$/)?.[1])
+      const colors = () => [...b.getSvgContent().querySelectorAll('stop')].map(stop => stop.getAttribute('stop-color')).sort()
+      const pasted = colors()
+      b.undoMgr.undo()
+      const undone = colors()
+      b.undoMgr.redo()
+      return [pasted, undone, colors(), gradient?.querySelector('stop').getAttribute('stop-color'),
+        copy.getAttribute('aria-label') === paint, b.getElement('same').getAttribute('fill') === paint,
+        a.getSvgRoot().outerHTML === source]
+    }, id)
+    expect(result).toEqual([['blue', 'red'], ['blue'], ['blue', 'red'], 'red', true, true, true])
   })
-  expect(result).toEqual([['blue', 'red'], ['blue'], ['blue', 'red'], 'red', 'url(#paint)', true])
-})
+}
 
 test('an offset paste moves the pattern in the destination drawing only', async ({ page }) => {
   const result = await page.evaluate(async () => {
