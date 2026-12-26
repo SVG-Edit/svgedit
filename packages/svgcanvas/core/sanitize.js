@@ -260,7 +260,7 @@ const SVG_TRANSFORM = /^(?:(?:matrix|translate|scale|rotate|skewX|skewY)\([\d.,e
  * @returns {string|null} The value for the attribute, `null` if there is no such value
  */
 const toTransformAttribute = (value) => {
-  if (value === 'none') return ''
+  if (/^(?:none|initial|unset|revert|revert-layer)$/i.test(value)) return ''
   // Keep the functions where possible, so that the editor still shows the angle of a rotation
   const plain = value.replace(/(\d)(?:px|deg)\b/gi, '$1')
   if (SVG_TRANSFORM.test(plain)) return plain
@@ -268,7 +268,8 @@ const toTransformAttribute = (value) => {
   try {
     const { is2D, a, b, c, d, e, f } = new DOMMatrix(value)
     if (!is2D) return null
-    return `matrix(${[a, b, c, d, e, f].map(number => Number(number.toFixed(6))).join(' ')})`
+    // Not rounded, because a small scale can belong to a large shape
+    return `matrix(${[a, b, c, d, e, f].join(' ')})`
   } catch {
     // The size of the element decides what a percentage means
     return null

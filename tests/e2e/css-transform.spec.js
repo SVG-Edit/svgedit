@@ -51,12 +51,23 @@ for (const transform of [
   })
 }
 
+test('a small CSS scale of a large shape is not rounded to zero', async ({ page }) => {
+  const source = wrap('<rect y="20" width="100000000" height="50" style="transform: scaleX(0.0000004)"/>')
+  await setSvgSource(page, source)
+  const saved = await render(page, await save(page))
+  // Browsers draw such a large shape less exactly, but it must not disappear
+  expect(saved.filter((value, i) => i % 4 === 3 && value > 128).length).toBeGreaterThan(500)
+  expect(countChanged(await render(page, source), saved)).toBeLessThan(10)
+})
+
 test('a CSS transform replaces the attribute and can be edited', async ({ page }) => {
   await setSvgSource(page, wrap(`<g id="group" transform="rotate(10)" style="transform: rotate(30deg)"><path d="M40 30h60v40"/></g>
     <g id="none" transform="rotate(10)" style="transform: none"><path d="M40 30h60v40"/></g>
+    <g id="initial" transform="rotate(10)" style="transform: initial"><path d="M40 30h60v40"/></g>
     <g id="percentage" transform="rotate(10)" style="transform: translate(10%)"><path d="M40 30h60v40"/></g>`))
   await expect(page.locator('#group')).toHaveAttribute('transform', 'rotate(30)')
   await expect(page.locator('#none')).not.toHaveAttribute('transform')
+  await expect(page.locator('#initial')).not.toHaveAttribute('transform')
   // The attribute cannot say this, so it stays as it was
   await expect(page.locator('#percentage')).toHaveAttribute('transform', 'rotate(10)')
   const angle = await page.evaluate(() => window.svgEditor.svgCanvas.getRotationAngle(document.getElementById('group')))
