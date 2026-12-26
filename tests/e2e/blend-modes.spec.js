@@ -40,7 +40,15 @@ for (const [name, content, color] of [
     expect(await overlap(page, saved)).toEqual(color)
 
     await setSvgSource(page, saved)
-    expect(await save(page)).toBe(saved)
+    const reopened = await save(page)
+    expect(await overlap(page, reopened)).toEqual(color)
+    // Firefox can reorder attributes and move indentation between elements.
+    const sameDrawing = await page.evaluate(([first, second]) => {
+      const parser = new DOMParser()
+      const parse = svg => parser.parseFromString(svg.replace(/>\s+</g, '><'), 'image/svg+xml').documentElement
+      return parse(first).isEqualNode(parse(second))
+    }, [saved, reopened])
+    expect(sameDrawing).toBe(true)
   })
 }
 
