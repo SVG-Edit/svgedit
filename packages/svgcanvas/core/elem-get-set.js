@@ -1001,7 +1001,12 @@ const getTextMethod = () => {
 * @returns {void}
 */
 const setTextContentMethod = (val) => {
-  svgCanvas.changeSelectedAttribute('#text', val)
+  // TextActions records the whole edit (or the insertion) as one undo step.
+  if (svgCanvas.getCurrentMode() === 'textedit') {
+    svgCanvas.changeSelectedAttributeNoUndo('#text', val)
+  } else {
+    svgCanvas.changeSelectedAttribute('#text', val)
+  }
   svgCanvas.textActions.init(val)
   svgCanvas.textActions.setCursor()
 }

@@ -7,7 +7,7 @@
  */
 
 import { NS } from './namespaces.js'
-import { alignTextLines, getTextState, setTextState } from './text-lines.js'
+import { alignTextLines, getTextState, isTextState, setTextState } from './text-lines.js'
 import { getHref, setHref, getBBox } from './utilities.js'
 import {
   getRotationCenterFromRotateTransform, getTransformList, transformListToTransform, transformPoint
@@ -406,8 +406,15 @@ export class RemoveElementCommand extends Command {
 * @typedef {"#text"|"#href"|string} module:history.CommandAttributeName
 */
 /**
-* @typedef {PlainObject<module:history.CommandAttributeName, string>} module:history.CommandAttributes
+* @typedef {PlainObject<module:history.CommandAttributeName, module:text-lines.TextState|null>} module:history.CommandAttributes
 */
+
+// #text and #href represent content, not literal DOM attribute names.
+const getChangeValue = (elem, attr) => {
+  if (attr === '#text') return elem ? getTextState(elem) : ''
+  if (attr === '#href') return getHref(elem)
+  return elem.getAttribute(attr)
+}
 
 /**
 * History command to make a change to an element.
@@ -427,13 +434,7 @@ export class ChangeElementCommand extends Command {
     this.newValues = {}
     this.oldValues = attrs
     for (const attr in attrs) {
-      if (attr === '#text') {
-        this.newValues[attr] = (elem) ? getTextState(elem) : ''
-      } else if (attr === '#href') {
-        this.newValues[attr] = getHref(elem)
-      } else {
-        this.newValues[attr] = elem.getAttribute(attr)
-      }
+      this.newValues[attr] = getChangeValue(elem, attr)
     }
   }
 
@@ -753,7 +754,7 @@ export class UndoManager {
       const elem = elems[i]
       if (!elem) { continue }
       elements[i] = elem
-      oldValues[i] = elem.getAttribute(attrName)
+      oldValues[i] = getChangeValue(elem, attrName)
     }
     this.undoableChangeStack[p] = {
       attrName,
@@ -779,7 +780,10 @@ export class UndoManager {
       if (!elem) { continue }
       const changes = {}
       changes[attrName] = changeset.oldValues[i]
-      if (changes[attrName] !== elem.getAttribute(attrName)) {
+      const changed = attrName === '#text'
+        ? !isTextState(elem, changes[attrName])
+        : changes[attrName] !== getChangeValue(elem, attrName)
+      if (changed) {
         batchCmd.addSubCommand(new ChangeElementCommand(elem, changes, attrName))
       }
     }

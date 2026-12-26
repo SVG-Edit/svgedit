@@ -190,7 +190,16 @@ export const setTextState = (elem, state) => {
       return line
     }))
   } else if (hasOwnElements(elem)) {
-    getTextNodes(elem).forEach((node, i) => { node.data = state[i] ?? '' })
+    const nodes = getTextNodes(elem)
+    if (!state.length) {
+      // Undo the first insertion into an empty styled element, keeping the span.
+      nodes.forEach(node => node.remove())
+    } else if (!nodes.length) {
+      // Redo through the same insertion path as the original edit.
+      setTextValue(elem, state.join(''))
+    } else {
+      nodes.forEach((node, i) => { node.data = state[i] ?? '' })
+    }
   } else {
     elem.textContent = state.join('')
   }
