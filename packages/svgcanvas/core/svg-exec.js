@@ -27,6 +27,7 @@ import {
   getTransformList
 } from './math.js'
 import { convertUnit, shortFloat, convertToNum } from './units.js'
+import { roundPoints, roundTransform, validPrecision } from './precision.js'
 import { isGecko, isChrome, isWebkit } from '../common/browser.js'
 import * as pathModule from './path.js'
 import { NS } from './namespaces.js'
@@ -41,6 +42,12 @@ const {
 } = history
 
 const opacityAttributes = new Set(['opacity', 'fill-opacity', 'stroke-opacity', 'stop-opacity', 'flood-opacity'])
+
+const geometryAttributes = new Set([
+  'x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'fx', 'fy', 'r', 'rx', 'ry', 'fr',
+  'dx', 'dy', 'width', 'height', 'stroke-width', 'pathLength', 'refX', 'refY', 'markerWidth', 'markerHeight'
+])
+const transformAttributes = new Set(['transform', 'gradientTransform', 'patternTransform'])
 
 let svgCanvas = null
 
@@ -94,9 +101,10 @@ const copyForSave = canvas => {
 /**
  * Main function to set up the SVG content for output.
  * @function module:svgcanvas.SvgCanvas#svgCanvasToString
+ * @param {boolean} [applyPrecision=false] Apply the explicit SVG save precision preferences.
  * @returns {string} The SVG image for output
  */
-const createSvgCanvasToString = canvas => () => {
+const createSvgCanvasToString = canvas => (applyPrecision = false) => {
   const ownsTools = canvas === svgCanvas
   const content = ownsTools ? canvas.getSvgContent() : copyForSave(canvas)
   while (removeUnusedDefElems(canvas, content) > 0) {} // eslint-disable-line no-empty
@@ -136,7 +144,7 @@ const createSvgCanvasToString = canvas => () => {
       element.replaceWith(svg)
     }
   })
-  const output = canvas.svgToString(content, 0)
+  const output = canvas.svgToString(content, 0, applyPrecision)
 
   // Rewrap gsvg
   if (ownsTools && nakedSvgs.length) {
@@ -153,10 +161,15 @@ const createSvgCanvasToString = canvas => () => {
  * @function module:svgcanvas.SvgCanvas#svgToString
  * @param {Element} elem - The SVG element to convert
  * @param {Integer} indent - Number of spaces to indent this tag
+ * @param {boolean} [applyPrecision=false] Apply save preferences only on explicit output.
  * @returns {string} The given element as an SVG tag
  */
-const createSvgToString = canvas => (elem, indent) => {
-  const digits = canvas.getRoundDigits()
+const createSvgToString = canvas => (elem, indent, applyPrecision = false) => {
+  // Working/source/recovery strings keep the pre-existing serializer precision.
+  // Only explicit SVG saves may opt into the new (potentially lossy) values.
+  const { geometry_precision: geometry, transform_precision: transform } = applyPrecision ? canvas.getSvgOption() : {}
+  const defaultDigits = canvas.getRoundDigits()
+  const digits = validPrecision(geometry) ? geometry : defaultDigits
   const curConfig = canvas.getCurConfig()
   const nsMap = canvas.getNsMap()
   const out = []
@@ -252,7 +265,10 @@ const createSvgToString = canvas => (elem, indent) => {
       ]
       while (i--) {
         const attr = attrs[i]
-        const attrVal = toXml(attr.value)
+        const value = !attr.namespaceURI && validPrecision(transform) && attr.localName === 'transform'
+          ? roundTransform(attr.value, transform)
+          : attr.value
+        const attrVal = toXml(value)
 
         // Namespaces have already been dealt with, so skip
         if (attr.nodeName.startsWith('xmlns:')) {
@@ -279,6 +295,7 @@ const createSvgToString = canvas => (elem, indent) => {
       }
 
       const elemDigits = getElementDigits(elem, digits)
+      const defaultElemDigits = getElementDigits(elem, defaultDigits)
       const mozAttrs = ['-moz-math-font-style', '_moz-math-font-style']
       // Do not iterate attributes in reverse order!
       for (let i = 0; i < attrs.length; i++) {
@@ -306,16 +323,24 @@ const createSvgToString = canvas => (elem, indent) => {
             continue
           }
           out.push(' ')
-          if (attr.localName === 'd') {
+          const isSvgAttribute = elem.namespaceURI === NS.SVG && !attr.namespaceURI
+          if (isSvgAttribute && validPrecision(transform) && transformAttributes.has(attr.localName)) {
+            attrVal = roundTransform(attrVal, getElementDigits(elem, transform))
+          }
+          if (isSvgAttribute && attr.localName === 'd') {
             attrVal = canvas.pathActions.convertPath(elem, true, elemDigits)
           }
+          if (isSvgAttribute && validPrecision(geometry) && attr.localName === 'points') {
+            attrVal = roundPoints(attrVal, elemDigits)
+          }
+          const attrDigits = isSvgAttribute && geometryAttributes.has(attr.localName) ? elemDigits : defaultElemDigits
           // Coordinate rounding can make a shape transparent or collapse adjacent gradient stops.
           const preserveValue = isDataAttr || opacityAttributes.has(attr.localName) ||
             (elem.localName === 'stop' && attr.localName === 'offset')
           if (!preserveValue && !isNaN(attrVal) && !isNaN(parseFloat(attrVal))) {
-            attrVal = shortFloat(attrVal, elemDigits)
+            attrVal = shortFloat(attrVal, attrDigits)
           } else if (!preserveValue && unitRe.test(attrVal)) {
-            attrVal = shortFloat(attrVal, elemDigits) + unit
+            attrVal = shortFloat(attrVal, attrDigits) + unit
           }
 
           // Embed images when saving
@@ -376,7 +401,7 @@ const createSvgToString = canvas => (elem, indent) => {
         switch (child.nodeType) {
           case 1: // element node
             if (!inText) out.push('\n')
-            out.push(canvas.svgToString(child, inText ? 0 : indent))
+            out.push(canvas.svgToString(child, inText ? 0 : indent, applyPrecision))
             break
           case 3: {
             // text node

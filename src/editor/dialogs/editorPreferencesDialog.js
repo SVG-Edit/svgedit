@@ -1,4 +1,6 @@
 /* globals svgEditor */
+import { precisionKeys, readPrecision } from '@svgedit/svgcanvas/core/precision.js'
+import english from '../locale/lang.en.js'
 import editorPreferencesDialog from './editorPreferencesDialog.html'
 const template = document.createElement('template')
 template.innerHTML = editorPreferencesDialog
@@ -25,6 +27,7 @@ export class SeEditPrefsDialog extends HTMLElement {
     this.$gridSnappingStep = this._shadowRoot.querySelector('#grid_snapping_step')
     this.$gridColor = this._shadowRoot.querySelector('#grid_color')
     this.$showRulers = this._shadowRoot.querySelector('#show_rulers')
+    this.precisionFields = precisionKeys.map(key => this._shadowRoot.querySelector('#' + key))
     this.$baseUnit = this._shadowRoot.querySelector('#base_unit')
   }
 
@@ -47,6 +50,11 @@ export class SeEditPrefsDialog extends HTMLElement {
     this.setAttribute('config-grid_color', i18next.t('config.grid_color'))
     this.setAttribute('config-units_and_rulers', i18next.t('config.units_and_rulers'))
     this.setAttribute('config-show_rulers', i18next.t('config.show_rulers'))
+    for (const key of ['geometry', 'transform']) {
+      const label = key + '_precision'
+      this._shadowRoot.querySelector('#' + key + '_label').textContent = i18next.t('config.' + label, { defaultValue: english.config[label] })
+    }
+    this._shadowRoot.querySelector('#precision_hint').textContent = i18next.t('config.precision_hint', { defaultValue: english.config.precision_hint })
     this.setAttribute('config-base_unit', i18next.t('config.base_unit'))
   }
 
@@ -74,6 +82,9 @@ export class SeEditPrefsDialog extends HTMLElement {
     switch (name) {
       case 'dialog':
         if (newValue === 'open') {
+          for (const field of this.precisionFields) {
+            field.value = readPrecision(svgEditor.configObj.pref(field.id)) ?? ''
+          }
           this.$dialog.open()
         } else {
           this.$dialog.close()
@@ -342,9 +353,13 @@ export class SeEditPrefsDialog extends HTMLElement {
       this.dispatchEvent(closeEvent)
     }
     const onSaveHandler = () => {
+      for (const field of this.precisionFields) {
+        if (!field.reportValidity()) return
+      }
       const color = this.$bgBlocks.querySelector('.cur_background').dataset.bgColor || '#FFF'
       const closeEvent = new CustomEvent('change', {
         detail: {
+          precision: Object.fromEntries(this.precisionFields.map(field => [field.id, field.value === '' ? '' : String(field.valueAsNumber)])),
           lang: this.$langSelect.value,
           dialog: 'close',
           bgcolor: color,

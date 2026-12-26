@@ -224,7 +224,7 @@ export default {
         svgCanvas.setSvgOption('apply', true)
 
         // no need for doctype, see https://jwatt.org/svg/authoring/#doctype-declaration
-        const svg = '<?xml version="1.0"?>\n' + svgCanvas.svgCanvasToString()
+        const svg = '<?xml version="1.0"?>\n' + svgCanvas.svgCanvasToString(true)
         const b64Data = svgCanvas.encode64(svg)
         const blob = b64toBlob(b64Data, 'image/svg+xml')
         try {

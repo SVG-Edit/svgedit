@@ -147,14 +147,26 @@ export default class SvgCanvas {
   
   // Core methods
   setConfig(options: Config): void
+  setSvgOption(key: 'geometry_precision' | 'transform_precision', value: number | undefined): void
   setSvgOption(key: 'round_digits', value: number): void
   setSvgOption(key: 'images', value: 'embed' | 'ref'): void
   setSvgOption(key: 'apply', value: boolean): void
+  getSvgOption(): {
+    round_digits: number
+    geometry_precision?: number
+    transform_precision?: number
+    images?: 'embed' | 'ref'
+    apply?: boolean
+  }
+  getSvgOptionApply(): boolean | undefined
+  getSvgOptionImages(): 'embed' | 'ref' | undefined
   getSvgContent(): SVGSVGElement
   getSvgRoot(): SVGSVGElement
   getId(): string
   getNextId(): string
   getSvgString(): string
+  /** Serialize SVG; explicitly opt in to the possibly lossy SVG-save precision preferences. */
+  svgCanvasToString(applyPrecision?: boolean): string
   rasterExport(
     imgType?: RasterFormat,
     quality?: number,
