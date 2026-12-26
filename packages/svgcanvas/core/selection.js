@@ -361,9 +361,10 @@ const getVisibleElementsAndBBoxes = (svgCanvas, parent) => {
  * @function module:svgcanvas.SvgCanvas#getIntersectionList
  * @param {module:svgcanvas.SvgCanvas} svgCanvas
  * @param {SVGRect} rect
+ * @param {Element} [anchor] - Keep the shape being stacked in the list even when it has zero area
  * @returns {Element[]|NodeList} Bbox elements
  */
-const getIntersectionListMethod = (svgCanvas, rect) => {
+const getIntersectionListMethod = (svgCanvas, rect, anchor) => {
   const zoom = svgCanvas.getZoom()
   if (!rect && !svgCanvas.getRubberBox()) {
     return null
@@ -392,7 +393,7 @@ const getIntersectionListMethod = (svgCanvas, rect) => {
     rubberBBox.height = rect.height
   }
 
-  if (!rubberBBox.width) return []
+  if (!rect && !rubberBBox.width) return []
 
   // Stacking commands pass a box in the parent's coordinates. Only cache
   // boxes for a drag, where the rubber band is in drawing coordinates.
@@ -415,7 +416,8 @@ const getIntersectionListMethod = (svgCanvas, rect) => {
   let i = boxes.length
   while (i--) {
     const { elem, bbox } = boxes[i]
-    if (bbox && rectsIntersect(rubberBBox, bbox)) {
+    // A line may intersect other shapes but has no area to intersect itself.
+    if (bbox && (elem === anchor || rectsIntersect(rubberBBox, bbox))) {
       resultList.push(elem)
     }
   }

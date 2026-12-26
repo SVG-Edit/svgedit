@@ -48,7 +48,7 @@ export const init = (canvas) => {
   svgCanvas.setImageURL = setImageURLMethod // Sets the new image URL for the selected image element
   svgCanvas.setLinkURL = setLinkURLMethod // Sets the new link URL for the selected anchor element.
   svgCanvas.setRectRadius = setRectRadiusMethod // Sets the `rx` and `ry` values to the selected `rect` element
-  svgCanvas.makeHyperlink = makeHyperlinkMethod // Wraps the selected element(s) in an anchor element or converts group to one.
+  canvas.makeHyperlink = makeHyperlinkMethod.bind(null, canvas) // Wraps the selected element(s) in an anchor element or converts group to one.
   svgCanvas.removeHyperlink = removeHyperlinkMethod
   svgCanvas.setSegType = setSegTypeMethod // Sets the new segment type to the selected segment(s).
   svgCanvas.setStrokeWidth = setStrokeWidthMethod // Sets the stroke width for the current selected elements.
@@ -1146,11 +1146,12 @@ const setRectRadiusMethod = (val) => {
 /**
 * Wraps the selected element(s) in an anchor element or converts group to one.
 * @function module:svgcanvas.SvgCanvas#makeHyperlink
+* @param {module:svgcanvas.SvgCanvas} canvas
 * @param {string} url
 * @returns {void}
 */
-const makeHyperlinkMethod = (url) => {
-  svgCanvas.groupSelectedElements('a', url)
+const makeHyperlinkMethod = (canvas, url) => {
+  canvas.groupSelectedElements('a', url)
 }
 
 /**

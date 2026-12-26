@@ -155,7 +155,7 @@ const moveUpDownSelected = (svgCanvas, dir) => {
   let foundCur
   // jQuery sorts this list
   const list = svgCanvas.getIntersectionList(
-    getStrokedBBoxDefaultVisible([selected], svgCanvas)
+    getStrokedBBoxDefaultVisible([selected], svgCanvas), selected
   )
   if (dir === 'Down') {
     list.reverse()
