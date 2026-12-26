@@ -34,7 +34,14 @@ test.describe('transform-origin', () => {
     'the center of the shape': rect('transform="rotate(30)" style="transform-box: fill-box; transform-origin: center"'),
     'a style sheet': `<style>rect { transform-box: fill-box; transform-origin: 50% 50% }</style>${rect('transform="skewX(20)"')}`,
     'a group and a shape in it': `<g transform="rotate(20)" transform-origin="170 125">${rect('transform="scale(1.5 1)" transform-origin="120 100"')}</g>`,
-    'a style sheet with a transform': `<style>rect { transform: rotate(30deg); transform-origin: 170px 125px }</style>${rect('transform="scale(2)"')}`
+    'a style sheet with a transform': `<style>rect { transform: rotate(30deg); transform-origin: 170px 125px }</style>${rect('transform="scale(2)"')}`,
+    'an attribute with a transform in a style sheet': `<style>rect { transform: rotate(30deg) }</style>${rect('transform-origin="170 125"')}`,
+    'a style attribute with a transform in a style sheet': `<style>rect { transform: rotate(30deg) }</style>${rect('style="transform-origin: 170px 125px"')}`,
+    'a style sheet for shapes with a transform': `<style>rect[transform] { transform: rotate(30deg); transform-origin: 170px 125px }</style>${rect('transform="scale(2)"')}`,
+    'a style sheet in capital letters': `<style>rect { TRANSFORM-ORIGIN: 170px 125px }</style>${rect('transform="rotate(30)"')}`,
+    'a corner of the outline': rect('stroke="blue" stroke-width="20" transform="rotate(30)" style="transform-box: stroke-box; transform-origin: 0 0"'),
+    'the center of a switch': `<switch transform="rotate(30)" style="transform-box: fill-box; transform-origin: center">${rect('')}</switch>`,
+    'a nested drawing': `<svg transform="rotate(30)" transform-origin="170 125">${rect('')}</svg>`
   })) {
     test(`keeps a shape in place with an origin in ${name}`, async ({ page }) => {
       const source = drawing(content)

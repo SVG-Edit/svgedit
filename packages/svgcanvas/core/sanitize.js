@@ -157,7 +157,7 @@ addAttributes([
   'circle', 'ellipse', 'foreignObject', 'image', 'line', 'path', 'polygon', 'polyline', 'rect'
 ], RENDERING_ATTRIBUTES)
 addAttributes([
-  'a', 'g', 'switch', 'use', ...textElements,
+  'a', 'g', 'svg', 'switch', 'use', ...textElements,
   'circle', 'ellipse', 'foreignObject', 'image', 'line', 'path', 'polygon', 'polyline', 'rect'
 ], ['transform-origin'])
 addAttributes([...containers, ...textElements], [...FONT_ATTRIBUTES, ...TEXT_LAYOUT_ATTRIBUTES, 'text-anchor'])
