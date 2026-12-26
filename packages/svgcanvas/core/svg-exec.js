@@ -418,6 +418,95 @@ const createSvgToString = canvas => (elem, indent) => {
   return out.join('')
 } // end svgToString()
 
+// The size of the box that an origin in % refers to
+const getTransformBoxSize = elem => {
+  const style = elem.getAttribute('style')
+  elem.style.setProperty('transform-origin', '100% 100%', 'important')
+  const size = getComputedStyle(elem).transformOrigin.split(' ').map(parseFloat)
+  if (style === null) elem.removeAttribute('style')
+  else elem.setAttribute('style', style)
+  return size
+}
+
+// The point that a transform is relative to, or null for the default of 0,0
+const getTransformOrigin = elem => {
+  const { transformOrigin, transformBox } = getComputedStyle(elem)
+  let [x, y] = (transformOrigin ?? '').split(' ').map(parseFloat)
+  if (['fill-box', 'content-box', 'stroke-box', 'border-box'].includes(transformBox)) {
+    const box = utilsGetBBox(elem) ?? elem.getBBox?.()
+    x += box?.x
+    y += box?.y
+    if (box && ['stroke-box', 'border-box'].includes(transformBox)) {
+      // The stroke is as wide on both sides
+      const [width, height] = getTransformBoxSize(elem)
+      x -= (width - box.width) / 2
+      y -= (height - box.height) / 2
+    }
+  }
+  return Number.isFinite(x) && Number.isFinite(y) && (x || y) ? { x, y } : null
+}
+
+// A transform in a style sheet replaces the attribute, and still needs its origin
+const hasStyleSheetTransform = elem => {
+  const transform = elem.getAttribute('transform')
+  // Keep the attribute, as a selector can depend on it
+  if (transform !== null) elem.setAttribute('transform', '')
+  const isReplaced = getComputedStyle(elem).transform !== 'none'
+  if (transform !== null) elem.setAttribute('transform', transform)
+  return isReplaced
+}
+
+/**
+ * Writes the origin of each transform into the transform itself. The editor
+ * calculates with the `transform` attribute, which is relative to 0,0.
+ * @param {SVGSVGElement} svg - The drawing, which is taken out of its document
+ * @returns {void}
+ */
+const applyTransformOrigins = svg => {
+  // The style sheet of the page resets the origins of the elements on the canvas
+  const host = document.createElement('div')
+  host.style.cssText = 'position: absolute; visibility: hidden'
+  host.attachShadow({ mode: 'open' }).append(svg)
+  document.body.append(host)
+
+  try {
+    // Read them all first, as the box of a group depends on what is inside it
+    const origins = [...svg.querySelectorAll('[transform]')]
+      .filter(elem => getTransformOrigin(elem) && !hasStyleSheetTransform(elem))
+      .map(elem => [elem, getTransformOrigin(elem)])
+
+    for (const elem of svg.querySelectorAll('[transform-origin], [style*="transform-"]')) {
+      const { transformOrigin } = getComputedStyle(elem)
+      elem.removeAttribute('transform-origin')
+      if (hasStyleSheetTransform(elem)) {
+        // The style sheet of the page would replace the attribute
+        elem.style.setProperty('transform-origin', transformOrigin)
+        continue
+      }
+      elem.style.removeProperty('transform-origin')
+      elem.style.removeProperty('transform-box')
+      if (!elem.getAttribute('style')) elem.removeAttribute('style')
+    }
+
+    for (const [elem, { x, y }] of origins) {
+      const transform = elem.getAttribute('transform')
+      const angle = /^\s*rotate\(\s*([^\s,()]+)\s*\)\s*$/.exec(transform)?.[1]
+      elem.setAttribute('transform', angle
+        ? `rotate(${angle} ${x} ${y})`
+        : `translate(${x} ${y}) ${transform} translate(${-x} ${-y})`)
+    }
+
+    // What is left comes from a style sheet
+    for (const elem of svg.querySelectorAll('[transform]')) {
+      if (!getTransformOrigin(elem) || hasStyleSheetTransform(elem)) continue
+      elem.style.setProperty('transform-origin', '0 0', 'important')
+      elem.style.setProperty('transform-box', 'view-box', 'important')
+    }
+  } finally {
+    host.remove()
+  }
+}
+
 /**
  * This function sets the current drawing as the input SVG XML.
  * @function module:svgcanvas.SvgCanvas#setSvgString
@@ -447,6 +536,8 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
     }
 
     canvas.prepareSvg(newDoc)
+    const newContent = newDoc.documentElement
+    if (/transform-/i.test(xmlString)) applyTransformOrigins(newContent)
 
     if (resetDocument) {
       // Processing needs a live SVG (e.g. for bounding boxes). Keep the original
@@ -501,11 +592,11 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
     // If DOM3 adoptNode() available, use it. Otherwise fall back to DOM2 importNode()
     if (canvas.getDOMDocument().adoptNode) {
       canvas.setSvgContent(
-        canvas.getDOMDocument().adoptNode(newDoc.documentElement)
+        canvas.getDOMDocument().adoptNode(newContent)
       )
     } else {
       canvas.setSvgContent(
-        canvas.getDOMDocument().importNode(newDoc.documentElement, true)
+        canvas.getDOMDocument().importNode(newContent, true)
       )
     }
 
@@ -788,12 +879,14 @@ const createImportSvgString = svgCanvas => (xmlString, preserveDimension, doNotU
       const newDoc = text2xml(xmlString)
 
       svgCanvas.prepareSvg(newDoc)
+      const newContent = newDoc.documentElement
+      if (/transform-/i.test(xmlString)) applyTransformOrigins(newContent)
 
       // import new svg document into our document
       // If DOM3 adoptNode() available, use it. Otherwise fall back to DOM2 importNode()
       const svg = svgCanvas.getDOMDocument().adoptNode
-        ? svgCanvas.getDOMDocument().adoptNode(newDoc.documentElement)
-        : svgCanvas.getDOMDocument().importNode(newDoc.documentElement, true)
+        ? svgCanvas.getDOMDocument().adoptNode(newContent)
+        : svgCanvas.getDOMDocument().importNode(newContent, true)
 
       svgCanvas.uniquifyElems(svg)
 

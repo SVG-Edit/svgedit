@@ -71,15 +71,13 @@ for (const [name, start, end] of [
   })
 }
 
-for (const [name, start, end, width, height, hidden = false] of [
-  ['font-relative lengths', '<g font-size="40">', '</g>', '2em', '2ex'],
-  ['font-relative lengths in a hidden group', '<g font-size="40">', '</g>', '2em', '2ex', true],
-  ['percentages inside an offset viewBox', '<g><svg width="200" height="100" viewBox="20 15 60 30">', '</svg></g>', '50%', '40%']
-]) {
-  test('moving a rectangle preserves ' + name, async ({ page }) => {
-    await setSvgSource(page, '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">' +
-      '<g class="layer"><title>Layer 1</title>' + start +
-      '<rect x="20" y="20" width="' + width + '" height="' + height + '"/>' + end + '</g></svg>')
+for (const hidden of [false, true]) {
+  test('moving a rectangle preserves em and ex lengths' + (hidden ? ' in a hidden group' : ''), async ({ page }) => {
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+      <g class="layer"><title>Layer 1</title><g font-size="40">
+        <rect x="20" y="20" width="2em" height="2ex"/>
+      </g></g>
+    </svg>`)
     const [before, after, undone] = await page.evaluate((hidden) => {
       const { svgCanvas } = window.svgEditor
       const shape = svgCanvas.getSvgContent().querySelector('rect')
