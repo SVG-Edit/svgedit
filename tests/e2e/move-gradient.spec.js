@@ -1,0 +1,119 @@
+import { test, expect } from './fixtures.js'
+import { setSvgSource, visitAndApproveStorage } from './helpers.js'
+
+test.describe('move, flip and resize a shape with a gradient', () => {
+  test.beforeEach(async ({ page }) => {
+    await visitAndApproveStorage(page)
+  })
+
+  const stops = '<stop offset="0" stop-color="red"/><stop offset="0.5" stop-color="yellow"/><stop offset="1" stop-color="blue"/>'
+  const drawing = shape => `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+    <defs>
+      <linearGradient id="user" gradientUnits="userSpaceOnUse" x1="60" y1="60" x2="160" y2="130">${stops}</linearGradient>
+      <linearGradient id="percent" gradientUnits="userSpaceOnUse" x1="15%" x2="40%">${stops}</linearGradient>
+      <radialGradient id="round" gradientUnits="userSpaceOnUse" cx="20%" cy="25%" r="20%" gradientTransform="rotate(5)">${stops}</radialGradient>
+      <linearGradient id="box" gradientTransform="rotate(20)">${stops}</linearGradient>
+      <pattern id="dots" patternUnits="userSpaceOnUse" width="30" height="30"><rect width="15" height="10" fill="red"/></pattern>
+    </defs>
+    <g class="layer"><title>Layer 1</title>${shape}</g>
+  </svg>`
+
+  // How many pixels of the saved drawing differ from those of another one
+  const difference = (page, expected) => page.evaluate(async expected => {
+    const [actual, wanted] = await Promise.all([window.svgEditor.svgCanvas.svgCanvasToString(), expected].map(async source => {
+      const image = new Image()
+      image.src = `data:image/svg+xml,${encodeURIComponent(source)}`
+      await image.decode()
+      const context = new OffscreenCanvas(400, 300).getContext('2d')
+      context.drawImage(image, 0, 0)
+      return context.getImageData(0, 0, 400, 300).data
+    }))
+    let count = 0
+    for (let i = 0; i < actual.length; i += 4) {
+      if ([0, 1, 2, 3].some(channel => Math.abs(actual[i + channel] - wanted[i + channel]) > 64)) count++
+    }
+    return count
+  }, expected)
+
+  const expectDrawing = async (page, shape, transform) => {
+    expect(await difference(page, drawing(`<g transform="${transform}">${shape}</g>`))).toBeLessThan(40)
+  }
+
+  const change = (page, name, ...args) => page.evaluate(([name, args]) => {
+    const { svgCanvas } = window.svgEditor
+    svgCanvas.selectOnly([document.getElementById('shape')], true)
+    svgCanvas[name](...args)
+  }, [name, args])
+
+  const gradients = page => page.locator('#svgcontent').locator('linearGradient, radialGradient').count()
+
+  const box = 'id="shape" x="60" y="60" width="100" height="70"'
+  for (const [name, shape] of Object.entries({
+    'a level line': '<line id="shape" x1="60" y1="95" x2="160" y2="95" stroke="url(#user)" stroke-width="20"/>',
+    'a gradient in percent': `<rect ${box} fill="url(#percent)"/>`,
+    'the fill and outline of an ellipse': '<ellipse id="shape" cx="110" cy="95" rx="50" ry="35" fill="url(#round)" stroke="url(#percent)" stroke-width="12"/>',
+    'a gradient from a group': `<g fill="url(#user)"><rect ${box}/></g>`,
+    'a gradient from a style sheet': `<style>#shape { fill: url(#user) }</style><rect ${box}/>`,
+    'a gradient in fractions of the shape from a group': `<g fill="url(#box)"><rect ${box}/></g>`
+  })) {
+    test(`keeps ${name} in place on the shape`, async ({ page }) => {
+      await setSvgSource(page, drawing(shape))
+      const zoom = await page.evaluate(() => window.svgEditor.svgCanvas.getZoom())
+      // Saving takes out the gradients that are not in use
+      await expectDrawing(page, shape, '')
+      const count = await gradients(page)
+
+      await change(page, 'moveSelectedElements', 40 * zoom, 20 * zoom, true)
+      await expectDrawing(page, shape, 'translate(40 20)')
+      const added = await gradients(page)
+      await change(page, 'moveSelectedElements', 10 * zoom, 30 * zoom, true)
+      await expectDrawing(page, shape, 'translate(50 50)')
+      // The second move does not add more
+      expect(await gradients(page)).toBe(added)
+
+      await change(page, 'flipSelectedElements', -1, 1)
+      await expectDrawing(page, shape, 'matrix(-1 0 0 1 270 50)')
+
+      for (const transform of ['translate(50 50)', 'translate(40 20)', '']) {
+        await page.locator('#tool_undo').click()
+        await expectDrawing(page, shape, transform)
+      }
+      expect(await gradients(page)).toBe(count)
+      await page.locator('#tool_redo').click()
+      await expectDrawing(page, shape, 'translate(40 20)')
+    })
+  }
+
+  for (const paint of ['percent', 'box', 'dots']) {
+    test(`flips a rotated path with the paint "${paint}"`, async ({ page }) => {
+      const shape = `<path id="shape" d="M60 60h100v70h-60z" fill="url(#${paint})" transform="rotate(30 110 95)"/>`
+      await setSvgSource(page, drawing(shape))
+      await change(page, 'flipSelectedElements', 1, -1)
+      await expectDrawing(page, shape, 'matrix(1 0 0 -1 0 190)')
+      await change(page, 'flipSelectedElements', 1, -1)
+      await expectDrawing(page, shape, '')
+    })
+  }
+
+  test('leaves the gradient of another shape alone', async ({ page }) => {
+    const other = '<rect x="200" y="60" width="100" height="70" fill="url(#percent)"/>'
+    const shape = `<rect ${box} fill="url(#percent)"/>`
+    await setSvgSource(page, drawing(shape + other))
+    await change(page, 'flipSelectedElements', -1, 1)
+    expect(await difference(page, drawing(`<g transform="matrix(-1 0 0 1 220 0)">${shape}</g>${other}`))).toBeLessThan(40)
+  })
+
+  test('resizes the gradient with the shape', async ({ page }) => {
+    const shape = `<rect ${box} fill="url(#percent)"/>`
+    await setSvgSource(page, drawing(shape))
+    await page.locator('#shape').click()
+    const grip = await page.locator('#selectorGrip_resize_e').boundingBox()
+    await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(grip.x + grip.width / 2 + 60, grip.y + grip.height / 2, { steps: 3 })
+    await page.mouse.up()
+    const width = Number(await page.locator('#shape').getAttribute('width'))
+    expect(width).toBeGreaterThan(140)
+    await expectDrawing(page, shape, `translate(60 0) scale(${width / 100} 1) translate(-60 0)`)
+  })
+})
