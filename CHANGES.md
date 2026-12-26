@@ -73,6 +73,7 @@
 - Fix: move and edit shapes with a gradient whose ID contains a colon or starts with a digit.
 - Fix: undoing a move or flip restores positions and sizes in units such as `%` and `cm`, instead of plain numbers.
 - Fix: hide the buttons to make a link, convert to a path and reorient a path when they do not apply. Making a link of a link put one inside the other.
+- Fix: Open/close sub-path opens closed paths again, and both can be undone.
 - Fix: show and change the address of a link around several shapes.
 - Fix: prefer href over xlink:href when opening or importing an SVG.
 - Fix: use the displayed image when both href and xlink:href are set during raster export.

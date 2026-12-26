@@ -1003,107 +1003,59 @@ class PathActions {
 
     const { elem } = path
     const list = elem.pathSegList
-
-    // const len = list.numberOfItems;
-
     const index = selPts[0]
 
-    let openPt = null
-    let startItem = null
-
-    // Check if subpath is already open
+    // Where the sub-path starts and ends
+    let start = 0
+    let end = path.segs.length
+    let isClosed = false
     path.eachSeg(function (i) {
-      if (this.type === 2 && i <= index) {
-        startItem = this.item
+      if (i <= index) {
+        if (this.type === 2) { start = i }
+        return true
       }
-      if (i <= index) return true
-      if (this.type === 2) {
-        // Found M first, so open
-        openPt = i
-        return false
-      }
-      if (this.type === 1) {
-        // Found Z first, so closed
-        openPt = false
-        return false
-      }
-      return true
+      // An open sub-path goes on until the next M, and a closed one until its Z
+      if (this.type !== 1 && this.type !== 2) return true
+      end = i
+      isClosed = this.type === 1
+      return false
     })
 
-    if (!openPt) {
-      // Single path, so close last seg
-      openPt = path.segs.length - 1
-    }
+    path.storeD()
 
-    if (openPt !== false) {
-      // Close this path
+    if (!isClosed) {
+      // Create a line going to the "M", and close it
+      const { x, y } = path.segs[start].item
+      list.insertItemBefore(elem.createSVGPathSegClosePath(), end)
+      list.insertItemBefore(elem.createSVGPathSegLinetoAbs(x, y), end)
 
-      // Create a line going to the previous "M"
-      const newseg = elem.createSVGPathSegLinetoAbs(startItem.x, startItem.y)
-
-      const closer = elem.createSVGPathSegClosePath()
-      if (openPt === path.segs.length - 1) {
-        list.appendItem(newseg)
-        list.appendItem(closer)
-      } else {
-        list.insertItemBefore(closer, openPt)
-        list.insertItemBefore(newseg, openPt)
-      }
-
-      path.init().selectPt(openPt + 1)
+      path.init().selectPt(end)
+      path.endChanges('Close sub-path')
       return
     }
 
+    // Remove the "Z" and the segment that goes to the selected node:
     // M 1,1 L 2,2 L 3,3 L 1,1 z // open at 2,2
     // M 2,2 L 3,3 L 1,1
+    const { x, y } = path.segs[index].item
+    list.removeItem(end)
 
-    // M 1,1 L 2,2 L 1,1 z M 4,4 L 5,5 L6,6 L 5,5 z
-    // M 1,1 L 2,2 L 1,1 z [M 4,4] L 5,5 L(M)6,6 L 5,5 z
-
-    const seg = path.segs[index]
-
-    if (seg.mate) {
-      list.removeItem(index) // Removes last "L"
-      list.removeItem(index) // Removes the "Z"
-      path.init().selectPt(index - 1)
-      return
-    }
-
-    let lastM; let zSeg
-
-    // Find this sub-path's closing point and remove
-    for (let i = 0; i < list.numberOfItems; i++) {
-      const item = list.getItem(i)
-
-      if (item.pathSegType === 2) {
-        // Find the preceding M
-        lastM = i
-      } else if (i === index) {
-        // Remove it
-        list.removeItem(lastM)
-        // index--;
-      } else if (item.pathSegType === 1 && index < i) {
-        // Remove the closing seg of this subpath
-        zSeg = i - 1
-        list.removeItem(i)
-        break
+    if (!path.segs[index].mate) {
+      // The nodes before the selected one come after the old "M" now
+      for (let i = start + 1; i < index; i++) {
+        const item = list.getItem(start + 1)
+        list.removeItem(start + 1)
+        list.insertItemBefore(item, end - 1)
       }
+      // Make the selected node the new "M"
+      svgCanvas.replacePathSeg(2, start, [x, y])
+      list.removeItem(start + 1)
+    } else {
+      list.removeItem(index)
     }
 
-    let num = (index - lastM) - 1
-
-    while (num--) {
-      list.insertItemBefore(list.getItem(lastM), zSeg)
-    }
-
-    const pt = list.getItem(lastM)
-
-    // Make this point the new "M"
-    svgCanvas.replacePathSeg(2, lastM, [pt.x, pt.y])
-
-    // i = index; // i is local here, so has no effect; what was the intent for this?
-
-    path.init().selectPt(0)
+    path.init().selectPt(end - 2)
+    path.endChanges('Open sub-path')
   }
 
   /**
