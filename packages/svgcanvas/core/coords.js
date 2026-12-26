@@ -316,12 +316,12 @@ export const remapElement = (selected, changes, m, svgCanvas = defaultCanvas) =>
           const hasX = child.hasAttribute('x')
           const hasY = child.hasAttribute('y')
           if (hasX) {
-            const childX = convertToNum('x', child.getAttribute('x'))
+            const childX = convertToNum('x', child.getAttribute('x'), undefined, child)
             const childPtX = remap(childX, changes.y).x
             childChanges.x = childPtX
           }
           if (hasY) {
-            const childY = convertToNum('y', child.getAttribute('y'))
+            const childY = convertToNum('y', child.getAttribute('y'), undefined, child)
             const childPtY = remap(changes.x, childY).y
             childChanges.y = childPtY
           }
