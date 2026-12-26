@@ -185,8 +185,10 @@ describe('paste-elem', () => {
     const id = pasted.querySelector('marker').id
     expect(id).not.toBe('tip')
     const line = pasted.querySelector('path[style]')
-    expect(line.style.markerStart).toContain(`#${id}`)
-    expect(line.style.markerEnd).toContain(`#${id}`)
+    expect(id).toBeTruthy()
+    for (const marker of [line.style.markerStart, line.style.markerEnd]) {
+      expect(svgCanvas.getUrlFromAttr(marker)).toBe(`#${id}`)
+    }
   })
 
   it('does not duplicate external defs when pasting in the same document', async () => {
