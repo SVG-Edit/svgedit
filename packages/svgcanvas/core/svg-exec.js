@@ -14,6 +14,7 @@ import {
   cleanupElement,
   setHref,
   getHref,
+  getUrlFromAttr,
   getLocalHrefId,
   preventClickDefault,
   toXml,
@@ -1300,7 +1301,7 @@ const createUniquifyElems = canvas => g => {
       let j = attrs.length
       while (j--) {
         const attr = attrs[j]
-        attr.ownerElement.setAttribute(attr.name, `url(#${newid})`)
+        attr.value = attr.value.replace('#' + oldid, () => '#' + newid)
       }
 
       // remap all href attributes
@@ -1475,26 +1476,37 @@ const getUserSpaceCoords = (grad, resolve) => {
 // These pass their paint on to elements that each have their own bounding box
 const isPaintContainer = elem => ['a', 'g', 'svg', 'switch', 'symbol', 'use'].includes(elem.localName)
 
-/**
- * Sets a paint that a group passes on to its shapes on the shapes themselves.
- * @param {Element} root - The tree to change
- * @param {string} url - The paint, such as `url(#id)`
- * @returns {void}
- */
-const setInheritedPaint = (root, url) => {
+// Before unlinking, copy a group's inherited paint to shapes that have no closer override.
+const setInheritedPaint = (root, refs) => {
   const shapes = 'circle, ellipse, line, path, polygon, polyline, rect, text'
   for (const attr of ['fill', 'stroke']) {
-    for (const group of root.querySelectorAll(`[${attr}="${url}"]`)) {
+    for (const group of [root, ...root.querySelectorAll(`[${attr}]`)]) {
       if (!isPaintContainer(group)) continue
+      const paint = group.getAttribute(attr)
+      if (!refs.has(getUrlFromAttr(paint))) continue
       for (const shape of group.querySelectorAll(shapes)) {
         let source = shape
         while (source !== group && !source.style.getPropertyValue(attr) && !source.hasAttribute(attr)) {
           source = source.parentNode
         }
-        if (source === group) shape.setAttribute(attr, url)
+        if (source === group) shape.setAttribute(attr, paint)
       }
     }
   }
+}
+
+// Index by effective URL once, regardless of whitespace, quotation marks or fallback paint.
+const indexPaintUsers = (content) => {
+  const users = new Map()
+  for (const user of content.querySelectorAll('[fill], [stroke]')) {
+    for (const attr of ['fill', 'stroke']) {
+      const ref = getUrlFromAttr(user.getAttribute(attr))
+      if (!ref?.startsWith('#')) continue
+      if (!users.has(ref)) users.set(ref, new Set())
+      users.get(ref).add(user)
+    }
+  }
+  return users
 }
 
 // A shared gradient needs a separate bounding-box transform for each distinct
@@ -1563,7 +1575,10 @@ const convertSharedGradient = (canvas, grad, coords, users, paintRoot, deferred)
         byTransform.set(mapping, derived)
       }
       for (const attr of ['fill', 'stroke']) {
-        if (user.getAttribute(attr) === `url(#${grad.id})`) user.setAttribute(attr, `url(#${derived.id})`)
+        const paint = user.getAttribute(attr)
+        if (getUrlFromAttr(paint) === '#' + grad.id) {
+          user.setAttribute(attr, paint.replace('#' + grad.id, () => '#' + derived.id))
+        }
       }
     }
   }
@@ -1582,7 +1597,7 @@ const getIndirectPaintRefs = (canvas, content) => {
       const hash = url?.lastIndexOf('#') ?? -1
       if (hash < 0) continue
       const ref = url.slice(hash)
-      if (shape.getAttribute(attr) !== `url(${ref})`) refs.add(ref)
+      if (getUrlFromAttr(shape.getAttribute(attr)) !== ref) refs.add(ref)
     }
   }
   for (const gradient of content.querySelectorAll('linearGradient, radialGradient')) {
@@ -1708,13 +1723,14 @@ const createConvertGradients = canvas => (elem, paintRoot, deferred) => {
     }
   }
   const svgContent = canvas.getSvgContent()
-  for (const grad of elems) {
-    if (grad.getAttribute('gradientUnits') !== 'userSpaceOnUse') continue
-    const url = `url(#${grad.id})`
-    // The shapes of an unlinked symbol get new coordinates, each its own
-    if (paintRoot) setInheritedPaint(paintRoot, url)
-    const users = svgContent.querySelectorAll(`[fill="${url}"],[stroke="${url}"]`)
-    if (!users.length) continue
+  const gradients = [...elems].filter(grad => grad.getAttribute('gradientUnits') === 'userSpaceOnUse')
+  if (!gradients.length) return
+  if (paintRoot) setInheritedPaint(paintRoot, new Set(gradients.map(grad => '#' + grad.id)))
+  const usersByRef = indexPaintUsers(svgContent)
+  for (const grad of gradients) {
+    const matches = usersByRef.get('#' + grad.id)
+    if (!matches) continue
+    const users = [...matches]
     // Percentages follow the size of the drawing, so keep them until an unlink
     const coords = getUserSpaceCoords(grad, Boolean(paintRoot))
     if (!coords) continue
