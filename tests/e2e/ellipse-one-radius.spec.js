@@ -4,12 +4,12 @@ import { visitAndApproveStorage, setSvgSource } from './helpers.js'
 // Browsers draw an ellipse with one radius as a circle
 const open = async (page, radius, wrap = content => content) => {
   await visitAndApproveStorage(page)
-  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480"><g><title>Layer 1</title>${wrap(`<ellipse id="shape" cx="200" cy="150" ${radius} fill="red"/>`)}</g></svg>`)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480"><g><title>Layer 1</title>${wrap(`<ellipse cx="200" cy="150" ${radius} fill="red"/>`)}</g></svg>`)
 }
 
 const edit = (page, action) => page.evaluate(name => {
   const { svgCanvas } = window.svgEditor
-  const shape = document.getElementById('shape')
+  const shape = document.querySelector('#svgcontent ellipse')
   svgCanvas.selectOnly([shape], true)
   const actions = {
     move: () => svgCanvas.moveSelectedElements(30, 20, true),
@@ -27,7 +27,7 @@ const edit = (page, action) => page.evaluate(name => {
   actions[name]()
 }, action)
 
-const read = page => page.locator('#shape').evaluate(elem =>
+const read = page => page.locator('#svgcontent ellipse').evaluate(elem =>
   Object.fromEntries(['cx', 'cy', 'rx', 'ry', 'transform'].map(name => [name, elem.getAttribute(name)])))
 
 const ellipse = (cx, cy, rx, ry) => ({ cx, cy, rx, ry, transform: null })
@@ -46,6 +46,16 @@ for (const [radius, action, expected] of [
     await open(page, radius)
     await edit(page, action)
     expect(await read(page)).toEqual(expected)
+  })
+}
+
+for (const viewBox of ['', 'viewBox="0 0 100 50"']) {
+  test(`move an ellipse with one radius in a nested svg ${viewBox}`, async ({ page }) => {
+    await open(page, 'rx="10%"', content => `<svg width="200" height="150" ${viewBox}>${content}</svg>`)
+    await edit(page, 'move')
+    const { rx, ry } = await read(page)
+    const radius = viewBox ? '10' : '20'
+    expect({ rx, ry }).toEqual({ rx: radius, ry: radius })
   })
 }
 

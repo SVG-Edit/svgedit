@@ -68,10 +68,16 @@ export const putLocale = async function (givenParam, goodLangs) {
     langParam = 'en'
   }
   const module = await import(`./locale/lang.${encodeURIComponent(langParam)}.js`)
+  // Show English text, not the raw key, for strings a language does not have yet
+  const fallback = await import('./locale/lang.en.js')
   i18next.init({
     lng: langParam,
+    fallbackLng: 'en',
     debug: false,
     resources: {
+      en: {
+        translation: fallback.default
+      },
       [langParam]: {
         translation: module.default
       }
