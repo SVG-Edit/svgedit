@@ -299,8 +299,12 @@ const createSvgToString = canvas => (elem, indent) => {
         }
 
         if (attrVal !== '') {
-          if (attrVal.startsWith('pointer-events')) {
-            continue
+          if (attr.localName === 'style' && elem.style?.pointerEvents) {
+            if (elem.style.length === 1) continue
+            // Exclude the editor's pointer override without changing the live drawing.
+            const copy = elem.cloneNode(false)
+            copy.style.removeProperty('pointer-events')
+            attrVal = toXml(copy.style.cssText)
           }
           if (attr.localName === 'class' && attrVal.startsWith('se_')) {
             continue

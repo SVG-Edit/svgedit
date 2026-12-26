@@ -68,13 +68,21 @@ describe('draw context', () => {
     ])
   })
 
+  it('keeps the blend mode of a sibling while editing a group', () => {
+    sibling.style.mixBlendMode = 'multiply'
+    draw.setContext(editGroup)
+    expect(sibling.style.mixBlendMode).toBe('multiply')
+    draw.leaveContext()
+    expect(sibling.style.mixBlendMode).toBe('multiply')
+  })
+
   it('handles non-numeric opacity and restores it', () => {
     draw.setContext(editGroup)
 
     expect(currentGroup).toBe(editGroup)
     expect(calls[0]).toStrictEqual({ event: 'contextset', arg: editGroup })
     expect(sibling.getAttribute('opacity')).toBe('0.33')
-    expect(sibling.getAttribute('style')).toBe('pointer-events: none')
+    expect(sibling.style.pointerEvents).toBe('none')
     expect(dataStorage.get(sibling, 'orig_opac')).toBe('inherit')
 
     draw.leaveContext()
@@ -82,7 +90,7 @@ describe('draw context', () => {
     expect(currentGroup).toBe(null)
     expect(calls[1]).toStrictEqual({ event: 'contextset', arg: null })
     expect(sibling.getAttribute('opacity')).toBe('inherit')
-    expect(sibling.getAttribute('style')).toBe('pointer-events: inherit')
+    expect(sibling.style.pointerEvents).toBe('inherit')
     expect(dataStorage.has(sibling, 'orig_opac')).toBe(false)
   })
 })

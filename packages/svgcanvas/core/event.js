@@ -803,23 +803,13 @@ const mouseUpEvent = (evt) => {
           }
         } // no change in mouse position
 
-        // Remove non-scaling stroke
-        const elem = selectedElements[0]
-        if (elem) {
-          elem.removeAttribute('style')
-
-          // we don't remove the style elements for contents of foreignObjects
-          // because that is a valid way to style them
-          if (elem.localName === 'foreignObject') {
-            walkTree(elem, (el) => {
-              el.style.removeProperty('pointer-events')
-            })
-          } else {
-            walkTree(elem, (el) => {
-              el.removeAttribute('style')
-            })
-          }
-        }
+        // Only remove the editor's pointer override. Artwork can have inline
+        // CSS such as mix-blend-mode on the selection or its descendants.
+        walkTree(selectedElements[0], el => {
+          if (!el.style?.pointerEvents) return
+          el.style.removeProperty('pointer-events')
+          if (!el.style.length) el.removeAttribute('style')
+        })
       }
       if (mouseUpMode === 'multiselect' && selectedElements.some(Boolean)) {
         svgCanvas.call('selected', selectedElements)

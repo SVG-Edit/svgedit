@@ -354,6 +354,11 @@ const sanitizeNode = (node, context) => {
         const declarations = parseStyleDeclarations(attr.value)
         node.removeAttribute('style')
         declarations.forEach(({ value, valid, important }, name) => {
+          // These CSS properties have no equivalent SVG presentation attribute.
+          if (node.namespaceURI === NS.SVG && (name === 'mix-blend-mode' || name === 'isolation')) {
+            if (valid) node.style.setProperty(name, value, important ? 'important' : '')
+            return
+          }
           // Now check that this attribute is supported, and do not let a value the
           // browser would ignore replace an existing attribute
           if (allowedAttrs.includes(name) && (valid || !node.hasAttribute(name))) {

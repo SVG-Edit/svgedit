@@ -181,3 +181,26 @@ test('a new shape has no other default attributes, except where its group has ot
   await expect(inside).toHaveCSS('stroke', 'none')
   await expect(inside).toHaveCSS('stroke-width', '1px')
 })
+
+test('blend modes and isolation survive selection, saving and reopening', async ({ page }) => {
+  const source = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+    <g class="layer" style="isolation: isolate"><title>Layer 1</title>
+      <rect width="100" height="100" fill="yellow"/>
+      <rect id="overlap" x="50" width="100" height="100" fill="cyan"
+        style="mix-blend-mode: multiply !important; mix-blend-mode: normal"/>
+      <g id="shaded" style="mix-blend-mode: screen"><circle cx="80" cy="80" r="10" fill="red"/></g>
+    </g>
+  </svg>`
+  await setSvgSource(page, source)
+  const overlap = page.locator('#svgcontent #overlap')
+  await expect(overlap).toHaveCSS('mix-blend-mode', 'multiply')
+  await overlap.click()
+  const saved = await save(page)
+  expect(saved).not.toContain('pointer-events')
+  expect(saved).toContain('multiply !important')
+  expect(await render(page, saved)).toBe(await render(page, source))
+  await setSvgSource(page, saved)
+  await expect(overlap).toHaveCSS('mix-blend-mode', 'multiply')
+  await expect(page.locator('#svgcontent #shaded')).toHaveCSS('mix-blend-mode', 'screen')
+  await expect(page.locator('#svgcontent .layer')).toHaveCSS('isolation', 'isolate')
+})

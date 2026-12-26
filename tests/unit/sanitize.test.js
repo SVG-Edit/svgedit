@@ -88,6 +88,32 @@ describe('sanitize', function () {
     }
   })
 
+  it('keeps supported blending styles inline without keeping unrelated CSS', function () {
+    const rect = createSvgElement('rect')
+    rect.setAttribute('style', 'mix-blend-mode: multiply !important; isolation: isolate; position: fixed; fill: cyan')
+    svg.append(rect)
+    sanitize.sanitizeSvg(rect)
+
+    assert.equal(rect.style.mixBlendMode, 'multiply')
+    assert.equal(rect.style.getPropertyPriority('mix-blend-mode'), 'important')
+    assert.equal(rect.style.isolation, 'isolate')
+    assert.equal(rect.style.position, '')
+    assert.equal(rect.getAttribute('fill'), 'cyan')
+  })
+
+  it('drops unsupported blend modes', function () {
+    vi.stubGlobal('CSS', { supports: () => false })
+    try {
+      const rect = createSvgElement('rect')
+      rect.setAttribute('style', 'mix-blend-mode: unknown')
+      svg.append(rect)
+      sanitize.sanitizeSvg(rect)
+      assert.isFalse(rect.hasAttribute('style'))
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it.each(['url', 'URL', 'Url'])('sanitizeSvg() removes a non-local %s() from a style', function (name) {
     const rect = createSvgElement('rect')
     rect.setAttribute('style', `fill:${name}(https://example.com/paint.svg#x)`)
