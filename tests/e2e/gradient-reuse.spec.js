@@ -115,6 +115,36 @@ test('compares percentages in user space as percentages', async ({ page }) => {
   expect(fills[1]).toBe('url(#existing)')
 })
 
+test('compares percentages as percentages when a linked gradient can change the units', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">
+    <defs>
+      <linearGradient id="base" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#ff0000" />
+        <stop offset="1" stop-color="#0000ff" />
+      </linearGradient>
+      <linearGradient id="number" href="#base" x2="0.5" />
+      <linearGradient id="percentage" href="#base" x2="50%" />
+    </defs>
+    <g class="layer"><title>Layer 1</title><rect id="shape" width="200" height="100" fill="#00ff00" /></g>
+  </svg>`)
+  const fills = await page.evaluate(() => {
+    const { svgCanvas } = window.svgEditor
+    const shape = document.getElementById('shape')
+    svgCanvas.addToSelection([shape], true)
+    // Opening a drawing writes the units on every gradient, but an extension can add one without them
+    const gradients = ['number', 'percentage'].map(id => document.getElementById(id))
+    gradients.forEach(gradient => gradient.removeAttribute('gradientUnits'))
+    return gradients.map(gradient => {
+      svgCanvas.setCurProperties('fill_paint', { type: 'linearGradient' })
+      svgCanvas.setCanvas('fillGrad', gradient)
+      svgCanvas.setGradient('fill')
+      return shape.getAttribute('fill')
+    })
+  })
+  expect(fills).toEqual(['url(#number)', 'url(#percentage)'])
+})
+
 test('still reuses a gradient that paints the same', async ({ page }) => {
   await load(page, 'gradientUnits="objectBoundingBox"')
   await applyGradient(page, { spreadMethod: 'pad' })

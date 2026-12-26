@@ -502,7 +502,9 @@ const gradientDefaults = {
 */
 const getGradientCoordinates = (grad) => {
   const defaults = gradientDefaults[grad.tagName]
-  const inBox = grad.getAttribute('gradientUnits') !== 'userSpaceOnUse'
+  const units = grad.getAttribute('gradientUnits')
+  // A linked gradient can bring its own units
+  const inBox = units ? units !== 'userSpaceOnUse' : !getHref(grad)
   const getCoordinate = (attr) => {
     let value = grad.getAttribute(attr)?.trim()
     if (!value) {
@@ -515,7 +517,7 @@ const getGradientCoordinates = (grad) => {
     const number = Number(percentage ? value.slice(0, -1) : value)
     if (Number.isNaN(number)) return value
     if (!percentage) return number
-    // In pixels, a percentage depends on the size of the drawing
+    // In user space, a percentage depends on the size of the drawing
     return inBox ? Number((number / 100).toFixed(10)) : `${number}%`
   }
   return Object.keys(defaults).map(getCoordinate)
