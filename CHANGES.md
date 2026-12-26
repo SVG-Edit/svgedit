@@ -10,6 +10,7 @@
 - Fix: shapes inside a nested SVG keep their size when their percentages are read, for example when moving them.
 - Fix: keep print and dark mode styles conditional when opening and saving SVGs (#1294).
 - Fix: opening a drawing keeps alpha masks (`mask-type`), which Figma uses in its SVG exports.
+- Fix: opening or importing a drawing keeps shapes with a `transform-origin` in place.
 - Fix: opening a drawing keeps the blend modes of shapes, groups and layers (`mix-blend-mode`, `isolation`).
 - Fix: keep icons on the page when their viewBox starts away from 0,0.
 - Fix: show the translated heading and missing warning descriptions in the image export notice.
