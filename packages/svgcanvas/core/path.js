@@ -573,10 +573,11 @@ const userSpace = { x: 0, y: 0, width: 1, height: 1 }
 * @function module:path.reorientGrads
 * @param {Element} elem
 * @param {SVGMatrix} m
-* @param {module:utilities.BBoxObject} oldBox - Bounds of the shape before the matrix was written into it
+* @param {module:utilities.BBoxObject} [oldBox] - Bounds of the shape before the matrix was written into it.
+*   Without them, the gradients are read in the current bounds.
 * @returns {void}
 */
-export const reorientGrads = (elem, m, oldBox) => {
+export const reorientGrads = (elem, m, oldBox = utilsGetBBox(elem)) => {
   const paints = ['fill', 'stroke'].filter(type => elem.getAttribute(type)?.startsWith('url('))
   if (!paints.length) return
   const newBox = utilsGetBBox(elem)
@@ -594,8 +595,9 @@ export const reorientGrads = (elem, m, oldBox) => {
     if (!from.width || !from.height || !to.width || !to.height) continue
 
     const coord = (name, fallback) => {
-      const value = read(name) || fallback
-      if (inUserSpace) return convertToNum(name, value)
+      const value = read(name)?.trim() || fallback
+      // Percentages are those of the viewport that the shape is in
+      if (inUserSpace) return convertToNum(name, value, undefined, elem)
       return Number.parseFloat(value) / (value.endsWith('%') ? 100 : 1)
     }
     const [x1, y1, x2, y2] = [coord('x1', '0'), coord('y1', '0'), coord('x2', '100%'), coord('y2', '0')]

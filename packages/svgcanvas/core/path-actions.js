@@ -9,14 +9,14 @@
 import { NS } from './namespaces.js'
 import { remapArcEllipse } from './coords.js'
 import { shortFloat } from './units.js'
-import { ChangeElementCommand, BatchCommand } from './history.js'
+import { ChangeElementCommand, InsertElementCommand, BatchCommand } from './history.js'
 import {
   transformPoint, snapToAngle, rectsIntersect,
   transformListToTransform, getTransformList
 } from './math.js'
 import {
   assignAttributes, getElement, getRotationAngle, snapToGrid,
-  getBBox
+  getBBox, getRefElem
 } from './utilities.js'
 
 let svgCanvas = null
@@ -841,6 +841,11 @@ class PathActions {
     svgCanvas.clearSelection()
     this.resetOrientation(elem)
 
+    // The path gets turned copies of its gradients
+    for (const type of ['fill', 'stroke']) {
+      const paint = elem.getAttribute(type)
+      if (paint !== changes[type]) batchCmd.addSubCommand(new InsertElementCommand(getRefElem(paint)))
+    }
     // The command reads the new values, so create it after the change
     batchCmd.addSubCommand(new ChangeElementCommand(elem, changes))
     svgCanvas.addCommandToHistory(batchCmd)

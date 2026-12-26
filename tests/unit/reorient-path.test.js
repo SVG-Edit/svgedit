@@ -51,15 +51,22 @@ describe('reorient path', function () {
     const state = () => ['d', 'transform', 'fill', 'stroke'].map(name => path.getAttribute(name))
     const before = state()
 
+    const gradients = () => [...svgCanvas.getSvgContent().querySelectorAll('linearGradient')].map(({ id }) => id)
+
     svgCanvas.pathActions.reorient()
     const after = state()
     expect(after[1]).toBe(null)
     expect(after[2]).not.toBe(before[2])
+    expect(gradients()).toHaveLength(2)
 
     svgCanvas.undoMgr.undo()
     expect(state()).toEqual(before)
+    expect(gradients()).toEqual(['gradient'])
+    // Saving removes the gradients that nothing uses
+    svgCanvas.getSvgString()
     svgCanvas.undoMgr.redo()
     expect(state()).toEqual(after)
+    expect(svgCanvas.getRefElem(path.getAttribute('fill'))).not.toBe(null)
   })
 
   // Where a point of the drawing is between the first (0) and the last (1) color
@@ -67,7 +74,7 @@ describe('reorient path', function () {
     const gradient = svgCanvas.getRefElem(path.getAttribute('fill'))
     const [x1, y1, x2, y2] = ['x1', 'y1', 'x2', 'y2'].map((name, i) => {
       const value = gradient.getAttribute(name) ?? (i === 2 ? '1' : '0')
-      return Number.parseFloat(value) / (value.endsWith('%') ? 100 : 1)
+      return Number.parseFloat(value) / (value.trim().endsWith('%') ? 100 : 1)
     })
     const local = transformPoint(x, y, transformListToTransform(getTransformList(path)).matrix.inverse())
     const box = path.getBBox()
@@ -79,7 +86,7 @@ describe('reorient path', function () {
   it.each([
     ['a quarter turn', 90, 'x1="0" y1="0" x2="1" y2="0"'],
     ['a quarter turn, without coordinates', 90, ''],
-    ['a quarter turn, with percentages', 90, 'x1="0%" y1="0%" x2="100%" y2="50%"'],
+    ['a quarter turn, with percentages', 90, 'x1="0%" y1="0%" x2=" 100% " y2="50%"'],
     ['30 degrees', 30, 'x1="0" y1="0" x2="1" y2="0"'],
     ['-130 degrees, with a diagonal gradient', -130, 'x1="0.2" y1="0.9" x2="0.7" y2="0.1"']
   ])('keeps a linear gradient in place after %s', function (_, rotation, coordinates) {
@@ -94,10 +101,12 @@ describe('reorient path', function () {
     )
     const points = [{ x: 150, y: 120 }, { x: 130, y: 110 }, { x: 155, y: 137 }]
     const before = points.map(point => colorAt(path, point))
+    const stops = svgCanvas.getElement('gradient').innerHTML
 
     svgCanvas.pathActions.reorient()
 
     expect(path.hasAttribute('transform')).toBe(false)
+    expect(svgCanvas.getRefElem(path.getAttribute('fill')).innerHTML).toBe(stops)
     points.forEach((point, i) => expect(colorAt(path, point)).toBeCloseTo(before[i], 3))
   })
 
@@ -113,6 +122,7 @@ describe('reorient path', function () {
     svgCanvas.pathActions.reorient()
 
     const gradient = svgCanvas.getRefElem(path.getAttribute('fill'))
+    expect(gradient.getAttribute('gradientUnits')).toBe('userSpaceOnUse')
     expect(['x1', 'y1', 'x2', 'y2'].map(name => Math.round(gradient.getAttribute(name)))).toEqual([150, 70, 150, 170])
   })
 
