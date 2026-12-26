@@ -7,7 +7,7 @@
  */
 
 import { isWebkit } from '../common/browser.js'
-import { getRotationAngle, getBBox, getStrokedBBox, getStrokeOffsetAtZoom } from './utilities.js'
+import { getRotationAngle, getBBox, groupStrokeBounds, getStrokeOffsetAtZoom } from './utilities.js'
 import { transformListToTransform, transformBox, transformPoint, matrixMultiply, getTransformList } from './math.js'
 import { warn } from '../common/logger.js'
 
@@ -176,15 +176,8 @@ export class Selector {
     if (!bbox) {
       bbox = getBBox(selected)
     }
-    // TODO: getBBox (previous line) already knows to call getStrokedBBox when tagName === 'g'. Remove this?
-    // TODO: getBBox doesn't exclude 'gsvg' and calls getStrokedBBox for any 'g'. Should getBBox be updated?
-    if (tagName === 'g' && !dataStorage.has(selected, 'gsvg')) {
-      // The bbox for a group does not include stroke vals, so we
-      // get the bbox based on its children.
-      const strokedBbox = getStrokedBBox([selected.childNodes])
-      if (strokedBbox) {
-        bbox = strokedBbox
-      }
+    if (bbox && tagName === 'g' && !dataStorage.has(selected, 'gsvg')) {
+      bbox = groupStrokeBounds(selected, bbox, m, zoom)
     }
 
     if (bbox) {

@@ -57,3 +57,48 @@ test('a non-scaling outline keeps its painted width throughout resize and undo',
   expect((await rect.boundingBox()).width).toBeCloseTo(before.width)
   expect(await stroke()).toEqual([true, false])
 })
+
+for (const inline of [false, true]) {
+  test(`a stylesheet ${inline ? 'respects an inline override' : 'sets the stroke effect'} after reopening`, async ({ page }) => {
+    const effect = inline ? 'style="vector-effect: non-scaling-stroke"' : ''
+    const css = `<style>#box { vector-effect: ${inline ? 'none' : 'non-scaling-stroke'} }</style>`
+    await setSvgSource(page, drawing(effect).replace('<g ', css + '<g '))
+    const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+    await setSvgSource(page, saved)
+    const rect = page.locator('#box')
+    await expect(rect).toHaveCSS('vector-effect', 'non-scaling-stroke')
+    await rect.click({ position: { x: 1, y: 20 }, force: true })
+    await expect(rect).toHaveCSS('vector-effect', 'non-scaling-stroke')
+    const width = await rect.evaluate(elem => window.svgEditor.svgCanvas.getStrokedBBox([elem]).width)
+    expect(width).toBe(125)
+  })
+}
+
+test('a scaled group includes the fixed outline of its child at 200%', async ({ page }) => {
+  await setSvgSource(page, drawing('vector-effect="non-scaling-stroke"')
+    .replace('<rect', '<g id="group" transform="scale(2)"><rect').replace('/>', '/></g>'))
+  const frame = await page.locator('#group').evaluate(elem => {
+    const editor = window.svgEditor
+    editor.svgCanvas.setZoom(2)
+    editor.updateCanvas(true)
+    editor.svgCanvas.selectOnly([elem], true)
+    const { width, height } = editor.svgCanvas.selectorManager.requestSelector(elem).selectorRect.getBBox()
+    return [width, height]
+  })
+  expect(frame).toEqual([487, 327])
+})
+
+test('fitting a fixed stroke uses the destination zoom', async ({ page }) => {
+  await setSvgSource(page, drawing('vector-effect="non-scaling-stroke"').replace('stroke-width="5"', 'stroke-width="50"'))
+  const fitted = await page.locator('#box').evaluate(elem => {
+    const { svgCanvas } = window.svgEditor
+    svgCanvas.selectOnly([elem], true)
+    return ['selection', 'content', 'layer'].map(target => {
+      svgCanvas.setZoom(0.25)
+      const { zoom, bbox } = svgCanvas.setBBoxZoom(target, 200, 200)
+      return [zoom, bbox.width, svgCanvas.getStrokedBBox([elem]).width]
+    })
+  })
+  // 85% of 200 pixels leaves 120 for the rectangle and 50 for the outline.
+  for (const fit of fitted) expect(fit).toEqual([1, 170, 170])
+})

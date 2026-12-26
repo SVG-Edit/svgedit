@@ -883,7 +883,7 @@ export const recalculateDimensions = (selected, svgCanvas = defaultCanvas) => {
 
         const sw = child.getAttribute('stroke-width')
         // A transform that stays on the child already scales its stroke
-        if (!hasMatrixTransform(childTlist) && child.getAttribute('vector-effect') !== 'non-scaling-stroke' &&
+        if (!hasMatrixTransform(childTlist) && getComputedStyle(child).vectorEffect !== 'non-scaling-stroke' &&
           child.getAttribute('stroke') !== 'none' && !Number.isNaN(Number(sw))) {
           const avg = (Math.abs(em.a) + Math.abs(em.d)) / 2
           child.setAttribute('stroke-width', Number(sw) * avg)

@@ -365,6 +365,11 @@ const sanitizeNode = (node, context) => {
         const declarations = parseStyleDeclarations(attr.value)
         node.removeAttribute('style')
         declarations.forEach(({ value, valid, important }, name) => {
+          // Keep inline priority over competing vector-effect rules in the drawing.
+          if (name === 'vector-effect' && allowedAttrs.includes(name) && valid) {
+            node.style.setProperty(name, value, important ? 'important' : '')
+            return
+          }
           if (TRANSFORM_PROPERTIES.includes(name) && allowedAttrs.includes('transform-origin')) {
             node.style.setProperty(name, value, important ? 'important' : '')
             return
