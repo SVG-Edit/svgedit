@@ -1227,6 +1227,11 @@ class PathActions {
       const item = segList.getItem(i)
       if (item.pathSegType === 2) { // 2 => M segment type (move to)
         lastM = item
+      } else if (i && segList.getItem(i - 1).pathSegType === 1) {
+        // Drawing can go on after a Z without an M, but the nodes of a sub-path need one
+        segList.insertItemBefore(elem.createSVGPathSegMovetoAbs(lastM.x, lastM.y), i)
+        pathActionsMethod.fixEnd(elem)
+        break
       }
 
       if (item.pathSegType === 1) { // 1 => Z segment type (close path)

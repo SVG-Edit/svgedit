@@ -90,6 +90,18 @@ describe('open and close sub-paths', function () {
     expect(path.getAttribute('d')).toBe(d)
   })
 
+  // Drawing can go on after a "Z" without an "M"
+  it.each([
+    ['the closed sub-path', 2, 'M 20 10 L 0 0 L 10 0 M 0 0 L 60 50 L 70 60', 2],
+    ['the open sub-path after it', 6, 'M 0 0 L 10 0 L 20 10 L 0 0 z M 0 0 L 60 50 L 70 60 L 0 0 z', 8]
+  ])('toggles %s when the second one has no start of its own', function (_, node, result, selected) {
+    const path = toggle('M 0 0 L 10 0 L 20 10 z L 60 50 L 70 60', node)
+    expect(path.getAttribute('d')).toBe(result)
+    expect(svgCanvas.getPathObj().selected_pts).toEqual([selected])
+    svgCanvas.undoMgr.undo()
+    expect(path.getAttribute('d')).toBe('M 0 0 L 10 0 L 20 10 L 0 0 z M 0 0 L 60 50 L 70 60')
+  })
+
   it.each([
     ['opening', closed, 2],
     ['closing', 'M 0 0 L 10 0 L 20 10', 1]
