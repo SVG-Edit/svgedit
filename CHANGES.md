@@ -5,6 +5,7 @@
 - Fix: preserve spaces and line breaks in embedded HTML when opening and saving drawings.
 - Fix: keep the role, accessible name and description of SVG drawings and preserve `aria-hidden` on decorative icons.
 - Fix: undo the color and opacity together after using the fill or stroke picker.
+- Fix: an ellipse with only one radius no longer disappears when it is moved, flipped, resized or ungrouped.
 - Fix: opening a drawing keeps alpha masks (`mask-type`), which Figma uses in its SVG exports.
 - Fix: keep icons on the page when their viewBox starts away from 0,0.
 - Fix: show the translated heading and missing warning descriptions in the image export notice.

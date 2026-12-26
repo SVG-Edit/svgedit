@@ -576,7 +576,10 @@ export const recalculateDimensions = (selected, svgCanvas = defaultCanvas) => {
   // Collect initial attribute values
   if (attrs.length) {
     attrs.forEach(attr => {
-      changes[attr] = convertToNum(attr, selected.getAttribute(attr))
+      // An ellipse takes a missing radius from the other one
+      const otherRadius = { rx: 'ry', ry: 'rx' }[attr]
+      const source = otherRadius && !selected.hasAttribute(attr) ? otherRadius : attr
+      changes[attr] = convertToNum(source, selected.getAttribute(source))
     })
   } else if (gsvg) {
     // Special case for GSVG elements
