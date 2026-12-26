@@ -505,42 +505,17 @@ const findDuplicateGradient = (grad) => {
   const defs = findDefs()
   const existingGrads = defs.querySelectorAll('linearGradient, radialGradient')
   let i = existingGrads.length
-  const radAttrs = ['r', 'cx', 'cy', 'fx', 'fy']
+  // An omitted coordinate is not zero, and percentage strings must remain comparable.
+  const coordinates = grad.tagName === 'linearGradient'
+    ? ['x1', 'y1', 'x2', 'y2']
+    : ['r', 'cx', 'cy', 'fx', 'fy', 'fr']
   while (i--) {
     const og = existingGrads[i]
     if (og.tagName !== grad.tagName) {
       continue
     }
-    if (grad.tagName === 'linearGradient') {
-      if (grad.getAttribute('x1') !== og.getAttribute('x1') ||
-        grad.getAttribute('y1') !== og.getAttribute('y1') ||
-        grad.getAttribute('x2') !== og.getAttribute('x2') ||
-        grad.getAttribute('y2') !== og.getAttribute('y2')
-      ) {
-        continue
-      }
-    } else {
-      const gradAttrs = {
-        r: Number(grad.getAttribute('r')),
-        cx: Number(grad.getAttribute('cx')),
-        cy: Number(grad.getAttribute('cy')),
-        fx: Number(grad.getAttribute('fx')),
-        fy: Number(grad.getAttribute('fy'))
-      }
-      const ogAttrs = {
-        r: Number(og.getAttribute('r')),
-        cx: Number(og.getAttribute('cx')),
-        cy: Number(og.getAttribute('cy')),
-        fx: Number(og.getAttribute('fx')),
-        fy: Number(og.getAttribute('fy'))
-      }
-
-      let diff = false
-      radAttrs.forEach((attr) => {
-        if (gradAttrs[attr] !== ogAttrs[attr]) { diff = true }
-      })
-
-      if (diff) { continue }
+    if (coordinates.some(attr => grad.getAttribute(attr) !== og.getAttribute(attr))) {
+      continue
     }
 
     // The same coordinates paint differently under another transform, unit or spread
