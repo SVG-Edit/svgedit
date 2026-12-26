@@ -254,18 +254,20 @@ const parseStyleDeclarations = (style) => {
   return declarations
 }
 
-// An SVG being opened has no active stylesheets yet. Parse their transform
-// selectors once, only if the drawing contains an important inline matrix.
-const transformMatcher = root => {
-  const selectors = []
-  const collect = rules => {
-    for (const rule of rules) {
-      if (rule.selectorText && rule.style?.transform) selectors.push(rule.selectorText)
+// An SVG being opened has no active stylesheets yet. Parse their rules once, only
+// if the drawing contains inline styles, to see which of its elements and
+// properties they style.
+const styleSheetMatcher = root => {
+  const rules = []
+  const collect = cssRules => {
+    for (const rule of cssRules) {
+      if (rule.media && globalThis.matchMedia?.(rule.media.mediaText).matches === false) continue
+      if (rule.selectorText && rule.style?.length) rules.push(rule)
       if (rule.cssRules) collect(rule.cssRules)
     }
   }
   for (const style of root.querySelectorAll('style')) {
-    // An inactive sheet cannot override the editable SVG transform.
+    // An inactive sheet cannot override the editable SVG attributes.
     const media = style.getAttribute('media')
     if (media && globalThis.matchMedia?.(media).matches === false) continue
     if (!globalThis.CSSStyleSheet?.prototype.replaceSync) return () => true
@@ -273,15 +275,33 @@ const transformMatcher = root => {
     sheet.replaceSync(style.textContent)
     collect(sheet.cssRules)
   }
-  return elem => selectors.some(selector => {
-    try {
-      return elem.matches(selector)
-    } catch {
-      // A sheet can declare namespace prefixes that matches() cannot resolve.
-      return true
-    }
-  })
+  const rulesByName = new Map()
+  return (elem, name) => {
+    if (!rulesByName.has(name)) rulesByName.set(name, rules.filter(({ style }) => style.getPropertyValue(name)))
+    return rulesByName.get(name).some(({ selectorText }) => {
+      try {
+        return elem.matches(selectorText)
+      } catch {
+        // A sheet can declare namespace prefixes that matches() cannot resolve.
+        return true
+      }
+    })
+  }
 }
+
+// The browser writes a color in an inline style as rgb(), but the editor needs
+// the hexadecimal one that the attribute still has
+const isSameValue = (name, attrValue, value) => {
+  const { style } = document.createElementNS(NS.HTML, 'span')
+  const [before, after] = [attrValue, value].map(text => {
+    style.setProperty(name, text ?? '')
+    return style.getPropertyValue(name)
+  })
+  return before === after
+}
+
+// Whether a style value refers to something outside the drawing
+const hasExternalUrl = value => /url\(\s*["']?(?!["'#\s])/i.test(value)
 
 /**
 * Sanitizes the input node and its children.
@@ -372,10 +392,18 @@ const sanitizeNode = (node, context) => {
             // Keep the inline override only where a stylesheet would win on reopen.
             // Otherwise the editor needs an editable SVG transform attribute.
             if (name === 'transform' && important && valid && /^matrix\([\d.,eE+\s-]+\)$/.test(value)) {
-              context.matchesTransform ??= transformMatcher(context.root)
-              if (context.matchesTransform(node)) {
+              context.isStyled ??= styleSheetMatcher(context.root)
+              if (context.isStyled(node, name)) {
                 node.style.setProperty(name, value, 'important')
                 return
+              }
+            }
+            // A style sheet has priority over the attribute, but not over the inline style
+            if (name !== 'transform' && valid && !hasExternalUrl(value)) {
+              context.isStyled ??= styleSheetMatcher(context.root)
+              if (context.isStyled(node, name)) {
+                node.style.setProperty(name, value, important ? 'important' : '')
+                if (isSameValue(name, node.getAttribute(name), value)) return
               }
             }
             node.setAttribute(name, value)

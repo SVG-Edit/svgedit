@@ -40,6 +40,7 @@
 - Fix: converting a shape to a path keeps its opacity, class, title and other styles, and the rounded corners of a rectangle.
 - Fix: converting a dashed circle, ellipse or rounded rectangle to a path keeps its dashes in place.
 - Fix: opening a drawing keeps the `pathLength` of a shape, which sets the size of its dashes, for example in a ring chart.
+- Fix: opening a drawing keeps the inline style of a shape that a style sheet also styles, for example the colors of a Mermaid diagram.
 - Fix: converting a dashed rectangle with an `ry` of 0 to a path keeps its dashes in place in Firefox too.
 - Fix: converting a shape to a path works with units and percentages, and when a line leaves out coordinates that are 0.
 - Feature: press Enter while editing text to start a new line (#1062).
