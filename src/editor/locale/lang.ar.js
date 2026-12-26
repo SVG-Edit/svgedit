@@ -141,6 +141,8 @@ export default {
     align_to_page: 'محاذاة العنصر مع الصفحة',
     align_bottom: 'محاذاة القاع',
     align_center: 'مركز محاذاة',
+    align_distrib_horiz: 'توزيع أفقي',
+    align_distrib_verti: 'توزيع عمودي',
     align_left: 'محاذاة إلى اليسار',
     align_middle: 'محاذاة الأوسط',
     align_right: 'محاذاة إلى اليمين',

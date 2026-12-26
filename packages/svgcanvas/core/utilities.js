@@ -399,6 +399,19 @@ export let setHref = (elem, val) => {
 }
 
 /**
+ * Gets an unambiguous local fragment ID, decoding ASCII percent escapes once.
+ * Browsers disagree on percent-escaped non-ASCII bytes and some raw
+ * URL whitespace; leave these references alone instead of guessing.
+ * @param {string|null} href - Effective href
+ * @returns {string|null} A local ID, or null for other or ambiguous references
+ */
+export const getLocalHrefId = (href) => {
+  if (!href?.startsWith('#') || /%[89a-f][0-9a-f]/i.test(href)) return null
+  if (/[\t\r\n]/.test(href) || href.charCodeAt(href.length - 1) <= 0x20) return null
+  return href.slice(1).replace(/%([0-7][0-9a-f])/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+}
+
+/**
  * @function module:utilities.findDefs
  * @returns {SVGDefsElement} The document's `<defs>` element, creating it first if necessary
  */
@@ -947,6 +960,32 @@ export const convertToPath = (elem, attrs, svgCanvas) => {
   // the elem.tagName was not recognized, so no "d" attribute. Remove it, so we've haven't changed anything.
   path.remove()
   return null
+}
+
+// Their own numbers are fractions of a bounding box, unless they say otherwise
+const boxUnits = {
+  linearGradient: 'gradientUnits',
+  radialGradient: 'gradientUnits',
+  pattern: 'patternUnits',
+  mask: 'maskUnits',
+  filter: 'filterUnits'
+}
+// And these can use such fractions for their contents
+const boxContents = 'clipPath[clipPathUnits="objectBoundingBox"], mask[maskContentUnits="objectBoundingBox"], ' +
+  'pattern[patternContentUnits="objectBoundingBox"], filter[primitiveUnits="objectBoundingBox"]'
+const FRACTION_DIGITS = 6
+
+/**
+ * A step of 0.01 is small for a coordinate, but it is 6 pixels for a fraction of a box of 600 pixels.
+ * @function module:utilities.getElementDigits
+ * @param {Element} elem
+ * @param {Integer} digits - The number of decimals that coordinates get
+ * @returns {Integer} The number of decimals that the numbers of `elem` need
+ */
+export const getElementDigits = (elem, digits) => {
+  const units = boxUnits[elem.localName]
+  const hasFractions = units ? elem.getAttribute(units) !== 'userSpaceOnUse' : elem.closest(boxContents)
+  return hasFractions ? Math.max(digits, FRACTION_DIGITS) : digits
 }
 
 /**

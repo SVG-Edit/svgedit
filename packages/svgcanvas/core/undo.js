@@ -6,10 +6,11 @@
  */
 import * as draw from './draw.js'
 import * as hstry from './history.js'
+import { NS } from './namespaces.js'
 import { getCenterIfRotated, relocateRotationCenter } from './history.js'
 import { alignTextLines, getTextValue, setTextValue } from './text-lines.js'
 import {
-  getBBox as utilsGetBBox, setHref, getStrokedBBoxDefaultVisible
+  getBBox as utilsGetBBox, getHref, setHref, getLocalHrefId, getStrokedBBoxDefaultVisible
 } from './utilities.js'
 import {
   isGecko
@@ -134,6 +135,47 @@ export const ffClone = (elem) => {
   return clone
 }
 
+// A use and its target must be renamed in one history step.
+const renameElement = (elem, newId, recordHistory) => {
+  const oldId = elem.id
+  if (oldId === newId) return
+  const content = svgCanvas.getSvgContent()
+  const relink = oldId && newId && content.getElementById(oldId) === elem && !content.getElementById(newId)
+  const batch = recordHistory ? new hstry.BatchCommand('Change id') : null
+  svgCanvas.clearSelection()
+  elem.id = newId
+  batch?.addSubCommand(new hstry.ChangeElementCommand(elem, { id: oldId }, 'id'))
+
+  // Another element with the old ID makes the reference ambiguous.
+  if (relink && !content.getElementById(oldId)) {
+    let changed = false
+    // Escape literal percent signs and ASCII whitespace, while keeping
+    // Unicode IDs literal for the browsers that do not decode their escapes.
+    const newHref = `#${elem.id.replace(/[% \t\r\n]/g, encodeURIComponent)}`
+    for (const use of content.getElementsByTagNameNS(NS.SVG, 'use')) {
+      if (getLocalHrefId(getHref(use)) !== oldId) continue
+      // Leave any xlink:href in place: undoing a modern override of a
+      // legacy-only reference must remove href, not create a second attribute.
+      const href = use.getAttribute('href')
+      setHref(use, newHref)
+      batch?.addSubCommand(new hstry.ChangeElementCommand(use, { href }))
+      changed = true
+    }
+    if (changed) {
+      svgCanvas.setUseData(content)
+      if (batch) {
+        batch.refreshUseData = true
+        // Do not let changed listeners observe the ID and its uses halfway
+        // through the rename. Refresh the use data before the batch event.
+        batch.notifySubcommands = false
+      }
+    }
+  }
+  svgCanvas.addToSelection([elem], true)
+  svgCanvas.call('elementRenamed', { elem, oldId, newId })
+  if (batch) svgCanvas.undoMgr.addCommandToHistory(batch)
+}
+
 /**
 * This function makes the changes to the elements. It does not add the change
 * to the history stack.
@@ -144,17 +186,7 @@ export const ffClone = (elem) => {
 */
 export const changeSelectedAttributeNoUndoMethod = (attr, newValue, elems) => {
   if (attr === 'id') {
-    // if the user is changing the id, then de-select the element first
-    // change the ID, then re-select it with the new ID
-    // as this change can impact other extensions, a 'renamedElement' event is thrown
-    const elem = elems[0]
-    const oldId = elem.id
-    if (oldId !== newValue) {
-      svgCanvas.clearSelection()
-      elem.id = newValue
-      svgCanvas.addToSelection([elem], true)
-      svgCanvas.call('elementRenamed', { elem, oldId, newId: newValue })
-    }
+    renameElement(elems[0], newValue, false)
     return
   }
   const selectedElements = svgCanvas.getSelectedElements()
@@ -262,6 +294,10 @@ export const changeSelectedAttributeNoUndoMethod = (attr, newValue, elems) => {
 export const changeSelectedAttributeMethod = (attr, val, elems) => {
   const selectedElements = svgCanvas.getSelectedElements()
   elems = elems || selectedElements
+  if (attr === 'id') {
+    renameElement(elems[0], val, true)
+    return
+  }
   svgCanvas.undoMgr.beginUndoableChange(attr, elems)
 
   changeSelectedAttributeNoUndoMethod(attr, val, elems)

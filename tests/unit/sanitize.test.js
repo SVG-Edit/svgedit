@@ -97,6 +97,24 @@ describe('sanitize', function () {
     assert.equal(rect.hasAttribute('fill'), false)
   })
 
+  it('keeps the mapping of a square viewBox into a wide pattern tile', function () {
+    const pattern = svg.appendChild(createSvgElement('pattern'))
+    pattern.setAttribute('width', '80')
+    pattern.setAttribute('height', '40')
+    pattern.setAttribute('viewBox', '0 0 40 40')
+    pattern.setAttribute('preserveAspectRatio', 'none')
+    pattern.setAttribute('overflow', 'visible')
+
+    pattern.setAttribute('onclick', 'alert(1)')
+    sanitize.sanitizeSvg(pattern)
+
+    assert.equal(pattern.parentNode, svg)
+    assert.isFalse(pattern.hasAttribute('onclick'))
+    assert.equal(pattern.getAttribute('viewBox'), '0 0 40 40')
+    assert.equal(pattern.getAttribute('preserveAspectRatio'), 'none')
+    assert.equal(pattern.getAttribute('overflow'), 'visible')
+  })
+
   it('sanitizeSvg() removes disallowed attributes but keeps data-*', function () {
     const rect = createSvgElement('rect')
     rect.setAttribute('onclick', 'alert(1)')
@@ -290,6 +308,21 @@ describe('sanitize', function () {
     sanitize.sanitizeSvg(g1)
 
     assert.ok(svg.querySelector('rect'))
+  })
+
+  it('sanitizeSvg() preserves the accessible name and description of an SVG', function () {
+    const root = createSvgElement('svg')
+    root.setAttribute('role', 'img')
+    root.setAttribute('aria-labelledby', 'chart-title period')
+    root.setAttribute('aria-describedby', 'summary')
+    root.setAttribute('aria-unknown', 'ignored')
+    svg.append(root)
+
+    sanitize.sanitizeSvg(root)
+    assert.equal(root.getAttribute('role'), 'img')
+    assert.equal(root.getAttribute('aria-labelledby'), 'chart-title period')
+    assert.equal(root.getAttribute('aria-describedby'), 'summary')
+    assert.equal(root.hasAttribute('aria-unknown'), false)
   })
 
   it('sanitizeSvg() keeps how the root of a file is painted', function () {

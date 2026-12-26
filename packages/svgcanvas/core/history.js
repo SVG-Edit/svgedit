@@ -536,6 +536,8 @@ export class BatchCommand extends Command {
     super()
     this.text = text || 'Batch Command'
     this.stack = []
+    // Some batches must publish only the completed, aggregate change.
+    this.notifySubcommands = true
   }
 
   /**
@@ -548,7 +550,7 @@ export class BatchCommand extends Command {
     super.apply(handler, () => {
       this.stack.forEach((stackItem) => {
         console.assert(stackItem, 'stack item should not be null')
-        stackItem && stackItem.apply(handler)
+        stackItem && stackItem.apply(this.notifySubcommands ? handler : null)
       })
     })
   }
@@ -563,7 +565,7 @@ export class BatchCommand extends Command {
     super.unapply(handler, () => {
       [...this.stack].reverse().forEach((stackItem) => {
         console.assert(stackItem, 'stack item should not be null')
-        stackItem && stackItem.unapply(handler)
+        stackItem && stackItem.unapply(this.notifySubcommands ? handler : null)
       })
     })
   }
@@ -717,10 +719,14 @@ export class UndoManager {
   */
   replaceElement (oldElem, newElem) {
     const copies = new Map([[oldElem, newElem]])
-    const newChildren = newElem.querySelectorAll('*')
-    oldElem.querySelectorAll('*').forEach((child, i) => copies.set(child, newChildren[i]))
+    // A command's nextSibling may be a text or comment node.
+    const original = oldElem.ownerDocument.createTreeWalker(oldElem)
+    const clone = newElem.ownerDocument.createTreeWalker(newElem)
+    while (original.nextNode() && clone.nextNode()) {
+      copies.set(original.currentNode, clone.currentNode)
+    }
     const update = (cmd) => {
-      for (const key of ['elem', 'nextSibling', 'oldNextSibling', 'newNextSibling']) {
+      for (const key of ['elem', 'parent', 'oldParent', 'newParent', 'nextSibling', 'oldNextSibling', 'newNextSibling']) {
         if (copies.has(cmd[key])) cmd[key] = copies.get(cmd[key])
       }
       cmd.stack?.forEach(update)

@@ -803,22 +803,18 @@ const mouseUpEvent = (evt) => {
           }
         } // no change in mouse position
 
-        // Remove non-scaling stroke
+        // Remove the styles that the editor added, but keep those of the drawing
         const elem = selectedElements[0]
         if (elem) {
-          elem.removeAttribute('style')
-
-          // we don't remove the style elements for contents of foreignObjects
-          // because that is a valid way to style them
-          if (elem.localName === 'foreignObject') {
-            walkTree(elem, (el) => {
-              el.style.removeProperty('pointer-events')
-            })
-          } else {
-            walkTree(elem, (el) => {
-              el.removeAttribute('style')
-            })
-          }
+          // The contents of a foreignObject can have their own cursor
+          const editorStyles = elem.localName === 'foreignObject'
+            ? ['pointer-events']
+            : ['pointer-events', 'cursor', 'vector-effect']
+          walkTree(elem, (el) => {
+            if (!el.hasAttribute('style')) return
+            editorStyles.forEach(name => el.style.removeProperty(name))
+            if (!el.getAttribute('style')) el.removeAttribute('style')
+          })
         }
       }
       if (mouseUpMode === 'multiselect' && selectedElements.some(Boolean)) {

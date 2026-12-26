@@ -277,7 +277,7 @@ export default class ConfigObj {
       if (this.urldata.extensions) {
         // Only bundled modules may be requested by URL. Custom extensions
         // can still be configured directly by the embedding application.
-        const bundled = new Set([...this.defaultExtensions, 'ext-helloworld', 'ext-overview_window'])
+        const bundled = new Set([...this.defaultExtensions, 'ext-cut-preview', 'ext-helloworld', 'ext-overview_window'])
         this.urldata.extensions = (/[:/\\]/).test(this.urldata.extensions)
           ? []
           : this.urldata.extensions.split(',').filter(name => bundled.has(name))

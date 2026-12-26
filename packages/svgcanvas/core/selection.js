@@ -8,6 +8,7 @@
 import { NS } from './namespaces.js'
 import {
   getBBox,
+  getElementDigits,
   getStrokedBBoxDefaultVisible
 } from './utilities.js'
 import {
@@ -456,7 +457,7 @@ const createPrepareSvg = canvas => (newDoc) => {
   // convert paths into absolute commands
   const paths = [...newDoc.getElementsByTagNameNS(NS.SVG, 'path')]
   paths.forEach((path) => {
-    const convertedPath = canvas.pathActions.convertPath(path, false, canvas.getRoundDigits())
+    const convertedPath = canvas.pathActions.convertPath(path, false, getElementDigits(path, canvas.getRoundDigits()))
     path.setAttribute('d', convertedPath)
     canvas.pathActions.fixEnd(path)
   })

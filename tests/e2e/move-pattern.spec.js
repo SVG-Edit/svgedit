@@ -10,6 +10,8 @@ test.describe('move a shape with a pattern', () => {
     <defs>
       <pattern id="dots" patternUnits="userSpaceOnUse" width="30" height="30"><rect width="15" height="10" fill="red"/></pattern>
       <pattern id="turned" xlink:href="#dots" patternTransform="rotate(30)"/>
+      <pattern id="picture" width="1" height="1" patternContentUnits="objectBoundingBox"><rect width="0.5" height="0.3" fill="red"/></pattern>
+      <pattern id="tiles" width="0.3" height="0.4" patternTransform="rotate(30)"><rect width="15" height="10" fill="red"/></pattern>
     </defs>
     <g class="layer"><title>Layer 1</title>${shape}</g>
   </svg>`
@@ -111,6 +113,47 @@ test.describe('move a shape with a pattern', () => {
     expect(changedPixels(await picture(page), before)).toBe(0)
   })
 
+  for (const [name, shape] of Object.entries({
+    'a picture in a rectangle': '<rect id="shape" x="60" y="60" width="100" height="70" fill="url(#picture)"/>',
+    'a picture in a path': '<path id="shape" d="M60 60h100v70z" fill="url(#picture)"/>',
+    'a picture in a rotated path': '<path id="shape" d="M60 60h100v70h-100z" fill="url(#picture)" transform="rotate(40 110 95)"/>',
+    'tiles with a transform': '<rect id="shape" x="60" y="60" width="100" height="70" fill="url(#tiles)"/>'
+  })) {
+    test(`flips and moves ${name} in fractions of the shape`, async ({ page }) => {
+      await open(page, shape)
+      const before = await picture(page)
+      const mirrored = await picture(page, drawing(`<g transform="matrix(-1 0 0 1 220 0)">${shape}</g>`))
+      expect(changedPixels(before, mirrored)).toBeGreaterThan(500)
+      // Turned tiles differ a little at their edges
+      await page.locator('#shape').click()
+      await page.locator('#tool_flip_h').click()
+      expect(changedPixels(await picture(page), mirrored)).toBeLessThan(100)
+
+      await move(page, 40, 20)
+      expect(changedPixels(await picture(page), await moved(mirrored, 40, 20))).toBeLessThan(100)
+      await page.locator('#tool_undo').click()
+      await page.locator('#tool_undo').click()
+      expect(changedPixels(await picture(page), before)).toBe(0)
+    })
+  }
+
+  test('keeps a flipped picture in the shape when resizing it', async ({ page }) => {
+    const shape = width => `<rect id="shape" x="60" y="60" width="${width}" height="70" fill="url(#picture)"/>`
+    await open(page, shape(100))
+    await page.locator('#shape').click()
+    await page.locator('#tool_flip_h').click()
+    const grip = await page.locator('#selectorGrip_resize_e').boundingBox()
+    await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(grip.x + grip.width / 2 + 60, grip.y + grip.height / 2, { steps: 3 })
+    await page.mouse.up()
+    const width = Number(await page.locator('#shape').getAttribute('width'))
+    expect(width).toBeGreaterThan(140)
+    const mirrored = await picture(page, drawing(`<g transform="matrix(-1 0 0 1 ${120 + width} 0)">${shape(width)}</g>`))
+    // Firefox can round the edge of the pattern by a pixel
+    expect(changedPixels(await picture(page), mirrored)).toBeLessThan(100)
+  })
+
   const rect = (id, x) => `<rect id="${id}" class="a" x="${x}" y="60" width="100" height="70"/>`
   for (const [name, start] of Object.entries({
     'a group': '<g fill="url(#turned)">',
@@ -140,5 +183,15 @@ test.describe('move a shape with a pattern', () => {
     })
     expect(transform).toBe('rotate(30)')
     await expect(page.locator('#shape')).toHaveAttribute('fill', /^url/)
+  })
+
+  test('keeps a pattern that another shape refers to with an escape', async ({ page }) => {
+    await open(page, `<style>#other { fill: url(#\\74 urned) }</style>
+      <rect id="other" x="200" y="60" width="100" height="70"/>
+      <rect id="shape" x="60" y="60" width="100" height="70" fill="url(#turned)"/>`)
+    const count = await patterns(page)
+    await move(page, 7, 11)
+    expect(await patterns(page)).toBe(count + 1)
+    await expect(page.locator('#turned')).toHaveAttribute('patternTransform', 'rotate(30)')
   })
 })

@@ -50,10 +50,10 @@ const hasOffAxisTransform = (matrix) => {
 const isNear = (value, target) => Math.abs(value - target) < 1e-4
 
 // True for a move, a rotation and a mirror, along any axis
-const keepsLengths = ({ a, b, c, d }) =>
+export const keepsLengths = ({ a, b, c, d }) =>
   isNear(a * a + b * b, 1) && isNear(c * c + d * d, 1) && isNear(a * c + b * d, 0)
 
-const determinant = ({ a, b, c, d }) => a * d - b * c
+export const determinant = ({ a, b, c, d }) => a * d - b * c
 
 /**
  * Whether an element had a scale or skew before this change, and the change only moves
@@ -133,18 +133,46 @@ const isClippedOrMasked = elem => {
   return [clipPath, maskImage].some(value => value && value !== 'none')
 }
 
-const applyToPattern = (svgCanvas, pattern, matrix) => {
-  const tlist = getTransformList(pattern)
-  const transform = svgCanvas.getSvgRoot().createSVGTransform()
-  transform.setMatrix(matrixMultiply(matrix, transformListToTransform(tlist).matrix))
-  tlist.initialize(transform)
+const getPatternMatrix = (svgroot, pattern) => {
+  const elem = svgroot.ownerDocument.createElementNS(NS.SVG, 'pattern')
+  elem.setAttribute('patternTransform', getGradientAttribute(pattern, 'patternTransform', svgroot) ?? '')
+  return transformListToTransform(getTransformList(elem)).matrix
 }
+
+const isInBoxUnits = (svgroot, pattern) =>
+  getGradientAttribute(pattern, 'patternUnits', svgroot) !== 'userSpaceOnUse'
+
+const hasBoxPattern = (svgroot, elem) => ['fill', 'stroke'].some(type => {
+  const pattern = getRefElem(getComputedStyle(elem)[type], svgroot)
+  return pattern?.localName === 'pattern' && isInBoxUnits(svgroot, pattern)
+})
+
+const setPatternMatrix = (svgroot, pattern, matrix) => {
+  const transform = svgroot.createSVGTransform()
+  transform.setMatrix(matrix)
+  getTransformList(pattern).initialize(transform)
+}
+
+// A pattern in fractions of the box follows the box of the element, but is not
+// mirrored with it. The transform of the pattern has to keep its place in the box.
+const getMatrixInBox = (svgroot, patternMatrix, matrix, from, to) => {
+  const translate = (x, y) => svgroot.createSVGMatrix().translate(x, y)
+  return matrixMultiply(
+    translate(to.x, to.y).scaleNonUniform(matrix.a < 0 ? -1 : 1, matrix.d < 0 ? -1 : 1),
+    translate(-from.x, -from.y),
+    patternMatrix,
+    translate(from.x - to.x, from.y - to.y)
+  )
+}
+
+const isSameMatrix = (m, n) => ['a', 'b', 'c', 'd', 'e', 'f'].every(key => isNear(m[key], n[key]))
 
 // Whether only this element refers to a definition
 const isOnlyUser = (svgCanvas, elem, { id }) => {
   // A style sheet can refer to other IDs with escapes, so do not rely on those
   if (!/^[a-z_][\w-]*$/i.test(id)) return false
-  const isReference = value => value.split(`#${id}`).slice(1).some(rest => !/^[\w-]/.test(rest))
+  // An escape can also hide a reference to this one
+  const isReference = value => value.includes('\\') || value.split(`#${id}`).slice(1).some(rest => !/^[\w-]/.test(rest))
   const root = svgCanvas.getSvgContent()
   return ![root, ...root.querySelectorAll('*')].some(other =>
     other !== elem && (
@@ -155,32 +183,38 @@ const isOnlyUser = (svgCanvas, elem, { id }) => {
 
 // A pattern in `userSpaceOnUse` units is drawn in the coordinates of the element,
 // so it stays behind when these change. Give the element a moved pattern instead.
-const movePatterns = (svgCanvas, selected, matrix, initial, batchCmd) => {
-  // Resizing an element shows more or less of its pattern
-  if (!keepsLengths(matrix)) return
-
+// The matrix takes the center of the element from one point to the other.
+const movePatterns = (svgCanvas, selected, matrix, from, to, initial, batchCmd) => {
   const root = svgCanvas.getSvgRoot()
   const movedPatterns = new Map()
   for (const type of ['fill', 'stroke']) {
     const pattern = getRefElem(getComputedStyle(selected)[type], root)
     if (pattern?.localName !== 'pattern') continue
-    if (getGradientAttribute(pattern, 'patternUnits', root) !== 'userSpaceOnUse') continue
 
     if (!movedPatterns.has(pattern)) {
+      const patternMatrix = getPatternMatrix(root, pattern)
+      let newMatrix
+      if (isInBoxUnits(root, pattern)) {
+        newMatrix = getMatrixInBox(root, patternMatrix, matrix, from, to)
+        if (isSameMatrix(newMatrix, patternMatrix)) continue
+      } else {
+        // Resizing an element shows more or less of its pattern
+        if (!keepsLengths(matrix)) continue
+        newMatrix = matrixMultiply(matrix, patternMatrix)
+      }
       let moved = pattern
       // One that was made here before can move itself
       if (!pattern.childElementCount && pattern.hasAttribute('patternTransform') && isOnlyUser(svgCanvas, selected, pattern)) {
         const patternTransform = pattern.getAttribute('patternTransform')
-        applyToPattern(svgCanvas, pattern, matrix)
+        setPatternMatrix(root, pattern, newMatrix)
         batchCmd.addSubCommand(new ChangeElementCommand(pattern, { patternTransform }))
       } else {
         moved = pattern.cloneNode(false)
         moved.id = svgCanvas.getNextId()
         // Without content of its own it draws that of the original
         if (pattern.childElementCount) setHref(moved, `#${pattern.id}`)
-        moved.setAttribute('patternTransform', getGradientAttribute(pattern, 'patternTransform', root) ?? '')
+        setPatternMatrix(root, moved, newMatrix)
         findDefs(svgCanvas.getSvgContent?.()).append(moved)
-        applyToPattern(svgCanvas, moved, matrix)
         batchCmd.addSubCommand(new InsertElementCommand(moved))
       }
       movedPatterns.set(pattern, moved)
@@ -198,7 +232,6 @@ const movePatterns = (svgCanvas, selected, matrix, initial, batchCmd) => {
       if (getRefElem(getComputedStyle(selected)[type], root) === moved) break
       if (!('style' in initial)) initial.style = selected.getAttribute('style')
       selected.style.removeProperty(type)
-      // In front, as a style that starts with `pointer-events` is not saved
       selected.setAttribute('style', `${type}: ${paint}${priority}; ${selected.getAttribute('style') ?? ''}`)
     }
   }
@@ -236,7 +269,11 @@ const bakeTransformsIntoAttributes = (svgCanvas, selected, changes, tlist, svgro
 
   if (
     isClippedOrMasked(selected) ||
-    (geometryLimitedElements.has(selected.tagName) && hasOffAxisTransform(bakeMatrix)) ||
+    (hasOffAxisTransform(bakeMatrix) && (
+      geometryLimitedElements.has(selected.tagName) ||
+      // The box around new coordinates would have other proportions
+      hasBoxPattern(svgroot, selected)
+    )) ||
     (elementsWithContent.has(selected.tagName) && isMirrored(bakeMatrix)) ||
     keepsScale(svgCanvas, totalMatrix, svgroot)
   ) {
@@ -250,18 +287,27 @@ const bakeTransformsIntoAttributes = (svgCanvas, selected, changes, tlist, svgro
   const box = (mirrorX || mirrorY) && hasFixedDashes(selected) && oldBox
   if (box) bakeMatrix = matrixMultiply(bakeMatrix, getMirror(svgroot, box, mirrorX, mirrorY))
 
+  const paints = ['fill', 'stroke'].map(type => [type, selected.getAttribute(type)])
   remapElement(selected, changes, bakeMatrix, svgCanvas)
   tlist.clear()
+
+  // Mirroring gives the element flipped copies of its gradients
+  for (const [type, paint] of paints) {
+    const newPaint = selected.getAttribute(type)
+    if (newPaint === paint) continue
+    initial[type] = paint
+    batchCmd.addSubCommand(new InsertElementCommand(getRefElem(newPaint, svgroot)))
+  }
 
   // Snapping to the grid can change how far the element moves
   const newBox = getBBox(selected)
   if (oldBox && newBox) {
     const center = ({ x, y, width, height }) => ({ x: x + width / 2, y: y + height / 2 })
-    const { x, y } = center(oldBox)
-    const from = transformPoint(x, y, bakeMatrix)
+    const from = center(oldBox)
+    const { x, y } = transformPoint(from.x, from.y, bakeMatrix)
     const to = center(newBox)
-    const move = svgroot.createSVGMatrix().translate(to.x - from.x, to.y - from.y)
-    movePatterns(svgCanvas, selected, matrixMultiply(move, bakeMatrix), initial, batchCmd)
+    const move = svgroot.createSVGMatrix().translate(to.x - x, to.y - y)
+    movePatterns(svgCanvas, selected, matrixMultiply(move, bakeMatrix), from, to, initial, batchCmd)
   }
 
   if (rotationTransform) {
@@ -576,7 +622,10 @@ export const recalculateDimensions = (selected, svgCanvas = defaultCanvas) => {
   // Collect initial attribute values
   if (attrs.length) {
     attrs.forEach(attr => {
-      changes[attr] = convertToNum(attr, selected.getAttribute(attr))
+      // An ellipse takes a missing radius from the other one
+      const otherRadius = { rx: 'ry', ry: 'rx' }[attr]
+      const source = otherRadius && !selected.hasAttribute(attr) ? otherRadius : attr
+      changes[attr] = convertToNum(source, selected.getAttribute(source), undefined, selected)
     })
   } else if (gsvg) {
     // Special case for GSVG elements
@@ -935,8 +984,8 @@ export const recalculateDimensions = (selected, svgCanvas = defaultCanvas) => {
     let x = 0
     let y = 0
     if (['use', 'image', 'text', 'tspan'].includes(selected.tagName)) {
-      x = convertToNum('x', selected.getAttribute('x') || '0')
-      y = convertToNum('y', selected.getAttribute('y') || '0')
+      x = convertToNum('x', selected.getAttribute('x') || '0', undefined, selected)
+      y = convertToNum('y', selected.getAttribute('y') || '0', undefined, selected)
     }
 
     if (!preservesMatrix) {
@@ -966,10 +1015,10 @@ export const recalculateDimensions = (selected, svgCanvas = defaultCanvas) => {
     if (angle) {
       if (selected.localName === 'image') {
         // Use the center of the image as the rotation center
-        const xAttr = convertToNum('x', selected.getAttribute('x') || '0')
-        const yAttr = convertToNum('y', selected.getAttribute('y') || '0')
-        const width = convertToNum('width', selected.getAttribute('width') || '0')
-        const height = convertToNum('height', selected.getAttribute('height') || '0')
+        const xAttr = convertToNum('x', selected.getAttribute('x') || '0', undefined, selected)
+        const yAttr = convertToNum('y', selected.getAttribute('y') || '0', undefined, selected)
+        const width = convertToNum('width', selected.getAttribute('width') || '0', undefined, selected)
+        const height = convertToNum('height', selected.getAttribute('height') || '0', undefined, selected)
         const cx = xAttr + width / 2
         const cy = yAttr + height / 2
         oldcenter = { x: cx, y: cy }

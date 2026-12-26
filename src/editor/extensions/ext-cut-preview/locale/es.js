@@ -1,0 +1,20 @@
+export default {
+  name: 'Revisar para corte',
+  layers: 'Capas para cortar',
+  size: 'Página a 96 px por pulgada',
+  scale: 'Ancho de esta página en mm',
+  unknown: 'Indica un ancho de referencia para comprobar la escala.',
+  width: 'Ancho de página',
+  close: 'Volver al dibujo',
+  all: 'Ver dibujo completo',
+  empty: 'Elige una capa visible con figuras compatibles.',
+  checks: 'Se revisan extremos abiertos, segmentos rectos repetidos y valores inválidos de opacidad y grosor. Revisa las curvas y la escala de la máquina por separado.',
+  open: 'Contorno abierto',
+  duplicate: 'Segmento recto repetido',
+  invalid: 'Geometría o estilo inválido',
+  effects: 'La vista omite recortes, máscaras y filtros',
+  unsupported: 'Convierte a rutas o revisa por separado',
+  none: 'Sin advertencias en los contornos revisados.',
+  preview: 'Contornos de corte',
+  count: 'Figuras'
+}

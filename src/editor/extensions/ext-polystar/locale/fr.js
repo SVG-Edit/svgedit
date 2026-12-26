@@ -1,9 +1,9 @@
 export default {
   name: 'etoile',
-  title: 'Outil Polygone/Etoile',
+  title: 'Outil Polygone/Étoile',
   buttons: [
     {
-      title: 'Outil Etoile'
+      title: 'Outil Étoile'
     },
     {
       title: 'Outil Polygone'
@@ -11,15 +11,15 @@ export default {
   ],
   contextTools: [
     {
-      title: 'Nombre de côtés',
-      label: 'points'
+      title: 'Nombre de branches',
+      label: 'branches'
     },
     {
-      title: 'Précision',
-      label: 'Précision'
+      title: 'Acuité des pointes',
+      label: 'Acuité'
     },
     {
-      title: 'Torsion Etoile',
+      title: "Torsion de l'étoile",
       label: 'Décalage Radial'
     },
     {
