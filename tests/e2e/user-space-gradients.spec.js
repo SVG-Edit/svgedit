@@ -46,6 +46,35 @@ test.describe('gradients in user space', () => {
   // A few pixels at the edges can differ
   const limit = 20
 
+  // The percentages refer to the nested <svg>, which is smaller than the drawing.
+  // In a <symbol>, only Firefox does that.
+  const nested = {
+    'a linear gradient': `<linearGradient ${units} x1="10%" x2="90%" y2="50%">${stops}</linearGradient>`,
+    'a linear gradient without a place': `<linearGradient ${units}>${stops}</linearGradient>`,
+    'a radial gradient': `<radialGradient ${units} cx="40%" r="60%" fx="30%">${stops}</radialGradient>`,
+    'a template': `<linearGradient id="base" gradientUnits="userSpaceOnUse">${stops}</linearGradient><linearGradient id="paint" href="#base" x2="60%"/>`,
+    'a pattern': '<pattern id="paint" patternUnits="userSpaceOnUse" width="25%" height="30%"><rect width="12" height="12" fill="green"/></pattern>'
+  }
+  for (const [name, paint, tag = 'svg'] of [...Object.entries(nested), ['a symbol', nested['a linear gradient'], 'symbol']]) {
+    test(`keep percentages of a nested SVG when unlinking it (${name})`, async ({ page }) => {
+      const linked = `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">
+        <defs><${tag} id="nested" width="160" height="120" viewBox="0 0 80 60">${paint}<rect x="5" y="5" width="70" height="50" fill="url(#paint)"/></${tag}></defs>
+        <g class="layer"><title>Layer 1</title><use id="instance" href="#nested" x="20" y="30"/></g>
+      </svg>`
+      await setSvgSource(page, linked)
+      await page.evaluate(() => {
+        const { svgCanvas } = window.svgEditor
+        svgCanvas.selectOnly([svgCanvas.getElement('instance')], true)
+      })
+      await page.locator('#tool_unlink_use').click()
+      await expect(page.locator('#instance')).toHaveCount(0)
+      expect(await countChanged(page, linked)).toBeLessThan(limit)
+      await page.locator('#tool_undo').click()
+      await expect(page.locator('#instance')).toHaveCount(1)
+      expect(await countChanged(page, linked)).toBeLessThan(limit)
+    })
+  }
+
   for (const [name, gradient] of Object.entries(gradients)) {
     test(`look the same after opening and unlinking (${name})`, async ({ page }) => {
       for (const [on, artwork] of Object.entries(shapes)) {

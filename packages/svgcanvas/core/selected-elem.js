@@ -30,6 +30,7 @@ import {
   getRotationCenterFromRotateTransform
 } from './math.js'
 import { determinant, keepsLengths, recalculateDimensions, withStartTransform } from './recalculate.js'
+import { isGecko } from '../common/browser.js'
 import { getParents } from '../common/util.js'
 import { copySelectionStyle } from './selection.js'
 import { createClipboardPayload } from './clipboard.js'
@@ -1432,6 +1433,51 @@ const resolvePercentages = (root, { width, height }) => {
   }
 }
 
+// The lengths of paint in user space, with the values that they have by default
+const paintLengths = {
+  linearGradient: { x1: '0%', y1: '0%', x2: '100%', y2: '0%' },
+  radialGradient: { cx: '50%', cy: '50%', r: '50%', fx: null, fy: null },
+  pattern: { x: null, y: null, width: null, height: null }
+}
+
+/**
+ * Percentages of a gradient or pattern in user space refer to a viewport that
+ * unlinked artwork leaves, so this gives the copied paint the same lengths.
+ * Firefox takes the viewport of the painted shape. Other browsers take the one
+ * around the paint, which only changes for the content of a nested `<svg>`.
+ * @param {Element} symbol The unlinked `<symbol>` or `<svg>`
+ * @param {Element} copy The group with the copied content and paint, not in the drawing yet
+ * @param {{width: Float, height: Float}} viewport The viewport of the instance
+ * @returns {void}
+ */
+const resolvePaintPercentages = (symbol, copy, { width, height }) => {
+  const container = { getWidth: () => width, getHeight: () => height }
+  const getById = id => id ? svgCanvas.getSvgContent().getElementById(id) : null
+  const painted = [...copy.querySelectorAll('[fill], [stroke]')].filter(elem => !elem.closest('svg'))
+  const isUsed = id => painted.some(elem =>
+    ['fill', 'stroke'].some(name => svgCanvas.getUrlFromAttr(elem.getAttribute(name)) === `#${id}`))
+  for (const paint of copy.querySelectorAll(Object.keys(paintLengths).join())) {
+    const original = getById(paint.id)
+    // A nested viewport in the copy stays around its paint
+    if (!original || paint.closest('svg')) continue
+    if (isGecko() ? !isUsed(paint.id) : original.closest('svg') !== symbol) continue
+
+    const chain = []
+    for (let source = original; source && !chain.includes(source); source = getById(getHref(source)?.slice(1))) chain.push(source)
+    const getOwner = name => chain.find(elem => elem.hasAttribute(name))
+    const units = paint.localName === 'pattern' ? 'patternUnits' : 'gradientUnits'
+    if (getOwner(units)?.getAttribute(units) !== 'userSpaceOnUse') continue
+
+    for (const [name, defaultValue] of Object.entries(paintLengths[paint.localName])) {
+      const owner = getOwner(name)
+      const value = owner ? owner.getAttribute(name) : defaultValue
+      if (!value?.includes('%')) continue
+      const length = isGecko() ? convertToNum(name.replace('f', 'c'), value, container) : (owner ?? original)[name]?.baseVal.value
+      if (length !== undefined) paint.setAttribute(name, length)
+    }
+  }
+}
+
 /**
  * Converts a linked `<use>` element to a group.
  * @function module:selected-elem.SvgCanvas#convertToGroup
@@ -1535,7 +1581,10 @@ const convertToGroup = (elem, batchCmd) => {
       const value = !paint.has(name) && styleOf(name)
       if (value) g.setAttribute(name, value)
     }
-    if (isContainer) resolvePercentages(g, viewport)
+    if (isContainer) {
+      resolvePercentages(g, viewport)
+      resolvePaintPercentages(elem, g, viewport)
+    }
     const opacity = styled.reduce((product, source) => product * getOpacityValue(source), 1)
     if (opacity !== 1) g.setAttribute('opacity', opacity)
     const filter = styleOf('filter')
