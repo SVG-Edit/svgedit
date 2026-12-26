@@ -31,6 +31,7 @@ import { isGecko, isChrome, isWebkit } from '../common/browser.js'
 import * as pathModule from './path.js'
 import { NS } from './namespaces.js'
 import * as draw from './draw.js'
+import { syncFormControlState } from './sanitize.js'
 import { getClosest } from '../common/util.js'
 
 const {
@@ -97,6 +98,9 @@ const copyForSave = canvas => {
  * @returns {string} The SVG image for output
  */
 const createSvgCanvasToString = canvas => () => {
+  // Live form-control edits exist only as properties; write them into the
+  // attributes before any copy for saving is made from them.
+  syncFormControlState(canvas.getSvgContent())
   const ownsTools = canvas === svgCanvas
   const content = ownsTools ? canvas.getSvgContent() : copyForSave(canvas)
   while (removeUnusedDefElems(canvas, content) > 0) {} // eslint-disable-line no-empty
@@ -310,7 +314,8 @@ const createSvgToString = canvas => (elem, indent) => {
             attrVal = canvas.pathActions.convertPath(elem, true, elemDigits)
           }
           // Coordinate rounding can make a shape transparent or collapse adjacent gradient stops.
-          const preserveValue = isDataAttr || opacityAttributes.has(attr.localName) ||
+          const preserveValue = isDataAttr || elem.namespaceURI === NS.HTML ||
+            opacityAttributes.has(attr.localName) ||
             (elem.localName === 'stop' && attr.localName === 'offset')
           if (!preserveValue && !isNaN(attrVal) && !isNaN(parseFloat(attrVal))) {
             attrVal = shortFloat(attrVal, elemDigits)

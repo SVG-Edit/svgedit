@@ -158,11 +158,13 @@ const svgWhiteList_ = {
   blockquote: [],
   // Form elements keep only the attributes they need to be shown and filled
   // in. There is no form element, and no action, formaction or src, so a
-  // drawing cannot submit anything or load a resource through them.
-  input: ['checked', 'disabled', 'name', 'placeholder', 'type', 'value'],
-  button: ['disabled', 'type'],
-  textarea: ['cols', 'disabled', 'name', 'placeholder', 'rows'],
-  select: ['disabled', 'name'],
+  // drawing cannot submit anything or load a resource through them. The
+  // form attribute is kept only so sanitizeNode can point it at no form:
+  // a drawing embedded in a host page form must not join that form.
+  input: ['checked', 'disabled', 'form', 'name', 'placeholder', 'type', 'value'],
+  button: ['disabled', 'form', 'type'],
+  textarea: ['cols', 'disabled', 'form', 'name', 'placeholder', 'rows'],
+  select: ['disabled', 'form', 'multiple', 'name'],
   option: ['selected', 'value'],
   label: ['for']
 }
@@ -312,6 +314,35 @@ const transformMatcher = root => {
 */
 export const sanitizeSvg = (node) => {
   sanitizeNode(node, { root: node })
+}
+
+/**
+ * Writes the live state of retained form controls back into the attributes
+ * and text that serialization reads, so edits made after opening a drawing
+ * survive saving and reopening it.
+ * @function module:sanitize.syncFormControlState
+ * @param {Element} root - The drawing element to check, controls included
+ * @returns {void}
+ */
+export const syncFormControlState = (root) => {
+  const controls = root.querySelectorAll?.('input, textarea, option') ?? []
+  for (const control of controls) {
+    if (control.namespaceURI !== NS.HTML) continue
+    if (control.localName === 'textarea') {
+      control.textContent = control.value
+    } else if (control.localName === 'option') {
+      // Empty boolean attributes are dropped by the serializer
+      if (control.selected) control.setAttribute('selected', 'selected')
+      else control.removeAttribute('selected')
+    } else {
+      // A file input value is a fake path, never the chosen file
+      if (control.type !== 'file') control.setAttribute('value', control.value)
+      if (control.type === 'checkbox' || control.type === 'radio') {
+        if (control.checked) control.setAttribute('checked', 'checked')
+        else control.removeAttribute('checked')
+      }
+    }
+  }
 }
 
 const sanitizeNode = (node, context) => {
@@ -472,9 +503,23 @@ const sanitizeNode = (node, context) => {
 
     // A file or image input acts on whoever opens the drawing, so it keeps
     // the element but loses the type that makes it active.
-    if (elementName === 'input' && ['file', 'image'].includes((node.getAttribute('type') || '').toLowerCase())) {
+    const controlType = (node.getAttribute('type') || '').toLowerCase()
+    if (elementName === 'input' && ['file', 'image'].includes(controlType)) {
       warn(`attribute type in element ${node.nodeName} is removed: ${node.outerHTML}`, null, 'sanitize')
       node.removeAttribute('type')
+    }
+    // Submit and reset controls would act on a form around the drawing in
+    // the host page, and a button without a type submits by default. They
+    // keep their look and label as plain buttons. Pointing form at an id
+    // no form has also keeps every retained control out of a host form, so
+    // Enter in a text field cannot submit it and named controls add no
+    // fields to it.
+    if (['input', 'button', 'textarea', 'select'].includes(elementName)) {
+      node.setAttribute('form', 'svgedit-no-form')
+      if ((elementName === 'input' && ['submit', 'reset'].includes(controlType)) ||
+        (elementName === 'button' && controlType !== 'button')) {
+        node.setAttribute('type', 'button')
+      }
     }
 
     // recurse to children

@@ -491,6 +491,10 @@ describe('sanitize', function () {
       '<input type="file"/>' +
       '<input type="image" src="https://example.com/button.png"/>' +
       '<button type="submit" formaction="https://example.com/">Go</button>' +
+      '<button>Implicit submit</button>' +
+      '<input type="submit" value="Send"/>' +
+      '<input type="reset" value="Clear"/>' +
+      '<button type="reset">Reset</button>' +
       '<form action="https://example.com/"><input type="text" value="inside"/></form>'
     )
 
@@ -499,7 +503,7 @@ describe('sanitize', function () {
     const div = foreignObject.firstElementChild
     assert.equal(div.querySelector('b').hasAttribute('onclick'), false)
     const inputs = div.querySelectorAll('input')
-    assert.equal(inputs.length, 4)
+    assert.equal(inputs.length, 6)
     assert.equal(inputs[0].hasAttribute('onclick'), false)
     assert.equal(inputs[0].hasAttribute('formaction'), false)
     // File and image inputs act on the reader, so they lose their type
@@ -507,7 +511,61 @@ describe('sanitize', function () {
     assert.equal(inputs[2].hasAttribute('type'), false)
     assert.equal(inputs[2].hasAttribute('src'), false)
     assert.equal(div.querySelector('button').hasAttribute('formaction'), false)
+    // Submit/reset controls must not act on a host form around the drawing
+    assert.deepEqual([...div.querySelectorAll('button')].map(b => b.getAttribute('type')),
+      ['button', 'button', 'button'])
+    assert.deepEqual([inputs[3].getAttribute('type'), inputs[4].getAttribute('type')],
+      ['button', 'button'])
     assert.equal(div.querySelector('form'), null)
-    assert.equal(inputs[3].getAttribute('value'), 'inside')
+    assert.equal(inputs[5].getAttribute('value'), 'inside')
+  })
+  it('sanitizeSvg() keeps drawing controls out of a host form', function () {
+    const host = document.createElement('form')
+    host.id = 'host-form'
+    container.append(host)
+    host.append(svg)
+    const foreignObject = parseForeignObject(
+      '<input name="name" type="text" value="Ada" form="host-form"/>' +
+      '<textarea name="notes">hello</textarea>' +
+      '<select name="choice" multiple="multiple"><option value="a" selected="selected">A</option>' +
+      '<option value="b" selected="selected">B</option></select>' +
+      '<button type="submit">Go</button>'
+    )
+
+    sanitize.sanitizeSvg(foreignObject)
+
+    const div = foreignObject.firstElementChild
+    for (const control of div.querySelectorAll('input, textarea, select, button')) {
+      assert.equal(control.form, null, `${control.localName} must not belong to the host form`)
+    }
+    const select = div.querySelector('select')
+    assert.equal(select.hasAttribute('multiple'), true)
+    assert.deepEqual([...select.selectedOptions].map(o => o.value), ['a', 'b'])
+  })
+
+  it('syncFormControlState() writes live edits into attributes and text', function () {
+    const foreignObject = parseForeignObject(
+      '<input name="name" type="text" value="Ada"/>' +
+      '<input name="agree" type="checkbox" checked="checked"/>' +
+      '<textarea name="notes">hello</textarea>' +
+      '<select name="choice" multiple="multiple"><option value="a" selected="selected">A</option>' +
+      '<option value="b">B</option></select>'
+    )
+    sanitize.sanitizeSvg(foreignObject)
+    const div = foreignObject.firstElementChild
+    const [name, agree] = div.querySelectorAll('input')
+    name.value = 'Grace'
+    agree.checked = false
+    div.querySelector('textarea').value = 'edited'
+    const options = div.querySelectorAll('option')
+    options[0].selected = false
+    options[1].selected = true
+
+    sanitize.syncFormControlState(foreignObject)
+
+    assert.equal(name.getAttribute('value'), 'Grace')
+    assert.equal(agree.hasAttribute('checked'), false)
+    assert.equal(div.querySelector('textarea').textContent, 'edited')
+    assert.deepEqual([...options].map(o => o.hasAttribute('selected')), [false, true])
   })
 })
