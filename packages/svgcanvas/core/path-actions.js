@@ -1059,6 +1059,15 @@ class PathActions {
       return
     }
 
+    // The "Z" of a shape that was made in the editor can draw the last line itself
+    const first = list.getItem(start)
+    const last = list.getItem(end - 1)
+    if (last.x !== first.x || last.y !== first.y) {
+      list.insertItemBefore(elem.createSVGPathSegLinetoAbs(first.x, first.y), end)
+      end++
+      path.init()
+    }
+
     // Remove the "Z" and the segment that goes to the selected node:
     // M 1,1 L 2,2 L 3,3 L 1,1 z // open at 2,2
     // M 2,2 L 3,3 L 1,1

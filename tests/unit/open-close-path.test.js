@@ -73,6 +73,24 @@ describe('open and close sub-paths', function () {
   })
 
   it.each([
+    [1, 'M 10 0 L 20 10 L 0 0'],
+    [2, 'M 20 10 L 0 0 L 10 0']
+  ])('opens a polygon that was converted to a path at node %i', function (node, opened) {
+    svgCanvas.convertToPath(svgCanvas.addSVGElementsFromJson({
+      element: 'polygon',
+      attr: { id: 'polygon', points: '0,0 10,0 20,10' }
+    }))
+    const path = svgCanvas.getSvgContent().querySelector('path')
+    const d = path.getAttribute('d')
+    svgCanvas.pathActions.toEditMode(path)
+    svgCanvas.getPathObj().selectPt(node)
+    svgCanvas.pathActions.opencloseSubPath()
+    expect(path.getAttribute('d')).toBe(opened)
+    svgCanvas.undoMgr.undo()
+    expect(path.getAttribute('d')).toBe(d)
+  })
+
+  it.each([
     ['opening', closed, 2],
     ['closing', 'M 0 0 L 10 0 L 20 10', 1]
   ])('undoes and redoes %s a path', function (_, d, node) {
