@@ -43,8 +43,9 @@ describe('sanitize', function () {
 
     assert.equal(rect.getAttribute('stroke'), 'blue')
     assert.equal(rect.getAttribute('stroke-width'), '40')
-    assert.equal(rect.hasAttribute('style'), false)
-    assert.equal(rect.hasAttribute('vector-effect'), false)
+    assert.equal(rect.style.getPropertyValue('vector-effect'), 'non-scaling-stroke')
+    assert.equal(rect.style.getPropertyValue('stroke'), '')
+    assert.equal(rect.style.getPropertyValue('stroke-width'), '')
   })
 
   it.each([
@@ -56,7 +57,11 @@ describe('sanitize', function () {
     ['ignores empty values', 'fill:blue;fill:', { fill: 'blue' }],
     ['ignores an unclosed comment', 'fill:blue;/* stroke:green', { fill: 'blue', stroke: null }],
     ['keeps comment markers inside quotes', 'font-family:"a/*b*/c"', { 'font-family': '"a/*b*/c"' }],
-    ['keeps separators inside quotes', 'font-family:"a;b:c",serif;fill:blue', { 'font-family': '"a;b:c",serif', fill: 'blue' }]
+    ['keeps separators inside quotes', 'font-family:"a;b:c",serif;fill:blue', { 'font-family': '"a;b:c",serif', fill: 'blue' }],
+    ['splits a font shorthand', 'font:bold 40px serif', { font: null, 'font-family': 'serif', 'font-size': '40px', 'font-style': 'normal', 'font-weight': 'bold' }],
+    ['lets a later declaration win over a font shorthand', 'font:40px serif;font-weight:bold', { 'font-size': '40px', 'font-weight': 'bold' }],
+    ['lets a font shorthand win over an earlier declaration', 'font-weight:bold;font:40px serif', { 'font-size': '40px', 'font-weight': 'normal' }],
+    ['ignores a font shorthand that is not valid', 'font-size:20px;font:bold', { 'font-size': '20px', 'font-weight': null }]
   ])('sanitizeSvg() %s when converting style', function (_, style, expected) {
     const text = createSvgElement('text')
     text.setAttribute('style', style)
@@ -386,7 +391,10 @@ describe('sanitize', function () {
       circle: { 'marker-start': 'url(#dot)', pathLength: '100' },
       ellipse: { 'marker-mid': 'url(#dot)', pathLength: '100' },
       line: { pathLength: '100' },
-      mask: { 'mask-type': 'alpha' },
+      clipPath: { 'clip-path': 'url(#clip)', 'clip-rule': 'evenodd' },
+      marker: { fill: 'red', overflow: 'visible', stroke: 'none' },
+      mask: { fill: 'white', 'mask-type': 'alpha', stroke: 'black' },
+      pattern: { fill: 'red', stroke: 'blue', 'stroke-width': '3' },
       path: { pathLength: '100' },
       polygon: { pathLength: '100' },
       polyline: { pathLength: '100' },

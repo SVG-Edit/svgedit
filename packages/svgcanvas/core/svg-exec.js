@@ -15,6 +15,7 @@ import {
   setHref,
   getHref,
   getLocalHrefId,
+  getElement,
   preventClickDefault,
   toXml,
   walkTree,
@@ -616,28 +617,13 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
       canvas.call('unsetnonce')
     }
 
-    // change image href vals if possible
+    // Only linked images need encoding. Re-encoding a data URL would embed
+    // the previous image again in the svgedit_url metadata on each save.
     const elements = content.querySelectorAll('image')
     Array.prototype.forEach.call(elements, image => {
       preventClickDefault(image)
       const val = canvas.getHref(image)
-      if (val) {
-        if (val.startsWith('data:')) {
-          // Check if an SVG-edit data URI
-          const m = val.match(/svgedit_url=(.*?);/)
-          // const m = val.match(/svgedit_url=(?<url>.*?);/);
-          if (m) {
-            const url = decodeURIComponent(m[1])
-            // const url = decodeURIComponent(m.groups.url);
-            const iimg = new Image()
-            iimg.addEventListener('load', () => {
-              // Set the href attribute to the data URL
-              setHref(image, val)
-            })
-            iimg.src = url
-          }
-        }
-        // Add to encodableImages if it loads
+      if (val && !/^data:/i.test(val.trim())) {
         canvas.embedImage(val)
       }
     })
@@ -1116,6 +1102,33 @@ const convertImagesToBase64 = async svgElement => {
   await Promise.all(promises)
 }
 
+const renderExportImage = async (svg, source, render) => {
+  const hasHtml = svg.querySelector('foreignObject')
+  const url = URL.createObjectURL(new Blob([source], { type: 'image/svg+xml;charset=utf-8' }))
+  const image = new Image()
+  try {
+    image.src = url
+    await image.decode()
+    if (hasHtml) {
+      // Firefox can export directly from a blob, including on hosts that disallow
+      // data URLs. Chromium decodes the blob but cannot read its pixels back.
+      // Check before drawing to the export canvas, which must remain readable.
+      const probe = document.createElement('canvas')
+      probe.width = probe.height = 1
+      const ctx = probe.getContext('2d')
+      ctx.drawImage(image, 0, 0, 1, 1)
+      ctx.getImageData(0, 0, 1, 1)
+    }
+  } catch (err) {
+    if (!hasHtml || !['SecurityError', 'EncodingError'].includes(err.name)) throw err
+    image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(source)
+    await image.decode()
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+  render(image)
+}
+
 /**
  * Generates a raster image (PNG, JPEG, etc.) from the SVG content.
  * @param {string} [imgType='PNG'] - The image type to generate.
@@ -1139,11 +1152,6 @@ const rasterExport = (
     convertImagesToBase64(svgClone)
       .then(() => {
         const svgData = new XMLSerializer().serializeToString(svgClone)
-        const svgBlob = new Blob([svgData], {
-          type: 'image/svg+xml;charset=utf-8'
-        })
-        const url = URL.createObjectURL(svgBlob)
-
         const canvas = document.createElement('canvas')
         const ctx = canvas.getContext('2d')
         if (!ctx) {
@@ -1157,8 +1165,7 @@ const rasterExport = (
         canvas.width = width
         canvas.height = height
 
-        const img = new Image()
-        img.onload = () => {
+        return renderExportImage(svgClone, svgData, img => {
           // These formats have no transparency, so empty areas would turn black.
           // Icons can have it, so an ICO request is left alone.
           if (['JPEG', 'BMP'].includes(imgType.toUpperCase())) {
@@ -1166,10 +1173,8 @@ const rasterExport = (
             ctx.fillRect(0, 0, canvas.width, canvas.height)
           }
           ctx.drawImage(img, 0, 0, width, height)
-          URL.revokeObjectURL(url)
 
           const datauri = canvas.toDataURL(mimeType, quality)
-          let blobUrl
 
           const onExportComplete = blobUrl => {
             const exportObj = {
@@ -1191,20 +1196,16 @@ const rasterExport = (
 
           canvas.toBlob(
             blob => {
-              blobUrl = URL.createObjectURL(blob)
-              onExportComplete(blobUrl)
+              if (!blob) {
+                reject(new Error('Failed to encode the exported image'))
+                return
+              }
+              onExportComplete(URL.createObjectURL(blob))
             },
             mimeType,
             quality
           )
-        }
-
-        img.onerror = err => {
-          console.error('Failed to load SVG into image element:', err)
-          reject(err)
-        }
-
-        img.src = url
+        })
       })
       .catch(reject)
   })
@@ -1229,20 +1230,13 @@ const exportPDF = (
     convertImagesToBase64(svgElement)
       .then(() => {
         const svgData = new XMLSerializer().serializeToString(svgElement)
-        const svgBlob = new Blob([svgData], {
-          type: 'image/svg+xml;charset=utf-8'
-        })
-        const url = URL.createObjectURL(svgBlob)
-
         const canvas = document.createElement('canvas')
         const ctx = canvas.getContext('2d')
         canvas.width = res.w
         canvas.height = res.h
 
-        const img = new Image()
-        img.onload = () => {
+        return renderExportImage(svgElement, svgData, img => {
           ctx.drawImage(img, 0, 0, res.w, res.h)
-          URL.revokeObjectURL(url)
 
           const imgData = canvas.toDataURL('image/png')
           const doc = new JsPDF({ orientation, unit, format: [res.w, res.h] })
@@ -1261,14 +1255,7 @@ const exportPDF = (
 
           svgCanvas.call('exportedPDF', obj)
           resolve(obj)
-        }
-
-        img.onerror = err => {
-          error('Failed to load SVG into image element', err, 'svg-exec')
-          reject(err)
-        }
-
-        img.src = url
+        })
       })
       .catch(reject)
   })
@@ -1313,7 +1300,9 @@ const createUniquifyElems = canvas => g => {
   // Problem #1: if svg_1 gets renamed, we do not update the polyline's se:connector attribute
   // Problem #2: if the polyline svg_7 gets renamed, we do not update the marker id nor the polyline's marker-end attribute
   const refElems = [
+    'a',
     'filter',
+    'image',
     'linearGradient',
     'pattern',
     'radialGradient',
@@ -1321,6 +1310,20 @@ const createUniquifyElems = canvas => g => {
     'textPath',
     'use'
   ]
+
+  const importHrefId = href => {
+    const local = getLocalHrefId(href)
+    if (local !== null) return local
+    // Browsers differ on non-ASCII escapes. Prefer an exact ID when both
+    // spellings exist, otherwise try the UTF-8 target before renaming it.
+    const raw = href.slice(1)
+    if (!/%[89a-f][0-9a-f]/i.test(raw) || getElement(raw, g)) return raw
+    try {
+      return decodeURIComponent(raw)
+    } catch {
+      return raw
+    }
+  }
 
   walkTree(g, n => {
     // if it's an element node
@@ -1358,11 +1361,9 @@ const createUniquifyElems = canvas => g => {
         if (attr) ariaRefs.push(attr)
       }
 
-      // check xlink:href now
       const href = canvas.getHref(n)
-      // TODO: what if an <image> or <a> element refers to an element internally?
-      if (href && refElems.includes(n.nodeName)) {
-        const refid = href.substr(1)
+      if (href?.startsWith('#') && refElems.includes(n.nodeName)) {
+        const refid = importHrefId(href)
         if (refid) {
           if (!(refid in ids)) {
             // add this id to our map
@@ -1500,9 +1501,14 @@ const removeUnusedDefElems = (canvas, svgContent) => {
     }
   }
 
-  // Drawing programs often refer to gradients from a style sheet instead
-  for (const { textContent } of svgContent.querySelectorAll('style')) {
-    for (const [, id] of textContent.matchAll(/url\(\s*["']?#([^"')]+)/gi)) {
+  // Drawing programs often refer to gradients from a style sheet instead, and
+  // the style attribute of an element that has one may have to override it
+  const styles = [
+    ...[...svgContent.querySelectorAll('style')].map(({ textContent }) => textContent),
+    ...allEls.map(el => el.getAttribute('style') ?? '')
+  ]
+  for (const style of styles) {
+    for (const [, id] of style.matchAll(/url\(\s*["']?#([^"')]+)/gi)) {
       defelemUses.push(id.trim())
     }
   }
