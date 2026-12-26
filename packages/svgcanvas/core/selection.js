@@ -60,7 +60,7 @@ export const init = (canvas) => {
   svgCanvas.getMouseTarget = getMouseTargetMethod
   canvas.clearSelection = clearSelectionMethod.bind(null, canvas)
   canvas.addToSelection = addToSelectionMethod.bind(null, canvas)
-  svgCanvas.getIntersectionList = getIntersectionListMethod
+  canvas.getIntersectionList = getIntersectionListMethod.bind(null, canvas)
   canvas.runExtensions = createRunExtensions(canvas)
   canvas.groupSvgElem = createGroupSvgElem(canvas)
   canvas.prepareSvg = createPrepareSvg(canvas)
@@ -331,10 +331,11 @@ const createRunExtensions = canvas => (
  * Note that 0-opacity, off-screen etc elements are still considered "visible"
  * for this function.
  * @function module:svgcanvas.SvgCanvas#getVisibleElementsAndBBoxes
+ * @param {module:svgcanvas.SvgCanvas} svgCanvas
  * @param {Element} parent - The parent DOM element to search within
  * @returns {ElementAndBBox[]} An array with objects that include:
  */
-const getVisibleElementsAndBBoxes = (parent) => {
+const getVisibleElementsAndBBoxes = (svgCanvas, parent) => {
   if (!parent) {
     const svgContent = svgCanvas.getSvgContent()
     parent = svgContent.children // Prevent layers from being included
@@ -343,7 +344,7 @@ const getVisibleElementsAndBBoxes = (parent) => {
   const elements = parent.children
   Array.from(elements).forEach((elem) => {
     if (elem.getBBox) {
-      contentElems.push({ elem, bbox: getStrokedBBoxDefaultVisible([elem]) })
+      contentElems.push({ elem, bbox: getStrokedBBoxDefaultVisible([elem], svgCanvas) })
     }
   })
   return contentElems.reverse()
@@ -358,12 +359,13 @@ const getVisibleElementsAndBBoxes = (parent) => {
  * Reference:
  * Firefox does not implement `getIntersectionList()`, see {@link https://bugzilla.mozilla.org/show_bug.cgi?id=501421}.
  * @function module:svgcanvas.SvgCanvas#getIntersectionList
+ * @param {module:svgcanvas.SvgCanvas} svgCanvas
  * @param {SVGRect} rect
  * @returns {Element[]|NodeList} Bbox elements
  */
-const getIntersectionListMethod = (rect) => {
+const getIntersectionListMethod = (svgCanvas, rect) => {
   const zoom = svgCanvas.getZoom()
-  if (!svgCanvas.getRubberBox()) {
+  if (!rect && !svgCanvas.getRubberBox()) {
     return null
   }
 
@@ -394,9 +396,9 @@ const getIntersectionListMethod = (rect) => {
 
   // Stacking commands pass a box in the parent's coordinates. Only cache
   // boxes for a drag, where the rubber band is in drawing coordinates.
-  let boxes = rect ? getVisibleElementsAndBBoxes(parent) : svgCanvas.getCurBBoxes()
+  let boxes = rect ? getVisibleElementsAndBBoxes(svgCanvas, parent) : svgCanvas.getCurBBoxes()
   if (!rect && !boxes.length) {
-    boxes = getVisibleElementsAndBBoxes(parent)
+    boxes = getVisibleElementsAndBBoxes(svgCanvas, parent)
     const groupCTM = svgCanvas.getCurrentGroup()?.getScreenCTM()
     const matrix = groupCTM && svgCanvas.getrootSctm().multiply(groupCTM)
     if (matrix && !isIdentity(matrix)) {

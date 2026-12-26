@@ -52,12 +52,12 @@ let svgCanvas = null
 export const init = canvas => {
   svgCanvas = canvas
   canvas.copySelectedElements = () => copySelectedElements(canvas)
-  svgCanvas.groupSelectedElements = groupSelectedElements // Wraps all the selected elements in a group (`g`) element.
+  canvas.groupSelectedElements = groupSelectedElements.bind(null, canvas) // Wraps all the selected elements in a group (`g`) element.
   svgCanvas.pushGroupProperties = pushGroupProperty // Pushes all appropriate parent group properties down to its children
   svgCanvas.ungroupSelectedElement = ungroupSelectedElement // Unwraps all the elements in a selected group (`g`) element
-  svgCanvas.moveToTopSelectedElement = moveToTopSelectedElem // Repositions the selected element to the bottom in the DOM to appear on top
-  svgCanvas.moveToBottomSelectedElement = moveToBottomSelectedElem // Repositions the selected element to the top in the DOM to appear under other elements
-  svgCanvas.moveUpDownSelected = moveUpDownSelected // Moves the select element up or down the stack, based on the visibly
+  canvas.moveToTopSelectedElement = moveToTopSelectedElem.bind(null, canvas) // Repositions the selected element to the bottom in the DOM to appear on top
+  canvas.moveToBottomSelectedElement = moveToBottomSelectedElem.bind(null, canvas) // Repositions the selected element to the top in the DOM to appear under other elements
+  canvas.moveUpDownSelected = moveUpDownSelected.bind(null, canvas) // Moves the select element up or down the stack, based on the visibly
   canvas.moveSelectedElements = moveOnCanvas.bind(null, canvas) // Moves selected elements on the X/Y axis.
   canvas.moveSelectedElementsInDocument = (dx, dy, undoable = true) => moveInDocument(canvas, dx, dy, undoable)
   canvas.cloneSelectedElements = cloneSelectedElements.bind(null, canvas) // Create deep DOM copies (clones) of all selected elements and move them slightly
@@ -74,10 +74,11 @@ export const init = canvas => {
  * Repositions the selected element to the bottom in the DOM to appear on top of
  * other elements.
  * @function module:selected-elem.SvgCanvas#moveToTopSelectedElem
+ * @param {module:svgcanvas.SvgCanvas} svgCanvas
  * @fires module:selected-elem.SvgCanvas#event:changed
  * @returns {void}
  */
-const moveToTopSelectedElem = () => {
+const moveToTopSelectedElem = svgCanvas => {
   const [selected] = svgCanvas.getSelectedElements()
   if (selected) {
     const t = selected
@@ -99,10 +100,11 @@ const moveToTopSelectedElem = () => {
  * Repositions the selected element to the top in the DOM to appear under
  * other elements.
  * @function module:selected-elem.SvgCanvas#moveToBottomSelectedElement
+ * @param {module:svgcanvas.SvgCanvas} svgCanvas
  * @fires module:selected-elem.SvgCanvas#event:changed
  * @returns {void}
  */
-const moveToBottomSelectedElem = () => {
+const moveToBottomSelectedElem = svgCanvas => {
   const [selected] = svgCanvas.getSelectedElements()
   if (selected) {
     let t = selected
@@ -136,11 +138,12 @@ const moveToBottomSelectedElem = () => {
  * Moves the select element up or down the stack, based on the visibly
  * intersecting elements.
  * @function module:selected-elem.SvgCanvas#moveUpDownSelected
+ * @param {module:svgcanvas.SvgCanvas} svgCanvas
  * @param {"Up"|"Down"} dir - String that's either 'Up' or 'Down'
  * @fires module:selected-elem.SvgCanvas#event:changed
  * @returns {void}
  */
-const moveUpDownSelected = dir => {
+const moveUpDownSelected = (svgCanvas, dir) => {
   const selectedElements = svgCanvas.getSelectedElements()
   const selected = selectedElements[0]
   if (!selected) {
@@ -152,7 +155,7 @@ const moveUpDownSelected = dir => {
   let foundCur
   // jQuery sorts this list
   const list = svgCanvas.getIntersectionList(
-    getStrokedBBoxDefaultVisible([selected])
+    getStrokedBBoxDefaultVisible([selected], svgCanvas)
   )
   if (dir === 'Down') {
     list.reverse()
@@ -904,11 +907,12 @@ const copySelectedElements = (svgCanvas) => {
 /**
  * Wraps all the selected elements in a group (`g`) element.
  * @function module:selected-elem.SvgCanvas#groupSelectedElements
+ * @param {module:svgcanvas.SvgCanvas} svgCanvas
  * @param {"a"|"g"} [type="g"] - type of element to group into, defaults to `<g>`
  * @param {string} [urlArg]
  * @returns {void}
  */
-const groupSelectedElements = (type, urlArg) => {
+const groupSelectedElements = (svgCanvas, type, urlArg) => {
   const selectedElements = svgCanvas.getSelectedElements()
   if (!type) {
     type = 'g'

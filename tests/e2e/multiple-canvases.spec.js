@@ -491,3 +491,64 @@ test('flip, resize and path editing follow the drawing even with identical IDs',
   })
   expect(state).toEqual([['50', '15'], true, true, true, true, true, 0])
 })
+
+for (const type of ['g', 'a']) {
+  test(`grouping into <${type}> uses the requested canvas and its history`, async ({ page }) => {
+    const result = await page.evaluate(type => {
+      const a = window.makeCanvas('a', [160, 100])
+      const b = window.makeCanvas('b', [160, 100])
+      const shape = (canvas, id) => canvas.addSVGElementsFromJson({
+        element: 'rect', attr: { id, width: 20, height: 10 }
+      })
+      const first = shape(a, 'same')
+      const second = shape(a, 'second')
+      const other = shape(b, 'same')
+      const layer = first.parentNode
+      a.selectOnly([first, second], true)
+      b.selectOnly([other], true)
+      const before = b.getSvgRoot().outerHTML
+      a.groupSelectedElements(type, 'https://example.org/')
+      const group = a.getSelectedElements()[0]
+      const read = () => [first.parentNode === group && second.parentNode === group && group.parentNode === layer,
+        b.getSvgRoot().outerHTML === before, b.getSelectedElements()[0] === other,
+        a.undoMgr.getUndoStackSize(), b.undoMgr.getUndoStackSize()]
+      const grouped = read()
+      a.undoMgr.undo()
+      const undone = [first.parentNode === layer, second.parentNode === layer, ...read()]
+      a.undoMgr.redo()
+      return [group.localName, grouped, undone, read()]
+    }, type)
+    const grouped = [true, true, true, 1, 0]
+    expect(result).toEqual([type, grouped, [true, true, false, true, true, 0, 0], grouped])
+  })
+}
+
+test('stacking overlapping shapes stays in the requested drawing', async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const a = window.makeCanvas('a', [160, 100])
+    const b = window.makeCanvas('b', [160, 100])
+    const setup = canvas => {
+      const shapes = ['first', 'middle', 'last'].map(id => canvas.addSVGElementsFromJson({
+        element: 'rect', attr: { id, width: 20, height: 10 }
+      }))
+      canvas.selectOnly([shapes[1]], true)
+    }
+    setup(a)
+    setup(b)
+    const before = b.getSvgRoot().outerHTML
+    const order = () => [...a.getSvgContent().querySelectorAll('rect')].map(el => el.id)
+    a.moveUpDownSelected('Up')
+    const raised = order()
+    a.moveToBottomSelectedElement()
+    const bottom = order()
+    a.moveToTopSelectedElement()
+    const top = order()
+    a.moveUpDownSelected('Down')
+    const lowered = order()
+    const history = [a.undoMgr.getUndoStackSize(), b.undoMgr.getUndoStackSize()]
+    a.undoMgr.undo()
+    return [raised, bottom, top, lowered, history, order(), b.getSvgRoot().outerHTML === before]
+  })
+  const top = ['first', 'last', 'middle']
+  expect(result).toEqual([top, ['middle', 'first', 'last'], top, ['first', 'middle', 'last'], [4, 0], top, true])
+})
