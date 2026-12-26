@@ -184,4 +184,14 @@ test.describe('move a shape with a pattern', () => {
     expect(transform).toBe('rotate(30)')
     await expect(page.locator('#shape')).toHaveAttribute('fill', /^url/)
   })
+
+  test('keeps a pattern that another shape refers to with an escape', async ({ page }) => {
+    await open(page, `<style>#other { fill: url(#\\74 urned) }</style>
+      <rect id="other" x="200" y="60" width="100" height="70"/>
+      <rect id="shape" x="60" y="60" width="100" height="70" fill="url(#turned)"/>`)
+    const count = await patterns(page)
+    await move(page, 7, 11)
+    expect(await patterns(page)).toBe(count + 1)
+    await expect(page.locator('#turned')).toHaveAttribute('patternTransform', 'rotate(30)')
+  })
 })

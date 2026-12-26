@@ -171,7 +171,8 @@ const isSameMatrix = (m, n) => ['a', 'b', 'c', 'd', 'e', 'f'].every(key => isNea
 const isOnlyUser = (svgCanvas, elem, { id }) => {
   // A style sheet can refer to other IDs with escapes, so do not rely on those
   if (!/^[a-z_][\w-]*$/i.test(id)) return false
-  const isReference = value => value.split(`#${id}`).slice(1).some(rest => !/^[\w-]/.test(rest))
+  // An escape can also hide a reference to this one
+  const isReference = value => value.includes('\\') || value.split(`#${id}`).slice(1).some(rest => !/^[\w-]/.test(rest))
   const root = svgCanvas.getSvgContent()
   return ![root, ...root.querySelectorAll('*')].some(other =>
     other !== elem && (
