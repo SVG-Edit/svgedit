@@ -107,7 +107,7 @@ export class SeSelect extends HTMLElement {
 
   /**
    * Replace the dropdown options with literal labels and values.
-   * @param {{label: string, value: string}[]} options
+   * @param {Array<{label: string, value: string}>} options
    * @returns {void}
    */
   setOptions (options) {
