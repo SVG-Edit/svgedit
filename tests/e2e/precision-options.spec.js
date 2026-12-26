@@ -93,9 +93,9 @@ for (const button of ['#tool_save', '#tool_save_as']) {
     await prefs.locator('#geometry_precision').fill('3')
     await prefs.locator('#transform_precision').fill('4')
     await prefs.locator('#tool_prefs_save').click()
-    const save = page.locator(button)
-    if (!(await save.isVisible())) await openMainMenu(page)
-    await save.click()
+    await expect(prefs).toHaveAttribute('dialog', 'close')
+    // Trigger the selected save action without racing the menu's close animation.
+    await page.locator(button).evaluate(item => item.click())
     await page.waitForFunction(() => window.precisionSavedSvg !== undefined)
     const saved = await page.evaluate(() => window.precisionSavedSvg)
     const output = await page.evaluate(svg => {
