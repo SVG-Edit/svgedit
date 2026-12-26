@@ -172,6 +172,23 @@ describe('paste-elem', () => {
     expect(svgCanvas.undoMgr.getUndoStackSize()).toBe(undoSize)
   })
 
+  it('remaps every marker in a pasted group to its own copy', async () => {
+    const group = svgCanvas.addSVGElementsFromJson({ element: 'g', attr: { id: 'arrows' } })
+    group.innerHTML = `<defs><marker id="tip"><path d="M0 0L5 5L0 10Z"/></marker></defs>
+      <path d="M10 10L50 50" style="marker-start:url(#tip);marker-end:url(#tip)"/>`
+    svgCanvas.selectOnly([group], true)
+    svgCanvas.copySelectedElements()
+
+    await svgCanvas.pasteElements('in_place')
+
+    const pasted = svgCanvas.getSelectedElements()[0]
+    const id = pasted.querySelector('marker').id
+    expect(id).not.toBe('tip')
+    const line = pasted.querySelector('path[style]')
+    expect(line.style.markerStart).toContain(`#${id}`)
+    expect(line.style.markerEnd).toContain(`#${id}`)
+  })
+
   it('does not duplicate external defs when pasting in the same document', async () => {
     addSymbol('same-document-symbol', '#f00')
     const use = addUse('same-document-use', 'same-document-symbol')
