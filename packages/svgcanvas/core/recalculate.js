@@ -56,8 +56,8 @@ export const keepsLengths = ({ a, b, c, d }) =>
 export const determinant = ({ a, b, c, d }) => a * d - b * c
 
 /**
- * Whether an element had a scale or skew before this change, and the change only moves
- * or mirrors it. The stroke width, dashes and rounded corners are drawn with
+ * Whether an element had a scale or skew before this change, and the change only moves,
+ * rotates or mirrors it. The stroke width, dashes and rounded corners are drawn with
  * that scale, so the element needs to keep it.
  * @param {SVGMatrix} matrix - The current transform of the element
  * @param {SVGSVGElement} svgroot
@@ -70,9 +70,7 @@ const keepsScale = (svgCanvas, matrix, svgroot) => {
   elem.setAttribute('transform', startTransform)
   const start = transformListToTransform(getTransformList(elem)).matrix
   if (keepsLengths(start) || !determinant(start)) return false
-  const change = matrixMultiply(matrix, start.inverse())
-  const isMove = isNear(change.a, 1) && isNear(change.d, 1) && isNear(change.b, 0) && isNear(change.c, 0)
-  return isMove || (keepsLengths(change) && determinant(change) < 0)
+  return keepsLengths(matrixMultiply(matrix, start.inverse()))
 }
 
 const appendMatrixTransform = (tlist, svgroot, matrix) => {

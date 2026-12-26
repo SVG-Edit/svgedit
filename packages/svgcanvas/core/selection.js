@@ -23,6 +23,7 @@ import {
   normalizeRotationAngle,
   getRotationTransformSummary
 } from './math.js'
+import { withStartTransform } from './recalculate.js'
 import * as hstry from './history.js'
 import { getClosest } from '../common/util.js'
 
@@ -528,7 +529,7 @@ const setRotationAngle = (val, preventUndo) => {
     // Recalculation may bake transforms into geometry. Its returned command is
     // intentionally not added separately: the command below captures the
     // complete old-to-final geometry and transform state as one undo step.
-    svgCanvas.recalculateDimensions(elem)
+    withStartTransform(svgCanvas, oldValues.transform, () => svgCanvas.recalculateDimensions(elem))
     if (hasTransformGeometryChange(elem, oldValues)) {
       svgCanvas.addCommandToHistory(
         new ChangeElementCommand(elem, oldValues, 'transform')
