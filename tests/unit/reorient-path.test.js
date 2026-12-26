@@ -126,6 +126,39 @@ describe('reorient path', function () {
     expect(['x1', 'y1', 'x2', 'y2'].map(name => Math.round(gradient.getAttribute(name)))).toEqual([150, 70, 150, 170])
   })
 
+  // Percentages are a part of the size of the viewport, and its origin isn't added to them
+  it.each([
+    ['the drawing', 'width="800" height="600" viewBox="50 20 400 200"', ''],
+    ['a nested drawing', 'width="640" height="480"', '<svg width="300" height="300" viewBox="50 20 400 200">']
+  ])('turns a gradient in user space with percentages of %s', function (_, root, nested) {
+    // jsdom has no layout, so measure a style with a percentage like a browser does
+    const { getBBox } = SVGElement.prototype
+    vi.spyOn(SVGElement.prototype, 'getBBox').mockImplementation(function () {
+      const box = getBBox.call(this)
+      const [, , width, height] = this.closest('svg')?.getAttribute('viewBox')?.split(' ').map(Number) ?? []
+      if (this.style.x.endsWith('%')) box.x = Number.parseFloat(this.style.x) * width / 100
+      if (this.style.y.endsWith('%')) box.y = Number.parseFloat(this.style.y) * height / 100
+      return box
+    })
+    svgCanvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" ${root}>
+      <defs><linearGradient id="gradient"><stop offset="0" stop-color="#f00"/></linearGradient></defs>
+      <g class="layer"><title>Layer 1</title>${nested}
+        <path d="M100 100 L200 100 L200 140 Z" transform="rotate(90 150 120)" fill="url(#gradient)"/>
+      ${nested && '</svg>'}</g>
+    </svg>`)
+    const attributes = { gradientUnits: 'userSpaceOnUse', x1: '25%', y1: '60%', x2: '50%', y2: '60%' }
+    for (const [name, value] of Object.entries(attributes)) {
+      svgCanvas.getElement('gradient').setAttribute(name, value)
+    }
+    const path = svgCanvas.getSvgContent().querySelector('path')
+    svgCanvas.selectOnly([path])
+
+    svgCanvas.pathActions.reorient()
+
+    const gradient = svgCanvas.getRefElem(path.getAttribute('fill'))
+    expect(['x1', 'y1', 'x2', 'y2'].map(name => Math.round(gradient.getAttribute(name)))).toEqual([150, 70, 150, 170])
+  })
+
   it('writes the transform of a gradient into its coordinates', function () {
     // jsdom has no gradientTransform property, so give one to the clones that are measured
     const { createElementNS } = document
