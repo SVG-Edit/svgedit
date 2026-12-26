@@ -357,8 +357,8 @@ const sanitizeNode = (node, context) => {
         node.removeAttribute('style')
         declarations.forEach(({ value, valid, important }, name) => {
           if (BLENDING_PROPERTIES.includes(name)) {
-            // Only drawn elements can be hidden
-            if (valid && allowedAttrs.includes('visibility')) {
+            const embeddedHtml = node.namespaceURI === NS.HTML && node.closest('foreignObject')
+            if (valid && (allowedAttrs.includes('visibility') || embeddedHtml)) {
               node.style.setProperty(name, value, important ? 'important' : '')
             }
             return

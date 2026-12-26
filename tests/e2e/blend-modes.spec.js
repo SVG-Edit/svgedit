@@ -100,3 +100,22 @@ test('opening a drawing still removes other inline styles', async ({ page }) => 
   expect(await save(page)).toMatch(/<rect [^>]*style="isolation: isolate;"/)
   expect(await save(page)).not.toContain('pointer-events')
 })
+
+test('embedded HTML keeps blending when the drawing is saved and reopened', async ({ page }) => {
+  await setSvgSource(page, wrap(layer(`<foreignObject width="180" height="80">
+    <div xmlns="http://www.w3.org/1999/xhtml" style="isolation: isolate">
+      <p style="mix-blend-mode: multiply; position: fixed">Label</p>
+    </div>
+  </foreignObject>`)))
+  const check = async () => {
+    const container = page.locator('#svgcontent foreignObject div')
+    await expect(container).toHaveCSS('isolation', 'isolate')
+    await expect(container.locator('p')).toHaveCSS('mix-blend-mode', 'multiply')
+    await expect(container.locator('p')).toHaveCSS('position', 'static')
+  }
+  await check()
+  const saved = await save(page)
+  await page.reload()
+  await setSvgSource(page, saved)
+  await check()
+})
