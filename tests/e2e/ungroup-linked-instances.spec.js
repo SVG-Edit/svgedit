@@ -6,20 +6,19 @@ const layer = content => `<g class="layer"><title>Layer 1</title>${content}</g>`
 
 /**
  * @param {import('@playwright/test').Page} page
- * @returns {Promise<number[][]>} The center of each instance on the screen. The
- * box around a rotated circle depends on how the rotation is written.
+ * @returns {Promise<number[][]>} The center and size of each instance on the screen
  */
-const getCenters = page => page.evaluate(() => {
+const getBoxes = page => page.evaluate(() => {
   return [...document.querySelectorAll('#svgcontent .layer use')].map(use => {
     const { x, y, width, height } = use.getBoundingClientRect()
-    return [x + width / 2, y + height / 2]
+    return [x + width / 2, y + height / 2, width, height]
   })
 })
 
-const expectCenters = async (page, expected) => {
-  const centers = await getCenters(page)
-  expect(centers).toHaveLength(expected.length)
-  centers.flat().forEach((value, i) => expect(value).toBeCloseTo(expected.flat()[i], 0))
+const expectBoxes = async (page, expected) => {
+  const boxes = await getBoxes(page)
+  expect(boxes).toHaveLength(expected.length)
+  boxes.flat().forEach((value, i) => expect(value).toBeCloseTo(expected.flat()[i], 0))
 }
 
 const ungroup = page => page.evaluate(() => {
@@ -38,6 +37,7 @@ test.describe('instances of a shape in a group', () => {
     ['a moved group', `<g id="target" transform="translate(40 30)">${dot}<use href="#dot" x="18" y="4"/></g>`],
     ['a scaled group', `<g id="target" transform="translate(40 30) scale(3)">${dot}<use href="#dot" x="18" y="4"/></g>`],
     ['a rotated group', `<g id="target" transform="translate(90 30) rotate(20) scale(3)">${dot}<use href="#dot" x="18" y="4"/></g>`],
+    ['a place in percent', `<g id="target" transform="translate(40 30)">${dot}<use href="#dot" x="10%" y="4"/></g>`],
     ['a transform of their own', `<g id="target" transform="translate(40 30) scale(2)">${dot}<use href="#dot" x="20" transform="rotate(30)"/></g>`],
     ['a place in another group', `<g id="target" transform="translate(40 30) scale(3)">${dot}<g><use href="#dot" x="18" y="4"/></g></g>`],
     ['a place outside the group', `<g id="target" transform="translate(40 30) scale(3)">${dot}</g><use href="#dot" x="80" y="60"/>`],
@@ -45,18 +45,18 @@ test.describe('instances of a shape in a group', () => {
   ]) {
     test(`stay in place when ungrouping, with ${name}`, async ({ page }) => {
       await load(page, layer(content))
-      const before = await getCenters(page)
+      const before = await getBoxes(page)
       await ungroup(page)
       await expect(page.locator('#target')).toHaveCount(0)
-      await expectCenters(page, before)
+      await expectBoxes(page, before)
 
       await page.locator('#tool_undo').click()
       await expect(page.locator('#target')).toHaveCount(1)
-      await expectCenters(page, before)
+      await expectBoxes(page, before)
 
       await page.locator('#tool_redo').click()
       await expect(page.locator('#target')).toHaveCount(0)
-      await expectCenters(page, before)
+      await expectBoxes(page, before)
     })
   }
 

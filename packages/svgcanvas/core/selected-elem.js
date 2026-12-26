@@ -1268,14 +1268,16 @@ const keepInstancesInPlace = (targets, matrix, batchCmd) => {
     const [left, top] = ['x', 'y'].map(name => use[name]?.baseVal.value ?? (Number(use.getAttribute(name)) || 0))
     const position = svgCanvas.getSvgRoot().createSVGMatrix().translate(left, top)
     const placed = matrixMultiply(transformListToTransform(getTransformList(use)).matrix, position, matrix.inverse())
-    const { a, b, c, d, e, f } = placed
-    if ([a - 1, b, c, d - 1].every(value => Math.abs(value) < 1e-6)) {
+    const isMoved = [placed.a - 1, placed.b, placed.c, placed.d - 1].every(value => Math.abs(value) < 1e-6)
+    // A place in other units, such as a percentage, stays as it is
+    if (isMoved && !isNaN(x) && !isNaN(y)) {
       use.removeAttribute('transform')
-      use.setAttribute('x', e)
-      use.setAttribute('y', f)
+      use.setAttribute('x', placed.e)
+      use.setAttribute('y', placed.f)
     } else {
       const { a, b, c, d, e, f } = matrixMultiply(placed, position.inverse())
-      use.setAttribute('transform', `matrix(${[a, b, c, d, e, f].join(' ')})`)
+      if (isMoved && !e && !f) use.removeAttribute('transform')
+      else use.setAttribute('transform', `matrix(${[a, b, c, d, e, f].join(' ')})`)
     }
     batchCmd.addSubCommand(new ChangeElementCommand(use, { transform, x, y }))
   }
