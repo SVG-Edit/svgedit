@@ -3,6 +3,9 @@ import { visitAndApproveStorage, setSvgSource } from './helpers.js'
 
 const shape = '<rect id="shape" x="100" y="100" width="100" height="50" fill="red"'
 
+// The group takes the stroke from its parent, and a title doesn't draw anything
+const group = attributes => `<g stroke="black" stroke-width="20"><g id="shape"><title>Group</title><g>${shape.replace(' id="shape"', '')} ${attributes}/></g></g></g>`
+
 const open = async (page, content) => {
   await visitAndApproveStorage(page)
   await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480"><g><title>Layer 1</title>${content}</g></svg>`)
@@ -15,7 +18,10 @@ for (const [name, content, box] of [
   ['a width from its group', `<g stroke-width="20">${shape} stroke="black"/></g>`, { x: 90, y: 90, width: 120, height: 70 }],
   ['a width in mm', `${shape} stroke="black" stroke-width="25.4mm"/>`, { x: 52, y: 52, width: 196, height: 146 }],
   ['its own stroke', `${shape} stroke="black" stroke-width="20"/>`, { x: 90, y: 90, width: 120, height: 70 }],
-  ['no stroke in a group with one', `<g stroke="black" stroke-width="20">${shape} stroke="none"/></g>`, { x: 100, y: 100, width: 100, height: 50 }]
+  ['no stroke in a group with one', `<g stroke="black" stroke-width="20">${shape} stroke="none"/></g>`, { x: 100, y: 100, width: 100, height: 50 }],
+  ['a group stroke that its shape turns off', group('stroke="none"'), { x: 100, y: 100, width: 100, height: 50 }],
+  ['a group stroke that its shape uses', group(''), { x: 90, y: 90, width: 120, height: 70 }],
+  ['a group stroke that its shape makes thinner', group('stroke-width="4"'), { x: 98, y: 98, width: 104, height: 54 }]
 ]) {
   test(`the box of a shape with ${name} fits its outline`, async ({ page }) => {
     await open(page, content)
