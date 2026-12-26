@@ -58,8 +58,9 @@ for (const [name, [definition, attributes]] of Object.entries(definitions)) {
       // A few pixels at the edges can differ
       expect(await countChanged(), group).toBeLessThan(25)
       expect(await getDefinition(), group).toBe(source)
-      // Only what can be seen gets selected
-      expect(await page.evaluate(() => window.svgEditor.svgCanvas.getSelectedElements().filter(Boolean).map(({ id }) => id)), group).not.toContain('def')
+      // Only the shape gets selected, or the new group around it when it has two clip paths
+      expect(await page.evaluate(() => window.svgEditor.svgCanvas.getSelectedElements().filter(Boolean)
+        .map(elem => elem.id === 'shape' || elem.querySelector('#shape') !== null)), group).toEqual([true])
 
       await page.locator('#tool_undo').click()
       await expect(page.locator('#group')).toHaveCount(1)
