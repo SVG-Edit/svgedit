@@ -32,6 +32,25 @@ for (const action of ['SVG Source', 'Import']) {
   })
 }
 
+test('opening a drawing keeps copies of a nested SVG and its child visible', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="40">
+    <svg id="badge" width="40" height="40">
+      <rect id="tile" width="40" height="40" fill="blue"/>
+    </svg>
+    <use href="#badge" x="40" width="40" height="40"/>
+    <use href="#tile" x="80"/>
+  </svg>`)
+
+  const copies = page.locator('#svgcontent use')
+  const widths = () => copies.evaluateAll(uses => uses.map(use => use.getBBox().width))
+  expect(await widths()).toEqual([40, 40])
+
+  const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+  await setSvgSource(page, saved)
+  expect(await widths()).toEqual([40, 40])
+})
+
 test('imports different SVG sources and reuses an identical source', async ({ page }) => {
   await visitAndApproveStorage(page)
   const imports = await page.evaluate(() => {

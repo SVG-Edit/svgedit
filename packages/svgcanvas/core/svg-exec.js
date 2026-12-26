@@ -663,15 +663,14 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
       }
     })
 
-    // Wrap child SVGs in group elements
+    // Duplicate IDs were handled above. Renaming a nested SVG subtree here
+    // would break references to it from the rest of the drawing.
     const svgElements = content.querySelectorAll('svg')
     Array.prototype.forEach.call(svgElements, element => {
       // Skip if it's in a <defs>
       if (getClosest(element.parentNode, 'defs')) {
         return
       }
-
-      canvas.uniquifyElems(element)
 
       // Check if it already has a gsvg group
       const pa = element.parentNode
