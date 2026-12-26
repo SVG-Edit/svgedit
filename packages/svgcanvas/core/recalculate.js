@@ -232,7 +232,6 @@ const movePatterns = (svgCanvas, selected, matrix, from, to, initial, batchCmd) 
       if (getRefElem(getComputedStyle(selected)[type], root) === moved) break
       if (!('style' in initial)) initial.style = selected.getAttribute('style')
       selected.style.removeProperty(type)
-      // In front, as a style that starts with `pointer-events` is not saved
       selected.setAttribute('style', `${type}: ${paint}${priority}; ${selected.getAttribute('style') ?? ''}`)
     }
   }

@@ -19,6 +19,8 @@ const ACCESSIBILITY_ATTRIBUTES = ['aria-describedby', 'aria-hidden', 'aria-label
 const MARKER_ATTRIBUTES = ['marker-end', 'marker-mid', 'marker-start']
 // How any drawn element is rendered
 const RENDERING_ATTRIBUTES = ['paint-order', 'shape-rendering', 'visibility']
+// How a drawn element blends with what is behind it. These exist in CSS only, so they stay in the style.
+const BLENDING_PROPERTIES = ['isolation', 'mix-blend-mode']
 // Attributes that every filter primitive accepts
 const FILTER_PRIMITIVE_ATTRIBUTES = ['color-interpolation-filters', 'height', 'result', 'width', 'x', 'y']
 
@@ -357,6 +359,13 @@ const sanitizeNode = (node, context) => {
         const declarations = parseStyleDeclarations(attr.value)
         node.removeAttribute('style')
         declarations.forEach(({ value, valid, important }, name) => {
+          if (BLENDING_PROPERTIES.includes(name)) {
+            const embeddedHtml = node.namespaceURI === NS.HTML && node.closest('foreignObject')
+            if (valid && (allowedAttrs.includes('visibility') || embeddedHtml)) {
+              node.style.setProperty(name, value, important ? 'important' : '')
+            }
+            return
+          }
           // Now check that this attribute is supported, and do not let a value the
           // browser would ignore replace an existing attribute
           if (allowedAttrs.includes(name) && (valid || !node.hasAttribute(name))) {
