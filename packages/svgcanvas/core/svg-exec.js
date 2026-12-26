@@ -1407,9 +1407,14 @@ const removeUnusedDefElems = (canvas, svgContent) => {
     }
   }
 
-  // Drawing programs often refer to gradients from a style sheet instead
-  for (const { textContent } of svgContent.querySelectorAll('style')) {
-    for (const [, id] of textContent.matchAll(/url\(\s*["']?#([^"')]+)/gi)) {
+  // Drawing programs often refer to gradients from a style sheet instead, and
+  // the style attribute of an element that has one may have to override it
+  const styles = [
+    ...[...svgContent.querySelectorAll('style')].map(({ textContent }) => textContent),
+    ...allEls.map(el => el.getAttribute('style') ?? '')
+  ]
+  for (const style of styles) {
+    for (const [, id] of style.matchAll(/url\(\s*["']?#([^"')]+)/gi)) {
       defelemUses.push(id.trim())
     }
   }

@@ -29,7 +29,7 @@ import {
   getTransformList,
   getRotationCenterFromRotateTransform
 } from './math.js'
-import { determinant, keepsLengths, recalculateDimensions, withStartTransform } from './recalculate.js'
+import { determinant, keepsLengths, recalculateDimensions, withGradientsInPlace, withStartTransform } from './recalculate.js'
 import { getParents } from '../common/util.js'
 import { copySelectionStyle } from './selection.js'
 import { createClipboardPayload } from './clipboard.js'
@@ -1572,7 +1572,7 @@ const convertToGroup = (elem, batchCmd) => {
 
     // recalculate dimensions on the top-level children so that unnecessary transforms
     // are removed
-    walkTreePost(g, n => {
+    withGradientsInPlace(() => walkTreePost(g, n => {
       // The transform of a gradient is paint, not a redundant transform on the geometry
       if (/^(linear|radial)Gradient$/.test(n.localName)) return
       try {
@@ -1584,7 +1584,7 @@ const convertToGroup = (elem, batchCmd) => {
       } catch (e) {
         error('Error recalculating dimensions', e, 'selected-elem')
       }
-    })
+    }))
 
     // Give ID for any visible element missing one
     const visElems = g.querySelectorAll(svgCanvas.getVisElems())
@@ -1596,7 +1596,7 @@ const convertToGroup = (elem, batchCmd) => {
 
     svgCanvas.selectOnly([g])
 
-    const cm = pushGroupProperty(g, true)
+    const cm = withGradientsInPlace(() => pushGroupProperty(g, true))
     if (cm) {
       batchCmd.addSubCommand(cm)
     }
