@@ -435,9 +435,11 @@ describe('history', function () {
     undoMgr.addCommandToHistory(undoMgr.finishUndoableChange())
     undoMgr.undo()
     assert.equal(text.textContent, '')
+    assert.equal(span.childNodes.length, 0)
     undoMgr.redo()
     assert.equal(span.textContent, 'New')
     assert.equal(text.firstElementChild, span)
+    assert.equal(span.getAttribute('fill'), 'red')
   })
 
   it('Test ChangeElementCommand', function () {
