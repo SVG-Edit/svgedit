@@ -15,6 +15,11 @@ describe('sanitize', function () {
   const parseFilter = (content) => svg.appendChild(document.importNode(
     new DOMParser().parseFromString(`<filter xmlns="${NS.SVG}">${content}</filter>`, 'text/xml').documentElement, true
   ))
+  const parseForeignObject = (content) => svg.appendChild(document.importNode(
+    new DOMParser().parseFromString(
+      `<foreignObject xmlns="${NS.SVG}" width="320" height="200"><div xmlns="http://www.w3.org/1999/xhtml">${content}</div></foreignObject>`,
+      'text/xml').documentElement, true
+  ))
 
   beforeEach(() => {
     originalWarn = console.warn
@@ -432,5 +437,77 @@ describe('sanitize', function () {
     sanitize.sanitizeSvg(g)
     assert.equal(g.hasAttribute('marker-end'), false)
     assert.equal(g.hasAttribute('marker-start'), false)
+  })
+
+  it('sanitizeSvg() keeps inline formatting and form elements in a foreignObject', function () {
+    const foreignObject = parseForeignObject(
+      '<p>Order <b>one</b> <strong>two</strong> <em>three</em> <i>four</i> <u>five</u> ' +
+      '<s>six</s> <small>seven</small> H<sub>2</sub>O x<sup>2</sup> <code>code</code></p>' +
+      '<blockquote>quoted</blockquote>' +
+      '<label for="name">Name</label>' +
+      '<input id="name" name="name" type="text" value="Ada" placeholder="Your name"/>' +
+      '<input name="agree" type="checkbox" checked="checked" disabled="disabled"/>' +
+      '<textarea name="notes" rows="3" cols="20" placeholder="Notes">hello</textarea>' +
+      '<select name="choice"><option value="a">A</option><option value="b" selected="selected">B</option></select>' +
+      '<button type="button" disabled="disabled">Send</button>'
+    )
+
+    sanitize.sanitizeSvg(foreignObject)
+
+    const div = foreignObject.firstElementChild
+    assert.deepEqual(
+      [...div.querySelectorAll('b, strong, em, i, u, s, small, sub, sup, code, blockquote')].map(({ localName, textContent }) => [localName, textContent]),
+      [['b', 'one'], ['strong', 'two'], ['em', 'three'], ['i', 'four'], ['u', 'five'],
+        ['s', 'six'], ['small', 'seven'], ['sub', '2'], ['sup', '2'], ['code', 'code'],
+        ['blockquote', 'quoted']]
+    )
+    assert.equal(div.querySelector('label').getAttribute('for'), 'name')
+    const [name, agree] = div.querySelectorAll('input')
+    assert.deepEqual(
+      [name.getAttribute('type'), name.getAttribute('value'), name.getAttribute('placeholder')],
+      ['text', 'Ada', 'Your name']
+    )
+    assert.deepEqual(
+      [agree.getAttribute('type'), agree.hasAttribute('checked'), agree.hasAttribute('disabled')],
+      ['checkbox', true, true]
+    )
+    const textarea = div.querySelector('textarea')
+    assert.deepEqual(
+      [textarea.getAttribute('rows'), textarea.getAttribute('cols'), textarea.getAttribute('placeholder'), textarea.textContent],
+      ['3', '20', 'Notes', 'hello']
+    )
+    const options = div.querySelectorAll('option')
+    assert.deepEqual([...options].map((option) => [option.getAttribute('value'), option.hasAttribute('selected')]),
+      [['a', false], ['b', true]])
+    const button = div.querySelector('button')
+    assert.deepEqual([button.getAttribute('type'), button.hasAttribute('disabled'), button.textContent],
+      ['button', true, 'Send'])
+  })
+
+  it('sanitizeSvg() still removes handlers and active attributes from HTML in a foreignObject', function () {
+    const foreignObject = parseForeignObject(
+      '<b onclick="alert(1)">bold</b>' +
+      '<input type="text" value="x" onclick="alert(1)" formaction="https://example.com/"/>' +
+      '<input type="file"/>' +
+      '<input type="image" src="https://example.com/button.png"/>' +
+      '<button type="submit" formaction="https://example.com/">Go</button>' +
+      '<form action="https://example.com/"><input type="text" value="inside"/></form>'
+    )
+
+    sanitize.sanitizeSvg(foreignObject)
+
+    const div = foreignObject.firstElementChild
+    assert.equal(div.querySelector('b').hasAttribute('onclick'), false)
+    const inputs = div.querySelectorAll('input')
+    assert.equal(inputs.length, 4)
+    assert.equal(inputs[0].hasAttribute('onclick'), false)
+    assert.equal(inputs[0].hasAttribute('formaction'), false)
+    // File and image inputs act on the reader, so they lose their type
+    assert.equal(inputs[1].hasAttribute('type'), false)
+    assert.equal(inputs[2].hasAttribute('type'), false)
+    assert.equal(inputs[2].hasAttribute('src'), false)
+    assert.equal(div.querySelector('button').hasAttribute('formaction'), false)
+    assert.equal(div.querySelector('form'), null)
+    assert.equal(inputs[3].getAttribute('value'), 'inside')
   })
 })

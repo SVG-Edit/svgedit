@@ -1,6 +1,7 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
+- Fix: opening a drawing keeps form and inline formatting HTML elements inside a `foreignObject`, instead of keeping only their text (#187).
 - Fix: moving or resizing a shape keeps sizes in `rem`, `vw`, `Q`, `calc()` and other units that the editor doesn't know, instead of writing `NaN`.
 - Fix: renaming a shape keeps local `use` instances linked to it, including after undo and redo.
 - Fix: preserve spaces and line breaks in embedded HTML when opening and saving drawings.

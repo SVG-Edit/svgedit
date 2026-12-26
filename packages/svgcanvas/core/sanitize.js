@@ -144,7 +144,27 @@ const svgWhiteList_ = {
   h3: [],
   h4: [],
   h5: [],
-  h6: []
+  h6: [],
+  b: [],
+  strong: [],
+  em: [],
+  i: [],
+  u: [],
+  s: [],
+  small: [],
+  sub: [],
+  sup: [],
+  code: [],
+  blockquote: [],
+  // Form elements keep only the attributes they need to be shown and filled
+  // in. There is no form element, and no action, formaction or src, so a
+  // drawing cannot submit anything or load a resource through them.
+  input: ['checked', 'disabled', 'name', 'placeholder', 'type', 'value'],
+  button: ['disabled', 'type'],
+  textarea: ['cols', 'disabled', 'name', 'placeholder', 'rows'],
+  select: ['disabled', 'name'],
+  option: ['selected', 'value'],
+  label: ['for']
 }
 
 const addAttributes = (elements, attrs) => {
@@ -321,8 +341,11 @@ const sanitizeNode = (node, context) => {
     return
   }
 
-  const allowedAttrs = svgWhiteList_[node.nodeName]
-  const allowedAttrsNS = svgWhiteListNS_[node.nodeName]
+  // HTML elements in a live document report an upper-case nodeName, while
+  // the same elements in an XML document keep the case they were written in.
+  const elementName = node.namespaceURI === NS.HTML ? node.localName : node.nodeName
+  const allowedAttrs = svgWhiteList_[elementName]
+  const allowedAttrsNS = svgWhiteListNS_[elementName]
   // if this element is supported, sanitize it
   if (typeof allowedAttrs !== 'undefined') {
     const seAttrs = []
@@ -446,6 +469,13 @@ const sanitizeNode = (node, context) => {
         }
       }
     })
+
+    // A file or image input acts on whoever opens the drawing, so it keeps
+    // the element but loses the type that makes it active.
+    if (elementName === 'input' && ['file', 'image'].includes((node.getAttribute('type') || '').toLowerCase())) {
+      warn(`attribute type in element ${node.nodeName} is removed: ${node.outerHTML}`, null, 'sanitize')
+      node.removeAttribute('type')
+    }
 
     // recurse to children
     i = node.childNodes.length
