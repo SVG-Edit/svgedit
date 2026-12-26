@@ -263,6 +263,9 @@ const transformMatcher = root => {
     }
   }
   for (const style of root.querySelectorAll('style')) {
+    // An inactive sheet cannot override the editable SVG transform.
+    const media = style.getAttribute('media')
+    if (media && globalThis.matchMedia?.(media).matches === false) continue
     if (!globalThis.CSSStyleSheet?.prototype.replaceSync) return () => true
     const sheet = new CSSStyleSheet()
     sheet.replaceSync(style.textContent)

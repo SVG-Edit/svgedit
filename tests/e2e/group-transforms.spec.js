@@ -135,7 +135,8 @@ test.describe('Group transform preservation', () => {
     await page.evaluate(() => {
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
         <style>#other, .icon { transform: scale(2) }</style>
-        <g style="transform:matrix(0.8,0.6,-0.6,0.8,60,50) !important">
+        <style media="print">.panel { transform: scale(2) }</style>
+        <g class="panel" style="transform:matrix(0.8,0.6,-0.6,0.8,60,50) !important">
           <rect id="plate" width="80" height="40" fill="red"/>
         </g>
       </svg>`
