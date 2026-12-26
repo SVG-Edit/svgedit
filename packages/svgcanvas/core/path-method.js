@@ -1181,7 +1181,8 @@ export class Path {
         this.selected_pts.push(index)
       }
     })
-    this.selected_pts.sort()
+    // By number, because the default order puts 10 before 9
+    this.selected_pts.sort((a, b) => a - b)
     let i = this.selected_pts.length
     const grips = []
     grips.length = i
