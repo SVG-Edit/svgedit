@@ -26,6 +26,8 @@ if (editor.svgCanvas) {
   type NextIdIsString = Assert<Equal<ReturnType<typeof editor.svgCanvas.getNextId>, string>>
   const aligned = editor.svgCanvas.alignSelectedElements('c', 'page', false)
   type AlignmentResult = Assert<Equal<typeof aligned, HistoryCommand | undefined>>
+  const label: string | undefined = aligned?.getText()
+  void label
   editor.svgCanvas.alignSelectedElements('bottom', 'largest')
   editor.svgCanvas.alignSelectedElements('dh', 'selected')
   editor.svgCanvas.alignSelectedElements('distrib_verti', 'smallest')

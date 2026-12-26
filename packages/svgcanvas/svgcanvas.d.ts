@@ -83,6 +83,7 @@ export interface PaintOptions {
 
 // History command types
 export interface HistoryCommand {
+  getText(): string
   apply(handler: HistoryEventHandler): void | true
   unapply(handler: HistoryEventHandler): void | true
   elements(): Element[]
