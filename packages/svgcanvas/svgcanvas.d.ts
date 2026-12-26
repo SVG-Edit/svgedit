@@ -195,6 +195,10 @@ export default class SvgCanvas {
   setSelectedElementSize(width: number, height: number): boolean
   cloneSelectedElements(x: number, y: number): void
   deleteSelectedElements(): void
+  getClipboardID(): string
+  getClipboardData(): string | null
+  setClipboardData(data: string): void
+  hasClipboardData(): boolean
   cutSelectedElements(): void
   copySelectedElements(): void
   pasteElements(type?: string | (() => { x: number, y: number }), x?: number, y?: number): Promise<void>

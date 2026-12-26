@@ -1178,6 +1178,9 @@ class Editor extends EditorStartup {
    */
   enableOrDisableClipboard () {
     const hasClipboardData = this.svgCanvas.hasClipboardData()
+    if (this.topPanel?.clipboardTools) {
+      this.topPanel.clipboardTools.paste.disabled = this.topPanel.clipboardPastePending || !hasClipboardData
+    }
     this.canvMenu.setAttribute(
       (hasClipboardData ? 'en' : 'dis') + 'ablemenuitems',
       '#paste,#paste_in_place'
