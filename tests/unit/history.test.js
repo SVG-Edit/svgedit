@@ -636,6 +636,23 @@ describe('history', function () {
     assert.deepEqual([...parent.children], [below, copy])
   })
 
+  it('restores a removed span before its cloned text sibling', function () {
+    const text = document.createElementNS(NS.SVG, 'text')
+    const span = document.createElementNS(NS.SVG, 'tspan')
+    span.textContent = 'First'
+    text.append(span, ' last')
+    const sibling = span.nextSibling
+    span.remove()
+    undoMgr.addCommandToHistory(new history.RemoveElementCommand(span, sibling, text))
+
+    const copy = text.cloneNode(true)
+    undoMgr.replaceElement(text, copy)
+    undoMgr.undo()
+    assert.equal(copy.textContent, 'First last')
+    undoMgr.redo()
+    assert.equal(copy.textContent, ' last')
+  })
+
   it('moves a child between the cloned parents on undo and redo', function () {
     const group = document.createElementNS(NS.SVG, 'g')
     const left = document.createElementNS(NS.SVG, 'g')
