@@ -14,6 +14,7 @@ import {
   setHref,
   getElement,
   getHref,
+  getLocalHrefId,
   getVisibleElements,
   findDefs,
   getRefElem,
@@ -1258,11 +1259,11 @@ const pushInheritedStyle = (g, batchCmd) => {
  * @returns {void}
  */
 const keepInstancesInPlace = (targets, matrix, batchCmd) => {
-  const hrefs = new Set(targets.filter(({ id }) => id).map(({ id }) => `#${id}`))
-  if (!hrefs.size || !determinant(matrix)) return
+  const ids = new Set(targets.filter(({ id }) => id).map(({ id }) => id))
+  if (!ids.size || !determinant(matrix)) return
 
   for (const use of svgCanvas.getSvgContent().getElementsByTagNameNS(NS.SVG, 'use')) {
-    if (!hrefs.has(getHref(use))) continue
+    if (!ids.has(getLocalHrefId(getHref(use)))) continue
     const transform = use.getAttribute('transform')
     const [x, y] = ['x', 'y'].map(name => use.getAttribute(name))
     const [left, top] = ['x', 'y'].map(name => use[name]?.baseVal.value ?? (Number(use.getAttribute(name)) || 0))

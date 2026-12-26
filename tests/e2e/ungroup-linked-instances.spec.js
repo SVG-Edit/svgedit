@@ -41,6 +41,7 @@ test.describe('instances of a shape in a group', () => {
     ['a transform of their own', `<g id="target" transform="translate(40 30) scale(2)">${dot}<use href="#dot" x="20" transform="rotate(30)"/></g>`],
     ['a place in another group', `<g id="target" transform="translate(40 30) scale(3)">${dot}<g><use href="#dot" x="18" y="4"/></g></g>`],
     ['a place outside the group', `<g id="target" transform="translate(40 30) scale(3)">${dot}</g><use href="#dot" x="80" y="60"/>`],
+    ['an escaped reference', `<g id="target" transform="translate(40 30) scale(3)">${dot}<use href="#dot" x="18" y="4"/><use href="#%64ot" x="18" y="4"/></g>`],
     ['an instance of an instance', `<g id="target" transform="translate(40 30) scale(3)">${dot}<use id="first" href="#dot" x="18" y="4"/><use href="#first" y="15"/></g>`]
   ]) {
     test(`stay in place when ungrouping, with ${name}`, async ({ page }) => {
