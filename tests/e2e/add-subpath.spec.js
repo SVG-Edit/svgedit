@@ -19,6 +19,7 @@ test('the add sub-path button also switches the tool off', async ({ page }) => {
   const box = await page.locator('#canvasBackground > rect').boundingBox()
   await page.mouse.click(box.x + 400, box.y + 100)
   await page.mouse.click(box.x + 450, box.y + 200)
+  await expect(page.locator('#svgcontent path')).toHaveCount(2)
 
   await button.click()
   await expect(button).not.toHaveAttribute('pressed')
