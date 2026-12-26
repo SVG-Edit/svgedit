@@ -117,27 +117,44 @@ describe('reorient path', function () {
   })
 
   it('writes the transform of a gradient into its coordinates', function () {
-    const reorientWith = (coordinates, turn) => {
-      const path = open(
-        'd="M100 100 L200 100 L200 140 L100 140 Z" transform="rotate(90 150 120)" fill="url(#gradient)"',
-        `<linearGradient id="gradient" ${coordinates}><stop offset="0" stop-color="#f00"/></linearGradient>`
-      )
-      if (turn) {
-        // jsdom has no gradientTransform property
-        const transform = svgCanvas.getSvgRoot().createSVGTransform()
-        transform.setRotate(90, 0.5, 0.5)
-        const baseVal = { numberOfItems: 1, getItem: () => transform }
-        Object.defineProperties(svgCanvas.getElement('gradient'), {
-          transform: { value: undefined }, gradientTransform: { value: { baseVal } }
-        })
+    // jsdom has no gradientTransform property, so give one to the clones that are measured
+    const { createElementNS } = document
+    const addTransform = gradient => Object.defineProperties(gradient, {
+      transform: { value: undefined },
+      gradientTransform: {
+        get () {
+          const group = createElementNS.call(document, 'http://www.w3.org/2000/svg', 'g')
+          group.setAttribute('transform', this.getAttribute('gradientTransform') ?? '')
+          return group.transform
+        }
       }
+    })
+    const { cloneNode } = Node.prototype
+    vi.spyOn(Node.prototype, 'cloneNode').mockImplementation(function (deep) {
+      const clone = cloneNode.call(this, deep)
+      return this.localName === 'linearGradient' ? addTransform(clone) : clone
+    })
+    const reorientWith = (defs) => {
+      const path = open('d="M100 100 L200 100 L200 140 L100 140 Z" transform="rotate(90 150 120)" fill="url(#gradient)"', defs)
       svgCanvas.pathActions.reorient()
       const gradient = svgCanvas.getRefElem(path.getAttribute('fill'))
-      expect(gradient.hasAttribute('gradientTransform')).toBe(false)
-      return ['x1', 'y1', 'x2', 'y2'].map(name => Number(gradient.getAttribute(name)).toFixed(3))
+      return [
+        gradient.getAttribute('gradientTransform'),
+        ...['x1', 'y1', 'x2', 'y2'].map(name => Number(gradient.getAttribute(name)).toFixed(3))
+      ]
     }
+    const stop = '<stop offset="0" stop-color="#f00"/>'
+    const expected = reorientWith(`<linearGradient id="gradient" x1="1" y1="0" x2="1" y2="1">${stop}</linearGradient>`)
+    expect(expected[0]).toBe(null)
 
-    expect(reorientWith('gradientTransform="rotate(90 .5 .5)"', true))
-      .toEqual(reorientWith('x1="1" y1="0" x2="1" y2="1"'))
+    expect(reorientWith(
+      `<linearGradient id="gradient" gradientTransform="rotate(90 .5 .5)">${stop}</linearGradient>`
+    )).toEqual(expected)
+
+    // The gradient that it refers to must not add its transform again
+    expect(reorientWith(
+      `<linearGradient id="base" x1="0" x2="1" gradientTransform="rotate(90 .5 .5)">${stop}</linearGradient>
+      <linearGradient id="gradient" href="#base"/>`
+    )).toEqual(['translate(0 0)', ...expected.slice(1)])
   })
 })

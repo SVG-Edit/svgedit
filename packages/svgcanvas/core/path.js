@@ -7,6 +7,7 @@
  */
 
 import { convertToNum, shortFloat } from './units.js'
+import { getGradientAttribute } from './coords.js'
 import { transformPoint, getTransformList, transformListToTransform } from './math.js'
 import {
   getRotationAngle, getBBox,
@@ -584,19 +585,23 @@ export const reorientGrads = (elem, m, oldBox) => {
     const grad = getRefElem(elem.getAttribute(type))
     if (grad?.tagName !== 'linearGradient') continue
 
+    // A gradient takes what it doesn't have itself from the one that it refers to
+    const read = name => getGradientAttribute(grad, name, svgCanvas.getSvgRoot())
     // Coordinates are fractions of the bounds, unless they are in user space
-    const inUserSpace = grad.getAttribute('gradientUnits') === 'userSpaceOnUse'
+    const inUserSpace = read('gradientUnits') === 'userSpaceOnUse'
     const [from, to] = inUserSpace ? [userSpace, userSpace] : [oldBox, newBox]
     // A gradient in fractions doesn't paint on a shape without an area
     if (!from.width || !from.height || !to.width || !to.height) continue
 
     const coord = (name, fallback) => {
-      const value = grad.getAttribute(name) || fallback
+      const value = read(name) || fallback
       if (inUserSpace) return convertToNum(name, value)
       return Number.parseFloat(value) / (value.endsWith('%') ? 100 : 1)
     }
     const [x1, y1, x2, y2] = [coord('x1', '0'), coord('y1', '0'), coord('x2', '100%'), coord('y2', '0')]
-    const gradMatrix = transformListToTransform(getTransformList(grad)).matrix
+    const newgrad = grad.cloneNode(true)
+    newgrad.setAttribute('gradientTransform', read('gradientTransform') ?? '')
+    const gradMatrix = transformListToTransform(getTransformList(newgrad)).matrix
 
     // Map a point of the old gradient to the new one
     const remap = (x, y) => {
@@ -615,8 +620,11 @@ export const reorientGrads = (elem, m, oldBox) => {
     const length = across.x ** 2 + across.y ** 2
     const shift = length && ((end.x - start.x) * across.x + (end.y - start.y) * across.y) / length
 
-    const newgrad = grad.cloneNode(true)
     newgrad.removeAttribute('gradientTransform')
+    // Without one of its own, it would take the transform that is now in its coordinates
+    if (getGradientAttribute(newgrad, 'gradientTransform', svgCanvas.getSvgRoot())) {
+      newgrad.setAttribute('gradientTransform', 'translate(0 0)')
+    }
     newgrad.setAttribute('x1', start.x)
     newgrad.setAttribute('y1', start.y)
     newgrad.setAttribute('x2', end.x - shift * across.x)
