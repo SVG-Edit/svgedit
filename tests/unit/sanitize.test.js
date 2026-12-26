@@ -105,8 +105,11 @@ describe('sanitize', function () {
     pattern.setAttribute('preserveAspectRatio', 'none')
     pattern.setAttribute('overflow', 'visible')
 
+    pattern.setAttribute('onclick', 'alert(1)')
     sanitize.sanitizeSvg(pattern)
 
+    assert.equal(pattern.parentNode, svg)
+    assert.isFalse(pattern.hasAttribute('onclick'))
     assert.equal(pattern.getAttribute('viewBox'), '0 0 40 40')
     assert.equal(pattern.getAttribute('preserveAspectRatio'), 'none')
     assert.equal(pattern.getAttribute('overflow'), 'visible')
