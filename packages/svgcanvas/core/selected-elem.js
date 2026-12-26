@@ -63,7 +63,7 @@ export const init = canvas => {
   canvas.cloneSelectedElements = cloneSelectedElements.bind(null, canvas) // Create deep DOM copies (clones) of all selected elements and move them slightly
   canvas.alignSelectedElements = alignSelectedElements.bind(null, canvas) // Aligns selected elements.
   canvas.updateCanvas = createUpdateCanvas(canvas)
-  svgCanvas.cycleElement = cycleElement // Select the next/previous element within the current layer.
+  canvas.cycleElement = cycleElement.bind(null, canvas) // Select the next/previous element within the current layer.
   canvas.deleteSelectedElements = () => deleteSelectedElements(canvas) // Removes all selected elements from the DOM and adds the change to the history
   svgCanvas.getElementSize = getElementSize // Gets the width and height of an element, without its stroke
   canvas.setSelectedElementSize = setSelectedElementSize.bind(null, canvas) // Sets the width and height of the selected element
@@ -1786,14 +1786,14 @@ const createUpdateCanvas = canvas => (w, h) => {
  * @fires module:svgcanvas.SvgCanvas#event:selected
  * @returns {void}
  */
-const cycleElement = next => {
-  const selectedElements = svgCanvas.getSelectedElements()
-  const currentGroup = svgCanvas.getCurrentGroup()
+const cycleElement = (canvas, next) => {
+  const selectedElements = canvas.getSelectedElements()
+  const currentGroup = canvas.getCurrentGroup()
   let num
   const curElem = selectedElements[0]
   let elem = false
   const allElems = getVisibleElements(
-    currentGroup || svgCanvas.getCurrentDrawing().getCurrentLayer()
+    currentGroup || canvas.getCurrentDrawing().getCurrentLayer(), canvas
   )
   if (!allElems.length) {
     return
@@ -1817,7 +1817,7 @@ const cycleElement = next => {
     }
   }
   if (!elem) return
-  copySelectionStyle(svgCanvas, elem)
-  svgCanvas.selectOnly([elem], true)
-  svgCanvas.call('selected', selectedElements)
+  copySelectionStyle(canvas, elem)
+  canvas.selectOnly([elem], true)
+  canvas.call('selected', selectedElements)
 }

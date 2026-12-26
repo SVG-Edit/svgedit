@@ -71,6 +71,32 @@ test('a shape keeps its blend mode when it is edited, cloned or converted to a p
   expect(modes).toEqual(['multiply', true, 'multiply', 'path', 'multiply'])
 })
 
+for (const operation of ['duplicating', 'pasting', 'converting to a path']) {
+  test(`saving after ${operation} keeps blending without the editor's pointer events`, async ({ page }) => {
+    await setSvgSource(page, wrap(layer(blended)))
+    await page.evaluate(async operation => {
+      const { svgCanvas } = window.svgEditor
+      svgCanvas.selectOnly([document.getElementById('shape')], true)
+      if (operation === 'duplicating') {
+        svgCanvas.cloneSelectedElements(5, 5)
+      } else if (operation === 'pasting') {
+        svgCanvas.copySelectedElements()
+        await svgCanvas.pasteElements('in_place')
+      } else {
+        svgCanvas.convertToPath()
+      }
+    }, operation)
+
+    const saved = await save(page)
+    expect(saved).not.toContain('pointer-events')
+    await setSvgSource(page, saved)
+    const converted = operation === 'converting to a path'
+    const shapes = page.locator(converted ? '#svgcontent path' : '#svgcontent rect')
+    await expect(shapes).toHaveCount(converted ? 1 : 2)
+    for (const shape of await shapes.all()) await expect(shape).toHaveCSS('mix-blend-mode', 'multiply')
+  })
+}
+
 test('a shape keeps its blend mode when it is clicked and moved', async ({ page }) => {
   await setSvgSource(page, wrap(layer(back + blended)))
   const source = await save(page)

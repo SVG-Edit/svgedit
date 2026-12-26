@@ -334,6 +334,33 @@ for (const event of ['beforeClear', 'sourcechanged', 'afterClear']) {
   })
 }
 
+test('cycling forward and backward only changes the requested canvas', async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const a = window.makeCanvas('a', [160, 100])
+    const b = window.makeCanvas('b', [160, 100])
+    const add = (canvas, id) => canvas.addSVGElementsFromJson({
+      element: 'rect', attr: { id, width: 20, height: 10 }
+    })
+    const first = add(a, 'first')
+    const second = add(a, 'second')
+    const other = add(b, 'first')
+    add(b, 'second')
+    b.selectOnly([other], true)
+    const events = []
+    a.bind('selected', () => events.push('a'))
+    b.bind('selected', () => events.push('b'))
+    const steps = [true, true, true, false].map(next => {
+      a.cycleElement(next)
+      const selected = a.getSelectedElements()[0]
+      return [selected === first, selected === second, b.getSelectedElements()[0] === other]
+    })
+    return { steps, events }
+  })
+  expect(result.steps).toEqual([[true, false, true], [false, true, true], [true, false, true], [false, true, true]])
+  expect(result.events).toContain('a')
+  expect(result.events).not.toContain('b')
+})
+
 test('selection and cut history stay with the owner of each shape', async ({ page }) => {
   const result = await page.evaluate(() => {
     const a = window.makeCanvas('a', [160, 100])
