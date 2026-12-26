@@ -491,3 +491,88 @@ test('flip, resize and path editing follow the drawing even with identical IDs',
   })
   expect(state).toEqual([['50', '15'], true, true, true, true, true, 0])
 })
+
+for (const type of ['g', 'a']) {
+  test(`grouping into <${type}> uses the requested canvas and its history`, async ({ page }) => {
+    const result = await page.evaluate(type => {
+      const a = window.makeCanvas('a', [160, 100])
+      const b = window.makeCanvas('b', [160, 100])
+      const shape = (canvas, id) => canvas.addSVGElementsFromJson({
+        element: 'rect', attr: { id, width: 20, height: 10 }
+      })
+      const first = shape(a, 'same')
+      const second = shape(a, 'second')
+      const other = shape(b, 'same')
+      const layer = first.parentNode
+      a.selectOnly([first, second], true)
+      b.selectOnly([other], true)
+      const before = b.getSvgRoot().outerHTML
+      if (type === 'a') a.makeHyperlink('https://example.org/')
+      else a.groupSelectedElements()
+      const group = a.getSelectedElements()[0]
+      const read = () => [first.parentNode === group && second.parentNode === group && group.parentNode === layer,
+        b.getSvgRoot().outerHTML === before, b.getSelectedElements()[0] === other,
+        a.undoMgr.getUndoStackSize(), b.undoMgr.getUndoStackSize()]
+      const grouped = read()
+      a.undoMgr.undo()
+      const undone = [first.parentNode === layer, second.parentNode === layer, ...read()]
+      a.undoMgr.redo()
+      return [group.localName, grouped, undone, read()]
+    }, type)
+    const grouped = [true, true, true, 1, 0]
+    expect(result).toEqual([type, grouped, [true, true, false, true, true, 0, 0], grouped])
+  })
+}
+
+test('stacking overlapping shapes stays in the requested drawing', async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const a = window.makeCanvas('a', [160, 100])
+    const b = window.makeCanvas('b', [160, 100])
+    const setup = canvas => {
+      const shapes = ['first', 'middle', 'last'].map(id => canvas.addSVGElementsFromJson({
+        element: 'rect', attr: { id, width: 20, height: 10 }
+      }))
+      canvas.selectOnly([shapes[1]], true)
+    }
+    setup(a)
+    setup(b)
+    const before = b.getSvgRoot().outerHTML
+    const order = () => [...a.getSvgContent().querySelectorAll('rect')].map(el => el.id)
+    a.moveUpDownSelected('Up')
+    const raised = order()
+    a.moveToBottomSelectedElement()
+    const bottom = order()
+    a.moveToTopSelectedElement()
+    const top = order()
+    a.moveUpDownSelected('Down')
+    const lowered = order()
+    const history = [a.undoMgr.getUndoStackSize(), b.undoMgr.getUndoStackSize()]
+    a.undoMgr.undo()
+    return [raised, bottom, top, lowered, history, order(), b.getSvgRoot().outerHTML === before]
+  })
+  const top = ['first', 'last', 'middle']
+  expect(result).toEqual([top, ['middle', 'first', 'last'], top, ['first', 'middle', 'last'], [4, 0], top, true])
+})
+
+test('stacking finds shapes crossing a line even with zero width or height', async ({ page }) => {
+  const orders = await page.evaluate(() => {
+    const a = window.makeCanvas('a', [160, 100])
+    window.makeCanvas('b', [160, 100])
+    return [[10, 20], [20, 10]].map(([x2, y2]) => {
+      a.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100">
+        <line id="line" x1="10" y1="10" x2="${x2}" y2="${y2}" stroke="none"/>
+        <rect id="inside" width="30" height="30"/>
+        <rect id="outside" x="40" width="30" height="30"/></svg>`)
+      const order = () => [...a.getSvgContent().querySelectorAll('line, rect')].map(el => el.id)
+      a.selectOnly([a.getElement('line')], true)
+      a.moveUpDownSelected('Up')
+      const raised = order()
+      a.moveUpDownSelected('Down')
+      return [raised, order()]
+    })
+  })
+  for (const [raised, lowered] of orders) {
+    expect(raised).toEqual(['inside', 'line', 'outside'])
+    expect(lowered).toEqual(['line', 'inside', 'outside'])
+  }
+})
