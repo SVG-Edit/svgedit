@@ -135,7 +135,7 @@ export const ffClone = (elem) => {
   return clone
 }
 
-// A use and its target must be renamed in one history step.
+// Local uses and text paths must follow their target in one history step.
 const renameElement = (elem, newId, recordHistory) => {
   const oldId = elem.id
   if (oldId === newId) return
@@ -148,27 +148,26 @@ const renameElement = (elem, newId, recordHistory) => {
 
   // Another element with the old ID makes the reference ambiguous.
   if (relink && !content.getElementById(oldId)) {
-    let changed = false
+    let changedUse = false
     // Escape literal percent signs and ASCII whitespace, while keeping
     // Unicode IDs literal for the browsers that do not decode their escapes.
     const newHref = `#${elem.id.replace(/[% \t\r\n]/g, encodeURIComponent)}`
-    for (const use of content.getElementsByTagNameNS(NS.SVG, 'use')) {
-      if (getLocalHrefId(getHref(use)) !== oldId) continue
+    for (const ref of content.querySelectorAll('use, textPath')) {
+      if (ref.namespaceURI !== NS.SVG || getLocalHrefId(getHref(ref)) !== oldId) continue
       // Leave any xlink:href in place: undoing a modern override of a
       // legacy-only reference must remove href, not create a second attribute.
-      const href = use.getAttribute('href')
-      setHref(use, newHref)
-      batch?.addSubCommand(new hstry.ChangeElementCommand(use, { href }))
-      changed = true
-    }
-    if (changed) {
-      svgCanvas.setUseData(content)
+      const href = ref.getAttribute('href')
+      setHref(ref, newHref)
+      if (ref.localName === 'use') changedUse = true
       if (batch) {
-        batch.refreshUseData = true
-        // Do not let changed listeners observe the ID and its uses halfway
-        // through the rename. Refresh the use data before the batch event.
+        batch.addSubCommand(new hstry.ChangeElementCommand(ref, { href }))
+        // Listeners should see the new ID and all its references together.
         batch.notifySubcommands = false
       }
+    }
+    if (changedUse) {
+      svgCanvas.setUseData(content)
+      if (batch) batch.refreshUseData = true
     }
   }
   svgCanvas.addToSelection([elem], true)
