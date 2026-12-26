@@ -85,6 +85,33 @@ function outline (shape) {
   }
 }
 
+function localTransform (element, style) {
+  let [x, y] = style.transformOrigin.split(' ').map(parseFloat)
+  const useStroke = style.transformBox === 'stroke-box' || style.transformBox === 'border-box'
+  if (element.getBBox && (useStroke || style.transformBox === 'fill-box' || style.transformBox === 'content-box')) {
+    // The computed origin is relative to the reference box. Some browsers
+    // ignore getBBox options, so check whether the stroke option was read.
+    let supportsStroke = false
+    const box = useStroke
+      ? element.getBBox({
+        get stroke () {
+          supportsStroke = true
+          return true
+        }
+      })
+      : element.getBBox()
+    if (useStroke && !supportsStroke) {
+      // Isolate the browser's local transform without applying the editor zoom twice.
+      const parent = element.parentElement?.getCTM?.()
+      const current = element.getCTM()
+      if (parent && current) return DOMMatrix.fromMatrix(parent).invertSelf().multiplySelf(current)
+    }
+    x += box.x
+    y += box.y
+  }
+  return new DOMMatrix().translateSelf(x, y).multiplySelf(new DOMMatrix(style.transform)).translateSelf(-x, -y)
+}
+
 const ignored = new Set(['title', 'desc', 'metadata', 'defs', 'style', 'symbol', 'clipPath', 'mask', 'pattern', 'marker', 'linearGradient', 'radialGradient', 'filter'])
 
 export function inspectLayers (layers) {
@@ -106,10 +133,7 @@ export function inspectLayers (layers) {
       if (raw && /NaN|Infinity/i.test(raw)) report('invalid')
     }
     const matrix = DOMMatrix.fromMatrix(parent)
-    if (style.transform !== 'none') {
-      const [x, y] = style.transformOrigin.split(' ').map(parseFloat)
-      matrix.translateSelf(x, y).multiplySelf(new DOMMatrix(style.transform)).translateSelf(-x, -y)
-    }
+    if (style.transform !== 'none') matrix.multiplySelf(localTransform(element, style))
     if (['g', 'a'].includes(element.localName)) {
       for (const child of Array.from(element.children).reverse()) stack.push([child, layer, matrix])
       return

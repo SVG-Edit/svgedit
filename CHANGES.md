@@ -38,6 +38,7 @@
 - Fix: unlinking a `use` keeps its opacity, filter, outline width and other styles.
 - Fix: ungrouping or unlinking a scaled shape keeps its outline width, dashes and rounded corners.
 - Fix: undo and redo restore the document size and the layer list in the built editor.
+- Fix: cut preview detects shared edges when CSS rotates a shape around its fill or stroke box.
 - Fix: flipping a circle, ellipse or rectangle with a dashed outline also flips its dashes.
 - Fix: typing a new position for a mirrored image moves it the right way.
 - Fix: flipping an image works again, and a mirrored image stays mirrored when it is moved.
