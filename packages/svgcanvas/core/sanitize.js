@@ -354,12 +354,6 @@ const sanitizeNode = (node, context) => {
         const declarations = parseStyleDeclarations(attr.value)
         node.removeAttribute('style')
         declarations.forEach(({ value, valid, important }, name) => {
-          // Keep compositing styles and authored hit testing inline, including priority.
-          if ((name === 'mix-blend-mode' || name === 'isolation' || name === 'pointer-events') &&
-              (node.namespaceURI === NS.SVG || (node.namespaceURI === NS.HTML && node.closest('foreignObject')))) {
-            if (valid) node.style.setProperty(name, value, important ? 'important' : '')
-            return
-          }
           // Now check that this attribute is supported, and do not let a value the
           // browser would ignore replace an existing attribute
           if (allowedAttrs.includes(name) && (valid || !node.hasAttribute(name))) {
@@ -373,6 +367,10 @@ const sanitizeNode = (node, context) => {
               }
             }
             node.setAttribute(name, value)
+          } else if (valid && (name === 'mix-blend-mode' || name === 'isolation' || name === 'pointer-events') &&
+              (node.namespaceURI === NS.SVG || (node.namespaceURI === NS.HTML && node.closest('foreignObject')))) {
+            // Keep compositing and hit testing inline so they retain their CSS priority.
+            node.style.setProperty(name, value, important ? 'important' : '')
           }
         })
       }
