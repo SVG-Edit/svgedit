@@ -58,7 +58,7 @@ const hasTransformGeometryChange = (elem, oldValues) => {
  */
 export const init = (canvas) => {
   svgCanvas = canvas
-  svgCanvas.getMouseTarget = getMouseTargetMethod
+  canvas.getMouseTarget = getMouseTargetMethod.bind(null, canvas)
   canvas.clearSelection = clearSelectionMethod.bind(null, canvas)
   canvas.addToSelection = addToSelectionMethod.bind(null, canvas)
   canvas.getIntersectionList = getIntersectionListMethod.bind(null, canvas)
@@ -214,7 +214,7 @@ const addToSelectionMethod = (canvas, elemsToAdd, showGrips) => {
  * @name module:svgcanvas.SvgCanvas#getMouseTarget
  * @type {module:path.EditorContext#getMouseTarget}
  */
-const getMouseTargetMethod = (evt) => {
+const getMouseTargetMethod = (canvas, evt) => {
   if (!evt) {
     return null
   }
@@ -223,7 +223,7 @@ const getMouseTargetMethod = (evt) => {
   // Committing a toolbar edit in Firefox can replace the text under the pointer.
   if (!mouseTarget.isConnected) {
     const text = mouseTarget.closest?.('text')
-    const clone = svgCanvas.getDataStorage().get(text, 'ffClone')
+    const clone = canvas.getDataStorage().get(text, 'ffClone')
     if (clone?.isConnected) mouseTarget = clone
   }
 
@@ -241,31 +241,31 @@ const getMouseTargetMethod = (evt) => {
     while (mouseTarget.nodeName !== 'foreignObject') {
       mouseTarget = mouseTarget.parentNode
       if (!mouseTarget) {
-        return svgCanvas.getSvgRoot()
+        return canvas.getSvgRoot()
       }
     }
   }
 
   // Get the desired mouseTarget with jQuery selector-fu
   // If it's root-like, select the root
-  const currentLayer = svgCanvas.getCurrentDrawing().getCurrentLayer()
-  const svgRoot = svgCanvas.getSvgRoot()
-  const container = svgCanvas.getDOMContainer()
-  const content = svgCanvas.getSvgContent()
+  const currentLayer = canvas.getCurrentDrawing().getCurrentLayer()
+  const svgRoot = canvas.getSvgRoot()
+  const container = canvas.getDOMContainer()
+  const content = canvas.getSvgContent()
   if ([svgRoot, container, content, currentLayer].includes(mouseTarget)) {
-    return svgCanvas.getSvgRoot()
+    return canvas.getSvgRoot()
   }
 
   // If it's a selection grip, return the grip parent
   if (getClosest(mouseTarget.parentNode, '#selectorParentGroup')) {
     // While we could instead have just returned mouseTarget,
     // this makes it easier to indentify as being a selector grip
-    return svgCanvas.selectorManager.selectorParentGroup
+    return canvas.selectorManager.selectorParentGroup
   }
 
   while (
     !mouseTarget?.parentNode?.isSameNode(
-      svgCanvas.getCurrentGroup() || currentLayer
+      canvas.getCurrentGroup() || currentLayer
     )
   ) {
     mouseTarget = mouseTarget.parentNode

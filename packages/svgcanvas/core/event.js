@@ -86,7 +86,7 @@ export const init = (canvas) => {
   svgCanvas = canvas
   svgCanvas.mouseDownEvent = mouseDownEvent
   svgCanvas.mouseMoveEvent = mouseMoveEvent
-  svgCanvas.dblClickEvent = dblClickEvent
+  svgCanvas.dblClickEvent = (evt) => dblClickEvent(evt, canvas)
   svgCanvas.mouseUpEvent = mouseUpEvent
   svgCanvas.mouseOutEvent = mouseOutEvent
   svgCanvas.DOMMouseScrollEvent = DOMMouseScrollEvent
@@ -1057,44 +1057,44 @@ const mouseUpEvent = (evt) => {
   svgCanvas.setStartTransform(null)
 }
 
-const dblClickEvent = (evt) => {
-  const selectedElements = svgCanvas.getSelectedElements()
+const dblClickEvent = (evt, canvas = svgCanvas) => {
+  const selectedElements = canvas.getSelectedElements()
   const evtTarget = evt.target
   const parent = evtTarget.parentNode
 
-  let mouseTarget = svgCanvas.getMouseTarget(evt)
+  let mouseTarget = canvas.getMouseTarget(evt)
   const { tagName } = mouseTarget
 
-  if (tagName === 'text' && svgCanvas.getCurrentMode() !== 'textedit') {
-    const pt = transformPoint(evt.clientX, evt.clientY, svgCanvas.getrootSctm())
-    svgCanvas.textActions.select(mouseTarget, pt.x, pt.y)
+  if (tagName === 'text' && canvas.getCurrentMode() !== 'textedit') {
+    const pt = transformPoint(evt.clientX, evt.clientY, canvas.getrootSctm())
+    canvas.textActions.select(mouseTarget, pt.x, pt.y)
   }
 
   // Do nothing if already in current group
-  if (parent === svgCanvas.getCurrentGroup()) { return }
+  if (parent === canvas.getCurrentGroup()) { return }
 
   if ((tagName === 'g' || tagName === 'a') && getRotationAngle(mouseTarget)) {
     // TODO: Allow method of in-group editing without having to do
     // this (similar to editing rotated paths)
 
     // Ungroup and regroup
-    svgCanvas.pushGroupProperties(mouseTarget)
+    canvas.pushGroupProperties(mouseTarget)
     mouseTarget = selectedElements[0]
-    svgCanvas.clearSelection(true)
+    canvas.clearSelection(true)
   }
   // Reset context
-  if (svgCanvas.getCurrentGroup()) {
-    draw.leaveContext()
+  if (canvas.getCurrentGroup()) {
+    draw.leaveContext(canvas)
   }
 
   if ((parent.tagName !== 'g' && parent.tagName !== 'a') ||
-    parent === svgCanvas.getCurrentDrawing().getCurrentLayer() ||
-    mouseTarget === svgCanvas.selectorManager.selectorParentGroup
+    parent === canvas.getCurrentDrawing().getCurrentLayer() ||
+    mouseTarget === canvas.selectorManager.selectorParentGroup
   ) {
     // Escape from in-group edit
     return
   }
-  draw.setContext(mouseTarget)
+  draw.setContext(mouseTarget, canvas)
 }
 
 /**
