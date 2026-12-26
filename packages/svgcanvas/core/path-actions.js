@@ -32,6 +32,31 @@ export const init = (canvas) => {
 }
 
 /**
+ * Give smooth curves (S and T) their own first control point. Without it, they
+ * mirror the one of the segment before them, so they can't move without it.
+ * @param {Integer} from - Index of the first segment
+ * @param {Integer} to - Index after the last segment
+ * @returns {void}
+ */
+const expandSmoothCurves = (from, to) => {
+  const list = path.elem.pathSegList
+  for (let i = from; i < to; i++) {
+    const seg = list.getItem(i)
+    const isCubic = seg.pathSegType === 16
+    if (!isCubic && seg.pathSegType !== 18) { continue }
+
+    const prev = list.getItem(i - 1)
+    // Only a curve of the same kind has a control point to mirror
+    const control = isCubic ? 'x2' : 'x1'
+    const hasControl = prev.pathSegType === (isCubic ? 6 : 8)
+    const x1 = hasControl ? 2 * prev.x - prev[control] : prev.x
+    const y1 = hasControl ? 2 * prev.y - prev[control.replace('x', 'y')] : prev.y
+    const { x, y, x2, y2 } = seg
+    svgCanvas.replacePathSeg(isCubic ? 6 : 8, i, isCubic ? [x, y, x1, y1, x2, y2] : [x, y, x1, y1])
+  }
+}
+
+/**
  * Convert a path to one with only absolute or relative values.
  * @todo move to pathActions.js
  * @function module:path.convertPath
@@ -1012,107 +1037,69 @@ class PathActions {
 
     const { elem } = path
     const list = elem.pathSegList
-
-    // const len = list.numberOfItems;
-
     const index = selPts[0]
 
-    let openPt = null
-    let startItem = null
-
-    // Check if subpath is already open
+    // Where the sub-path starts and ends
+    let start = 0
+    let end = path.segs.length
+    let isClosed = false
     path.eachSeg(function (i) {
-      if (this.type === 2 && i <= index) {
-        startItem = this.item
+      if (i <= index) {
+        if (this.type === 2) { start = i }
+        return true
       }
-      if (i <= index) return true
-      if (this.type === 2) {
-        // Found M first, so open
-        openPt = i
-        return false
-      }
-      if (this.type === 1) {
-        // Found Z first, so closed
-        openPt = false
-        return false
-      }
-      return true
+      // An open sub-path goes on until the next M, and a closed one until its Z
+      if (this.type !== 1 && this.type !== 2) return true
+      end = i
+      isClosed = this.type === 1
+      return false
     })
 
-    if (!openPt) {
-      // Single path, so close last seg
-      openPt = path.segs.length - 1
-    }
+    path.storeD()
 
-    if (openPt !== false) {
-      // Close this path
+    if (!isClosed) {
+      // Create a line going to the "M", and close it
+      const { x, y } = path.segs[start].item
+      list.insertItemBefore(elem.createSVGPathSegClosePath(), end)
+      list.insertItemBefore(elem.createSVGPathSegLinetoAbs(x, y), end)
 
-      // Create a line going to the previous "M"
-      const newseg = elem.createSVGPathSegLinetoAbs(startItem.x, startItem.y)
-
-      const closer = elem.createSVGPathSegClosePath()
-      if (openPt === path.segs.length - 1) {
-        list.appendItem(newseg)
-        list.appendItem(closer)
-      } else {
-        list.insertItemBefore(closer, openPt)
-        list.insertItemBefore(newseg, openPt)
-      }
-
-      path.init().selectPt(openPt + 1)
+      path.init().selectPt(end)
+      path.endChanges('Close sub-path')
       return
     }
 
+    // The "Z" of a shape that was made in the editor can draw the last line itself
+    const first = list.getItem(start)
+    const last = list.getItem(end - 1)
+    if (last.x !== first.x || last.y !== first.y) {
+      list.insertItemBefore(elem.createSVGPathSegLinetoAbs(first.x, first.y), end)
+      end++
+      path.init()
+    }
+
+    // Remove the "Z" and the segment that goes to the selected node:
     // M 1,1 L 2,2 L 3,3 L 1,1 z // open at 2,2
     // M 2,2 L 3,3 L 1,1
+    const { x, y } = path.segs[index].item
+    list.removeItem(end)
 
-    // M 1,1 L 2,2 L 1,1 z M 4,4 L 5,5 L6,6 L 5,5 z
-    // M 1,1 L 2,2 L 1,1 z [M 4,4] L 5,5 L(M)6,6 L 5,5 z
-
-    const seg = path.segs[index]
-
-    if (seg.mate) {
-      list.removeItem(index) // Removes last "L"
-      list.removeItem(index) // Removes the "Z"
-      path.init().selectPt(index - 1)
-      return
-    }
-
-    let lastM; let zSeg
-
-    // Find this sub-path's closing point and remove
-    for (let i = 0; i < list.numberOfItems; i++) {
-      const item = list.getItem(i)
-
-      if (item.pathSegType === 2) {
-        // Find the preceding M
-        lastM = i
-      } else if (i === index) {
-        // Remove it
-        list.removeItem(lastM)
-        // index--;
-      } else if (item.pathSegType === 1 && index < i) {
-        // Remove the closing seg of this subpath
-        zSeg = i - 1
-        list.removeItem(i)
-        break
+    if (!path.segs[index].mate) {
+      expandSmoothCurves(start + 1, end)
+      // The nodes before the selected one come after the old "M" now
+      for (let i = start + 1; i < index; i++) {
+        const item = list.getItem(start + 1)
+        list.removeItem(start + 1)
+        list.insertItemBefore(item, end - 1)
       }
+      // Make the selected node the new "M"
+      svgCanvas.replacePathSeg(2, start, [x, y])
+      list.removeItem(start + 1)
+    } else {
+      list.removeItem(index)
     }
 
-    let num = (index - lastM) - 1
-
-    while (num--) {
-      list.insertItemBefore(list.getItem(lastM), zSeg)
-    }
-
-    const pt = list.getItem(lastM)
-
-    // Make this point the new "M"
-    svgCanvas.replacePathSeg(2, lastM, [pt.x, pt.y])
-
-    // i = index; // i is local here, so has no effect; what was the intent for this?
-
-    path.init().selectPt(0)
+    path.init().selectPt(end - 2)
+    path.endChanges('Open sub-path')
   }
 
   /**
@@ -1255,6 +1242,11 @@ class PathActions {
       const item = segList.getItem(i)
       if (item.pathSegType === 2) { // 2 => M segment type (move to)
         lastM = item
+      } else if (i && segList.getItem(i - 1).pathSegType === 1) {
+        // Drawing can go on after a Z without an M, but the nodes of a sub-path need one
+        segList.insertItemBefore(elem.createSVGPathSegMovetoAbs(lastM.x, lastM.y), i)
+        pathActionsMethod.fixEnd(elem)
+        break
       }
 
       if (item.pathSegType === 1) { // 1 => Z segment type (close path)
