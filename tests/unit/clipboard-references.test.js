@@ -1,4 +1,4 @@
-import { getJsonReferences, remapJsonReferences } from '../../packages/svgcanvas/core/clipboard.js'
+import { getElementReferences, getJsonReferences, remapJsonReferences } from '../../packages/svgcanvas/core/clipboard.js'
 
 describe('local clipboard references', () => {
   it('collects and remaps each quoted ID without dropping parentheses or fallback paint', () => {
@@ -21,5 +21,23 @@ describe('local clipboard references', () => {
     expect(getJsonReferences(root).size).toBe(0)
     remapJsonReferences([root], new Map([['paint(1)', 'ink'], ['tip', 'start']]))
     expect(root.attr.style).toBe(style)
+  })
+
+  it('leaves URL-shaped labels, CSS strings and comments alone', () => {
+    const label = 'url("#paint(1)")'
+    const css = `content: '${label}'; /* stroke: ${label} */ fill: url(#ink)`
+    const attr = { 'aria-label': label, 'data-note': label, style: css }
+    const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect')
+    for (const [key, value] of Object.entries(attr)) rect.setAttribute(key, value)
+    const root = { element: 'rect', attr }
+    const sheet = { element: 'style', children: [`rect { ${css} }`] }
+    expect([...getElementReferences(rect).keys()]).toEqual(['ink'])
+    expect([...getJsonReferences(root).keys()]).toEqual(['ink'])
+    expect([...getJsonReferences(sheet).keys()]).toEqual(['ink'])
+    remapJsonReferences([root, sheet], new Map([['paint(1)', 'wrong'], ['ink', 'copy']]))
+    expect(root.attr['aria-label']).toBe(label)
+    expect(root.attr['data-note']).toBe(label)
+    expect(root.attr.style).toBe(css.replace('#ink', '#copy'))
+    expect(sheet.children[0]).toBe(`rect { ${css.replace('#ink', '#copy')} }`)
   })
 })

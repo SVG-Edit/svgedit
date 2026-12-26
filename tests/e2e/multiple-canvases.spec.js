@@ -424,6 +424,7 @@ for (const id of ['paint', 'paint(1)']) {
         <rect id="same" width="20" height="10" fill='${paint}'/></svg>`
       a.setSvgString(drawing('red'))
       b.setSvgString(drawing('blue'))
+      a.getElement('same').setAttribute('aria-label', paint)
       a.selectOnly([a.getElement('same')], true)
       a.copySelectedElements()
       const source = a.getSvgRoot().outerHTML
@@ -437,9 +438,10 @@ for (const id of ['paint', 'paint(1)']) {
       const undone = colors()
       b.undoMgr.redo()
       return [pasted, undone, colors(), gradient?.querySelector('stop').getAttribute('stop-color'),
-        b.getElement('same').getAttribute('fill') === paint, a.getSvgRoot().outerHTML === source]
+        copy.getAttribute('aria-label') === paint, b.getElement('same').getAttribute('fill') === paint,
+        a.getSvgRoot().outerHTML === source]
     }, id)
-    expect(result).toEqual([['blue', 'red'], ['blue'], ['blue', 'red'], 'red', true, true])
+    expect(result).toEqual([['blue', 'red'], ['blue'], ['blue', 'red'], 'red', true, true, true])
   })
 }
 
