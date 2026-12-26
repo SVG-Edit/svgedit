@@ -37,6 +37,7 @@
 - Fix: unlinking a `use` of a shape, text or group keeps the original and leaves a copy in its place.
 - Fix: unlinking a `use` keeps its opacity, filter, outline width and other styles.
 - Fix: ungrouping or unlinking a scaled shape keeps its outline width, dashes and rounded corners.
+- Fix: a second click on the add sub-path button switches the tool off again.
 - Fix: undo and redo restore the document size and the layer list in the built editor.
 - Fix: cut preview detects shared edges when CSS rotates a shape around its fill or stroke box.
 - Fix: flipping a circle, ellipse or rectangle with a dashed outline also flips its dashes.
