@@ -42,6 +42,15 @@ describe('locale loader', () => {
     expect(t('misc.powered_by')).toBe('Powered by')
   })
 
+  test('shows English text for strings a language does not have yet', async () => {
+    const { langParam, i18next } = await putLocale('de', goodLangs)
+    expect(langParam).toBe('de')
+    expect(t('tools.align_left')).toBe('Linksbündig ausrichten')
+    expect(t('tools.align_distrib_horiz')).toBe('Distribute Horizontally')
+    expect(t('notification.clipboardKeepBoth')).toBe('Keep both')
+    expect(i18next.t('notification.clipboardDefsConflict', { ids: 'grad1' })).toContain('Conflicting IDs: grad1.')
+  })
+
   test('uses navigator.userLanguage when available', async () => {
     setNavigatorProp('userLanguage', 'fr')
     setNavigatorProp('language', 'en-US')
@@ -91,6 +100,16 @@ describe('locale loader', () => {
     const { i18next } = await putLocale('hi', ['en', 'hi'])
     expect(i18next.t('notification.saveFromBrowser', { type: 'PNG' })).toBe('छवि को PNG फ़ाइल के रूप में सहेजने के लिए ब्राउज़र के फ़ाइल मेन्यू या राइट-क्लिक मेन्यू से “इस रूप में सहेजें…” चुनें।')
     expect(t('notification.source_dialog_note')).toBe('इस बॉक्स की सामग्री को कॉपी करके टेक्स्ट एडिटर में पेस्ट करें और फ़ाइल को .svg एक्सटेंशन के साथ सहेजें।')
+  })
+
+  test('shows French clipboard choices and centers on the right axis', async () => {
+    const { i18next } = await putLocale('fr', goodLangs)
+    expect(i18next.t('notification.clipboardDefsConflict', { ids: 'cercle7, motif2' })).toContain('Identifiants en conflit : cercle7, motif2.')
+    expect(t('notification.clipboardUseExisting')).toBe('Utiliser les définitions existantes')
+    expect(t('notification.clipboardReplaceExisting')).toBe('Remplacer les définitions existantes')
+    expect(t('notification.clipboardKeepBoth')).toBe('Conserver les deux')
+    expect(t('tools.align_center')).toBe('Centrer horizontalement')
+    expect(t('tools.align_middle')).toBe('Centrer verticalement')
   })
 
   test('loads Korean when ko is in the allowed language list', async () => {
