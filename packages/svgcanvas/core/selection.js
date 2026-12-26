@@ -23,6 +23,7 @@ import {
   normalizeRotationAngle,
   getRotationTransformSummary
 } from './math.js'
+import { withStartTransform } from './recalculate.js'
 import * as hstry from './history.js'
 import { getClosest } from '../common/util.js'
 
@@ -60,7 +61,7 @@ export const init = (canvas) => {
   svgCanvas.getMouseTarget = getMouseTargetMethod
   canvas.clearSelection = clearSelectionMethod.bind(null, canvas)
   canvas.addToSelection = addToSelectionMethod.bind(null, canvas)
-  svgCanvas.getIntersectionList = getIntersectionListMethod
+  canvas.getIntersectionList = getIntersectionListMethod.bind(null, canvas)
   canvas.runExtensions = createRunExtensions(canvas)
   canvas.groupSvgElem = createGroupSvgElem(canvas)
   canvas.prepareSvg = createPrepareSvg(canvas)
@@ -331,10 +332,11 @@ const createRunExtensions = canvas => (
  * Note that 0-opacity, off-screen etc elements are still considered "visible"
  * for this function.
  * @function module:svgcanvas.SvgCanvas#getVisibleElementsAndBBoxes
+ * @param {module:svgcanvas.SvgCanvas} svgCanvas
  * @param {Element} parent - The parent DOM element to search within
  * @returns {ElementAndBBox[]} An array with objects that include:
  */
-const getVisibleElementsAndBBoxes = (parent) => {
+const getVisibleElementsAndBBoxes = (svgCanvas, parent) => {
   if (!parent) {
     const svgContent = svgCanvas.getSvgContent()
     parent = svgContent.children // Prevent layers from being included
@@ -343,7 +345,7 @@ const getVisibleElementsAndBBoxes = (parent) => {
   const elements = parent.children
   Array.from(elements).forEach((elem) => {
     if (elem.getBBox) {
-      contentElems.push({ elem, bbox: getStrokedBBoxDefaultVisible([elem]) })
+      contentElems.push({ elem, bbox: getStrokedBBoxDefaultVisible([elem], svgCanvas) })
     }
   })
   return contentElems.reverse()
@@ -358,12 +360,14 @@ const getVisibleElementsAndBBoxes = (parent) => {
  * Reference:
  * Firefox does not implement `getIntersectionList()`, see {@link https://bugzilla.mozilla.org/show_bug.cgi?id=501421}.
  * @function module:svgcanvas.SvgCanvas#getIntersectionList
+ * @param {module:svgcanvas.SvgCanvas} svgCanvas
  * @param {SVGRect} rect
+ * @param {Element} [anchor] - Keep the shape being stacked in the list even when it has zero area
  * @returns {Element[]|NodeList} Bbox elements
  */
-const getIntersectionListMethod = (rect) => {
+const getIntersectionListMethod = (svgCanvas, rect, anchor) => {
   const zoom = svgCanvas.getZoom()
-  if (!svgCanvas.getRubberBox()) {
+  if (!rect && !svgCanvas.getRubberBox()) {
     return null
   }
 
@@ -390,13 +394,13 @@ const getIntersectionListMethod = (rect) => {
     rubberBBox.height = rect.height
   }
 
-  if (!rubberBBox.width) return []
+  if (!rect && !rubberBBox.width) return []
 
   // Stacking commands pass a box in the parent's coordinates. Only cache
   // boxes for a drag, where the rubber band is in drawing coordinates.
-  let boxes = rect ? getVisibleElementsAndBBoxes(parent) : svgCanvas.getCurBBoxes()
+  let boxes = rect ? getVisibleElementsAndBBoxes(svgCanvas, parent) : svgCanvas.getCurBBoxes()
   if (!rect && !boxes.length) {
-    boxes = getVisibleElementsAndBBoxes(parent)
+    boxes = getVisibleElementsAndBBoxes(svgCanvas, parent)
     const groupCTM = svgCanvas.getCurrentGroup()?.getScreenCTM()
     const matrix = groupCTM && svgCanvas.getrootSctm().multiply(groupCTM)
     if (matrix && !isIdentity(matrix)) {
@@ -413,7 +417,8 @@ const getIntersectionListMethod = (rect) => {
   let i = boxes.length
   while (i--) {
     const { elem, bbox } = boxes[i]
-    if (bbox && rectsIntersect(rubberBBox, bbox)) {
+    // A line may intersect other shapes but has no area to intersect itself.
+    if (bbox && (elem === anchor || rectsIntersect(rubberBBox, bbox))) {
       resultList.push(elem)
     }
   }
@@ -528,7 +533,7 @@ const setRotationAngle = (val, preventUndo) => {
     // Recalculation may bake transforms into geometry. Its returned command is
     // intentionally not added separately: the command below captures the
     // complete old-to-final geometry and transform state as one undo step.
-    svgCanvas.recalculateDimensions(elem)
+    withStartTransform(svgCanvas, oldValues.transform, () => svgCanvas.recalculateDimensions(elem))
     if (hasTransformGeometryChange(elem, oldValues)) {
       svgCanvas.addCommandToHistory(
         new ChangeElementCommand(elem, oldValues, 'transform')

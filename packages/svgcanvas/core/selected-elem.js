@@ -30,7 +30,7 @@ import {
   getTransformList,
   getRotationCenterFromRotateTransform
 } from './math.js'
-import { determinant, keepsLengths, recalculateDimensions, withStartTransform } from './recalculate.js'
+import { determinant, keepsLengths, recalculateDimensions, withGradientsInPlace, withStartTransform } from './recalculate.js'
 import { getParents } from '../common/util.js'
 import { copySelectionStyle } from './selection.js'
 import { createClipboardPayload } from './clipboard.js'
@@ -53,18 +53,18 @@ let svgCanvas = null
 export const init = canvas => {
   svgCanvas = canvas
   canvas.copySelectedElements = () => copySelectedElements(canvas)
-  svgCanvas.groupSelectedElements = groupSelectedElements // Wraps all the selected elements in a group (`g`) element.
+  canvas.groupSelectedElements = groupSelectedElements.bind(null, canvas) // Wraps all the selected elements in a group (`g`) element.
   svgCanvas.pushGroupProperties = pushGroupProperty // Pushes all appropriate parent group properties down to its children
   svgCanvas.ungroupSelectedElement = ungroupSelectedElement // Unwraps all the elements in a selected group (`g`) element
-  svgCanvas.moveToTopSelectedElement = moveToTopSelectedElem // Repositions the selected element to the bottom in the DOM to appear on top
-  svgCanvas.moveToBottomSelectedElement = moveToBottomSelectedElem // Repositions the selected element to the top in the DOM to appear under other elements
-  svgCanvas.moveUpDownSelected = moveUpDownSelected // Moves the select element up or down the stack, based on the visibly
+  canvas.moveToTopSelectedElement = moveToTopSelectedElem.bind(null, canvas) // Repositions the selected element to the bottom in the DOM to appear on top
+  canvas.moveToBottomSelectedElement = moveToBottomSelectedElem.bind(null, canvas) // Repositions the selected element to the top in the DOM to appear under other elements
+  canvas.moveUpDownSelected = moveUpDownSelected.bind(null, canvas) // Moves the select element up or down the stack, based on the visibly
   canvas.moveSelectedElements = moveOnCanvas.bind(null, canvas) // Moves selected elements on the X/Y axis.
   canvas.moveSelectedElementsInDocument = (dx, dy, undoable = true) => moveInDocument(canvas, dx, dy, undoable)
   canvas.cloneSelectedElements = cloneSelectedElements.bind(null, canvas) // Create deep DOM copies (clones) of all selected elements and move them slightly
   canvas.alignSelectedElements = alignSelectedElements.bind(null, canvas) // Aligns selected elements.
   canvas.updateCanvas = createUpdateCanvas(canvas)
-  svgCanvas.cycleElement = cycleElement // Select the next/previous element within the current layer.
+  canvas.cycleElement = cycleElement.bind(null, canvas) // Select the next/previous element within the current layer.
   canvas.deleteSelectedElements = () => deleteSelectedElements(canvas) // Removes all selected elements from the DOM and adds the change to the history
   svgCanvas.getElementSize = getElementSize // Gets the width and height of an element, without its stroke
   canvas.setSelectedElementSize = setSelectedElementSize.bind(null, canvas) // Sets the width and height of the selected element
@@ -75,10 +75,11 @@ export const init = canvas => {
  * Repositions the selected element to the bottom in the DOM to appear on top of
  * other elements.
  * @function module:selected-elem.SvgCanvas#moveToTopSelectedElem
+ * @param {module:svgcanvas.SvgCanvas} svgCanvas
  * @fires module:selected-elem.SvgCanvas#event:changed
  * @returns {void}
  */
-const moveToTopSelectedElem = () => {
+const moveToTopSelectedElem = svgCanvas => {
   const [selected] = svgCanvas.getSelectedElements()
   if (selected) {
     const t = selected
@@ -100,10 +101,11 @@ const moveToTopSelectedElem = () => {
  * Repositions the selected element to the top in the DOM to appear under
  * other elements.
  * @function module:selected-elem.SvgCanvas#moveToBottomSelectedElement
+ * @param {module:svgcanvas.SvgCanvas} svgCanvas
  * @fires module:selected-elem.SvgCanvas#event:changed
  * @returns {void}
  */
-const moveToBottomSelectedElem = () => {
+const moveToBottomSelectedElem = svgCanvas => {
   const [selected] = svgCanvas.getSelectedElements()
   if (selected) {
     let t = selected
@@ -137,11 +139,12 @@ const moveToBottomSelectedElem = () => {
  * Moves the select element up or down the stack, based on the visibly
  * intersecting elements.
  * @function module:selected-elem.SvgCanvas#moveUpDownSelected
+ * @param {module:svgcanvas.SvgCanvas} svgCanvas
  * @param {"Up"|"Down"} dir - String that's either 'Up' or 'Down'
  * @fires module:selected-elem.SvgCanvas#event:changed
  * @returns {void}
  */
-const moveUpDownSelected = dir => {
+const moveUpDownSelected = (svgCanvas, dir) => {
   const selectedElements = svgCanvas.getSelectedElements()
   const selected = selectedElements[0]
   if (!selected) {
@@ -153,7 +156,7 @@ const moveUpDownSelected = dir => {
   let foundCur
   // jQuery sorts this list
   const list = svgCanvas.getIntersectionList(
-    getStrokedBBoxDefaultVisible([selected])
+    getStrokedBBoxDefaultVisible([selected], svgCanvas), selected
   )
   if (dir === 'Down') {
     list.reverse()
@@ -905,11 +908,12 @@ const copySelectedElements = (svgCanvas) => {
 /**
  * Wraps all the selected elements in a group (`g`) element.
  * @function module:selected-elem.SvgCanvas#groupSelectedElements
+ * @param {module:svgcanvas.SvgCanvas} svgCanvas
  * @param {"a"|"g"} [type="g"] - type of element to group into, defaults to `<g>`
  * @param {string} [urlArg]
  * @returns {void}
  */
-const groupSelectedElements = (type, urlArg) => {
+const groupSelectedElements = (svgCanvas, type, urlArg) => {
   const selectedElements = svgCanvas.getSelectedElements()
   if (!type) {
     type = 'g'
@@ -1612,7 +1616,7 @@ const convertToGroup = (elem, batchCmd) => {
 
     // recalculate dimensions on the top-level children so that unnecessary transforms
     // are removed
-    walkTreePost(g, n => {
+    withGradientsInPlace(() => walkTreePost(g, n => {
       // The transform of a gradient is paint, not a redundant transform on the geometry
       if (/^(linear|radial)Gradient$/.test(n.localName)) return
       try {
@@ -1624,7 +1628,7 @@ const convertToGroup = (elem, batchCmd) => {
       } catch (e) {
         error('Error recalculating dimensions', e, 'selected-elem')
       }
-    })
+    }))
 
     // Give ID for any visible element missing one
     const visElems = g.querySelectorAll(svgCanvas.getVisElems())
@@ -1636,7 +1640,7 @@ const convertToGroup = (elem, batchCmd) => {
 
     svgCanvas.selectOnly([g])
 
-    const cm = pushGroupProperty(g, true)
+    const cm = withGradientsInPlace(() => pushGroupProperty(g, true))
     if (cm) {
       batchCmd.addSubCommand(cm)
     }
@@ -1826,14 +1830,14 @@ const createUpdateCanvas = canvas => (w, h) => {
  * @fires module:svgcanvas.SvgCanvas#event:selected
  * @returns {void}
  */
-const cycleElement = next => {
-  const selectedElements = svgCanvas.getSelectedElements()
-  const currentGroup = svgCanvas.getCurrentGroup()
+const cycleElement = (canvas, next) => {
+  const selectedElements = canvas.getSelectedElements()
+  const currentGroup = canvas.getCurrentGroup()
   let num
   const curElem = selectedElements[0]
   let elem = false
   const allElems = getVisibleElements(
-    currentGroup || svgCanvas.getCurrentDrawing().getCurrentLayer()
+    currentGroup || canvas.getCurrentDrawing().getCurrentLayer(), canvas
   )
   if (!allElems.length) {
     return
@@ -1857,7 +1861,7 @@ const cycleElement = next => {
     }
   }
   if (!elem) return
-  copySelectionStyle(svgCanvas, elem)
-  svgCanvas.selectOnly([elem], true)
-  svgCanvas.call('selected', selectedElements)
+  copySelectionStyle(canvas, elem)
+  canvas.selectOnly([elem], true)
+  canvas.call('selected', selectedElements)
 }

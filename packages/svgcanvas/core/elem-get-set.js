@@ -48,7 +48,7 @@ export const init = (canvas) => {
   svgCanvas.setImageURL = setImageURLMethod // Sets the new image URL for the selected image element
   svgCanvas.setLinkURL = setLinkURLMethod // Sets the new link URL for the selected anchor element.
   svgCanvas.setRectRadius = setRectRadiusMethod // Sets the `rx` and `ry` values to the selected `rect` element
-  svgCanvas.makeHyperlink = makeHyperlinkMethod // Wraps the selected element(s) in an anchor element or converts group to one.
+  canvas.makeHyperlink = makeHyperlinkMethod.bind(null, canvas) // Wraps the selected element(s) in an anchor element or converts group to one.
   svgCanvas.removeHyperlink = removeHyperlinkMethod
   svgCanvas.setSegType = setSegTypeMethod // Sets the new segment type to the selected segment(s).
   svgCanvas.setStrokeWidth = setStrokeWidthMethod // Sets the stroke width for the current selected elements.
@@ -310,6 +310,7 @@ const setBBoxZoomMethod = (val, editorW, editorH) => {
   const zoom = svgCanvas.getZoom()
   const selectedElements = svgCanvas.getSelectedElements()
   let spacer = 0.85
+  let elements
   let bb
   const calcZoom = (bb) => {
     if (!bb) { return undefined }
@@ -321,10 +322,27 @@ const setBBoxZoomMethod = (val, editorW, editorH) => {
     }
     const wZoom = Math.round((editorW / bb.width) * 100 * spacer) / 100
     const hZoom = Math.round((editorH / bb.height) * 100 * spacer) / 100
-    const zoom = Math.min(wZoom, hZoom)
-    if (!Number.isFinite(zoom) || zoom <= 0) {
-      return undefined
+    let zoom = Math.min(wZoom, hZoom)
+    // Fixed outlines occupy the same pixels at every zoom. Find the largest
+    // fitting zoom in hundredths without changing the live view on each step.
+    const fixed = node => getComputedStyle(node).vectorEffect === 'non-scaling-stroke'
+    if (elements?.some(el => fixed(el) || Array.from(el.querySelectorAll('*')).some(fixed))) {
+      const measure = level => getStrokedBBoxDefaultVisible(elements, svgCanvas, level)
+      const geometry = measure(Infinity)
+      let max = Math.floor(Math.min(editorW / geometry.width, editorH / geometry.height) * 100 * spacer)
+      if (!Number.isSafeInteger(max)) return undefined
+      let min = 0
+      while (min < max) {
+        const step = min + Math.ceil((max - min) / 2)
+        const bounds = measure(step / 100)
+        if (bounds.width * step <= editorW * spacer * 100 && bounds.height * step <= editorH * spacer * 100) min = step
+        else max = step - 1
+      }
+      if (!min) return undefined
+      zoom = min / 100
+      bb = measure(zoom)
     }
+    if (!Number.isFinite(zoom) || zoom <= 0) return undefined
     svgCanvas.setZoom(zoom)
     return { zoom, bbox: bb }
   }
@@ -349,8 +367,7 @@ const setBBoxZoomMethod = (val, editorW, editorH) => {
   switch (val) {
     case 'selection': {
       if (!selectedElements[0]) { return undefined }
-      const selectedElems = selectedElements.filter(Boolean)
-      bb = getStrokedBBoxDefaultVisible(selectedElems)
+      elements = selectedElements.filter(Boolean)
       break
     } case 'canvas': {
       const res = svgCanvas.getResolution()
@@ -358,15 +375,15 @@ const setBBoxZoomMethod = (val, editorW, editorH) => {
       bb = { width: res.w, height: res.h, ...svgCanvas.getPageOrigin() }
       break
     } case 'content':
-      bb = getStrokedBBoxDefaultVisible()
+      elements = getVisibleElements()
       break
     case 'layer':
-      bb = getStrokedBBoxDefaultVisible(getVisibleElements(svgCanvas.getCurrentDrawing().getCurrentLayer()))
+      elements = getVisibleElements(svgCanvas.getCurrentDrawing().getCurrentLayer())
       break
     default:
       return undefined
   }
-  return calcZoom(bb)
+  return calcZoom(elements ? getStrokedBBoxDefaultVisible(elements) : bb)
 }
 
 /**
@@ -1001,7 +1018,12 @@ const getTextMethod = () => {
 * @returns {void}
 */
 const setTextContentMethod = (val) => {
-  svgCanvas.changeSelectedAttribute('#text', val)
+  // TextActions records the whole edit (or the insertion) as one undo step.
+  if (svgCanvas.getCurrentMode() === 'textedit') {
+    svgCanvas.changeSelectedAttributeNoUndo('#text', val)
+  } else {
+    svgCanvas.changeSelectedAttribute('#text', val)
+  }
   svgCanvas.textActions.init(val)
   svgCanvas.textActions.setCursor()
 }
@@ -1146,11 +1168,12 @@ const setRectRadiusMethod = (val) => {
 /**
 * Wraps the selected element(s) in an anchor element or converts group to one.
 * @function module:svgcanvas.SvgCanvas#makeHyperlink
+* @param {module:svgcanvas.SvgCanvas} canvas
 * @param {string} url
 * @returns {void}
 */
-const makeHyperlinkMethod = (url) => {
-  svgCanvas.groupSelectedElements('a', url)
+const makeHyperlinkMethod = (canvas, url) => {
+  canvas.groupSelectedElements('a', url)
 }
 
 /**

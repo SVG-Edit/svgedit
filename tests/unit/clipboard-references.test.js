@@ -1,0 +1,43 @@
+import { getElementReferences, getJsonReferences, remapJsonReferences } from '../../packages/svgcanvas/core/clipboard.js'
+
+describe('local clipboard references', () => {
+  it('collects and remaps each quoted ID without dropping parentheses or fallback paint', () => {
+    const root = {
+      element: 'path',
+      attr: {
+        fill: 'url( "#paint(1)" ) red',
+        style: "marker-start: url('#tip(1)'); marker-end: url(#end)"
+      }
+    }
+    expect([...getJsonReferences(root).keys()]).toEqual(['paint(1)', 'tip(1)', 'end'])
+    remapJsonReferences([root], new Map([['paint(1)', 'ink'], ['tip(1)', 'start'], ['end', 'tail']]))
+    expect(root.attr.fill).toBe('url( "#ink" ) red')
+    expect(root.attr.style).toBe("marker-start: url('#start'); marker-end: url(#tail)")
+  })
+
+  it('leaves malformed and external references alone', () => {
+    const style = 'fill: url(#paint(1)); stroke: url("other.svg#paint(1)"); marker-end: url("#tip\')'
+    const root = { element: 'path', attr: { style } }
+    expect(getJsonReferences(root).size).toBe(0)
+    remapJsonReferences([root], new Map([['paint(1)', 'ink'], ['tip', 'start']]))
+    expect(root.attr.style).toBe(style)
+  })
+
+  it('leaves URL-shaped labels, CSS strings and comments alone', () => {
+    const label = 'url("#paint(1)")'
+    const css = `content: '${label}'; /* stroke: ${label} */ fill: url(#ink)`
+    const attr = { 'aria-label': label, 'data-note': label, style: css }
+    const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect')
+    for (const [key, value] of Object.entries(attr)) rect.setAttribute(key, value)
+    const root = { element: 'rect', attr }
+    const sheet = { element: 'style', children: [`rect { ${css} }`] }
+    expect([...getElementReferences(rect).keys()]).toEqual(['ink'])
+    expect([...getJsonReferences(root).keys()]).toEqual(['ink'])
+    expect([...getJsonReferences(sheet).keys()]).toEqual(['ink'])
+    remapJsonReferences([root, sheet], new Map([['paint(1)', 'wrong'], ['ink', 'copy']]))
+    expect(root.attr['aria-label']).toBe(label)
+    expect(root.attr['data-note']).toBe(label)
+    expect(root.attr.style).toBe(css.replace('#ink', '#copy'))
+    expect(sheet.children[0]).toBe(`rect { ${css.replace('#ink', '#copy')} }`)
+  })
+})
