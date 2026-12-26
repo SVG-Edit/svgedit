@@ -46,6 +46,14 @@ describe('open and close sub-paths', function () {
     ['the last node', closed, 4, 'M 0 0 L 10 0 L 20 10 L 30 0', 3],
     ['a node between curves', 'M 0 0 C 1 1 9 1 10 0 C 11 1 19 9 20 10 C 15 15 5 15 0 0 z', 2,
       'M 20 10 C 15 15 5 15 0 0 C 1 1 9 1 10 0', 2],
+    ['a node before a smooth cubic curve', 'M 0 0 C 0 5 10 5 10 0 S 20 -5 20 0 L 0 0 z', 1,
+      'M 10 0 C 10 -5 20 -5 20 0 L 0 0', 2],
+    ['a node before smooth quadratic curves', 'M 0 0 Q 5 5 10 0 T 20 0 T 30 0 L 0 0 z', 1,
+      'M 10 0 Q 15 -5 20 0 Q 25 5 30 0 L 0 0', 3],
+    ['a node of a path without a last line', 'M 0 0 L 10 0 L 20 10 z', 2, 'M 20 10 L 0 0 L 10 0', 2],
+    ['the start of a path without a last line', 'M 0 0 L 10 0 L 20 10 z', 3, 'M 0 0 L 10 0 L 20 10', 2],
+    ['a node of a path with relative, horizontal and vertical lines', 'm 5 5 h 10 v 10 l -10 5 z', 2,
+      'M 15 15 L 5 20 L 5 5 L 15 5', 3],
     ['a node of the first sub-path', `${closed} ${other}`, 3, `M 30 0 L 0 0 L 10 0 L 20 10 ${other}`, 3],
     ['a node of the second sub-path', `${closed} ${other}`, 8, `${closed} M 70 60 L 50 50 L 60 50`, 8]
   ])('opens a closed path at %s', function (_, d, node, opened, selected) {
@@ -71,7 +79,7 @@ describe('open and close sub-paths', function () {
     const path = toggle(d, node)
     const changed = path.getAttribute('d')
     // The editor can write the same path with other separators
-    const getParts = value => value.match(/[a-z]|\d+/gi)
+    const getParts = value => value.match(/[a-z]|-?[\d.]+/gi)
     expect(getParts(changed)).not.toEqual(getParts(d))
     svgCanvas.undoMgr.undo()
     expect(getParts(path.getAttribute('d'))).toEqual(getParts(d))

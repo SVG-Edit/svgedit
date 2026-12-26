@@ -32,6 +32,31 @@ export const init = (canvas) => {
 }
 
 /**
+ * Give smooth curves (S and T) their own first control point. Without it, they
+ * mirror the one of the segment before them, so they can't move without it.
+ * @param {Integer} from - Index of the first segment
+ * @param {Integer} to - Index after the last segment
+ * @returns {void}
+ */
+const expandSmoothCurves = (from, to) => {
+  const list = path.elem.pathSegList
+  for (let i = from; i < to; i++) {
+    const seg = list.getItem(i)
+    const isCubic = seg.pathSegType === 16
+    if (!isCubic && seg.pathSegType !== 18) { continue }
+
+    const prev = list.getItem(i - 1)
+    // Only a curve of the same kind has a control point to mirror
+    const control = isCubic ? 'x2' : 'x1'
+    const hasControl = prev.pathSegType === (isCubic ? 6 : 8)
+    const x1 = hasControl ? 2 * prev.x - prev[control] : prev.x
+    const y1 = hasControl ? 2 * prev.y - prev[control.replace('x', 'y')] : prev.y
+    const { x, y, x2, y2 } = seg
+    svgCanvas.replacePathSeg(isCubic ? 6 : 8, i, isCubic ? [x, y, x1, y1, x2, y2] : [x, y, x1, y1])
+  }
+}
+
+/**
  * Convert a path to one with only absolute or relative values.
  * @todo move to pathActions.js
  * @function module:path.convertPath
@@ -1041,6 +1066,7 @@ class PathActions {
     list.removeItem(end)
 
     if (!path.segs[index].mate) {
+      expandSmoothCurves(start + 1, end)
       // The nodes before the selected one come after the old "M" now
       for (let i = start + 1; i < index; i++) {
         const item = list.getItem(start + 1)
