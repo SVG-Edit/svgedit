@@ -576,7 +576,7 @@ export const recalculateDimensions = (selected, svgCanvas = defaultCanvas) => {
   // Collect initial attribute values
   if (attrs.length) {
     attrs.forEach(attr => {
-      changes[attr] = convertToNum(attr, selected.getAttribute(attr))
+      changes[attr] = convertToNum(attr, selected.getAttribute(attr), undefined, selected)
     })
   } else if (gsvg) {
     // Special case for GSVG elements
@@ -935,8 +935,8 @@ export const recalculateDimensions = (selected, svgCanvas = defaultCanvas) => {
     let x = 0
     let y = 0
     if (['use', 'image', 'text', 'tspan'].includes(selected.tagName)) {
-      x = convertToNum('x', selected.getAttribute('x') || '0')
-      y = convertToNum('y', selected.getAttribute('y') || '0')
+      x = convertToNum('x', selected.getAttribute('x') || '0', undefined, selected)
+      y = convertToNum('y', selected.getAttribute('y') || '0', undefined, selected)
     }
 
     if (!preservesMatrix) {
@@ -966,10 +966,10 @@ export const recalculateDimensions = (selected, svgCanvas = defaultCanvas) => {
     if (angle) {
       if (selected.localName === 'image') {
         // Use the center of the image as the rotation center
-        const xAttr = convertToNum('x', selected.getAttribute('x') || '0')
-        const yAttr = convertToNum('y', selected.getAttribute('y') || '0')
-        const width = convertToNum('width', selected.getAttribute('width') || '0')
-        const height = convertToNum('height', selected.getAttribute('height') || '0')
+        const xAttr = convertToNum('x', selected.getAttribute('x') || '0', undefined, selected)
+        const yAttr = convertToNum('y', selected.getAttribute('y') || '0', undefined, selected)
+        const width = convertToNum('width', selected.getAttribute('width') || '0', undefined, selected)
+        const height = convertToNum('height', selected.getAttribute('height') || '0', undefined, selected)
         const cx = xAttr + width / 2
         const cy = yAttr + height / 2
         oldcenter = { x: cx, y: cy }

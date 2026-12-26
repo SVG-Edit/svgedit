@@ -199,23 +199,34 @@ export const convertAttrs = (element) => {
  * @param {string} attr - Name of the attribute associated with the value
  * @param {string} val - Attribute value to read
  * @param {object} container - Canvas supplying the viewport for percentages
+ * @param {Element} [elem] - Element with the attribute, for its font and viewport
  * @returns {Float} The length, or 0 if the browser can't read it, which is also how it draws it
  */
-const measureLength = (attr, val, container) => {
-  const svg = document.createElementNS(NSSVG, 'svg')
-  svg.setAttribute('viewBox', `0 0 ${container.getWidth()} ${container.getHeight()}`)
+const measureLength = (attr, val, container, elem) => {
   const isPosition = [...wAttrs, ...hAttrs].includes(attr)
-  const elem = document.createElementNS(NSSVG, isPosition ? 'rect' : 'circle')
-  if (isPosition) {
-    elem.setAttribute('width', 1)
-    elem.setAttribute('height', 1)
+  const probe = document.createElementNS(NSSVG, isPosition ? 'rect' : 'circle')
+  let parent = elem?.isConnected && (elem.closest('text') || elem).parentNode
+  let svg
+  if (parent) {
+    for (const { name, value } of elem.attributes) {
+      if (name.startsWith('font')) probe.setAttribute(name, value)
+    }
+  } else {
+    svg = document.createElementNS(NSSVG, 'svg')
+    svg.setAttribute('viewBox', `0 0 ${container.getWidth()} ${container.getHeight()}`)
+    document.body.append(svg)
+    parent = svg
   }
-  elem.setAttribute(!isPosition ? 'r' : wAttrs.includes(attr) ? 'x' : 'y', val)
-  svg.append(elem)
-  document.body.append(svg)
+  if (isPosition) {
+    probe.setAttribute('width', 1)
+    probe.setAttribute('height', 1)
+  }
+  probe.setAttribute(!isPosition ? 'r' : wAttrs.includes(attr) ? 'x' : 'y', val)
+  parent.append(probe)
   // Not `baseVal`, because Chromium leaves out the percentages in a calc() there
-  const { x, y, width } = elem.getBBox()
-  svg.remove()
+  const { x, y, width } = probe.getBBox()
+  probe.remove()
+  svg?.remove()
   return isPosition ? x + y : width / 2
 }
 
@@ -227,9 +238,10 @@ const measureLength = (attr, val, container) => {
 * @param {string} attr - Name of the attribute associated with the value
 * @param {string} val - Attribute value to convert
 * @param {object} [container] - Canvas supplying the viewport for percentages
+* @param {Element} [elem] - Element with the attribute, for units that depend on its font or viewport
 * @returns {Float} The converted number
 */
-export const convertToNum = (attr, val, container = elementContainer_) => {
+export const convertToNum = (attr, val, container = elementContainer_, elem = undefined) => {
   // Return a number if that's what it already is
   if (!isNaN(val)) { return val - 0 }
   if (val.substr(-1) === '%') {
@@ -251,7 +263,7 @@ export const convertToNum = (attr, val, container = elementContainer_) => {
   const num = val.slice(0, -2)
   // Note that this multiplication turns the string into a number
   const result = num * typeMap_[unit]
-  return Number.isNaN(result) ? measureLength(attr, val, container) : result
+  return Number.isNaN(result) ? measureLength(attr, val, container, elem) : result
 }
 
 /**

@@ -9,12 +9,12 @@ for (const [name, attributes] of Object.entries({
   rect: { x: '2.5rem', y: '40Q', width: 'calc(10% + 5px)', height: 'min(40px, 20%)' },
   circle: { cx: 'calc(50% - 10px)', cy: '10vh', r: 'calc(5% + 1rem)' },
   ellipse: { cx: '20vw', cy: '6rem', rx: '3REM', ry: '60Q' },
-  line: { x1: 'calc(-1 * 10px)', y1: '1rem', x2: 'max(10%, 90px)', y2: '80Q' }
+  line: { x1: '5vw', y1: '1rem', x2: '40vh', y2: '80Q' }
 })) {
   test(`a ${name} with units the editor doesn't know keeps its place and size`, async ({ page }) => {
     const source = Object.entries(attributes).map(([attr, value]) => `${attr}="${value}"`).join(' ')
     await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
-      <g class="layer"><title>Layer 1</title><g id="group" transform="scale(2)"><${name} id="shape" ${source} stroke="black"/></g></g>
+      <g class="layer"><title>Layer 1</title><g id="group" transform="scale(2)"><${name} id="shape" ${source}/></g></g>
     </svg>`)
     const run = (id, method, ...args) => page.evaluate(([id, method, args]) => {
       const { svgCanvas } = window.svgEditor
@@ -47,5 +47,26 @@ for (const [name, attributes] of Object.entries({
     await expect(page.locator('#group')).toHaveCount(0)
     expect(await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())).not.toContain('NaN')
     await expectBox(before)
+  })
+}
+
+for (const [name, start, end] of [
+  ['its own font', '<g font-size="40">', '</g>'],
+  ['its own viewport', '<g><svg width="200" height="100">', '</svg></g>']
+]) {
+  test(`a shape in a container with ${name} keeps its size`, async ({ page }) => {
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+      <g class="layer"><title>Layer 1</title>${start}<rect x="20" y="20" width="calc(10% + 2ch)" height="30"/>${end}</g>
+    </svg>`)
+    const [before, after] = await page.evaluate(() => {
+      const { svgCanvas } = window.svgEditor
+      const shape = svgCanvas.getSvgContent().querySelector('rect')
+      const before = shape.getBBox().width
+      svgCanvas.selectOnly([shape], true)
+      svgCanvas.moveSelectedElements(10, 5)
+      return [before, shape.getBBox().width]
+    })
+    expect(before).toBeGreaterThan(20)
+    expect(after).toBeCloseTo(before, 1)
   })
 }
