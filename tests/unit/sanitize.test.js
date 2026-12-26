@@ -405,6 +405,17 @@ describe('sanitize', function () {
     assert.equal(tspan.hasAttribute('style'), false)
   })
 
+  it.each(['url( #ink )', 'url( "#ink" ) red', "URL(\n'#ink' )"])('keeps local paint %s with space inside url()', function (paint) {
+    const rect = svg.appendChild(createSvgElement('rect'))
+    rect.setAttribute('fill', paint)
+    rect.setAttribute('stroke', 'url( "other.svg#ink" )')
+
+    sanitize.sanitizeSvg(rect)
+
+    assert.equal(rect.getAttribute('fill'), paint)
+    assert.isFalse(rect.hasAttribute('stroke'))
+  })
+
   it('sanitizeSvg() removes a marker of another file from a group', function () {
     const g = createSvgElement('g')
     g.setAttribute('marker-end', 'url(https://example.com/a.svg#dot)')
