@@ -204,3 +204,24 @@ test('blend modes and isolation survive selection, saving and reopening', async 
   await expect(page.locator('#svgcontent #shaded')).toHaveCSS('mix-blend-mode', 'screen')
   await expect(page.locator('#svgcontent .layer')).toHaveCSS('isolation', 'isolate')
 })
+
+test('artwork pointer events and embedded HTML blending survive a round trip', async ({ page }) => {
+  await setSvgSource(page, wrap(`
+    <rect id="target" width="100" height="100" style="pointer-events: fill !important; mix-blend-mode: screen"/>
+    <rect id="other" x="150" width="50" height="50" style="pointer-events: none; isolation: isolate"/>
+    <foreignObject y="120" width="100" height="50">
+      <div xmlns="http://www.w3.org/1999/xhtml" style="mix-blend-mode: multiply; isolation: isolate">Text</div>
+    </foreignObject>`))
+  const target = page.locator('#svgcontent #target')
+  await target.click()
+  await expect(target).toHaveCSS('pointer-events', 'fill')
+  const saved = await save(page)
+  expect(saved).toContain('pointer-events: fill !important')
+  expect(saved).toContain('pointer-events: none')
+  expect(saved).not.toContain('pointer-events: inherit')
+  await setSvgSource(page, saved)
+  const embedded = page.locator('#svgcontent foreignObject div')
+  await expect(embedded).toHaveCSS('mix-blend-mode', 'multiply')
+  await expect(embedded).toHaveCSS('isolation', 'isolate')
+  expect(await save(page)).toContain('pointer-events: fill !important')
+})

@@ -1103,7 +1103,9 @@ export const leaveContext = (canvas = svgCanvas) => {
       } else {
         elem.setAttribute('opacity', orig)
       }
-      elem.style.pointerEvents = 'inherit'
+      elem.style.setProperty('pointer-events', ...dataStorage.get(elem, 'orig_pointer_events'))
+      if (!elem.style.length) elem.removeAttribute('style')
+      dataStorage.remove(elem, 'orig_pointer_events')
       dataStorage.remove(elem, 'orig_opac')
     }
     disabledByCanvas.delete(canvas)
@@ -1175,6 +1177,7 @@ export const setContext = elem => {
     const parsedOpacity = Number.parseFloat(origOpacity)
     const opac = Number.isFinite(parsedOpacity) ? parsedOpacity : 1
     curthis.setAttribute('opacity', opac * 0.33)
+    dataStorage.put(curthis, 'orig_pointer_events', [curthis.style.pointerEvents, curthis.style.getPropertyPriority('pointer-events')])
     curthis.style.pointerEvents = 'none'
   })
   disabledByCanvas.set(svgCanvas, siblings)

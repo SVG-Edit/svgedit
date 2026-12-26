@@ -354,8 +354,9 @@ const sanitizeNode = (node, context) => {
         const declarations = parseStyleDeclarations(attr.value)
         node.removeAttribute('style')
         declarations.forEach(({ value, valid, important }, name) => {
-          // These CSS properties have no equivalent SVG presentation attribute.
-          if (node.namespaceURI === NS.SVG && (name === 'mix-blend-mode' || name === 'isolation')) {
+          // Keep compositing styles and authored hit testing inline, including priority.
+          if ((name === 'mix-blend-mode' || name === 'isolation' || name === 'pointer-events') &&
+              (node.namespaceURI === NS.SVG || (node.namespaceURI === NS.HTML && node.closest('foreignObject')))) {
             if (valid) node.style.setProperty(name, value, important ? 'important' : '')
             return
           }

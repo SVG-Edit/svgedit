@@ -14,6 +14,7 @@ import {
 import {
   transformPoint, hasMatrixTransform, getMatrix, snapToAngle, getTransformList, NEAR_ZERO
 } from './math.js'
+import { restorePointerEvents, setLayerPointerEvents } from './layer.js'
 import { copySelectionStyle } from './selection.js'
 import { withStartTransform } from './recalculate.js'
 import * as draw from './draw.js'
@@ -805,11 +806,7 @@ const mouseUpEvent = (evt) => {
 
         // Only remove the editor's pointer override. Artwork can have inline
         // CSS such as mix-blend-mode on the selection or its descendants.
-        walkTree(selectedElements[0], el => {
-          if (!el.style?.pointerEvents) return
-          el.style.removeProperty('pointer-events')
-          if (!el.style.length) el.removeAttribute('style')
-        })
+        walkTree(selectedElements[0], restorePointerEvents)
       }
       if (mouseUpMode === 'multiselect' && selectedElements.some(Boolean)) {
         svgCanvas.call('selected', selectedElements)
@@ -1019,7 +1016,7 @@ const mouseUpEvent = (evt) => {
     const previewOpacity = Number.parseFloat(element.getAttribute('opacity'))
     const { opacity } = svgCanvas.getStyle()
     element.setAttribute('opacity', opacity)
-    element.setAttribute('style', 'pointer-events:inherit')
+    setLayerPointerEvents(element, 'inherit', true)
     cleanupNewElement(element)
     if (svgCanvas.getCurrentMode() === 'path') {
       svgCanvas.pathActions.toEditMode(element)

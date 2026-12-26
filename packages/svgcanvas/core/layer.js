@@ -9,6 +9,31 @@
 import { NS } from './namespaces.js'
 import { walkTree } from './utilities.js'
 
+// Keep the artwork's declaration separate from the layer's temporary hit testing.
+// A later change from a tool or an embedding application takes precedence.
+const overrides = new WeakMap()
+export const currentPointerOverride = (elem, style = elem.style) => {
+  const state = overrides.get(elem)
+  if (state && state.applied === style.pointerEvents && !style.getPropertyPriority('pointer-events')) return state
+}
+
+export const setLayerPointerEvents = (elem, applied, newShape = false) => {
+  const { style } = elem
+  const original = currentPointerOverride(elem)?.original ??
+    (newShape ? ['', ''] : [style.pointerEvents, style.getPropertyPriority('pointer-events')])
+  overrides.set(elem, { applied, original })
+  style.pointerEvents = applied
+}
+
+export const restorePointerEvents = (elem, target = elem) => {
+  const state = currentPointerOverride(elem, target.style)
+  if (state) {
+    target.style.setProperty('pointer-events', ...state.original)
+    if (!target.style.length) target.removeAttribute('style')
+  }
+  if (target === elem) overrides.delete(elem)
+}
+
 /**
  * This class encapsulates the concept of a layer in the drawing. It can be constructed with
  * an existing group element or, with three parameters, will create a new layer group element.
@@ -46,10 +71,10 @@ class Layer {
 
     addLayerClass(this.group_)
     walkTree(this.group_, function (e) {
-      e.style.pointerEvents = 'inherit'
+      setLayerPointerEvents(e, 'inherit')
     })
 
-    this.group_.style.pointerEvents = svgElem ? 'all' : 'none'
+    setLayerPointerEvents(this.group_, svgElem ? 'all' : 'none')
   }
 
   /**
@@ -73,7 +98,7 @@ class Layer {
    * @returns {void}
    */
   activate () {
-    this.group_.style.pointerEvents = 'all'
+    setLayerPointerEvents(this.group_, 'all')
   }
 
   /**
@@ -81,7 +106,7 @@ class Layer {
    * @returns {void}
    */
   deactivate () {
-    this.group_.style.pointerEvents = 'none'
+    setLayerPointerEvents(this.group_, 'none')
   }
 
   /**
