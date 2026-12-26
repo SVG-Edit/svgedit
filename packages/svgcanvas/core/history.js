@@ -406,7 +406,7 @@ export class RemoveElementCommand extends Command {
 * @typedef {"#text"|"#href"|string} module:history.CommandAttributeName
 */
 /**
-* @typedef {PlainObject<module:history.CommandAttributeName, string>} module:history.CommandAttributes
+* @typedef {PlainObject<module:history.CommandAttributeName, module:text-lines.TextState|null>} module:history.CommandAttributes
 */
 
 // #text and #href represent content, not literal DOM attribute names.
