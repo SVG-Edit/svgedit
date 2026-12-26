@@ -52,12 +52,14 @@ for (const transform of [
 }
 
 test('a small CSS scale of a large shape is not rounded to zero', async ({ page }) => {
-  const source = wrap('<rect y="20" width="100000000" height="50" style="transform: scaleX(0.0000004)"/>')
+  const source = wrap('<rect id="tiny-scale" y="20" width="100000000" height="50" style="transform: scaleX(0.0000004)"/>')
   await setSvgSource(page, source)
-  const saved = await render(page, await save(page))
-  // Browsers draw such a large shape less exactly, but it must not disappear
-  expect(saved.filter((value, i) => i % 4 === 3 && value > 128).length).toBeGreaterThan(500)
-  expect(countChanged(await render(page, source), saved)).toBeLessThan(10)
+  // Check the saved geometry directly: engines can rasterize this oversized rectangle differently.
+  const scaledWidth = await page.evaluate(svg => {
+    const rect = new DOMParser().parseFromString(svg, 'image/svg+xml').getElementById('tiny-scale')
+    return rect.transform.baseVal.consolidate().matrix.a * Number(rect.getAttribute('width'))
+  }, await save(page))
+  expect(scaledWidth).toBeCloseTo(40, 4)
 })
 
 test('a CSS transform replaces the attribute and can be edited', async ({ page }) => {
