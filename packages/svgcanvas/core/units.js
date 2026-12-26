@@ -194,6 +194,32 @@ export const convertAttrs = (element) => {
 }
 
 /**
+ * Lets the browser read a length, for units and functions that are not in the
+ * type map, such as `rem`, `vw` and `calc()`.
+ * @param {string} attr - Name of the attribute associated with the value
+ * @param {string} val - Attribute value to read
+ * @param {object} container - Canvas supplying the viewport for percentages
+ * @returns {Float} The length, or 0 if the browser can't read it, which is also how it draws it
+ */
+const measureLength = (attr, val, container) => {
+  const svg = document.createElementNS(NSSVG, 'svg')
+  svg.setAttribute('viewBox', `0 0 ${container.getWidth()} ${container.getHeight()}`)
+  const isPosition = [...wAttrs, ...hAttrs].includes(attr)
+  const elem = document.createElementNS(NSSVG, isPosition ? 'rect' : 'circle')
+  if (isPosition) {
+    elem.setAttribute('width', 1)
+    elem.setAttribute('height', 1)
+  }
+  elem.setAttribute(!isPosition ? 'r' : wAttrs.includes(attr) ? 'x' : 'y', val)
+  svg.append(elem)
+  document.body.append(svg)
+  // Not `baseVal`, because Chromium leaves out the percentages in a calc() there
+  const { x, y, width } = elem.getBBox()
+  svg.remove()
+  return isPosition ? x + y : width / 2
+}
+
+/**
 * Converts given values to numbers. Attributes must be supplied in
 * case a percentage is given.
 *
@@ -224,7 +250,8 @@ export const convertToNum = (attr, val, container = elementContainer_) => {
   const unit = val.slice(-2).toLowerCase()
   const num = val.slice(0, -2)
   // Note that this multiplication turns the string into a number
-  return num * typeMap_[unit]
+  const result = num * typeMap_[unit]
+  return Number.isNaN(result) ? measureLength(attr, val, container) : result
 }
 
 /**
