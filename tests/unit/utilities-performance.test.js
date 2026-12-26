@@ -1,5 +1,6 @@
 /* eslint-disable max-len, no-console */
 import 'pathseg'
+import { vi } from 'vitest'
 
 import { NS } from '../../packages/svgcanvas/core/namespaces.js'
 import * as utilities from '../../packages/svgcanvas/core/utilities.js'
@@ -9,8 +10,16 @@ import * as units from '../../packages/svgcanvas/core/units.js'
 describe('utilities performance', function () {
   let currentLayer; let groupWithMatrixTransform; let textWithMatrixTransform
   units.init({ getRoundDigits: () => 2 }) // mock getRoundDigits
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
   beforeEach(() => {
     document.body.textContent = ''
+    // jsdom leaves the presentation attributes out of the computed style
+    vi.spyOn(window, 'getComputedStyle').mockImplementation(elem => ({
+      getPropertyValue: name => elem.getAttribute(name) ?? { stroke: 'none', 'stroke-width': '1px' }[name]
+    }))
     const style = document.createElement('style')
     style.id = 'styleoverrides'
     style.media = 'screen'

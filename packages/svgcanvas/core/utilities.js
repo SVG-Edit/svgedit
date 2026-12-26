@@ -1081,6 +1081,25 @@ export const getBBoxWithTransform = (
   return bb
 }
 
+const noStroke = ['image', 'foreignObject', 'title', 'desc', 'metadata', 'defs']
+
+/**
+ * The width of the outline that an element is drawn with. A group doesn't draw its
+ * stroke itself, so it counts only as far as its shapes use it.
+ * @param {Element} elem
+ * @returns {Float}
+ */
+const getStrokeWidth = (elem) => {
+  // The browser knows a stroke that comes from a group, and the default width
+  const style = window.getComputedStyle(elem)
+  const width = style.getPropertyValue('stroke-width')
+  const sw = width.endsWith('%') ? 0 : parseFloat(width)
+  const hasStroke = !['', 'none'].includes(style.getPropertyValue('stroke')) && !noStroke.includes(elem.tagName)
+  if (!sw || !hasStroke) return 0
+  if (!['g', 'a', 'svg'].includes(elem.tagName)) return sw
+  return Math.min(sw, Math.max(0, ...Array.from(elem.children, getStrokeWidth)))
+}
+
 /**
  * How far the outline of an element reaches past its shape. A transform scales
  * the outline too.
@@ -1092,8 +1111,8 @@ export const getBBoxWithTransform = (
  * horizontal line. The calculated BBox extends way beyond left and right sides.
  */
 export const getStrokeOffset = (elem, matrix = transformListToTransform(getTransformList(elem)).matrix) => {
-  const sw = elem.getAttribute('stroke-width')
-  if (isNaN(sw) || elem.getAttribute('stroke') === 'none') return { x: 0, y: 0 }
+  const sw = getStrokeWidth(elem)
+  if (!sw) return { x: 0, y: 0 }
   const { a, b, c, d } = matrix
   return { x: sw / 2 * Math.hypot(a, c), y: sw / 2 * Math.hypot(b, d) }
 }
