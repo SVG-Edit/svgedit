@@ -249,6 +249,10 @@ export const convertToNum = (attr, val, container = elementContainer_, elem = un
   // Return a number if that's what it already is
   if (!isNaN(val)) { return val - 0 }
   if (val.substr(-1) === '%') {
+    // A nested <svg> has its own viewport
+    if (elem?.parentNode?.closest('svg')?.parentNode?.closest('#svgcontent')) {
+      return measureLength(attr, val, container, elem)
+    }
     // Deal with percentage, depends on attribute
     const num = val.substr(0, val.length - 1) / 100
     const width = container.getWidth()
