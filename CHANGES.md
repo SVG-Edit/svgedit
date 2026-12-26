@@ -21,6 +21,7 @@
 - Fix: saving a drawing preserves numeric-looking custom data attribute values.
 - Fix: opening and accepting the fill or stroke picker keeps the look of a gradient (#1227).
 - Fix: a clip path or mask moves together with its shape.
+- Fix: ungrouping works when a clip path, mask, marker or pattern is directly in the group.
 - Fix: a pattern with `patternUnits="userSpaceOnUse"` moves and flips together with its shape.
 - Fix: flipping a shape also flips a pattern or picture fill that is measured in fractions of the shape.
 - Fix: removing the link from an instance of a symbol keeps the instance.

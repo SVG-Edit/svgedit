@@ -1047,6 +1047,10 @@ const isInherited = value => !value || /^(inherit|unset)$/i.test(value)
 
 const isNotDrawn = elem => /^(title|desc|metadata|defs)$/.test(elem.localName)
 
+// Elements that are only drawn where something refers to them, in the coordinates of that element.
+// They can be next to the shapes, and their content inherits the style of the group.
+const isDefinition = elem => /^(clipPath|filter|linearGradient|marker|mask|pattern|radialGradient|symbol)$/.test(elem.localName)
+
 // An inline style wins over the attribute
 const getPresentation = (elem, name) => elem.style?.getPropertyValue(name) || elem.getAttribute(name)?.trim()
 
@@ -1103,7 +1107,7 @@ const pushOpacityAndFilter = (g, batchCmd) => {
   }
 
   for (const elem of g.children) {
-    if (isNotDrawn(elem)) continue
+    if (isNotDrawn(elem) || isDefinition(elem)) continue
 
     if (opacity !== 1) {
       setPresentation(elem, 'opacity', Math.round(getOpacityValue(elem) * opacity * 100) / 100)
@@ -1175,7 +1179,7 @@ const pushClip = (g, name, batchCmd) => {
   if (name === 'mask') ref = getMaskWithGroupArea(ref, g, batchCmd)
 
   for (const elem of [...g.children]) {
-    if (isNotDrawn(elem)) continue
+    if (isNotDrawn(elem) || isDefinition(elem)) continue
     const ownValue = elem.getAttribute(name)
     const hasOwnClip = getClip(elem, 'clip-path') || getClip(elem, 'mask')
     elem.setAttribute(name, `url(#${ref.id})`)
@@ -1272,7 +1276,7 @@ const pushGroupProperty = (g, undoable) => {
   for (let i = 0; i < len; i++) {
     const elem = children[i]
 
-    if (elem.nodeType !== 1) {
+    if (elem.nodeType !== 1 || isDefinition(elem)) {
       continue
     }
 
@@ -1285,12 +1289,7 @@ const pushGroupProperty = (g, undoable) => {
       continue
     }
 
-    let chtlist = getTransformList(elem)
-
-    // Don't process gradient transforms
-    if (elem.tagName.includes('Gradient')) {
-      chtlist = null
-    }
+    const chtlist = getTransformList(elem)
 
     // Hopefully not a problem to add this. Necessary for elements like <desc/>
     if (!chtlist) {
@@ -1634,7 +1633,7 @@ const ungroupSelectedElement = (g = svgCanvas.getSelectedElements()[0]) => {
       }
 
       parent.insertBefore(elem, anchor)
-      if (elem.localName !== 'defs') children.push(elem)
+      if (elem.localName !== 'defs' && !isDefinition(elem)) children.push(elem)
       batchCmd.addSubCommand(
         new MoveElementCommand(elem, oldNextSibling, oldParent)
       )
