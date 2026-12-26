@@ -234,6 +234,16 @@ const measureLength = (attr, val, container, elem) => {
   return isPosition ? box[property] : box.width / 2
 }
 
+// The browser already resolves a shape's own relative lengths in its local
+// coordinate system. Positions on text elements can be lists instead.
+const relativeLength = (attr, val, container, elem) => {
+  const length = elem[attr]?.baseVal
+  if (elem.getAttribute(attr) === val && Number.isFinite(length?.value)) {
+    return length.value
+  }
+  return measureLength(attr, val, container, elem)
+}
+
 /**
 * Converts given values to numbers. Attributes must be supplied in
 * case a percentage is given.
@@ -251,7 +261,7 @@ export const convertToNum = (attr, val, container = elementContainer_, elem = un
   if (val.substr(-1) === '%') {
     // A nested SVG resolves percentages against its own viewport and viewBox.
     if (elem?.isConnected && elem.ownerSVGElement && elem.ownerSVGElement !== container.getSvgContent?.()) {
-      return measureLength(attr, val, container, elem)
+      return relativeLength(attr, val, container, elem)
     }
     // Deal with percentage, depends on attribute
     const num = val.substr(0, val.length - 1) / 100
@@ -268,11 +278,11 @@ export const convertToNum = (attr, val, container = elementContainer_, elem = un
   }
   // isValidUnit() accepts uppercase units, so normalize before lookup
   const unit = val.slice(-2).toLowerCase()
-  // The cached em and ex reflect the editor's font, not necessarily the shape's.
-  if ((unit === 'em' || unit === 'ex') && elem?.isConnected && elem.ownerSVGElement) {
-    return measureLength(attr, val, container, elem)
-  }
   const num = val.slice(0, -2)
+  // The cached em and ex reflect the editor's font, not necessarily the shape's.
+  if ((unit === 'em' || unit === 'ex') && isFinite(num) && elem?.isConnected && elem.ownerSVGElement) {
+    return relativeLength(attr, val, container, elem)
+  }
   // Note that this multiplication turns the string into a number
   const result = num * typeMap_[unit]
   return Number.isNaN(result) ? measureLength(attr, val, container, elem) : result

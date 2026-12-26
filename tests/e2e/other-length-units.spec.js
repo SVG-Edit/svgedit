@@ -71,15 +71,16 @@ for (const [name, start, end] of [
   })
 }
 
-for (const [name, start, end, width, height] of [
+for (const [name, start, end, width, height, hidden = false] of [
   ['font-relative lengths', '<g font-size="40">', '</g>', '2em', '2ex'],
-  ['percentages inside a viewBox', '<g><svg width="200" height="100" viewBox="0 0 60 30">', '</svg></g>', '50%', '40%']
+  ['font-relative lengths in a hidden group', '<g font-size="40">', '</g>', '2em', '2ex', true],
+  ['percentages inside an offset viewBox', '<g><svg width="200" height="100" viewBox="20 15 60 30">', '</svg></g>', '50%', '40%']
 ]) {
   test('moving a rectangle preserves ' + name, async ({ page }) => {
     await setSvgSource(page, '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">' +
       '<g class="layer"><title>Layer 1</title>' + start +
       '<rect x="20" y="20" width="' + width + '" height="' + height + '"/>' + end + '</g></svg>')
-    const [before, after, undone] = await page.evaluate(() => {
+    const [before, after, undone] = await page.evaluate((hidden) => {
       const { svgCanvas } = window.svgEditor
       const shape = svgCanvas.getSvgContent().querySelector('rect')
       const box = () => {
@@ -88,11 +89,14 @@ for (const [name, start, end, width, height] of [
       }
       svgCanvas.selectOnly([shape], true)
       const before = box()
+      const group = shape.closest('g')
+      if (hidden) group.style.display = 'none'
       svgCanvas.moveSelectedElements(10, 5)
+      if (hidden) group.style.removeProperty('display')
       const after = box()
       svgCanvas.undoMgr.undo()
       return [before, after, box()]
-    })
+    }, hidden)
     expect(after.x).toBeCloseTo(before.x + 10, 1)
     expect(after.y).toBeCloseTo(before.y + 5, 1)
     expect(after.width).toBeCloseTo(before.width, 1)
