@@ -41,7 +41,7 @@ for (const attribute of ['gradientTransform="rotate(90)"', 'spreadMethod="reflec
   })
 }
 
-test('distinguishes an omitted radial center from zero and reuses identical percentages', async ({ page }) => {
+test('distinguishes an omitted radial center from zero and reuses equal coordinates', async ({ page }) => {
   await visitAndApproveStorage(page)
   await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
     <defs>
@@ -62,15 +62,57 @@ test('distinguishes an omitted radial center from zero and reuses identical perc
     const radialGradient = document.getElementById('existing').cloneNode(true)
     radialGradient.id = 'picked'
     radialGradient.setAttribute('cx', cx)
-    svgCanvas.addToSelection([document.getElementById('shape')], true)
+    const shape = document.getElementById('shape')
+    svgCanvas.addToSelection([shape], true)
+    // Start from a plain color, so the result shows which gradient this call applied
+    svgCanvas.setPaint('fill', { type: 'solidColor', solidColor: '00ff00', alpha: 100 })
     svgCanvas.setPaint('fill', { type: 'radialGradient', radialGradient, alpha: 100 })
+    return shape.getAttribute('fill')
   }, cx)
+  const gradients = page.locator('#svgcontent radialGradient')
 
-  await apply('0')
-  await expect(page.locator('#svgcontent radialGradient[cx="0"]')).toHaveCount(1)
-  await apply('30%')
-  await apply('30%')
-  await expect(page.locator('#svgcontent radialGradient[cx="30%"]')).toHaveCount(1)
+  const zero = await apply('0')
+  expect(zero).not.toBe('url(#existing)')
+  const percentage = await apply('30%')
+  expect([zero, 'url(#existing)']).not.toContain(percentage)
+  await expect(gradients).toHaveCount(3)
+
+  // Other spellings of the same center
+  expect(await apply('30%')).toBe(percentage)
+  expect(await apply('0.3')).toBe(percentage)
+  expect(await apply('.30')).toBe(percentage)
+  for (const center of ['50%', '0.5', '.5']) {
+    expect(await apply(center)).toBe('url(#existing)')
+  }
+  await expect(gradients).toHaveCount(3)
+})
+
+test('compares percentages in user space as percentages', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
+    <defs>
+      <radialGradient id="existing" gradientUnits="userSpaceOnUse" cx="50%" cy="20" r="30">
+        <stop offset="0" stop-color="#ff0000" />
+        <stop offset="1" stop-color="#0000ff" />
+      </radialGradient>
+    </defs>
+    <g class="layer">
+      <title>Layer 1</title>
+      <rect id="shape" width="50" height="50" fill="#00ff00" />
+    </g>
+  </svg>`)
+  const fills = await page.evaluate(() => ['0.5', '50%'].map(cx => {
+    const { svgCanvas } = window.svgEditor
+    const radialGradient = document.getElementById('existing').cloneNode(true)
+    radialGradient.id = 'picked'
+    radialGradient.setAttribute('cx', cx)
+    const shape = document.getElementById('shape')
+    svgCanvas.addToSelection([shape], true)
+    svgCanvas.setPaint('fill', { type: 'radialGradient', radialGradient, alpha: 100 })
+    return shape.getAttribute('fill')
+  }))
+  expect(fills[0]).not.toBe('url(#existing)')
+  expect(fills[1]).toBe('url(#existing)')
 })
 
 test('still reuses a gradient that paints the same', async ({ page }) => {

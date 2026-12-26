@@ -489,6 +489,38 @@ const applyGradient = (type, opacity) => {
   applyColor(type, `url(#${grad.id})`, false, opacity)
 }
 
+const gradientDefaults = {
+  linearGradient: { x1: '0%', y1: '0%', x2: '100%', y2: '0%' },
+  radialGradient: { r: '50%', cx: '50%', cy: '50%', fx: 'cx', fy: 'cy', fr: '0%' }
+}
+
+/**
+* The coordinates a gradient paints with, so that `0.5`, `.5`, `50%` and a missing `cx` compare as equal.
+* @function module:svgcanvas~getGradientCoordinates
+* @param {SVGGradientElement} grad
+* @returns {Array<number|string|null>} `null` for a coordinate that comes from the linked gradient
+*/
+const getGradientCoordinates = (grad) => {
+  const defaults = gradientDefaults[grad.tagName]
+  const inBox = grad.getAttribute('gradientUnits') !== 'userSpaceOnUse'
+  const getCoordinate = (attr) => {
+    let value = grad.getAttribute(attr)?.trim()
+    if (!value) {
+      if (getHref(grad)) return null
+      // The focal point defaults to the center
+      if (defaults[attr] in defaults) return getCoordinate(defaults[attr])
+      value = defaults[attr]
+    }
+    const percentage = value.endsWith('%')
+    const number = Number(percentage ? value.slice(0, -1) : value)
+    if (Number.isNaN(number)) return value
+    if (!percentage) return number
+    // In pixels, a percentage depends on the size of the drawing
+    return inBox ? Number((number / 100).toFixed(10)) : `${number}%`
+  }
+  return Object.keys(defaults).map(getCoordinate)
+}
+
 /**
 * Check if exact gradient already exists.
 * @function module:svgcanvas~findDuplicateGradient
@@ -505,16 +537,14 @@ const findDuplicateGradient = (grad) => {
   const defs = findDefs()
   const existingGrads = defs.querySelectorAll('linearGradient, radialGradient')
   let i = existingGrads.length
-  // An omitted coordinate is not zero, and percentage strings must remain comparable.
-  const coordinates = grad.tagName === 'linearGradient'
-    ? ['x1', 'y1', 'x2', 'y2']
-    : ['r', 'cx', 'cy', 'fx', 'fy', 'fr']
+  const coordinates = getGradientCoordinates(grad)
   while (i--) {
     const og = existingGrads[i]
     if (og.tagName !== grad.tagName) {
       continue
     }
-    if (coordinates.some(attr => grad.getAttribute(attr) !== og.getAttribute(attr))) {
+    const ogCoordinates = getGradientCoordinates(og)
+    if (coordinates.some((value, k) => value !== ogCoordinates[k])) {
       continue
     }
 
