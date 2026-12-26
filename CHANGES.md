@@ -1,7 +1,6 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
-- Fix: cut preview detects shared edges when CSS rotates a shape around its fill or stroke box.
 - Fix: renaming a shape keeps local `use` instances linked to it, including after undo and redo.
 - Fix: preserve spaces and line breaks in embedded HTML when opening and saving drawings.
 - Fix: keep the role, accessible name and description of SVG drawings and preserve `aria-hidden` on decorative icons.
@@ -25,6 +24,7 @@
 - Fix: unlinking a `use` of a shape, text or group keeps the original and leaves a copy in its place.
 - Fix: unlinking a `use` keeps its opacity, filter, outline width and other styles.
 - Fix: undo and redo restore the document size and the layer list in the built editor.
+- Fix: cut preview detects shared edges when CSS rotates a shape around its fill or stroke box.
 - Fix: flipping a circle, ellipse or rectangle with a dashed outline also flips its dashes.
 - Fix: typing a new position for a mirrored image moves it the right way.
 - Fix: flipping an image works again, and a mirrored image stays mirrored when it is moved.
