@@ -66,6 +66,19 @@ test.describe('transform-origin', () => {
     expect(await box()).toEqual(expected)
   })
 
+  for (const [name, content] of Object.entries({
+    'its origin': `<style>rect { transform-origin: 120px 80px }</style>${rect('transform="rotate(30)"')}`,
+    'its transform': `<style>rect { transform: rotate(30deg) }</style>${rect('transform-origin="170 125"')}`
+  })) {
+    test(`keeps a shape in place after a click when a style sheet sets ${name}`, async ({ page }) => {
+      const source = drawing(content)
+      const before = await picture(page, source)
+      await setSvgSource(page, source)
+      await page.locator('#shape').click()
+      expect(changedPixels(before, await picture(page))).toBeLessThan(20)
+    })
+  }
+
   test('moves a shape that had an origin by the distance it is dragged', async ({ page }) => {
     await setSvgSource(page, drawing(rect('transform="rotate(30)" transform-origin="170 125"')))
     await page.evaluate(() => {
