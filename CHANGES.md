@@ -45,6 +45,7 @@
 - Fix: opening a drawing or unlinking a symbol keeps the look of gradients with `gradientUnits="userSpaceOnUse"` (#283).
 - Fix: unlinking a `use` of a shape, text or group keeps the original and leaves a copy in its place.
 - Fix: unlinking a `use` keeps its opacity, filter, outline width and other styles.
+- Fix: ungrouping or unlinking keeps every `use` of a shape in the group in place, instead of moving or scaling it twice.
 - Fix: ungrouping or unlinking a scaled shape keeps its outline width, dashes and rounded corners.
 - Fix: rotating a scaled shape keeps its outline width, dashes and rounded corners, and no longer turns an ellipse into a circle.
 - Fix: undo and redo restore the document size and the layer list in the built editor.
