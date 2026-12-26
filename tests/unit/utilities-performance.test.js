@@ -25,7 +25,7 @@ describe('utilities performance', function () {
 
     document.head.append(style)
 
-    const editor = new DOMParser().parseFromString(`<div id="svg_editor">
+    const editor = new DOMParser().parseFromString(`<div xmlns="http://www.w3.org/1999/xhtml" id="svg_editor">
       <div id="workarea" style="cursor: auto; overflow: scroll; line-height: 12px; right: 100px;">
 
         <!-- Must include this thumbnail view to see some of the performance issues -->

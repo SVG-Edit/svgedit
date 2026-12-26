@@ -1021,12 +1021,14 @@ const bBoxCanBeOptimizedOverNativeGetBBox = (angle, hasAMatrixTransform) => {
  * @param {Element} elem - The DOM element to be converted
  * @param {module:utilities.EditorContext#addSVGElementsFromJson} addSVGElementsFromJson - Function to add the path element to the current layer. See canvas.addSVGElementsFromJson
  * @param {module:path.pathActions} pathActions - If a transform exists, pathActions.resetOrientation() is used. See: canvas.pathActions.
+ * @param {Float} [zoom] - Include fixed child outlines at this zoom
  * @returns {module:utilities.BBoxObject|module:math.TransformedBox|DOMRect|null} A single bounding box object
  */
 export const getBBoxWithTransform = (
   elem,
   addSVGElementsFromJson,
-  pathActions
+  pathActions,
+  zoom
 ) => {
   // TODO: Fix issue with rotated groups. Currently they work
   // fine in FF, but not in other browsers (same problem mentioned
@@ -1040,6 +1042,7 @@ export const getBBoxWithTransform = (
   const hasMatrixXForm = hasMatrixTransform(tlist)
   const { matrix } = transformListToTransform(tlist)
   const hasTransform = !isIdentity(matrix)
+  if (zoom && elem.localName === 'g') bb = groupStrokeBounds(elem, bb, matrix, zoom)
 
   if (hasTransform) {
     let goodBb = false
@@ -1098,6 +1101,64 @@ export const getStrokeOffset = (elem, matrix = transformListToTransform(getTrans
   return { x: sw / 2 * Math.hypot(a, c), y: sw / 2 * Math.hypot(b, d) }
 }
 
+// Only the computed style accounts for both stylesheet and inline overrides.
+const fixedStrokeRadius = elem => {
+  const style = getComputedStyle(elem)
+  if (style.vectorEffect !== 'non-scaling-stroke' || style.stroke === 'none') return 0
+  return style.strokeWidth.endsWith('px') ? parseFloat(style.strokeWidth) / 2 : 0
+}
+
+/**
+ * Include fixed-width strokes at the edges of a group. Child geometry is
+ * measured in the group's coordinates, so only the radius needs the inverse
+ * scale of the group and the zoom.
+ * @param {SVGGElement} group
+ * @param {DOMRect} box
+ * @param {SVGMatrix} matrix
+ * @param {Float} zoom
+ * @returns {object}
+ */
+export const groupStrokeBounds = (group, box, matrix, zoom) => {
+  const scaleX = Math.hypot(matrix.a, matrix.b) * zoom
+  const scaleY = Math.hypot(matrix.c, matrix.d) * zoom
+  if (!scaleX || !scaleY || !Number.isFinite(zoom)) return box
+  let { x, y } = box
+  let right = x + box.width
+  let bottom = y + box.height
+  let inverse
+  for (const child of group.querySelectorAll('rect, circle, ellipse, line, path, polygon, polyline, text')) {
+    const radius = fixedStrokeRadius(child)
+    if (!radius || child.closest('defs, symbol, clipPath, mask, marker, pattern') || !child.getClientRects().length) continue
+    if (!inverse) {
+      const screen = group.getScreenCTM()
+      if (!screen || screen.a * screen.d === screen.b * screen.c) return box
+      inverse = screen.inverse()
+    }
+    const local = inverse.multiply(child.getScreenCTM())
+    const bb = child.getBBox()
+    const bounds = transformBox(bb.x, bb.y, bb.width, bb.height, local).aabox
+    x = Math.min(x, bounds.x - radius / scaleX)
+    y = Math.min(y, bounds.y - radius / scaleY)
+    right = Math.max(right, bounds.x + bounds.width + radius / scaleX)
+    bottom = Math.max(bottom, bounds.y + bounds.height + radius / scaleY)
+  }
+  return { x, y, width: right - x, height: bottom - y }
+}
+
+/**
+ * Measure an outline in drawing units at the current zoom. A non-scaling
+ * stroke is painted in screen pixels, independent of the shape's transform.
+ * @param {Element} elem
+ * @param {Float} zoom
+ * @param {SVGMatrix} [matrix]
+ * @returns {{x: Float, y: Float}}
+ */
+export const getStrokeOffsetAtZoom = (elem, zoom, matrix) => {
+  const radius = fixedStrokeRadius(elem)
+  if (radius) return { x: radius / zoom, y: radius / zoom }
+  return getStrokeOffset(elem, matrix)
+}
+
 /**
  * @typedef {PlainObject} BBox
  * @property {Integer} x The x value
@@ -1113,9 +1174,10 @@ export const getStrokeOffset = (elem, matrix = transformListToTransform(getTrans
  * @param {module:utilities.EditorContext#addSVGElementsFromJson} addSVGElementsFromJson - Function to add the path element to the current layer. See canvas.addSVGElementsFromJson
  * @param {module:path.pathActions} pathActions - If a transform exists, pathActions.resetOrientation() is used. See: canvas.pathActions.
  * @param {Integer} [digits] - Rounding precision of the drawing
+ * @param {Float} [zoom] - Screen pixels per drawing unit
  * @returns {module:utilities.BBoxObject|module:math.TransformedBox|DOMRect} A single bounding box object
  */
-export const getStrokedBBox = (elems, addSVGElementsFromJson, pathActions, digits) => {
+export const getStrokedBBox = (elems, addSVGElementsFromJson, pathActions, digits, zoom = 1) => {
   if (!elems || !elems.length) {
     return false
   }
@@ -1128,7 +1190,7 @@ export const getStrokedBBox = (elems, addSVGElementsFromJson, pathActions, digit
     if (!elem.parentNode) {
       return
     }
-    fullBb = getBBoxWithTransform(elem, addSVGElementsFromJson, pathActions)
+    fullBb = getBBoxWithTransform(elem, addSVGElementsFromJson, pathActions, zoom)
   })
 
   // This shouldn't ever happen...
@@ -1146,7 +1208,7 @@ export const getStrokedBBox = (elems, addSVGElementsFromJson, pathActions, digit
 
   // If only one elem, don't call the potentially slow getBBoxWithTransform method again.
   if (elems.length === 1) {
-    const offset = getStrokeOffset(elems[0])
+    const offset = getStrokeOffsetAtZoom(elems[0], zoom)
     minX -= offset.x
     minY -= offset.y
     maxX += offset.x
@@ -1156,10 +1218,11 @@ export const getStrokedBBox = (elems, addSVGElementsFromJson, pathActions, digit
       const curBb = getBBoxWithTransform(
         elem,
         addSVGElementsFromJson,
-        pathActions
+        pathActions,
+        zoom
       )
       if (curBb) {
-        const offset = getStrokeOffset(elem)
+        const offset = getStrokeOffsetAtZoom(elem, zoom)
         minX = Math.min(minX, curBb.x - offset.x)
         minY = Math.min(minY, curBb.y - offset.y)
         // TODO: The old code had this test for max, but not min. I suspect this test should be for both min and max
@@ -1222,9 +1285,11 @@ export const getVisibleElements = (parentElement, canvas = svgCanvas) => {
  * Get the bounding box for one or more stroked and/or transformed elements.
  * @function module:utilities.getStrokedBBoxDefaultVisible
  * @param {Element[]} elems - Array with DOM elements to check
+ * @param {module:svgcanvas.SvgCanvas} [canvas]
+ * @param {Float} [zoom] - Zoom at which to measure fixed strokes
  * @returns {module:utilities.BBoxObject} A single bounding box object
  */
-export const getStrokedBBoxDefaultVisible = (elems, canvas = svgCanvas) => {
+export const getStrokedBBoxDefaultVisible = (elems, canvas = svgCanvas, zoom = canvas.getZoom()) => {
   if (!elems) {
     elems = getVisibleElements(undefined, canvas)
   }
@@ -1236,7 +1301,7 @@ export const getStrokedBBoxDefaultVisible = (elems, canvas = svgCanvas) => {
     return path
   }
   return getStrokedBBox(elems, canvas === svgCanvas ? canvas.addSVGElementsFromJson : createPath,
-    canvas.pathActions, canvas.getRoundDigits())
+    canvas.pathActions, canvas.getRoundDigits(), zoom)
 }
 
 /**

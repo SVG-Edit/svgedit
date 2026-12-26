@@ -809,7 +809,7 @@ const mouseUpEvent = (evt) => {
           // The contents of a foreignObject can have their own cursor
           const editorStyles = elem.localName === 'foreignObject'
             ? ['pointer-events']
-            : ['pointer-events', 'cursor', 'vector-effect']
+            : ['pointer-events', 'cursor']
           walkTree(elem, (el) => {
             if (!el.hasAttribute('style')) return
             editorStyles.forEach(name => el.style.removeProperty(name))

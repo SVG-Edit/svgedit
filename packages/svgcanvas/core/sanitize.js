@@ -18,7 +18,7 @@ const TEXT_LAYOUT_ATTRIBUTES = ['direction', 'letter-spacing', 'text-decoration'
 const ACCESSIBILITY_ATTRIBUTES = ['aria-describedby', 'aria-hidden', 'aria-label', 'aria-labelledby', 'role']
 const MARKER_ATTRIBUTES = ['marker-end', 'marker-mid', 'marker-start']
 // How any drawn element is rendered
-const RENDERING_ATTRIBUTES = ['paint-order', 'shape-rendering', 'visibility']
+const RENDERING_ATTRIBUTES = ['paint-order', 'shape-rendering', 'vector-effect', 'visibility']
 // Opening a drawing writes these into the transform
 const TRANSFORM_PROPERTIES = ['transform-origin', 'transform-box']
 // How a drawn element blends with what is behind it. These exist in CSS only, so they stay in the style.
@@ -365,6 +365,11 @@ const sanitizeNode = (node, context) => {
         const declarations = parseStyleDeclarations(attr.value)
         node.removeAttribute('style')
         declarations.forEach(({ value, valid, important }, name) => {
+          // Keep inline priority over competing vector-effect rules in the drawing.
+          if (name === 'vector-effect' && allowedAttrs.includes(name) && valid) {
+            node.style.setProperty(name, value, important ? 'important' : '')
+            return
+          }
           if (TRANSFORM_PROPERTIES.includes(name) && allowedAttrs.includes('transform-origin')) {
             node.style.setProperty(name, value, important ? 'important' : '')
             return

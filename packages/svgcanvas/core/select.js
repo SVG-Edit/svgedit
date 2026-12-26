@@ -7,7 +7,7 @@
  */
 
 import { isWebkit } from '../common/browser.js'
-import { getRotationAngle, getBBox, getStrokedBBox, getStrokeOffset } from './utilities.js'
+import { getRotationAngle, getBBox, groupStrokeBounds, getStrokeOffsetAtZoom } from './utilities.js'
 import { transformListToTransform, transformBox, transformPoint, matrixMultiply, getTransformList } from './math.js'
 import { warn } from '../common/logger.js'
 
@@ -176,15 +176,8 @@ export class Selector {
     if (!bbox) {
       bbox = getBBox(selected)
     }
-    // TODO: getBBox (previous line) already knows to call getStrokedBBox when tagName === 'g'. Remove this?
-    // TODO: getBBox doesn't exclude 'gsvg' and calls getStrokedBBox for any 'g'. Should getBBox be updated?
-    if (tagName === 'g' && !dataStorage.has(selected, 'gsvg')) {
-      // The bbox for a group does not include stroke vals, so we
-      // get the bbox based on its children.
-      const strokedBbox = getStrokedBBox([selected.childNodes])
-      if (strokedBbox) {
-        bbox = strokedBbox
-      }
+    if (bbox && tagName === 'g' && !dataStorage.has(selected, 'gsvg')) {
+      bbox = groupStrokeBounds(selected, bbox, m, zoom)
     }
 
     if (bbox) {
@@ -199,7 +192,7 @@ export class Selector {
       const rot = angle ? svgCanvas.getSvgRoot().createSVGTransform() : null
       rot?.setRotate(-angle, 0, 0)
       // The frame is drawn along the sides of a rotated shape
-      const stroke = getStrokeOffset(selected, rot ? matrixMultiply(rot.matrix, m) : m)
+      const stroke = getStrokeOffsetAtZoom(selected, zoom, rot ? matrixMultiply(rot.matrix, m) : m)
       const offsetX = margin + stroke.x * zoom
       const offsetY = margin + stroke.y * zoom
 
