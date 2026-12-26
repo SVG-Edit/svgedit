@@ -719,10 +719,14 @@ export class UndoManager {
   */
   replaceElement (oldElem, newElem) {
     const copies = new Map([[oldElem, newElem]])
-    const newChildren = newElem.querySelectorAll('*')
-    oldElem.querySelectorAll('*').forEach((child, i) => copies.set(child, newChildren[i]))
+    // A command's nextSibling may be a text or comment node.
+    const original = oldElem.ownerDocument.createTreeWalker(oldElem)
+    const clone = newElem.ownerDocument.createTreeWalker(newElem)
+    while (original.nextNode() && clone.nextNode()) {
+      copies.set(original.currentNode, clone.currentNode)
+    }
     const update = (cmd) => {
-      for (const key of ['elem', 'nextSibling', 'oldNextSibling', 'newNextSibling']) {
+      for (const key of ['elem', 'parent', 'oldParent', 'newParent', 'nextSibling', 'oldNextSibling', 'newNextSibling']) {
         if (copies.has(cmd[key])) cmd[key] = copies.get(cmd[key])
       }
       cmd.stack?.forEach(update)
