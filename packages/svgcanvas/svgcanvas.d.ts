@@ -186,7 +186,16 @@ export default class SvgCanvas {
   
   // Element manipulation
   /** Move by a zoom-adjusted offset along the parent axes. */
-  moveSelectedElements(dx: number, dy: number, undoable?: boolean): void
+  moveSelectedElements(dx: number, dy: number, undoable?: boolean): HistoryCommand | undefined
+  /** Pass false to apply the move without recording it in the undo stack. */
+  alignSelectedElements(
+    type: 'l' | 'left' | 'c' | 'center' | 'r' | 'right' | 't' | 'top' | 'm' | 'middle' | 'b' | 'bottom'
+      | 'dh' | 'distrib_horiz' | 'dv' | 'distrib_verti',
+    relativeTo: 'selected' | 'largest' | 'smallest' | 'page',
+    undoable?: boolean
+  ): HistoryCommand | undefined
+  /** Use (-1, 1) for a horizontal flip or (1, -1) for a vertical flip. */
+  flipSelectedElements(scaleX: number, scaleY: number): void
   /** Move through SVG group transforms in document units, ignoring zoom and snapping. A nested SVG viewport or singular parent cancels the move. */
   moveSelectedElementsInDocument(dx: number, dy: number, undoable?: boolean): HistoryCommand | undefined
   /** Width and height along the element's own axes, without its stroke. */
