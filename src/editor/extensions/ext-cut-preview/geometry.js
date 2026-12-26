@@ -107,7 +107,13 @@ export function inspectLayers (layers) {
     }
     const matrix = DOMMatrix.fromMatrix(parent)
     if (style.transform !== 'none') {
-      const [x, y] = style.transformOrigin.split(' ').map(parseFloat)
+      let [x, y] = style.transformOrigin.split(' ').map(parseFloat)
+      // A fill-box origin is measured from the local bounding box, not (0, 0).
+      if (element.getBBox && (style.transformBox === 'fill-box' || style.transformBox === 'content-box')) {
+        const box = element.getBBox()
+        x += box.x
+        y += box.y
+      }
       matrix.translateSelf(x, y).multiplySelf(new DOMMatrix(style.transform)).translateSelf(-x, -y)
     }
     if (['g', 'a'].includes(element.localName)) {

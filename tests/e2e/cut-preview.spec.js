@@ -130,3 +130,29 @@ test('an editor with no optional tools leaves the cutting check out of the menu'
   await page.waitForFunction(() => window.svgEditor?.isReady)
   await expect(page.locator('#tool_cut_preview')).toHaveCount(0)
 })
+
+for (const [name, transform] of [
+  ['fill-box', 'class="turn"'],
+  ['content-box', 'class="turn content"'],
+  ['SVG rotation', 'transform="rotate(90 100 60)"']
+]) {
+  test(`preview finds the shared edge of an offset rectangle with ${name}`, async ({ page }) => {
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">
+      <style>
+        .turn { transform-box: fill-box; transform-origin: center; transform: rotate(90deg) }
+        .content { transform-box: content-box }
+      </style>
+      <g class="layer"><title>Plate</title>
+        <rect ${transform} x="60" y="40" width="80" height="40"/>
+        <line id="edge" x1="80" y1="20" x2="120" y2="20" stroke="black"/>
+      </g>
+    </svg>`)
+    await open(page)
+    const dialog = page.locator('dialog[open]')
+    const duplicate = dialog.getByText('Repeated straight segment · Plate / edge')
+    await expect(duplicate).toBeVisible()
+    await duplicate.click()
+    const points = await dialog.locator('circle').evaluateAll(nodes => nodes.map(node => [node.cx.baseVal.value, node.cy.baseVal.value]))
+    expect(points).toEqual([[80, 20], [120, 20]])
+  })
+}
