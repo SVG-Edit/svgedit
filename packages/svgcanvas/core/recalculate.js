@@ -250,8 +250,17 @@ const bakeTransformsIntoAttributes = (svgCanvas, selected, changes, tlist, svgro
   const box = (mirrorX || mirrorY) && hasFixedDashes(selected) && oldBox
   if (box) bakeMatrix = matrixMultiply(bakeMatrix, getMirror(svgroot, box, mirrorX, mirrorY))
 
+  const paints = ['fill', 'stroke'].map(type => [type, selected.getAttribute(type)])
   remapElement(selected, changes, bakeMatrix, svgCanvas)
   tlist.clear()
+
+  // Mirroring gives the element flipped copies of its gradients
+  for (const [type, paint] of paints) {
+    const newPaint = selected.getAttribute(type)
+    if (newPaint === paint) continue
+    initial[type] = paint
+    batchCmd.addSubCommand(new InsertElementCommand(getRefElem(newPaint, svgroot)))
+  }
 
   // Snapping to the grid can change how far the element moves
   const newBox = getBBox(selected)
