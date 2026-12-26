@@ -95,6 +95,23 @@ test.describe('move, flip and resize a shape with a gradient', () => {
     })
   }
 
+  test('keeps the gradient of a moved copy when saving', async ({ page }) => {
+    await setSvgSource(page, drawing(`<style>.a { fill: url(#user) }</style><rect class="a" ${box}/>`))
+    await change(page, 'moveSelectedElements', 40, 20, true)
+    const saved = await page.evaluate(() => {
+      const { svgCanvas } = window.svgEditor
+      svgCanvas.cloneSelectedElements(0, 0)
+      const [copy] = svgCanvas.getSelectedElements()
+      svgCanvas.moveSelectedElements(30, 50, true)
+      svgCanvas.getSvgString()
+      const id = getComputedStyle(copy).fill.match(/#([^")]+)/)[1]
+      return { isCopy: copy.id !== 'shape', id, exists: Boolean(document.getElementById(id)) }
+    })
+    expect(saved.isCopy).toBe(true)
+    expect(saved.id).not.toBe('user')
+    expect(saved.exists).toBe(true)
+  })
+
   test('leaves the gradient of another shape alone', async ({ page }) => {
     const other = '<rect x="200" y="60" width="100" height="70" fill="url(#percent)"/>'
     const shape = `<rect ${box} fill="url(#percent)"/>`
