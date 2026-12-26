@@ -127,4 +127,32 @@ describe('locale loader', () => {
     expect(t('properties.linecap_butt')).toBe('Linjeände: rak')
     expect(t('notification.clipboardUseExisting')).toBe('Använd befintliga')
   })
+
+  test('provides zh-TW and zh-HK locales for all default extensions', async () => {
+    const defaultExtensions = [
+      'ext-connector',
+      'ext-eyedropper',
+      'ext-grid',
+      'ext-layer_view',
+      'ext-markers',
+      'ext-opensave',
+      'ext-panning',
+      'ext-polystar',
+      'ext-shapes',
+      'ext-storage'
+    ]
+    for (const ext of defaultExtensions) {
+      const { default: en } = await import(`../src/editor/extensions/${ext}/locale/en.js`)
+      for (const lang of ['zh-TW', 'zh-HK']) {
+        const { default: loc } = await import(`../src/editor/extensions/${ext}/locale/${lang}.js`)
+        expect(Object.keys(loc).sort()).toEqual(Object.keys(en).sort())
+      }
+    }
+    const { default: opensaveTw } = await import('../src/editor/extensions/ext-opensave/locale/zh-TW.js')
+    const { default: opensaveHk } = await import('../src/editor/extensions/ext-opensave/locale/zh-HK.js')
+    expect(opensaveTw.opensave.open_image_doc).toBe('開啟 SVG')
+    expect(opensaveHk.opensave.save_doc).toBe('儲存 SVG')
+    const { default: layerTw } = await import('../src/editor/extensions/ext-layer_view/locale/zh-TW.js')
+    expect(layerTw.buttons[0].key).toBe('Ctrl+Shift+L')
+  })
 })
