@@ -1249,6 +1249,38 @@ const pushInheritedStyle = (g, batchCmd) => {
 }
 
 /**
+ * A child that gets the transform of its group shows it in every `<use>` of the
+ * child as well. This takes it out again, so the instances stay in place.
+ * @param {Element[]} targets - The children that got the transform
+ * @param {DOMMatrix|SVGMatrix} matrix - The transform of the group
+ * @param {BatchCommand} batchCmd
+ * @returns {void}
+ */
+const keepInstancesInPlace = (targets, matrix, batchCmd) => {
+  const hrefs = new Set(targets.filter(({ id }) => id).map(({ id }) => `#${id}`))
+  if (!hrefs.size || !determinant(matrix)) return
+
+  for (const use of svgCanvas.getSvgContent().getElementsByTagNameNS(NS.SVG, 'use')) {
+    if (!hrefs.has(getHref(use))) continue
+    const transform = use.getAttribute('transform')
+    const [x, y] = ['x', 'y'].map(name => use.getAttribute(name))
+    const [left, top] = ['x', 'y'].map(name => use[name]?.baseVal.value ?? (Number(use.getAttribute(name)) || 0))
+    const position = svgCanvas.getSvgRoot().createSVGMatrix().translate(left, top)
+    const placed = matrixMultiply(transformListToTransform(getTransformList(use)).matrix, position, matrix.inverse())
+    const { a, b, c, d, e, f } = placed
+    if ([a - 1, b, c, d - 1].every(value => Math.abs(value) < 1e-6)) {
+      use.removeAttribute('transform')
+      use.setAttribute('x', e)
+      use.setAttribute('y', f)
+    } else {
+      const { a, b, c, d, e, f } = matrixMultiply(placed, position.inverse())
+      use.setAttribute('transform', `matrix(${[a, b, c, d, e, f].join(' ')})`)
+    }
+    batchCmd.addSubCommand(new ChangeElementCommand(use, { transform, x, y }))
+  }
+}
+
+/**
  * Pushes the transform of a group down to its children, then removes it from
  * the group. For an undoable change, when the group itself is about to be
  * removed, its opacity and filter are pushed as well.
@@ -1265,6 +1297,8 @@ const pushGroupProperty = (g, undoable) => {
   const glist = getTransformList(g)
 
   const batchCmd = new BatchCommand('Push group properties')
+  const matrix = transformListToTransform(glist).matrix
+  const moved = []
 
   // A group that is only being entered stays in place and keeps its own opacity, filter and clip
   if (undoable) {
@@ -1310,8 +1344,11 @@ const pushGroupProperty = (g, undoable) => {
         chtlist.insertItemBefore(clonePushedGroupTransform(glist.getItem(j)), 0)
       }
       normalizePushedGroupChild(elem, oldxform, batchCmd, undoable)
+      moved.push(elem)
     }
   }
+
+  keepInstancesInPlace(moved, matrix, batchCmd)
 
   // remove transform and make it undo-able
   if (xform) {
