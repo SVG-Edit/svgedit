@@ -44,7 +44,7 @@ describe('sanitize', function () {
     assert.equal(rect.getAttribute('stroke'), 'blue')
     assert.equal(rect.getAttribute('stroke-width'), '40')
     assert.equal(rect.hasAttribute('style'), false)
-    assert.equal(rect.hasAttribute('vector-effect'), false)
+    assert.equal(rect.getAttribute('vector-effect'), 'non-scaling-stroke')
   })
 
   it.each([

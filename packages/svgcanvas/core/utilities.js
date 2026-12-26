@@ -1099,6 +1099,21 @@ export const getStrokeOffset = (elem, matrix = transformListToTransform(getTrans
 }
 
 /**
+ * Measure an outline in drawing units at the current zoom. A non-scaling
+ * stroke is painted in screen pixels, independent of the shape's transform.
+ * @param {Element} elem
+ * @param {Float} zoom
+ * @param {SVGMatrix} [matrix]
+ * @returns {{x: Float, y: Float}}
+ */
+export const getStrokeOffsetAtZoom = (elem, zoom, matrix) => {
+  if (elem.getAttribute('vector-effect') === 'non-scaling-stroke') {
+    return getStrokeOffset(elem, { a: 1 / zoom, b: 0, c: 0, d: 1 / zoom })
+  }
+  return getStrokeOffset(elem, matrix)
+}
+
+/**
  * @typedef {PlainObject} BBox
  * @property {Integer} x The x value
  * @property {Integer} y The y value
@@ -1113,9 +1128,10 @@ export const getStrokeOffset = (elem, matrix = transformListToTransform(getTrans
  * @param {module:utilities.EditorContext#addSVGElementsFromJson} addSVGElementsFromJson - Function to add the path element to the current layer. See canvas.addSVGElementsFromJson
  * @param {module:path.pathActions} pathActions - If a transform exists, pathActions.resetOrientation() is used. See: canvas.pathActions.
  * @param {Integer} [digits] - Rounding precision of the drawing
+ * @param {Float} [zoom] - Screen pixels per drawing unit
  * @returns {module:utilities.BBoxObject|module:math.TransformedBox|DOMRect} A single bounding box object
  */
-export const getStrokedBBox = (elems, addSVGElementsFromJson, pathActions, digits) => {
+export const getStrokedBBox = (elems, addSVGElementsFromJson, pathActions, digits, zoom = 1) => {
   if (!elems || !elems.length) {
     return false
   }
@@ -1146,7 +1162,7 @@ export const getStrokedBBox = (elems, addSVGElementsFromJson, pathActions, digit
 
   // If only one elem, don't call the potentially slow getBBoxWithTransform method again.
   if (elems.length === 1) {
-    const offset = getStrokeOffset(elems[0])
+    const offset = getStrokeOffsetAtZoom(elems[0], zoom)
     minX -= offset.x
     minY -= offset.y
     maxX += offset.x
@@ -1159,7 +1175,7 @@ export const getStrokedBBox = (elems, addSVGElementsFromJson, pathActions, digit
         pathActions
       )
       if (curBb) {
-        const offset = getStrokeOffset(elem)
+        const offset = getStrokeOffsetAtZoom(elem, zoom)
         minX = Math.min(minX, curBb.x - offset.x)
         minY = Math.min(minY, curBb.y - offset.y)
         // TODO: The old code had this test for max, but not min. I suspect this test should be for both min and max
@@ -1236,7 +1252,7 @@ export const getStrokedBBoxDefaultVisible = (elems, canvas = svgCanvas) => {
     return path
   }
   return getStrokedBBox(elems, canvas === svgCanvas ? canvas.addSVGElementsFromJson : createPath,
-    canvas.pathActions, canvas.getRoundDigits())
+    canvas.pathActions, canvas.getRoundDigits(), canvas.getZoom())
 }
 
 /**
