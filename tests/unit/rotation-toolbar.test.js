@@ -92,7 +92,7 @@ describe('toolbar rotation normalization', () => {
     svgCanvas.setSvgString(`
       <svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
         <rect id="shape" x="0" y="0" width="100" height="50"
-          transform="rotate(30 50 25) matrix(2 0 0 1 10 20)"/>
+          transform="rotate(30 50 25) matrix(1 0 0 1 10 20)"/>
       </svg>
     `)
     const elem = document.getElementById('shape')
