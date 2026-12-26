@@ -283,7 +283,10 @@ const createSvgToString = canvas => (elem, indent) => {
       // Do not iterate attributes in reverse order!
       for (let i = 0; i < attrs.length; i++) {
         const attr = attrs[i]
-        let attrVal = toXml(attr.value)
+        // The editor adds its own `pointer-events` to the style of what is drawn
+        let attrVal = toXml(attr.localName === 'style'
+          ? attr.value.replace(/(^|;)\s*pointer-events\s*:[^;]*;?/gi, '$1').replace(/^[;\s]+/, '')
+          : attr.value)
         const isDataAttr = /^data-/i.test(attr.localName)
         // remove bogus attributes added by Gecko
         if (mozAttrs.includes(attr.localName)) {
@@ -299,9 +302,6 @@ const createSvgToString = canvas => (elem, indent) => {
         }
 
         if (attrVal !== '') {
-          if (attrVal.startsWith('pointer-events')) {
-            continue
-          }
           if (attr.localName === 'class' && attrVal.startsWith('se_')) {
             continue
           }

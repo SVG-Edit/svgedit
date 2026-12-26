@@ -1,0 +1,72 @@
+import { test, expect } from './fixtures.js'
+import { setSvgSource, visitAndApproveStorage } from './helpers.js'
+
+const wrap = content => `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="120">${content}</svg>`
+const layer = content => `<g class="layer"><title>Layer 1</title>${content}</g>`
+const save = page => page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+// The color where the two shapes overlap
+const overlap = (page, svg) => page.evaluate(async svg => {
+  const image = new Image()
+  image.src = 'data:image/svg+xml,' + encodeURIComponent(svg)
+  await image.decode()
+  const canvas = document.createElement('canvas')
+  canvas.width = 200
+  canvas.height = 120
+  const context = canvas.getContext('2d')
+  context.drawImage(image, 0, 0)
+  return [...context.getImageData(75, 50, 1, 1).data]
+}, svg)
+
+const back = '<rect width="100" height="100" fill="yellow"/>'
+const front = '<rect id="shape" x="50" width="100" height="100" fill="cyan"/>'
+const blended = front.replace('/>', ' style="mix-blend-mode: multiply"/>')
+
+test.beforeEach(async ({ page }) => {
+  await visitAndApproveStorage(page)
+})
+
+for (const [name, content, color] of [
+  ['a shape', layer(back + blended), [0, 255, 0, 255]],
+  ['a group', layer(`${back}<g style="mix-blend-mode: multiply">${front}</g>`), [0, 255, 0, 255]],
+  ['a layer', `${layer(back)}<g class="layer" style="mix-blend-mode: multiply"><title>Layer 2</title>${front}</g>`, [0, 255, 0, 255]],
+  ['a drawing without layers', back + blended, [0, 255, 0, 255]],
+  ['an isolated group', layer(`${back}<g style="isolation: isolate">${blended}</g>`), [0, 255, 255, 255]]
+]) {
+  test(`opening and saving keeps the blending of ${name}`, async ({ page }) => {
+    const source = wrap(content)
+    expect(await overlap(page, source)).toEqual(color)
+    await setSvgSource(page, source)
+    const saved = await save(page)
+    expect(await overlap(page, saved)).toEqual(color)
+
+    await setSvgSource(page, saved)
+    expect(await save(page)).toBe(saved)
+  })
+}
+
+test('a shape keeps its blend mode when it is edited, cloned or converted to a path', async ({ page }) => {
+  await setSvgSource(page, wrap(layer(back + blended)))
+  const modes = await page.evaluate(() => {
+    const { svgCanvas } = window.svgEditor
+    const getMode = () => getComputedStyle(svgCanvas.getSelectedElements()[0]).mixBlendMode
+    svgCanvas.selectOnly([document.getElementById('shape')], true)
+    svgCanvas.setColor('fill', '#ff00ff')
+    svgCanvas.changeSelectedAttribute('width', 80)
+    const edited = getMode()
+    svgCanvas.cloneSelectedElements(5, 5)
+    const cloned = getMode()
+    svgCanvas.convertToPath()
+    return [edited, cloned, getMode()]
+  })
+  expect(modes).toEqual(['multiply', 'multiply', 'multiply'])
+})
+
+test('opening a drawing still removes other inline styles', async ({ page }) => {
+  await setSvgSource(page, wrap(layer(back + front.replace('/>', ' style="mix-blend-mode: nonsense; isolation: isolate; cursor: help; fill: red"/>'))))
+  const shape = page.locator('#shape')
+  await expect(shape).toHaveCSS('mix-blend-mode', 'normal')
+  await expect(shape).toHaveAttribute('fill', 'red')
+  // Without the styles that the editor uses itself
+  expect(await save(page)).toMatch(/<rect [^>]*style="isolation: isolate;"/)
+  expect(await save(page)).not.toContain('pointer-events')
+})
