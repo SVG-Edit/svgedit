@@ -97,6 +97,17 @@ describe('sanitize', function () {
     assert.equal(rect.hasAttribute('fill'), false)
   })
 
+  it.each(['url( #ink )', 'url( "#ink" ) red', "URL(\n'#ink' )"])('keeps local paint %s with space inside url()', function (paint) {
+    const rect = svg.appendChild(createSvgElement('rect'))
+    rect.setAttribute('fill', paint)
+    rect.setAttribute('stroke', 'url( "other.svg#ink" )')
+
+    sanitize.sanitizeSvg(rect)
+
+    assert.equal(rect.getAttribute('fill'), paint)
+    assert.isFalse(rect.hasAttribute('stroke'))
+  })
+
   it('sanitizeSvg() removes disallowed attributes but keeps data-*', function () {
     const rect = createSvgElement('rect')
     rect.setAttribute('onclick', 'alert(1)')
