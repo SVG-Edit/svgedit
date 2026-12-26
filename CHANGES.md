@@ -1,6 +1,7 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
+- Fix: keep the size of shapes when moving them with font-relative lengths or percentages in a nested SVG.
 - Fix: moving or resizing a shape keeps sizes in `rem`, `vw`, `Q`, `calc()` and other units that the editor doesn't know, instead of writing `NaN`.
 - Fix: renaming a shape keeps local `use` instances linked to it, including after undo and redo.
 - Fix: preserve spaces and line breaks in embedded HTML when opening and saving drawings.

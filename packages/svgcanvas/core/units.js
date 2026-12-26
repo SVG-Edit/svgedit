@@ -249,6 +249,10 @@ export const convertToNum = (attr, val, container = elementContainer_, elem = un
   // Return a number if that's what it already is
   if (!isNaN(val)) { return val - 0 }
   if (val.substr(-1) === '%') {
+    // A nested SVG resolves percentages against its own viewport and viewBox.
+    if (elem?.isConnected && elem.ownerSVGElement && elem.ownerSVGElement !== container.getSvgContent?.()) {
+      return measureLength(attr, val, container, elem)
+    }
     // Deal with percentage, depends on attribute
     const num = val.substr(0, val.length - 1) / 100
     const width = container.getWidth()
@@ -264,6 +268,10 @@ export const convertToNum = (attr, val, container = elementContainer_, elem = un
   }
   // isValidUnit() accepts uppercase units, so normalize before lookup
   const unit = val.slice(-2).toLowerCase()
+  // The cached em and ex reflect the editor's font, not necessarily the shape's.
+  if ((unit === 'em' || unit === 'ex') && elem?.isConnected && elem.ownerSVGElement) {
+    return measureLength(attr, val, container, elem)
+  }
   const num = val.slice(0, -2)
   // Note that this multiplication turns the string into a number
   const result = num * typeMap_[unit]

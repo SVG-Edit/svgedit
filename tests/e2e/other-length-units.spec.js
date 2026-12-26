@@ -71,6 +71,36 @@ for (const [name, start, end] of [
   })
 }
 
+for (const [name, start, end, width, height] of [
+  ['font-relative lengths', '<g font-size="40">', '</g>', '2em', '2ex'],
+  ['percentages inside a viewBox', '<g><svg width="200" height="100" viewBox="0 0 60 30">', '</svg></g>', '50%', '40%']
+]) {
+  test('moving a rectangle preserves ' + name, async ({ page }) => {
+    await setSvgSource(page, '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">' +
+      '<g class="layer"><title>Layer 1</title>' + start +
+      '<rect x="20" y="20" width="' + width + '" height="' + height + '"/>' + end + '</g></svg>')
+    const [before, after, undone] = await page.evaluate(() => {
+      const { svgCanvas } = window.svgEditor
+      const shape = svgCanvas.getSvgContent().querySelector('rect')
+      const box = () => {
+        const { x, y, width, height } = shape.getBBox()
+        return { x, y, width, height }
+      }
+      svgCanvas.selectOnly([shape], true)
+      const before = box()
+      svgCanvas.moveSelectedElements(10, 5)
+      const after = box()
+      svgCanvas.undoMgr.undo()
+      return [before, after, box()]
+    })
+    expect(after.x).toBeCloseTo(before.x + 10, 1)
+    expect(after.y).toBeCloseTo(before.y + 5, 1)
+    expect(after.width).toBeCloseTo(before.width, 1)
+    expect(after.height).toBeCloseTo(before.height, 1)
+    expect(undone).toEqual(before)
+  })
+}
+
 for (const [name, style, width] of [
   ['moves other shapes', 'rect { y: 7px }', 'calc(10% + 5px)'],
   ['hides other shapes', 'rect { display: none !important } #shape { display: inline !important }', 'calc(10% + 5px)'],
