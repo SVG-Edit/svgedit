@@ -54,11 +54,41 @@ test('a shape keeps its blend mode when it is edited, cloned or converted to a p
     svgCanvas.changeSelectedAttribute('width', 80)
     const edited = getMode()
     svgCanvas.cloneSelectedElements(5, 5)
+    const clone = svgCanvas.getSelectedElements()[0]
     const cloned = getMode()
     svgCanvas.convertToPath()
-    return [edited, cloned, getMode()]
+    const path = svgCanvas.getSelectedElements()[0]
+    return [edited, clone.id !== 'shape', cloned, path.tagName, getMode()]
   })
-  expect(modes).toEqual(['multiply', 'multiply', 'multiply'])
+  expect(modes).toEqual(['multiply', true, 'multiply', 'path', 'multiply'])
+})
+
+test('a shape keeps its blend mode when it is clicked and moved', async ({ page }) => {
+  await setSvgSource(page, wrap(layer(back + blended)))
+  const source = await save(page)
+  const shape = page.locator('#shape')
+  await shape.click()
+  await expect(page.locator('#selectorGrip_resize_se')).toBeVisible()
+  expect(await save(page)).toBe(source)
+
+  const { x, y } = await shape.boundingBox()
+  await page.mouse.move(x + 30, y + 30)
+  await page.mouse.down()
+  await page.mouse.move(x + 50, y + 40, { steps: 4 })
+  await page.mouse.up()
+  expect(await save(page)).not.toBe(source)
+  await expect(shape).toHaveCSS('mix-blend-mode', 'multiply')
+})
+
+test('shapes keep their blend mode when another group is edited', async ({ page }) => {
+  await setSvgSource(page, wrap(layer(`${back}${blended}<g id="group"><circle cx="20" cy="90" r="10"/></g>`)))
+  const source = await save(page)
+  await page.evaluate(() => window.svgEditor.svgCanvas.setContext(document.getElementById('group')))
+  const shape = page.locator('#shape')
+  await expect(shape).toHaveCSS('pointer-events', 'none')
+  await expect(shape).toHaveCSS('mix-blend-mode', 'multiply')
+  await page.evaluate(() => window.svgEditor.svgCanvas.leaveContext())
+  expect(await save(page)).toBe(source)
 })
 
 test('opening a drawing still removes other inline styles', async ({ page }) => {
