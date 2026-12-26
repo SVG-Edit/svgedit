@@ -335,8 +335,11 @@ export const syncFormControlState = (root) => {
       if (control.selected) control.setAttribute('selected', 'selected')
       else control.removeAttribute('selected')
     } else {
-      // A file input value is a fake path, never the chosen file
-      if (control.type !== 'file') control.setAttribute('value', control.value)
+      // A file input value is a fake path, never the chosen file, and a
+      // typed password must never be persisted into the saved drawing:
+      // drop any value attribute instead of syncing the live one.
+      if (control.type === 'password') control.removeAttribute('value')
+      else if (control.type !== 'file') control.setAttribute('value', control.value)
       if (control.type === 'checkbox' || control.type === 'radio') {
         if (control.checked) control.setAttribute('checked', 'checked')
         else control.removeAttribute('checked')

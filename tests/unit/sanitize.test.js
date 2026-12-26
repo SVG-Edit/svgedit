@@ -568,4 +568,18 @@ describe('sanitize', function () {
     assert.equal(div.querySelector('textarea').textContent, 'edited')
     assert.deepEqual([...options].map(o => o.hasAttribute('selected')), [false, true])
   })
+  it('syncFormControlState() never writes a typed password into the drawing', function () {
+    const foreignObject = parseForeignObject(
+      '<input name="pw" type="password" value="authored"/>' +
+      '<input name="name" type="text" value="Ada"/>'
+    )
+    sanitize.sanitizeSvg(foreignObject)
+    const [pw, name] = foreignObject.querySelectorAll('input')
+    pw.value = 'typed-secret'
+    name.value = 'Grace'
+    sanitize.syncFormControlState(foreignObject)
+    assert.equal(pw.hasAttribute('value'), false)
+    assert.equal(new XMLSerializer().serializeToString(foreignObject).includes('typed-secret'), false)
+    assert.equal(name.getAttribute('value'), 'Grace')
+  })
 })
