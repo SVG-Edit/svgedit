@@ -722,7 +722,7 @@ export class UndoManager {
     const newChildren = newElem.querySelectorAll('*')
     oldElem.querySelectorAll('*').forEach((child, i) => copies.set(child, newChildren[i]))
     const update = (cmd) => {
-      for (const key of ['elem', 'nextSibling', 'oldNextSibling', 'newNextSibling']) {
+      for (const key of ['elem', 'parent', 'oldParent', 'newParent', 'nextSibling', 'oldNextSibling', 'newNextSibling']) {
         if (copies.has(cmd[key])) cmd[key] = copies.get(cmd[key])
       }
       cmd.stack?.forEach(update)
