@@ -70,3 +70,26 @@ for (const [name, start, end] of [
     expect(after).toBeCloseTo(before, 1)
   })
 }
+
+for (const [name, style, width] of [
+  ['moves other shapes', 'rect { y: 7px }', 'calc(10% + 5px)'],
+  ['hides other shapes', 'rect { display: none !important } #shape { display: inline !important }', 'calc(10% + 5px)'],
+  ['sets the font of the shape', '.big { font-size: 40px }', 'calc(10% + 2em)']
+]) {
+  test(`a shape keeps its size with a stylesheet that ${name}`, async ({ page }) => {
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+      <g class="layer"><title>Layer 1</title><style>${style}</style>
+      <rect id="shape" class="big" x="20" y="20" width="${width}" height="30"/></g>
+    </svg>`)
+    const [before, after] = await page.evaluate(() => {
+      const { svgCanvas } = window.svgEditor
+      const shape = svgCanvas.getElement('shape')
+      const before = shape.getBBox().width
+      svgCanvas.selectOnly([shape], true)
+      svgCanvas.moveSelectedElements(10, 0)
+      return [before, shape.getBBox().width]
+    })
+    expect(before).toBeGreaterThan(40)
+    expect(after).toBeCloseTo(before, 1)
+  })
+}

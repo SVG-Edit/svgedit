@@ -204,30 +204,34 @@ export const convertAttrs = (element) => {
  */
 const measureLength = (attr, val, container, elem) => {
   const isPosition = [...wAttrs, ...hAttrs].includes(attr)
+  const property = !isPosition ? 'r' : wAttrs.includes(attr) ? 'x' : 'y'
   const probe = document.createElementNS(NSSVG, isPosition ? 'rect' : 'circle')
   let parent = elem?.isConnected && (elem.closest('text') || elem).parentNode
   let svg
-  if (parent) {
-    for (const { name, value } of elem.attributes) {
-      if (name.startsWith('font')) probe.setAttribute(name, value)
-    }
-  } else {
+  if (!parent) {
     svg = document.createElementNS(NSSVG, 'svg')
     svg.setAttribute('viewBox', `0 0 ${container.getWidth()} ${container.getHeight()}`)
     document.body.append(svg)
     parent = svg
   }
-  if (isPosition) {
-    probe.setAttribute('width', 1)
-    probe.setAttribute('height', 1)
+  // Stylesheets in the drawing also match the probe, so it needs its own styles
+  const setStyle = (name, value) => probe.style.setProperty(name, value, 'important')
+  setStyle('all', 'initial')
+  const computed = window.getComputedStyle(svg || elem)
+  for (const name of ['font-family', 'font-size', 'font-stretch', 'font-style', 'font-weight', 'line-height']) {
+    setStyle(name, computed.getPropertyValue(name))
   }
-  probe.setAttribute(!isPosition ? 'r' : wAttrs.includes(attr) ? 'x' : 'y', val)
+  if (isPosition) {
+    setStyle('width', '1px')
+    setStyle('height', '1px')
+  }
+  setStyle(property, val)
   parent.append(probe)
   // Not `baseVal`, because Chromium leaves out the percentages in a calc() there
-  const { x, y, width } = probe.getBBox()
+  const box = probe.getBBox()
   probe.remove()
   svg?.remove()
-  return isPosition ? x + y : width / 2
+  return isPosition ? box[property] : box.width / 2
 }
 
 /**
