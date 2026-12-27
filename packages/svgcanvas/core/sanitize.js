@@ -56,7 +56,7 @@ const svgWhiteList_ = {
   feMorphology: [...FILTER_PRIMITIVE_ATTRIBUTES, 'in', 'operator', 'radius'],
   feOffset: [...FILTER_PRIMITIVE_ATTRIBUTES, 'dx', 'in', 'dy'],
   filter: ['color-interpolation-filters', 'filterRes', 'filterUnits', 'height', 'href', 'primitiveUnits', 'requiredFeatures', 'width', 'x', 'xlink:href', 'y'],
-  foreignObject: ['font-size', 'height', 'opacity', 'requiredFeatures', 'width', 'x', 'y'],
+  foreignObject: ['height', 'opacity', 'requiredFeatures', 'width', 'x', 'y'],
   g: [...FONT_ATTRIBUTES, 'clip-path', 'clip-rule', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'mask', 'opacity', 'requiredFeatures', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'text-anchor'],
   image: [
     'clip-path', 'clip-rule', 'filter', 'height', 'mask', 'opacity',
@@ -181,17 +181,12 @@ const addAttributes = (elements, attrs) => {
 const containers = ['a', 'g', 'svg', 'switch', 'symbol', 'use']
 const textElements = ['text', 'textPath', 'tspan']
 const shapes = ['circle', 'ellipse', 'line', 'path', 'polygon', 'polyline', 'rect']
-addAttributes([
-  ...containers, ...textElements,
-  ...shapes, 'foreignObject', 'image'
-], RENDERING_ATTRIBUTES)
-addAttributes([
-  'a', 'g', 'svg', 'switch', 'use', ...textElements,
-  ...shapes, 'foreignObject', 'image'
-], ['transform-origin'])
+const graphics = [...shapes, 'foreignObject', 'image']
+addAttributes([...containers, ...textElements, ...graphics], RENDERING_ATTRIBUTES)
+addAttributes(['a', 'g', 'svg', 'switch', 'use', ...textElements, ...graphics], ['transform-origin'])
 addAttributes([...containers, ...textElements], [...FONT_ATTRIBUTES, ...TEXT_LAYOUT_ATTRIBUTES, 'text-anchor'])
-// A shape's own font sets the size of lengths such as 2em or 3ex.
-addAttributes([...shapes, 'image'], FONT_ATTRIBUTES)
+// Lengths such as 2em or 3ex depend on the element's own font.
+addAttributes(graphics, FONT_ATTRIBUTES)
 // SVG 2 allows markers on every shape, even though not every browser draws them
 addAttributes([...containers, 'circle', 'ellipse', 'rect'], MARKER_ATTRIBUTES)
 // Dashes and text on a path are measured in it

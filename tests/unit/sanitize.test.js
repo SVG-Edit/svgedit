@@ -405,7 +405,7 @@ describe('sanitize', function () {
       polyline: { pathLength: '100' },
       rect: { 'marker-end': 'url(#dot)', pathLength: '100', 'paint-order': 'stroke', 'shape-rendering': 'crispEdges', visibility: 'hidden' },
       image: { 'font-size': '20', visibility: 'hidden' },
-      foreignObject: { visibility: 'hidden' },
+      foreignObject: { 'font-family': 'monospace', visibility: 'hidden' },
       use: { 'marker-mid': 'url(#dot)', 'paint-order': 'stroke', visibility: 'hidden' },
       g: { direction: 'rtl', 'font-variant': 'small-caps', 'letter-spacing': '6', 'marker-start': 'url(#dot)', visibility: 'hidden' },
       a: { 'font-size': '20', 'text-anchor': 'middle', 'text-decoration': 'underline' },

@@ -5,8 +5,11 @@ for (const action of ['SVG Source', 'Import']) {
   test(`${action} keeps font-relative lengths on shapes through save and reopen`, async ({ page }) => {
     await visitAndApproveStorage(page)
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120">
-      <rect font-size="40" width="2em" height="2ex"/>
-      <g font-size="40"><rect y="60" width="2em" height="2ex"/></g>
+      <rect font-size="40" font-family="monospace" width="2em" height="2ex"/>
+      <g font-size="40" font-family="monospace"><rect y="60" width="2em" height="2ex"/></g>
+      <foreignObject x="100" font-size="40" font-family="monospace" width="100" height="2ex">
+        <div xmlns="http://www.w3.org/1999/xhtml">Label</div>
+      </foreignObject>
       <circle style="font: bold 20px serif" cx="150" cy="60" r="1em"/>
     </svg>`
     if (action === 'SVG Source') {
@@ -19,16 +22,31 @@ for (const action of ['SVG Source', 'Import']) {
       const root = window.svgEditor.svgCanvas.getSvgContent()
       const [direct, inherited] = root.querySelectorAll('rect[width="2em"]')
       const circle = root.querySelector('circle[r="1em"]')
-      return [direct.width.baseVal.value, direct.height.baseVal.value, inherited.height.baseVal.value, circle.r.baseVal.value]
+      // An import lives in a non-rendered symbol. Measure a copy on the page
+      // so the browser resolves its ex units with the element's own font.
+      const embedded = root.querySelector('foreignObject').cloneNode(true)
+      root.append(embedded)
+      const embeddedHeight = embedded.getBBox().height
+      embedded.remove()
+      return {
+        width: direct.width.baseVal.value,
+        height: direct.height.baseVal.value,
+        reference: inherited.height.baseVal.value,
+        radius: circle.r.baseVal.value,
+        embeddedHeight,
+        family: embedded.getAttribute('font-family')
+      }
     })
-    const [width, height, reference, radius] = await sizes()
-    expect(width).toBe(80)
-    expect(reference).toBeGreaterThan(0)
-    expect(height).toBe(reference)
-    expect(radius).toBe(20)
+    const initial = await sizes()
+    expect(initial.width).toBe(80)
+    expect(initial.reference).toBeGreaterThan(0)
+    expect(initial.height).toBe(initial.reference)
+    expect(initial.radius).toBe(20)
+    expect(initial.embeddedHeight).toBe(initial.reference)
+    expect(initial.family).toBe('monospace')
     const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
     await setSvgSource(page, saved)
-    expect(await sizes()).toEqual([width, height, reference, radius])
+    expect(await sizes()).toEqual(initial)
   })
 
   test(`${action} prefers href and keeps xlink:href as a fallback when saving`, async ({ page }) => {
