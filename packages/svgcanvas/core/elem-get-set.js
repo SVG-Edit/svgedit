@@ -45,7 +45,7 @@ export const init = (canvas) => {
   canvas.setFontSize = createSetFontSize(canvas) // Applies the given font size to the selected element.
   canvas.getText = createGetText(canvas) // current text of the selected element, with line breaks
   canvas.setTextContent = createSetTextContent(canvas) // Updates the text element with the given string.
-  svgCanvas.setImageURL = setImageURLMethod // Sets the new image URL for the selected image element
+  canvas.setImageURL = setImageURLMethod.bind(null, canvas) // Sets the new image URL for the selected image element
   svgCanvas.setLinkURL = setLinkURLMethod // Sets the new link URL for the selected anchor element.
   svgCanvas.setRectRadius = setRectRadiusMethod // Sets the `rx` and `ry` values to the selected `rect` element
   canvas.makeHyperlink = makeHyperlinkMethod.bind(null, canvas) // Wraps the selected element(s) in an anchor element or converts group to one.
@@ -950,6 +950,8 @@ const createSetTextContent = canvas => (val) => {
   }
 }
 
+const imageRequests = new WeakMap()
+
 /**
 * Sets the new image URL for the selected image element. Updates its size if
 * a new URL is given.
@@ -958,11 +960,10 @@ const createSetTextContent = canvas => (val) => {
 * @fires module:svgcanvas.SvgCanvas#event:changed
 * @returns {void}
 */
-const setImageURLMethod = (val) => {
-  const { ChangeElementCommand, BatchCommand } = svgCanvas.history
-  const selectedElements = svgCanvas.getSelectedElements()
-  const elem = selectedElements[0]
-  if (!elem) { return }
+const setImageURLMethod = (canvas, val) => {
+  const { ChangeElementCommand, BatchCommand } = canvas.history
+  const elem = canvas.getSelectedElements()[0]
+  if (elem?.localName !== 'image') return
 
   const attrs = {
     width: elem.getAttribute('width'),
@@ -973,46 +974,44 @@ const setImageURLMethod = (val) => {
   const curHref = getHref(elem)
   const hrefChanged = curHref !== val
 
-  // Do nothing if no URL change or size change
-  if (!hrefChanged && !setsize) {
-    return
-  }
+  // A repeated selection callback can ask for the same missing size.
+  if (!hrefChanged && (!setsize || imageRequests.has(elem))) return
+  imageRequests.get(elem)?.()
 
   const batchCmd = new BatchCommand('Change Image URL')
-
   if (hrefChanged) {
     setHref(elem, val)
-    batchCmd.addSubCommand(new ChangeElementCommand(elem, {
-      '#href': curHref
-    }))
+    batchCmd.addSubCommand(new ChangeElementCommand(elem, { '#href': curHref }))
   }
+  const finish = canvas.undoMgr.beginPendingBatch(batchCmd)
 
-  let finalized = false
-  const finalize = () => {
-    if (finalized) { return }
-    finalized = true
-    if (batchCmd.isEmpty()) { return }
-    svgCanvas.addCommandToHistory(batchCmd)
-    svgCanvas.call('changed', [elem])
+  // A resize followed by a resize back still takes precedence over the load.
+  const cancel = () => complete()
+  const observer = new MutationObserver(cancel)
+  const complete = (change) => {
+    if (imageRequests.get(elem) !== cancel) return false
+    imageRequests.delete(elem)
+    observer.disconnect()
+    return finish(change)
   }
+  imageRequests.set(elem, cancel)
+  observer.observe(elem, { attributeFilter: ['width', 'height'] })
+  if (hrefChanged) canvas.call('changed', [elem])
 
   const img = new Image()
+  img.onerror = cancel
   img.onload = () => {
-    const changes = {
-      width: elem.getAttribute('width'),
-      height: elem.getAttribute('height')
+    if (observer.takeRecords().length || !canvas.getSvgContent().contains(elem)) return cancel()
+
+    // If the edit was undone, keep the dimensions for Redo without changing the drawing.
+    const size = new ChangeElementCommand(elem, attrs)
+    size.newValues = { width: String(img.width), height: String(img.height) }
+    if (!complete(size) || getHref(elem) !== val) return
+    size.apply(null)
+    if (canvas.getSelectedElements().includes(elem)) {
+      canvas.selectorManager.requestSelector(elem)?.resize()
     }
-    elem.setAttribute('width', img.width)
-    elem.setAttribute('height', img.height)
-
-    const selector = svgCanvas.selectorManager.requestSelector(elem)
-    selector && selector.resize()
-
-    batchCmd.addSubCommand(new ChangeElementCommand(elem, changes))
-    finalize()
-  }
-  img.onerror = () => {
-    finalize()
+    canvas.call('changed', [elem])
   }
   img.src = val
 }
