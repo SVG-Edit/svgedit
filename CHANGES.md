@@ -116,6 +116,7 @@
 - Fix: use the displayed image when both href and xlink:href are set during raster export.
 - Fix: exporting a PDF from the menu downloads the file in Firefox and Safari too. As in Chrome, `exportedPDF` handlers then get no `output`; set `customExportPDF` to keep receiving it there.
 - Fix: keep nested SVG artwork in symbols when saving or viewing SVG source.
+- Fix: importing or saving an SVG keeps every filter in a list and gradients with parentheses in quoted style sheet URLs.
 - Fix: undo and redo bring back gradients, blurs and imported drawings that saving had removed while they were not in use.
 - Fix: compare heights when aligning top, middle or bottom to the largest or smallest object.
 - Fix: include translations in bounding boxes when a rotation is also present.
@@ -140,6 +141,7 @@
 - Fix: changing the size or position of a shape that is rotated around another point, such as a clock hand, no longer makes it jump, and undo restores it.
 - Fix: importing distinct SVG files keeps each drawing's own shapes and styles.
 - Fix (opensave): preserve the canvas's configured coordinate precision when saving an SVG.
+- Fix: pasted groups keep their colors when a style sheet inside the group selects shapes by ID.
 - Fix: importing an SVG keeps the gradients and filters that its style sheet refers to.
 - Fix: keep accessible names and descriptions connected when the ID of a label changes.
 - Fix: restore the original dash pattern when undoing a solid stroke applied with the Eyedropper.

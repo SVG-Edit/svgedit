@@ -10,8 +10,25 @@ export const urlAttributes = new Set([
 // Consume comments and strings as whole tokens so their contents stay literal.
 const cssLiteral = /\/\*[\s\S]*?\*\/|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'/
 // Parentheses belong to the ID inside quotes, but delimit an unquoted URL.
-const localUrl = /(?<![\w-])url\([ \t\r\n\f]*(?:"#([^"\r\n\f]+)"|'#([^'\r\n\f]+)'|#([^"'() \t\r\n\f]+))[ \t\r\n\f]*\)/
+// In a bare URL a space may also terminate a hex escape, as in url(#a\3a b).
+const fragments = [
+  /"#((?:\\[^\r\n\f]|[^"\\\r\n\f])+)"/,
+  /'#((?:\\[^\r\n\f]|[^'\\\r\n\f])+)'/,
+  /#((?:\\(?:[\da-f]{1,6}(?:\r\n|[ \t\r\n\f])|[^\r\n\f])|[^\\'"() \t\r\n\f])+)/
+]
+const localUrl = new RegExp(/(?<![\w-])url\([ \t\r\n\f]*/.source +
+  '(?:' + fragments.map(pattern => pattern.source).join('|') + ')' + /[ \t\r\n\f]*\)/.source)
 const localUrlReference = new RegExp([cssLiteral.source, localUrl.source].join('|'), 'gi')
+
+// Compare the decoded fragment with DOM IDs, but keep the original spelling
+// when there is no replacement. A hex escape consumes one optional space.
+const decodeUrlId = id => id.replace(/\\(?:([\da-f]{1,6})(?:\r\n|[ \t\r\n\f])?|([^\r\n\f]))/gi, (_, hex, char) => {
+  if (!hex) return char
+  const code = parseInt(hex, 16)
+  return code === 0 || code > 0x10FFFF || (code >= 0xD800 && code <= 0xDFFF)
+    ? '\uFFFD'
+    : String.fromCodePoint(code)
+})
 
 /**
  * Creates an identifier that is stable for the lifetime of one SVG document.
@@ -105,14 +122,14 @@ export const hasClipboardElements = (data) => {
  * @param {'use'|'visual'} kind
  * @returns {void}
  */
-const addUrlReferences = (value, references, kind = 'visual') => {
+export const addUrlReferences = (value, references, kind = 'visual') => {
   if (typeof value !== 'string' || !value) return
 
   localUrlReference.lastIndex = 0
   let match
   while ((match = localUrlReference.exec(value))) {
     const id = match[1] ?? match[2] ?? match[3]
-    if (id) addReference(references, id, kind)
+    if (id) addReference(references, decodeUrlId(id), kind)
   }
 }
 
@@ -197,7 +214,8 @@ export const getJsonReferences = (root) => {
     })
 
     if (node.element === 'style') {
-      node.children?.forEach((child) => addUrlReferences(child, references))
+      const css = node.children?.filter(child => typeof child === 'string').join('')
+      addUrlReferences(css, references)
     }
   })
 
@@ -231,9 +249,63 @@ export const remapUrlReferences = (value, idMap) => {
   return value.replace(localUrlReference, (match, doubleQuoted, singleQuoted, bare) => {
     const id = doubleQuoted ?? singleQuoted ?? bare
     if (!id) return match
-    const replacement = idMap.get(id)
+    const replacement = idMap.get(decodeUrlId(id))
     return replacement ? match.replace(`#${id}`, () => `#${replacement}`) : match
   })
+}
+
+// Only rewrite hashes in rule selectors. The same token in a declaration
+// can be a color, and braces inside strings or comments are literal text.
+const cssEscape = /\\(?:[0-9a-f]{1,6}(?:\r\n|[ \t\r\n\f])?|[^\r\n\f])/gi
+const hashToken = '#((?:[\\w-]|[^\\0-\\x7f]|' + cssEscape.source + ')+)'
+// Match only exact ID and local href selectors. Other quoted values
+// (such as data-name="#fff") and substring matches must stay literal.
+const exactAttribute = /(\[\s*(id|href)\s*=\s*(?<quote>["']))((?:\\[\s\S]|[^"'\\])*)\k<quote>\s*\]/
+const selectorTokens = new RegExp([cssLiteral.source, cssEscape.source, '[{};]', hashToken, exactAttribute.source].join('|'), 'gi')
+const decodeEscape = escape => {
+  const value = escape.slice(1)
+  if (!/^[0-9a-f]/i.test(value)) return value
+  const code = parseInt(value, 16)
+  if (!code || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) return '\uFFFD'
+  return String.fromCodePoint(code)
+}
+
+const isSelector = prelude => {
+  const rule = prelude.replace(/\/\*[\s\S]*?\*\//g, '').trimStart()
+  return !rule.startsWith('@') || /^@scope\b/i.test(rule)
+}
+
+const remapStyleSelectors = (css, idMap) => {
+  let result = ''
+  let start = 0
+  let pending = []
+  for (const match of css.matchAll(selectorTokens)) {
+    const [token, id, prefix, name, , value] = match
+    const index = match.index
+    if (id || prefix) {
+      if (prefix && name !== 'id' && name !== 'href') continue
+      const href = name === 'href'
+      if (href && !value.startsWith('#')) continue
+      const raw = id || (href ? value.slice(1) : value)
+      const original = raw.replace(cssEscape, decodeEscape)
+      const replacement = idMap.get(original)
+      if (replacement && replacement !== original) {
+        const offset = id ? 1 : prefix.length + Number(href)
+        pending.push({ index: index + offset, length: raw.length, replacement })
+      }
+    } else if (token === '{' || token === '}' || token === ';') {
+      if (token === '{' && pending.length && isSelector(css.slice(start, index))) {
+        for (const edit of pending) {
+          result += css.slice(start, edit.index) + edit.replacement
+          start = edit.index + edit.length
+        }
+      }
+      result += css.slice(start, index + 1)
+      start = index + 1
+      pending = []
+    }
+  }
+  return result + css.slice(start)
 }
 
 /**
@@ -274,9 +346,11 @@ export const remapJsonReferences = (roots, idMap) => {
       })
 
       if (node.element === 'style' && Array.isArray(node.children)) {
-        node.children = node.children.map((child) => (
-          typeof child === 'string' ? remapUrlReferences(child, idMap) : child
-        ))
+        // Text and CDATA can split a single selector across multiple nodes.
+        if (!node.children.every(child => typeof child === 'string')) return
+        const css = node.children.join('')
+        const updated = remapStyleSelectors(remapUrlReferences(css, idMap), idMap)
+        if (updated !== css) node.children = [updated]
       }
     })
   })
