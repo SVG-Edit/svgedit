@@ -4,6 +4,14 @@
 
 A: It is possible you have a popup-blocker such as AdBlock Plus installed.
 
+**How can I select objects with the same color or shape?**
+
+Right-click a single shape or text object and choose **Select same fill**,
+**Select same stroke** or **Select same type** to select matching objects in
+the current layer. Enter a group first to select within that group. Fill and
+stroke compare the paint, including inherited colors, independently of opacity
+and stroke width.
+
 **Q: How can I make SVG-edit save files on my server?**
 
 A: As of SVG-edit 2.5.1, an extension is available that overrides the
