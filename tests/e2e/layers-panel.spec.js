@@ -371,3 +371,71 @@ test('editing inside a link moves only the selected child', async ({ page }) => 
   await expect(page.locator('#link + #outside')).toHaveCount(1)
   await expect(list).toHaveValue('shape')
 })
+
+test('finds layers without touching the drawing until a match is chosen', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  const layers = Array.from({ length: 30 }, (_, i) =>
+    `<g class="layer"><title>Item ${i}</title></g>`
+  ).join('')
+  await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
+    <g class="layer"><title>Café [A] 日本語</title></g>
+    ${layers}
+    <g class="layer"><title>Café [A] front</title></g>
+    <g class="layer"><title>Current</title>
+      <rect id="shape" x="100" y="100" width="140" height="70" fill="green"/>
+    </g>
+  </svg>`)
+  await page.locator('div#sidepanel_handle').first().click()
+  await page.locator('#layerlist .layername', { hasText: 'Current' }).click()
+  await page.locator('#shape').click()
+  const state = () => page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    return {
+      current: canvas.getCurrentDrawing().getCurrentLayerName(),
+      selected: canvas.getSelectedElements()[0]?.id,
+      history: canvas.undoMgr.getUndoStackSize(),
+      svg: canvas.getSvgString()
+    }
+  })
+  const initial = await state()
+  expect(initial.selected).toBe('shape')
+  const search = page.getByRole('searchbox', { name: 'Find layer' })
+  const status = page.locator('#layer_search_status')
+  await search.fill('cafe\u0301 [a]')
+  await expect(status).toHaveText('1/2 · Café [A] front')
+  await search.press('ArrowUp')
+  await expect(status).toHaveText('2/2 · Café [A] 日本語')
+  await expect(page.locator('#layerlist .layer-match')).toBeInViewport()
+  await search.press('ArrowDown')
+  await expect(status).toHaveText('1/2 · Café [A] front')
+  await search.press('Escape')
+  await expect(search).toHaveValue('')
+  await expect(status).toBeEmpty()
+  await expect(page.locator('#layerlist .layersel')).toBeInViewport()
+  await search.fill('missing')
+  await search.press('Enter')
+  await expect(status).toHaveText('No matching layers')
+  expect(await state()).toEqual(initial)
+
+  await search.fill('日本語')
+  await search.press('Enter')
+  await expect(search).toHaveValue('')
+  await expect(page.locator('#layerlist .layersel')).toHaveText('Café [A] 日本語')
+  expect((await state()).current).toBe('Café [A] 日本語')
+})
+
+test('clears the search on mouse selection and when layers are rebuilt', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await page.locator('div#sidepanel_handle').first().click()
+  const search = page.getByRole('searchbox', { name: 'Find layer' })
+  await search.fill('layer')
+  await page.locator('#layerlist .layername').first().click()
+  await expect(search).toHaveValue('')
+  await search.fill('layer')
+  page.once('dialog', dialog => dialog.accept('New name'))
+  await page.locator('#layer_rename').click()
+  await expect(search).toHaveValue('')
+  await expect(page.locator('#layer_search_status')).toBeEmpty()
+  await search.fill('new')
+  await expect(page.locator('#layerlist .layer-match')).toHaveText('New name')
+})

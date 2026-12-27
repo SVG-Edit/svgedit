@@ -50,6 +50,33 @@ class LayersPanel {
 
     template.innerHTML = LayersPanelHtml
     this.editor.$svgEditor.append(template.content.cloneNode(true))
+    const search = $id('layer_search')
+    search.placeholder = i18next.t('layers.find')
+    search.setAttribute('aria-label', search.placeholder)
+    search.title = i18next.t('layers.find_help')
+    search.addEventListener('input', () => this.findLayer())
+    search.addEventListener('keydown', (event) => {
+      if (event.isComposing || !search.value) return
+      switch (event.key) {
+        case 'ArrowDown':
+        case 'ArrowUp':
+          this.findLayer(event.key === 'ArrowDown' ? 1 : -1)
+          break
+        case 'Enter': {
+          const match = $id('layerlist').querySelector('.layer-match')
+          if (!match) return
+          this.selectLayer(match)
+          search.blur()
+          break
+        }
+        case 'Escape':
+          this.clearLayerSearch()
+          break
+        default:
+          return
+      }
+      event.preventDefault()
+    })
     $id('objectsLabel').textContent = i18next.t('layers.objects', { defaultValue: 'Objects' })
     for (const [direction, step] of [['up', -1], ['down', 1]]) {
       const button = $id('object_' + direction)
@@ -97,6 +124,59 @@ class LayersPanel {
       this.editor.$svgEditor.classList.remove('open')
     }
     this.populateObjects()
+  }
+
+  // Scroll just the list, even when the editor is embedded in a longer page.
+  revealLayer (row) {
+    if (!row) return
+    const viewport = $id('layer_rows')
+    const top = row.offsetTop
+    const bottom = top + row.offsetHeight
+    if (top < viewport.scrollTop || row.offsetHeight > viewport.clientHeight) {
+      viewport.scrollTop = top
+    } else if (bottom > viewport.scrollTop + viewport.clientHeight) {
+      viewport.scrollTop = bottom - viewport.clientHeight
+    }
+  }
+
+  // Browsing matches leaves the current layer and its objects selected.
+  findLayer (step = 0) {
+    const query = $id('layer_search').value.trim().normalize().toLowerCase()
+    const list = $id('layerlist')
+    const previous = list.querySelector('.layer-match')
+    previous?.classList.remove('layer-match')
+    const status = $id('layer_search_status')
+    if (!query) {
+      status.textContent = ''
+      this.revealLayer(list.querySelector('.layersel'))
+      return
+    }
+    const matches = Array.from(list.querySelectorAll('td.layername')).filter(
+      cell => cell.textContent.normalize().toLowerCase().includes(query)
+    )
+    if (!matches.length) {
+      status.textContent = this.editor.i18next.t('layers.no_match')
+      return
+    }
+    const index = step ? (matches.indexOf(previous) + step + matches.length) % matches.length : 0
+    const match = matches[index]
+    match.classList.add('layer-match')
+    status.textContent = `${index + 1}/${matches.length} · ${match.textContent}`
+    this.revealLayer(match.parentNode)
+  }
+
+  clearLayerSearch () {
+    $id('layer_search').value = ''
+    this.findLayer()
+  }
+
+  selectLayer (cell) {
+    $id('layerlist').querySelector('.layersel')?.classList.remove('layersel')
+    cell.parentNode.classList.add('layersel')
+    this.clearLayerSearch()
+    this.editor.svgCanvas.setCurrentLayer(cell.textContent)
+    this.populateObjects()
+    this.editor.svgCanvas.runExtensions('layersChanged')
   }
 
   populateObjects (group = this.editor.svgCanvas.getCurrentGroup()) {
@@ -365,17 +445,7 @@ class LayersPanel {
     const nelements = $id('layerlist').querySelectorAll('td.layername')
     Array.from(nelements).forEach(function (element) {
       element.addEventListener('mouseup', function (evt) {
-        const trElements = $id('layerlist').querySelectorAll('tr.layer')
-        Array.from(trElements).forEach(function (element) {
-          element.classList.remove('layersel')
-        })
-        evt.currentTarget.parentNode.classList.add('layersel')
-        self.editor.svgCanvas.setCurrentLayer(evt.currentTarget.textContent)
-        self.populateObjects()
-        // run extension when different layer is selected from listener
-        self.editor.svgCanvas.runExtensions(
-          'layersChanged'
-        )
+        self.selectLayer(evt.currentTarget)
         evt.preventDefault()
       })
       element.addEventListener('mouseup', (evt) => {
@@ -409,6 +479,7 @@ class LayersPanel {
       tlayer.innerHTML = '<td style="color:white">_</td><td/>'
       layerlist.append(tlayer)
     }
+    this.clearLayerSearch()
     this.populateObjects()
     // run extension when layer panel is populated
     self.editor.svgCanvas.runExtensions(
