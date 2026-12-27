@@ -15,7 +15,7 @@ import {
 } from 'path-bool'
 import { NS } from './namespaces.js'
 import { getGradientAttribute } from './coords.js'
-import { reorientGrads } from './path.js'
+import { copyGradient, reorientGrads } from './path.js'
 import { findDefs, getBBox, getHref, getLocalHrefId, getPathDFromElement, getRefElem } from './utilities.js'
 
 const operations = {
@@ -188,8 +188,7 @@ const keepGradients = (canvas, path, from) => {
       path.setAttribute(type, `url(#${grad.id})`)
       reorientGrads(path, root.createSVGMatrix(), from, [type], canvas)
     } else {
-      const copy = grad.cloneNode(true)
-      copy.id = canvas.getNextId()
+      const copy = copyGradient(canvas, grad)
       const matrix = [
         from.width / to.width, 0, 0, from.height / to.height, (from.x - to.x) / to.width, (from.y - to.y) / to.height
       ]

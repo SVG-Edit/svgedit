@@ -11,7 +11,7 @@ import { getGradientAttribute } from './coords.js'
 import { transformPoint, getTransformList, transformListToTransform } from './math.js'
 import {
   getRotationAngle, getBBox,
-  getRefElem, findDefs,
+  getRefElem, setHref, findDefs,
   getBBox as utilsGetBBox
 } from './utilities.js'
 import {
@@ -566,6 +566,23 @@ export const clearData = () => {
 
 const userSpace = { x: 0, y: 0, width: 1, height: 1 }
 
+/**
+* Copy a gradient. When its stops have an ID or can have their look from a style
+* sheet, the copy takes them from the original, so that the rules still apply.
+* @function module:path.copyGradient
+* @param {module:svgcanvas.SvgCanvas} canvas - The canvas that the gradient is in
+* @param {SVGGradientElement} grad
+* @returns {SVGGradientElement} The copy, which is not in the drawing yet
+*/
+export const copyGradient = (canvas, grad) => {
+  const isLinked = grad.childElementCount > 0 &&
+    Boolean(grad.querySelector('[id]') || canvas.getSvgContent().querySelector('style'))
+  const copy = grad.cloneNode(!isLinked)
+  copy.id = canvas.getNextId()
+  if (isLinked) setHref(copy, `#${grad.id}`)
+  return copy
+}
+
 // Making public for mocking
 /**
 * Turn the linear gradients of an element along with its shape, when a matrix has
@@ -604,7 +621,7 @@ export const reorientGrads = (elem, m, oldBox = utilsGetBBox(elem), types = ['fi
       return Number.parseFloat(value) / (value.endsWith('%') ? 100 : 1)
     }
     const [x1, y1, x2, y2] = [coord('x1', '0'), coord('y1', '0'), coord('x2', '100%'), coord('y2', '0')]
-    const newgrad = grad.cloneNode(true)
+    const newgrad = copyGradient(canvas, grad)
     newgrad.setAttribute('gradientTransform', read('gradientTransform') ?? '')
     const gradMatrix = transformListToTransform(getTransformList(newgrad)).matrix
 
@@ -634,7 +651,6 @@ export const reorientGrads = (elem, m, oldBox = utilsGetBBox(elem), types = ['fi
     newgrad.setAttribute('y1', start.y)
     newgrad.setAttribute('x2', end.x - shift * across.x)
     newgrad.setAttribute('y2', end.y - shift * across.y)
-    newgrad.id = canvas.getNextId()
     findDefs(canvas.getSvgContent()).append(newgrad)
     elem.setAttribute(type, `url(#${newgrad.id})`)
   }

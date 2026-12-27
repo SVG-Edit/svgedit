@@ -19,6 +19,22 @@ const covers = (page, id, points) => page.evaluate(({ id, points }) => {
 const ids = page => page.evaluate(() =>
   [...window.svgEditor.svgCanvas.getSvgContent().querySelectorAll('.layer > :not(title)')].map(({ id }) => id))
 
+/** The colors in the part of the shape at the bottom that nothing covers. */
+const colors = page => page.evaluate(async () => {
+  const image = new Image()
+  image.src = 'data:image/svg+xml,' + encodeURIComponent(window.svgEditor.svgCanvas.getSvgString())
+  await image.decode()
+  const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
+  context.drawImage(image, 0, 0)
+  return [[105, 105], [105, 155], [125, 130], [145, 155], [195, 105], [170, 120]]
+    .flatMap(([x, y]) => [...context.getImageData(x, y, 1, 1).data])
+})
+
+const expectColors = async (page, expected) => {
+  const actual = await colors(page)
+  expect(Math.max(...actual.map((value, i) => Math.abs(value - expected[i])))).toBeLessThan(6)
+}
+
 const combine = (page, operation) => page.locator(`#tool_combine_${operation}`).click()
 
 const squares = '<rect id="a" x="100" y="100" width="100" height="100" fill="#ff0000" stroke="#0000ff" stroke-width="4"/>' +
@@ -168,28 +184,33 @@ test.describe('Combine shapes', () => {
       await open(page, `<defs>${source}<stop stop-color="#f00"/><stop offset="1" stop-color="#00f"/>${end}</defs>` +
         `<rect id="a" x="100" y="100" width="100" height="60" ${paint}/>` +
         '<rect id="b" x="150" y="130" width="150" height="150"/>')
-      // The colors in the part of the bottom shape that nothing covers
-      const colors = () => page.evaluate(async () => {
-        const image = new Image()
-        image.src = 'data:image/svg+xml,' + encodeURIComponent(window.svgEditor.svgCanvas.getSvgString())
-        await image.decode()
-        const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
-        context.drawImage(image, 0, 0)
-        return [[105, 105], [105, 155], [125, 130], [145, 155], [195, 105], [170, 120]]
-          .flatMap(([x, y]) => [...context.getImageData(x, y, 1, 1).data])
-      })
-      const expectColors = async expected => {
-        const actual = await colors()
-        expect(Math.max(...actual.map((value, i) => Math.abs(value - expected[i])))).toBeLessThan(6)
-      }
-      const before = await colors()
+      const before = await colors(page)
       await select(page, ['a', 'b'])
       await combine(page, 'union')
-      await expectColors(before)
+      await expectColors(page, before)
       await page.locator('#tool_undo').click()
       await expect(page.locator('#svgcontent linearGradient, #svgcontent radialGradient')).toHaveCount(1)
       await page.locator('#tool_redo').click()
-      await expectColors(before)
+      await expectColors(page, before)
+    })
+  }
+
+  for (const type of ['linear', 'radial']) {
+    test(`keeps the style sheet colors of a shared ${type} gradient after reopening`, async ({ page }) => {
+      await open(page, '<style>#s1 { stop-color: #f00 } #g stop + stop { stop-color: #00f }</style>' +
+        `<defs><${type}Gradient id="g"><stop id="s1"/><stop offset="1"/></${type}Gradient></defs>` +
+        '<rect id="a" x="100" y="100" width="100" height="60" fill="url(#g)"/>' +
+        '<rect id="b" x="150" y="130" width="150" height="150"/>' +
+        '<rect id="c" x="400" y="100" width="100" height="60" fill="url(#g)"/>')
+      const before = await colors(page)
+      await select(page, ['a', 'b'])
+      await combine(page, 'union')
+      await expectColors(page, before)
+      await page.evaluate(() => {
+        const { svgCanvas } = window.svgEditor
+        svgCanvas.setSvgString(svgCanvas.getSvgString())
+      })
+      await expectColors(page, before)
     })
   }
 
