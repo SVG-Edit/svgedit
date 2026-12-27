@@ -269,6 +269,16 @@ export const convertToNum = (attr, val, container = elementContainer_, elem = un
   // isValidUnit() accepts uppercase units, so normalize before lookup
   const unit = val.slice(-2).toLowerCase()
   const num = val.slice(0, -2)
+  // The cached em and ex use the editor's font, which can differ from the shape's.
+  if ((unit === 'em' || unit === 'ex') && isFinite(num) && elem?.isConnected && elem.ownerSVGElement) {
+    // A probe inside a hidden group can have a zero bounding box. Read the
+    // shape's length directly when available (text positions can be lists).
+    const length = elem[attr]?.baseVal
+    if (elem.getAttribute(attr) === val && Number.isFinite(length?.value)) {
+      return length.value
+    }
+    return measureLength(attr, val, container, elem)
+  }
   // Note that this multiplication turns the string into a number
   const result = num * typeMap_[unit]
   return Number.isNaN(result) ? measureLength(attr, val, container, elem) : result
