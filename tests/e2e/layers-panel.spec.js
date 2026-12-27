@@ -475,3 +475,25 @@ test('Enter in the layer search never submits an embedding form', async ({ page 
   await expect(translated).toHaveAttribute('title', 'Aide')
   await expect(page.locator('#layer_search_status')).toHaveText('Aucun calque trouvé')
 })
+
+test('Find Layer activates the exact duplicate title matched by the keyboard', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">
+    <g class="layer" id="back"><title>Art</title><rect width="20" height="20"/></g>
+    <g class="layer" id="front"><title>Art</title><circle r="10"/></g>
+    <g class="layer" id="other"><title>Art (2)</title></g>
+  </svg>`)
+  await page.locator('div#sidepanel_handle').first().click()
+  const search = page.locator('#layer_search')
+  const current = () => page.evaluate(() => window.svgEditor.svgCanvas.getCurrentDrawing().getCurrentLayer().id)
+  await search.fill('Art')
+  await search.press('ArrowDown')
+  await search.press('Enter')
+  expect(await current()).toBe('front')
+  await expect(page.locator('#layerlist .layersel .layername')).toHaveText('Art (3)')
+  await search.fill('Art')
+  await search.press('ArrowUp')
+  await search.press('Enter')
+  expect(await current()).toBe('back')
+  await expect(page.locator('#layerlist .layersel .layername')).toHaveText('Art')
+})

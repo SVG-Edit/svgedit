@@ -379,7 +379,7 @@ class PathActions {
           'stroke-width': '0.5',
           fill: 'none'
         })
-        getElement('selectorParentGroup').append(stretchy)
+        svgCanvas.selectorManager.selectorParentGroup.append(stretchy)
       }
       stretchy.setAttribute('display', 'inline')
 

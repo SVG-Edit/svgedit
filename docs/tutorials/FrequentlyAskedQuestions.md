@@ -4,6 +4,14 @@
 
 A: It is possible you have a popup-blocker such as AdBlock Plus installed.
 
+**How can I select objects with the same color or shape?**
+
+Right-click a single shape or text object and choose **Select same fill**,
+**Select same stroke** or **Select same type** to select matching objects in
+the current layer. Enter a group first to select within that group. Fill and
+stroke compare the paint, including inherited colors, independently of opacity
+and stroke width.
+
 **Q: How can I make SVG-edit save files on my server?**
 
 A: As of SVG-edit 2.5.1, an extension is available that overrides the
@@ -20,6 +28,12 @@ under `editor/extensions/`.
 
 A: You need to download the latest version to your server and unzip.
 The exact commands/instructions are here: {@link https://visihow.com/Improve_your_user's_experience_by_adding_svg_graphic_editor_to_your_website_in_less_than_2_minutes}
+
+**How do I read a tall drawing from top to bottom?**
+
+Open the zoom menu at the bottom of the editor and choose **Fit to page width**.
+The top of a tall page stays in view so you can scroll down to read it.
+Choose **Fit to canvas** to see the whole page again.
 
 **Q: How can I help?**
 

@@ -127,6 +127,7 @@ export default {
     connector_no_arrow: 'Sin flecha',
     fitToContent: 'Ajustar al contenido',
     fit_to_all: 'Ajustar a todo el contenido',
+    fit_to_width: 'Ajustar al ancho de la página',
     fit_to_canvas: 'Ajustar al lienzo',
     fit_to_layer_content: 'Ajustar al contenido de la capa',
     fit_to_sel: 'Ajustar a la selección',

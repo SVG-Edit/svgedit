@@ -53,6 +53,7 @@ describe('TextActions', () => {
 
     // Mock selector manager
     mockSelectorManager = {
+      selectorParentGroup,
       requestSelector: vi.fn(() => ({
         showGrips: vi.fn()
       }))
