@@ -139,7 +139,7 @@ export const ffClone = (elem, svgCanvas = activeCanvas) => {
   return clone
 }
 
-// Local uses and text paths must follow their target in one history step.
+// Local links, uses and text paths must follow their target in one history step.
 const renameElement = (svgCanvas, elem, newId, recordHistory) => {
   const oldId = elem.id
   if (oldId === newId) return
@@ -156,7 +156,7 @@ const renameElement = (svgCanvas, elem, newId, recordHistory) => {
     // Escape literal percent signs and ASCII whitespace, while keeping
     // Unicode IDs literal for the browsers that do not decode their escapes.
     const newHref = `#${elem.id.replace(/[% \t\r\n]/g, encodeURIComponent)}`
-    for (const ref of content.querySelectorAll('use, textPath')) {
+    for (const ref of content.querySelectorAll('a, use, textPath')) {
       if (ref.namespaceURI !== NS.SVG || getLocalHrefId(getHref(ref)) !== oldId) continue
       const previous = { href: ref.getAttribute('href') }
       // Scripts can add xlink:href after import. Keep a matching fallback
