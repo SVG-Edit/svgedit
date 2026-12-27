@@ -292,6 +292,8 @@ const createSvgToString = canvas => (elem, indent) => {
         let attrVal = toXml(attr.localName === 'style'
           ? attr.value.replace(/(^|;)\s*pointer-events\s*:[^;]*;?/gi, '$1').replace(/^[;\s]+/, '')
           : attr.value)
+        // The prefix of an element is not saved, so its default namespace has to be its own
+        if (attr.nodeName === 'xmlns' && [NS.HTML, NS.MATH].includes(elem.namespaceURI)) attrVal = elem.namespaceURI
         const isDataAttr = /^data-/i.test(attr.localName)
         // remove bogus attributes added by Gecko
         if (mozAttrs.includes(attr.localName)) {

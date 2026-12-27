@@ -239,6 +239,20 @@ describe('Basic Module', function () {
       assert.equal(saved.getElementsByTagName('foreignObject')[0].textContent.trim(), 'AB C')
     })
 
+    it('declares the namespace of embedded HTML that has a prefix and another default namespace', function () {
+      for (const other of ['', 'urn:other', svgns]) {
+        svgCanvas.setSvgString(`<svg xmlns="${svgns}" width="100" height="100">
+          <foreignObject width="100" height="100">
+            <h:div xmlns:h="http://www.w3.org/1999/xhtml" xmlns="${other}" id="outer">A <h:b id="inner">B</h:b></h:div>
+          </foreignObject>
+        </svg>`)
+        const saved = new DOMParser().parseFromString(svgCanvas.getSvgString(), 'image/svg+xml')
+        for (const id of ['outer', 'inner']) {
+          assert.equal(saved.getElementById(id).namespaceURI, 'http://www.w3.org/1999/xhtml')
+        }
+      }
+    })
+
     it('does not hide an SVG icon inside embedded HTML when saving', function () {
       svgCanvas.setSvgString(`<svg xmlns="${svgns}" width="100" height="100">
         <foreignObject width="100" height="100">
