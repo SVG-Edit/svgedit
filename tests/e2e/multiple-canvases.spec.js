@@ -633,6 +633,73 @@ test('an offset paste moves the pattern in the destination drawing only', async 
   expect(result).toEqual([3, 2, 3, true])
 })
 
+test('rotation reads and updates only the requested selection and its grips', async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const a = window.makeCanvas('a', [160, 100])
+    const b = window.makeCanvas('b', [160, 100])
+    const shape = canvas => canvas.addSVGElementsFromJson({
+      element: 'rect', attr: { id: 'tile', x: 10, y: 10, width: 20, height: 10 }
+    })
+    const first = shape(a)
+    const other = shape(b)
+    other.setAttribute('transform', 'rotate(30 20 15)')
+    b.selectOnly([other], true)
+    const empty = a.getRotationAngle()
+    a.selectOnly([first], true)
+    const before = b.getSvgRoot().outerHTML
+    const events = []
+    a.bind('changed', () => events.push('a'))
+    b.bind('changed', () => events.push('b'))
+    const topCursor = canvas => canvas.getSvgRoot().querySelector('#selectorGrip_resize_n').style.cursor
+    const cursors = [topCursor(a), topCursor(b)]
+    a.setRotationAngle(90)
+    cursors.push(topCursor(a), topCursor(b))
+    const angles = [a.getRotationAngle(), a.getRotationAngle(first), b.getRotationAngle()]
+    const radians = a.getRotationAngle(undefined, true)
+    const history = [a.undoMgr.getUndoStackSize(), b.undoMgr.getUndoStackSize()]
+    a.undoMgr.undo()
+    const undone = a.getRotationAngle(first)
+    a.undoMgr.redo()
+    const unchanged = b.getSvgRoot().outerHTML === before
+    return { empty, angles, cursors, radians, history, unchanged, events, undone, redone: a.getRotationAngle(first) }
+  })
+  expect(result.empty).toBe(0)
+  expect(result.angles).toEqual([90, 90, 30])
+  expect(result.cursors).toEqual(['n-resize', 'ne-resize', 'e-resize', 'ne-resize'])
+  expect(result.radians).toBeCloseTo(Math.PI / 2)
+  expect(result.history).toEqual([1, 0])
+  expect(result.unchanged).toBe(true)
+  expect(result.events).toEqual(['a', 'a', 'a'])
+  expect([result.undone, result.redone]).toEqual([0, 90])
+})
+
+test('recalculating a selection writes the geometry and undo step to its own canvas', async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const a = window.makeCanvas('a', [160, 100])
+    const b = window.makeCanvas('b', [160, 100])
+    const start = canvas => {
+      const rect = canvas.addSVGElementsFromJson({
+        element: 'rect', attr: { id: 'tile', x: 10, y: 10, width: 20, height: 10 }
+      })
+      canvas.selectOnly([rect], true)
+      rect.setAttribute('transform', 'translate(15,0)')
+      return rect
+    }
+    const first = start(a)
+    start(b)
+    const before = b.getSvgRoot().outerHTML
+    const x = () => first.getAttribute('x')
+    a.recalculateAllSelectedDimensions()
+    const moved = x()
+    const history = [a.undoMgr.getUndoStackSize(), b.undoMgr.getUndoStackSize()]
+    a.undoMgr.undo()
+    const undone = x()
+    a.undoMgr.redo()
+    return [moved, undone, x(), history, b.getSvgRoot().outerHTML === before]
+  })
+  expect(result).toEqual(['25', '10', '25', [1, 0], true])
+})
+
 test('flip, resize and path editing follow the drawing even with identical IDs', async ({ page }) => {
   const state = await page.evaluate(() => {
     const a = window.makeCanvas('a', [160, 100])

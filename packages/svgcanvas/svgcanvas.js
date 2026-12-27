@@ -1368,7 +1368,10 @@ class SvgCanvas {
     this.getHref = getHref
     this.setHref = setHref
     this.getBBox = utilsGetBBox
-    this.getRotationAngle = getRotationAngle
+    this.getRotationAngle = (elem, toRad) => {
+      const selected = elem || this.getSelectedElements()[0]
+      return selected ? getRotationAngle(selected, toRad) : 0
+    }
     this.getElement = id => this.svgroot.getElementById(id)
     this.getRefElem = getRefElem
     this.assignAttributes = assignAttributes
