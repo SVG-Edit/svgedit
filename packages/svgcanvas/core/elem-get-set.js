@@ -25,41 +25,41 @@ let svgCanvas = null
 */
 export const init = (canvas) => {
   svgCanvas = canvas
-  svgCanvas.getBold = getBoldMethod // Check whether selected element is bold or not.
-  svgCanvas.setBold = setBoldMethod // Make the selected element bold or normal.
-  svgCanvas.getItalic = getItalicMethod // Check whether selected element is in italics or not.
-  svgCanvas.setItalic = setItalicMethod // Make the selected element italic or normal.
-  svgCanvas.hasTextDecoration = hasTextDecorationMethod // Check whether the selected element has the given text decoration or not.
-  svgCanvas.addTextDecoration = addTextDecorationMethod // Adds the given value to the text decoration
-  svgCanvas.removeTextDecoration = removeTextDecorationMethod // Removes the given value from the text decoration
-  svgCanvas.setTextAnchor = setTextAnchorMethod // Set the new text anchor.
-  svgCanvas.setLetterSpacing = setLetterSpacingMethod // Set the new letter spacing.
-  svgCanvas.setWordSpacing = setWordSpacingMethod // Set the new word spacing.
-  svgCanvas.setTextLength = setTextLengthMethod // Set the new text length.
-  svgCanvas.setLengthAdjust = setLengthAdjustMethod // Set the new length adjust.
-  svgCanvas.getFontFamily = getFontFamilyMethod // The current font family
-  svgCanvas.setFontFamily = setFontFamilyMethod // Set the new font family.
-  svgCanvas.setFontColor = setFontColorMethod // Set the new font color.
-  svgCanvas.getFontColor = getFontColorMethod // The current font color
-  svgCanvas.getFontSize = getFontSizeMethod // The current font size
-  svgCanvas.setFontSize = setFontSizeMethod // Applies the given font size to the selected element.
-  svgCanvas.getText = getTextMethod // current text of the selected element, with line breaks
-  svgCanvas.setTextContent = setTextContentMethod // Updates the text element with the given string.
-  svgCanvas.setImageURL = setImageURLMethod // Sets the new image URL for the selected image element
+  canvas.getBold = createGetBold(canvas) // Check whether selected element is bold or not.
+  canvas.setBold = createSetBold(canvas) // Make the selected element bold or normal.
+  canvas.getItalic = createGetItalic(canvas) // Check whether selected element is in italics or not.
+  canvas.setItalic = createSetItalic(canvas) // Make the selected element italic or normal.
+  canvas.hasTextDecoration = createHasTextDecoration(canvas) // Check whether the selected element has the given text decoration or not.
+  canvas.addTextDecoration = createAddTextDecoration(canvas) // Adds the given value to the text decoration
+  canvas.removeTextDecoration = createRemoveTextDecoration(canvas) // Removes the given value from the text decoration
+  canvas.setTextAnchor = createSetTextAnchor(canvas) // Set the new text anchor.
+  canvas.setLetterSpacing = createSetLetterSpacing(canvas) // Set the new letter spacing.
+  canvas.setWordSpacing = createSetWordSpacing(canvas) // Set the new word spacing.
+  canvas.setTextLength = createSetTextLength(canvas) // Set the new text length.
+  canvas.setLengthAdjust = createSetLengthAdjust(canvas) // Set the new length adjust.
+  canvas.getFontFamily = createGetFontFamily(canvas) // The current font family
+  canvas.setFontFamily = createSetFontFamily(canvas) // Set the new font family.
+  canvas.setFontColor = createSetFontColor(canvas) // Set the new font color.
+  canvas.getFontColor = createGetFontColor(canvas) // The current font color
+  canvas.getFontSize = createGetFontSize(canvas) // The current font size
+  canvas.setFontSize = createSetFontSize(canvas) // Applies the given font size to the selected element.
+  canvas.getText = createGetText(canvas) // current text of the selected element, with line breaks
+  canvas.setTextContent = createSetTextContent(canvas) // Updates the text element with the given string.
+  canvas.setImageURL = setImageURLMethod.bind(null, canvas) // Sets the new image URL for the selected image element
   svgCanvas.setLinkURL = setLinkURLMethod // Sets the new link URL for the selected anchor element.
   svgCanvas.setRectRadius = setRectRadiusMethod // Sets the `rx` and `ry` values to the selected `rect` element
-  svgCanvas.makeHyperlink = makeHyperlinkMethod // Wraps the selected element(s) in an anchor element or converts group to one.
+  canvas.makeHyperlink = makeHyperlinkMethod.bind(null, canvas) // Wraps the selected element(s) in an anchor element or converts group to one.
   svgCanvas.removeHyperlink = removeHyperlinkMethod
   svgCanvas.setSegType = setSegTypeMethod // Sets the new segment type to the selected segment(s).
   svgCanvas.setStrokeWidth = setStrokeWidthMethod // Sets the stroke width for the current selected elements.
   canvas.getResolution = createGetResolution(canvas)
-  svgCanvas.getTitle = getTitleMethod // the current group/SVG's title contents or `undefined` if no element
-  svgCanvas.setGroupTitle = setGroupTitleMethod // Sets the group/SVG's title content.
+  canvas.getTitle = createGetTitle(canvas) // the current group/SVG's title contents or `undefined` if no element
+  canvas.setGroupTitle = createSetGroupTitle(canvas) // Sets the group/SVG's title content.
   svgCanvas.setStrokeAttr = setStrokeAttrMethod // Set the given stroke-related attribute the given value for selected elements.
   canvas.setBackground = createSetBackground(canvas)
-  svgCanvas.setDocumentTitle = setDocumentTitleMethod // Adds/updates a title element for the document with the given name.
+  canvas.setDocumentTitle = createSetDocumentTitle(canvas) // Adds/updates a title element for the document with the given name.
   svgCanvas.getEditorNS = getEditorNSMethod // Returns the editor's namespace URL, optionally adding it to the root element.
-  svgCanvas.setResolution = setResolutionMethod // Changes the document's dimensions to the given size.
+  canvas.setResolution = createSetResolution(canvas) // Changes the document's dimensions to the given size.
   svgCanvas.setBBoxZoom = setBBoxZoomMethod // Sets the zoom level on the canvas-side based on the given value.
   svgCanvas.setCurrentZoom = setZoomMethod // Sets the zoom to the given level.
   svgCanvas.setColor = setColorMethod // Change the current stroke/fill color/gradien
@@ -89,9 +89,9 @@ const createGetResolution = canvas => () => {
 * @returns {string|void} the current group/SVG's title contents or
 * `undefined` if no element is passed nd there are no selected elements.
 */
-const getTitleMethod = (elem) => {
-  const selectedElements = svgCanvas.getSelectedElements()
-  const dataStorage = svgCanvas.getDataStorage()
+const createGetTitle = canvas => (elem) => {
+  const selectedElements = canvas.getSelectedElements()
+  const dataStorage = canvas.getDataStorage()
   elem = elem || selectedElements[0]
   if (!elem) { return undefined }
   if (dataStorage.has(elem, 'gsvg')) {
@@ -115,13 +115,13 @@ const getTitleMethod = (elem) => {
 * @todo Combine this with `setDocumentTitle`
 * @returns {void}
 */
-const setGroupTitleMethod = (val) => {
+const createSetGroupTitle = canvas => (val) => {
   const {
     InsertElementCommand, RemoveElementCommand,
     ChangeElementCommand, BatchCommand
-  } = svgCanvas.history
-  const selectedElements = svgCanvas.getSelectedElements()
-  const dataStorage = svgCanvas.getDataStorage()
+  } = canvas.history
+  const selectedElements = canvas.getSelectedElements()
+  const dataStorage = canvas.getDataStorage()
   let elem = selectedElements[0]
   if (!elem) { return }
   if (dataStorage.has(elem, 'gsvg')) {
@@ -155,14 +155,14 @@ const setGroupTitleMethod = (val) => {
     batchCmd.addSubCommand(new ChangeElementCommand(title, { '#text': oldText }))
   } else {
     // Add title element
-    title = svgCanvas.getDOMDocument().createElementNS(NS.SVG, 'title')
+    title = canvas.getDOMDocument().createElementNS(NS.SVG, 'title')
     title.textContent = val
     elem.insertBefore(title, elem.firstChild)
     batchCmd.addSubCommand(new InsertElementCommand(title))
   }
 
   if (!batchCmd.isEmpty()) {
-    svgCanvas.addCommandToHistory(batchCmd)
+    canvas.addCommandToHistory(batchCmd)
   }
 }
 
@@ -173,12 +173,12 @@ const setGroupTitleMethod = (val) => {
 * @param {string} newTitle - String with the new title
 * @returns {void}
 */
-const setDocumentTitleMethod = (newTitle) => {
+const createSetDocumentTitle = canvas => (newTitle) => {
   const {
     InsertElementCommand, RemoveElementCommand,
     ChangeElementCommand, BatchCommand
-  } = svgCanvas.history
-  const svgContent = svgCanvas.getSvgContent()
+  } = canvas.history
+  const svgContent = canvas.getSvgContent()
 
   const batchCmd = new BatchCommand('Change Image Title')
 
@@ -193,7 +193,7 @@ const setDocumentTitleMethod = (newTitle) => {
 
   if (!docTitle) {
     if (!newTitle.length) { return }
-    docTitle = svgCanvas.getDOMDocument().createElementNS(NS.SVG, 'title')
+    docTitle = canvas.getDOMDocument().createElementNS(NS.SVG, 'title')
     docTitle.textContent = newTitle
     svgContent.insertBefore(docTitle, svgContent.firstChild)
     batchCmd.addSubCommand(new InsertElementCommand(docTitle))
@@ -210,7 +210,7 @@ const setDocumentTitleMethod = (newTitle) => {
   }
 
   if (!batchCmd.isEmpty()) {
-    svgCanvas.addCommandToHistory(batchCmd)
+    canvas.addCommandToHistory(batchCmd)
   }
 }
 
@@ -224,59 +224,53 @@ const setDocumentTitleMethod = (newTitle) => {
 * @returns {boolean} Indicates if resolution change was successful.
 * It will fail on "fit to content" option with no content to fit to.
 */
-const setResolutionMethod = (x, y) => {
-  const { ChangeElementCommand, BatchCommand } = svgCanvas.history
-  const res = svgCanvas.getResolution()
-  const { w, h } = res
-  const origin = svgCanvas.getPageOrigin()
-  let batchCmd
+const createSetResolution = canvas => (x, y) => {
+  const { ChangeElementCommand, BatchCommand } = canvas.history
+  const { w, h, zoom } = canvas.getResolution()
+  const origin = canvas.getPageOrigin()
+  const batchCmd = new BatchCommand(x === 'fit' ? 'Fit Canvas to Content' : 'Change Image Dimensions')
 
   if (x === 'fit') {
-    // Get bounding box
-    const bbox = getStrokedBBoxDefaultVisible()
+    const elements = canvas.getVisibleElements()
+    const bbox = canvas.getStrokedBBox(elements)
+    if (!bbox) return false
 
-    if (bbox) {
-      batchCmd = new BatchCommand('Fit Canvas to Content')
-      const visEls = getVisibleElements()
-      svgCanvas.addToSelection(visEls)
-      const dx = []; const dy = []
-      visEls.forEach((_item, _i) => {
-        dx.push(origin.x - bbox.x)
-        dy.push(origin.y - bbox.y)
-      })
-
-      const cmd = svgCanvas.moveSelectedElements(dx, dy, false)
-      if (cmd) {
-        batchCmd.addSubCommand(cmd)
-      }
-      svgCanvas.clearSelection()
-
-      x = Math.round(bbox.width)
-      y = Math.round(bbox.height)
-    } else {
-      return false
+    const dx = origin.x - bbox.x
+    const dy = origin.y - bbox.y
+    if (dx || dy) {
+      canvas.selectOnly(elements)
+      // moveSelectedElements takes scalar distances in screen pixels.
+      const cmd = canvas.moveSelectedElements(dx * zoom, dy * zoom, false)
+      if (cmd) batchCmd.addSubCommand(cmd)
     }
+    canvas.clearSelection()
+    x = Math.round(bbox.width)
+    y = Math.round(bbox.height)
   }
-  const newW = convertToNum('width', x)
-  const newH = convertToNum('height', y)
-  if (newW !== w || newH !== h) {
-    if (!batchCmd) {
-      batchCmd = new BatchCommand('Change Image Dimensions')
-    }
-    const svgContent = svgCanvas.getSvgContent()
-    const oldViewBox = svgContent.getAttribute('viewBox')
 
+  const newW = convertToNum('width', x, canvas)
+  const newH = convertToNum('height', y, canvas)
+  const svgContent = canvas.getSvgContent()
+  const resized = newW !== w || newH !== h
+  if (resized) {
+    const oldViewBox = svgContent.getAttribute('viewBox')
+    canvas.contentW = newW
+    canvas.contentH = newH
+    svgContent.setAttribute('viewBox', [origin.x, origin.y, newW, newH].join(' '))
+
+    // Record document units in history. Only the displayed size includes zoom.
     svgContent.setAttribute('width', newW)
     svgContent.setAttribute('height', newH)
-
-    svgCanvas.contentW = newW
-    svgCanvas.contentH = newH
-    svgContent.setAttribute('viewBox', [origin.x, origin.y, newW, newH].join(' '))
     batchCmd.addSubCommand(new ChangeElementCommand(svgContent, { width: w, height: h, viewBox: oldViewBox }))
-
-    svgCanvas.addCommandToHistory(batchCmd)
-    svgCanvas.call('changed', [svgContent])
+    if (zoom !== 1) {
+      svgContent.setAttribute('width', newW * zoom)
+      svgContent.setAttribute('height', newH * zoom)
+    }
   }
+
+  // Fitting can move the drawing without changing the page size.
+  if (!batchCmd.isEmpty()) canvas.addCommandToHistory(batchCmd)
+  if (resized) canvas.call('changed', [svgContent])
   return true
 }
 
@@ -310,6 +304,7 @@ const setBBoxZoomMethod = (val, editorW, editorH) => {
   const zoom = svgCanvas.getZoom()
   const selectedElements = svgCanvas.getSelectedElements()
   let spacer = 0.85
+  let elements
   let bb
   const calcZoom = (bb) => {
     if (!bb) { return undefined }
@@ -321,10 +316,27 @@ const setBBoxZoomMethod = (val, editorW, editorH) => {
     }
     const wZoom = Math.round((editorW / bb.width) * 100 * spacer) / 100
     const hZoom = Math.round((editorH / bb.height) * 100 * spacer) / 100
-    const zoom = Math.min(wZoom, hZoom)
-    if (!Number.isFinite(zoom) || zoom <= 0) {
-      return undefined
+    let zoom = Math.min(wZoom, hZoom)
+    // Fixed outlines occupy the same pixels at every zoom. Find the largest
+    // fitting zoom in hundredths without changing the live view on each step.
+    const fixed = node => getComputedStyle(node).vectorEffect === 'non-scaling-stroke'
+    if (elements?.some(el => fixed(el) || Array.from(el.querySelectorAll('*')).some(fixed))) {
+      const measure = level => getStrokedBBoxDefaultVisible(elements, svgCanvas, level)
+      const geometry = measure(Infinity)
+      let max = Math.floor(Math.min(editorW / geometry.width, editorH / geometry.height) * 100 * spacer)
+      if (!Number.isSafeInteger(max)) return undefined
+      let min = 0
+      while (min < max) {
+        const step = min + Math.ceil((max - min) / 2)
+        const bounds = measure(step / 100)
+        if (bounds.width * step <= editorW * spacer * 100 && bounds.height * step <= editorH * spacer * 100) min = step
+        else max = step - 1
+      }
+      if (!min) return undefined
+      zoom = min / 100
+      bb = measure(zoom)
     }
+    if (!Number.isFinite(zoom) || zoom <= 0) return undefined
     svgCanvas.setZoom(zoom)
     return { zoom, bbox: bb }
   }
@@ -349,8 +361,7 @@ const setBBoxZoomMethod = (val, editorW, editorH) => {
   switch (val) {
     case 'selection': {
       if (!selectedElements[0]) { return undefined }
-      const selectedElems = selectedElements.filter(Boolean)
-      bb = getStrokedBBoxDefaultVisible(selectedElems)
+      elements = selectedElements.filter(Boolean)
       break
     } case 'canvas': {
       const res = svgCanvas.getResolution()
@@ -358,15 +369,15 @@ const setBBoxZoomMethod = (val, editorW, editorH) => {
       bb = { width: res.w, height: res.h, ...svgCanvas.getPageOrigin() }
       break
     } case 'content':
-      bb = getStrokedBBoxDefaultVisible()
+      elements = getVisibleElements()
       break
     case 'layer':
-      bb = getStrokedBBoxDefaultVisible(getVisibleElements(svgCanvas.getCurrentDrawing().getCurrentLayer()))
+      elements = getVisibleElements(svgCanvas.getCurrentDrawing().getCurrentLayer())
       break
     default:
       return undefined
   }
-  return calcZoom(bb)
+  return calcZoom(elements ? getStrokedBBoxDefaultVisible(elements) : bb)
 }
 
 /**
@@ -489,6 +500,40 @@ const applyGradient = (type, opacity) => {
   applyColor(type, `url(#${grad.id})`, false, opacity)
 }
 
+const gradientDefaults = {
+  linearGradient: { x1: '0%', y1: '0%', x2: '100%', y2: '0%' },
+  radialGradient: { r: '50%', cx: '50%', cy: '50%', fx: 'cx', fy: 'cy', fr: '0%' }
+}
+
+/**
+* The coordinates a gradient paints with, so that `0.5`, `.5`, `50%` and a missing `cx` compare as equal.
+* @function module:svgcanvas~getGradientCoordinates
+* @param {SVGGradientElement} grad
+* @returns {Array<number|string|null>} `null` for a coordinate that comes from the linked gradient
+*/
+const getGradientCoordinates = (grad) => {
+  const defaults = gradientDefaults[grad.tagName]
+  const units = grad.getAttribute('gradientUnits')
+  // A linked gradient can bring its own units
+  const inBox = units ? units !== 'userSpaceOnUse' : !getHref(grad)
+  const getCoordinate = (attr) => {
+    let value = grad.getAttribute(attr)?.trim()
+    if (!value) {
+      if (getHref(grad)) return null
+      // The focal point defaults to the center
+      if (defaults[attr] in defaults) return getCoordinate(defaults[attr])
+      value = defaults[attr]
+    }
+    const percentage = value.endsWith('%')
+    const number = Number(percentage ? value.slice(0, -1) : value)
+    if (Number.isNaN(number)) return value
+    if (!percentage) return number
+    // In user space, a percentage depends on the size of the drawing
+    return inBox ? Number((number / 100).toFixed(10)) : `${number}%`
+  }
+  return Object.keys(defaults).map(getCoordinate)
+}
+
 /**
 * Check if exact gradient already exists.
 * @function module:svgcanvas~findDuplicateGradient
@@ -505,42 +550,15 @@ const findDuplicateGradient = (grad) => {
   const defs = findDefs()
   const existingGrads = defs.querySelectorAll('linearGradient, radialGradient')
   let i = existingGrads.length
-  const radAttrs = ['r', 'cx', 'cy', 'fx', 'fy']
+  const coordinates = getGradientCoordinates(grad)
   while (i--) {
     const og = existingGrads[i]
     if (og.tagName !== grad.tagName) {
       continue
     }
-    if (grad.tagName === 'linearGradient') {
-      if (grad.getAttribute('x1') !== og.getAttribute('x1') ||
-        grad.getAttribute('y1') !== og.getAttribute('y1') ||
-        grad.getAttribute('x2') !== og.getAttribute('x2') ||
-        grad.getAttribute('y2') !== og.getAttribute('y2')
-      ) {
-        continue
-      }
-    } else {
-      const gradAttrs = {
-        r: Number(grad.getAttribute('r')),
-        cx: Number(grad.getAttribute('cx')),
-        cy: Number(grad.getAttribute('cy')),
-        fx: Number(grad.getAttribute('fx')),
-        fy: Number(grad.getAttribute('fy'))
-      }
-      const ogAttrs = {
-        r: Number(og.getAttribute('r')),
-        cx: Number(og.getAttribute('cx')),
-        cy: Number(og.getAttribute('cy')),
-        fx: Number(og.getAttribute('fx')),
-        fy: Number(og.getAttribute('fy'))
-      }
-
-      let diff = false
-      radAttrs.forEach((attr) => {
-        if (gradAttrs[attr] !== ogAttrs[attr]) { diff = true }
-      })
-
-      if (diff) { continue }
+    const ogCoordinates = getGradientCoordinates(og)
+    if (coordinates.some((value, k) => value !== ogCoordinates[k])) {
+      continue
     }
 
     // The same coordinates paint differently under another transform, unit or spread
@@ -681,8 +699,8 @@ const setStrokeAttrMethod = (attr, val) => {
   }
 }
 
-const getSelectedTextElements = () => {
-  return svgCanvas.getSelectedElements().filter(el => el?.tagName === 'text')
+const getSelectedTextElements = (canvas) => {
+  return canvas.getSelectedElements().filter(el => el?.tagName === 'text')
 }
 
 const getChangedTextElements = (textElements, attr, newValue) => {
@@ -693,10 +711,18 @@ const getChangedTextElements = (textElements, attr, newValue) => {
   })
 }
 
-const notifyTextChange = (textElements) => {
-  if (textElements.length > 0) {
-    svgCanvas.call('changed', textElements)
+const refreshEmptyTextCursor = (canvas, textElements) => {
+  if (!textElements.some(el => el.textContent) && canvas.textActions.isEditing()) {
+    canvas.textActions.setCursor()
   }
+}
+
+const applyTextStyle = (canvas, attr, value) => {
+  const textElements = getSelectedTextElements(canvas)
+  const changed = getChangedTextElements(textElements, attr, value)
+  if (changed.length) canvas.changeSelectedAttribute(attr, value, changed)
+  refreshEmptyTextCursor(canvas, textElements)
+  if (changed.length) canvas.call('changed', changed)
 }
 
 /**
@@ -704,8 +730,8 @@ const notifyTextChange = (textElements) => {
  * @function module:svgcanvas.SvgCanvas#getBold
  * @returns {boolean} `true` if all selected elements are bold, `false` otherwise.
  */
-const getBoldMethod = () => {
-  const textElements = getSelectedTextElements()
+const createGetBold = canvas => () => {
+  const textElements = getSelectedTextElements(canvas)
   return textElements.every(el => el.getAttribute('font-weight') === 'bold')
 }
 
@@ -715,25 +741,16 @@ const getBoldMethod = () => {
  * @param {boolean} b - Indicates bold (`true`) or normal (`false`)
  * @returns {void}
  */
-const setBoldMethod = (b) => {
-  const textElements = getSelectedTextElements()
-  const value = b ? 'bold' : 'normal'
-  const changedTextElements = getChangedTextElements(textElements, 'font-weight', value)
-  if (changedTextElements.length > 0) {
-    svgCanvas.changeSelectedAttribute('font-weight', value, changedTextElements)
-  }
-  if (!textElements.some(el => el.textContent)) {
-    svgCanvas.textActions.setCursor()
-  }
-  notifyTextChange(changedTextElements)
+const createSetBold = canvas => (b) => {
+  applyTextStyle(canvas, 'font-weight', b ? 'bold' : 'normal')
 }
 
 /**
  * Check if all selected text elements have the given text decoration value or not.
  * @returns {boolean} Indicates whether or not elements have the text decoration value
  */
-const hasTextDecorationMethod = (value) => {
-  const textElements = getSelectedTextElements()
+const createHasTextDecoration = canvas => (value) => {
+  const textElements = getSelectedTextElements(canvas)
   return textElements.every(el => (el.getAttribute('text-decoration') || '').includes(value))
 }
 
@@ -742,26 +759,24 @@ const hasTextDecorationMethod = (value) => {
  * @param value The text decoration value
  * @returns {void}
  */
-const addTextDecorationMethod = (value) => {
-  const { ChangeElementCommand, BatchCommand } = svgCanvas.history
-  const textElements = getSelectedTextElements()
+const createAddTextDecoration = canvas => (value) => {
+  const { ChangeElementCommand, BatchCommand } = canvas.history
+  const textElements = getSelectedTextElements(canvas)
 
   const batchCmd = new BatchCommand()
   textElements.forEach(elem => {
     const oldValue = elem.getAttribute('text-decoration') || ''
     // Add the new text decoration value if it did not exist
     if (!oldValue.includes(value)) {
-      svgCanvas.changeSelectedAttributeNoUndo('text-decoration', `${oldValue} ${value}`.trim(), [elem])
+      canvas.changeSelectedAttributeNoUndo('text-decoration', `${oldValue} ${value}`.trim(), [elem])
       batchCmd.addSubCommand(new ChangeElementCommand(elem, { 'text-decoration': oldValue }))
     }
   })
   if (!batchCmd.isEmpty()) {
-    svgCanvas.undoMgr.addCommandToHistory(batchCmd)
+    canvas.undoMgr.addCommandToHistory(batchCmd)
   }
 
-  if (!textElements.some(el => el.textContent)) {
-    svgCanvas.textActions.setCursor()
-  }
+  refreshEmptyTextCursor(canvas, textElements)
 }
 
 /**
@@ -769,23 +784,21 @@ const addTextDecorationMethod = (value) => {
  * @param value The text decoration value
  * @returns {void}
  */
-const removeTextDecorationMethod = (value) => {
-  const { ChangeElementCommand, BatchCommand } = svgCanvas.history
-  const textElements = getSelectedTextElements()
+const createRemoveTextDecoration = canvas => (value) => {
+  const { ChangeElementCommand, BatchCommand } = canvas.history
+  const textElements = getSelectedTextElements(canvas)
 
   const batchCmd = new BatchCommand()
   textElements.forEach(elem => {
     const actualValues = elem.getAttribute('text-decoration') || ''
-    svgCanvas.changeSelectedAttributeNoUndo('text-decoration', actualValues.replace(value, '').trim(), [elem])
+    canvas.changeSelectedAttributeNoUndo('text-decoration', actualValues.replace(value, '').trim(), [elem])
     batchCmd.addSubCommand(new ChangeElementCommand(elem, { 'text-decoration': actualValues }))
   })
   if (!batchCmd.isEmpty()) {
-    svgCanvas.undoMgr.addCommandToHistory(batchCmd)
+    canvas.undoMgr.addCommandToHistory(batchCmd)
   }
 
-  if (!textElements.some(el => el.textContent)) {
-    svgCanvas.textActions.setCursor()
-  }
+  refreshEmptyTextCursor(canvas, textElements)
 }
 
 /**
@@ -793,8 +806,8 @@ const removeTextDecorationMethod = (value) => {
  * @function module:svgcanvas.SvgCanvas#getItalic
  * @returns {boolean} `true` if all selected elements are in italics, `false` otherwise.
  */
-const getItalicMethod = () => {
-  const textElements = getSelectedTextElements()
+const createGetItalic = canvas => () => {
+  const textElements = getSelectedTextElements(canvas)
   return textElements.every(el => el.getAttribute('font-style') === 'italic')
 }
 
@@ -804,17 +817,8 @@ const getItalicMethod = () => {
  * @param {boolean} i - Indicates italic (`true`) or normal (`false`)
  * @returns {void}
  */
-const setItalicMethod = (i) => {
-  const textElements = getSelectedTextElements()
-  const value = i ? 'italic' : 'normal'
-  const changedTextElements = getChangedTextElements(textElements, 'font-style', value)
-  if (changedTextElements.length > 0) {
-    svgCanvas.changeSelectedAttribute('font-style', value, changedTextElements)
-  }
-  if (!textElements.some(el => el.textContent)) {
-    svgCanvas.textActions.setCursor()
-  }
-  notifyTextChange(changedTextElements)
+const createSetItalic = canvas => (i) => {
+  applyTextStyle(canvas, 'font-style', i ? 'italic' : 'normal')
 }
 
 /**
@@ -822,13 +826,8 @@ const setItalicMethod = (i) => {
  * @param {string} value - The text anchor value (start, middle or end)
  * @returns {void}
  */
-const setTextAnchorMethod = (value) => {
-  const textElements = getSelectedTextElements()
-  const changedTextElements = getChangedTextElements(textElements, 'text-anchor', value)
-  if (changedTextElements.length > 0) {
-    svgCanvas.changeSelectedAttribute('text-anchor', value, changedTextElements)
-  }
-  notifyTextChange(changedTextElements)
+const createSetTextAnchor = canvas => (value) => {
+  applyTextStyle(canvas, 'text-anchor', value)
 }
 
 /**
@@ -836,16 +835,8 @@ const setTextAnchorMethod = (value) => {
  * @param {string} value - The letter spacing value
  * @returns {void}
  */
-const setLetterSpacingMethod = (value) => {
-  const textElements = getSelectedTextElements()
-  const changedTextElements = getChangedTextElements(textElements, 'letter-spacing', value)
-  if (changedTextElements.length > 0) {
-    svgCanvas.changeSelectedAttribute('letter-spacing', value, changedTextElements)
-  }
-  if (!textElements.some(el => el.textContent)) {
-    svgCanvas.textActions.setCursor()
-  }
-  notifyTextChange(changedTextElements)
+const createSetLetterSpacing = canvas => (value) => {
+  applyTextStyle(canvas, 'letter-spacing', value)
 }
 
 /**
@@ -853,16 +844,8 @@ const setLetterSpacingMethod = (value) => {
  * @param {string} value - The word spacing value
  * @returns {void}
  */
-const setWordSpacingMethod = (value) => {
-  const textElements = getSelectedTextElements()
-  const changedTextElements = getChangedTextElements(textElements, 'word-spacing', value)
-  if (changedTextElements.length > 0) {
-    svgCanvas.changeSelectedAttribute('word-spacing', value, changedTextElements)
-  }
-  if (!textElements.some(el => el.textContent)) {
-    svgCanvas.textActions.setCursor()
-  }
-  notifyTextChange(changedTextElements)
+const createSetWordSpacing = canvas => (value) => {
+  applyTextStyle(canvas, 'word-spacing', value)
 }
 
 /**
@@ -870,16 +853,8 @@ const setWordSpacingMethod = (value) => {
  * @param {string} value - The text length value
  * @returns {void}
  */
-const setTextLengthMethod = (value) => {
-  const textElements = getSelectedTextElements()
-  const changedTextElements = getChangedTextElements(textElements, 'textLength', value)
-  if (changedTextElements.length > 0) {
-    svgCanvas.changeSelectedAttribute('textLength', value, changedTextElements)
-  }
-  if (!textElements.some(el => el.textContent)) {
-    svgCanvas.textActions.setCursor()
-  }
-  notifyTextChange(changedTextElements)
+const createSetTextLength = canvas => (value) => {
+  applyTextStyle(canvas, 'textLength', value)
 }
 
 /**
@@ -887,24 +862,16 @@ const setTextLengthMethod = (value) => {
  * @param {string} value - The length adjust value
  * @returns {void}
  */
-const setLengthAdjustMethod = (value) => {
-  const textElements = getSelectedTextElements()
-  const changedTextElements = getChangedTextElements(textElements, 'lengthAdjust', value)
-  if (changedTextElements.length > 0) {
-    svgCanvas.changeSelectedAttribute('lengthAdjust', value, changedTextElements)
-  }
-  if (!textElements.some(el => el.textContent)) {
-    svgCanvas.textActions.setCursor()
-  }
-  notifyTextChange(changedTextElements)
+const createSetLengthAdjust = canvas => (value) => {
+  applyTextStyle(canvas, 'lengthAdjust', value)
 }
 
 /**
 * @function module:svgcanvas.SvgCanvas#getFontFamily
 * @returns {string} The current font family
 */
-const getFontFamilyMethod = () => {
-  return svgCanvas.getCurText('font_family')
+const createGetFontFamily = canvas => () => {
+  return canvas.getCurText('font_family')
 }
 
 /**
@@ -913,17 +880,9 @@ const getFontFamilyMethod = () => {
 * @param {string} val - String with the new font family
 * @returns {void}
 */
-const setFontFamilyMethod = (val) => {
-  const textElements = getSelectedTextElements()
-  const changedTextElements = getChangedTextElements(textElements, 'font-family', val)
-  svgCanvas.setCurText('font_family', val)
-  if (changedTextElements.length > 0) {
-    svgCanvas.changeSelectedAttribute('font-family', val, changedTextElements)
-  }
-  if (!textElements.some(el => el.textContent)) {
-    svgCanvas.textActions.setCursor()
-  }
-  notifyTextChange(changedTextElements)
+const createSetFontFamily = canvas => (val) => {
+  canvas.setCurText('font_family', val)
+  applyTextStyle(canvas, 'font-family', val)
 }
 
 /**
@@ -932,30 +891,25 @@ const setFontFamilyMethod = (val) => {
 * @param {string} val - String with the new font color
 * @returns {void}
 */
-const setFontColorMethod = (val) => {
-  const textElements = getSelectedTextElements()
-  const changedTextElements = getChangedTextElements(textElements, 'fill', val)
-  svgCanvas.setCurText('fill', val)
-  if (changedTextElements.length > 0) {
-    svgCanvas.changeSelectedAttribute('fill', val, changedTextElements)
-  }
-  notifyTextChange(changedTextElements)
+const createSetFontColor = canvas => (val) => {
+  canvas.setCurText('fill', val)
+  applyTextStyle(canvas, 'fill', val)
 }
 
 /**
 * @function module:svgcanvas.SvgCanvas#getFontColor
 * @returns {string} The current font color
 */
-const getFontColorMethod = () => {
-  return svgCanvas.getCurText('fill')
+const createGetFontColor = canvas => () => {
+  return canvas.getCurText('fill')
 }
 
 /**
 * @function module:svgcanvas.SvgCanvas#getFontSize
 * @returns {Float} The current font size
 */
-const getFontSizeMethod = () => {
-  return svgCanvas.getCurText('font_size')
+const createGetFontSize = canvas => () => {
+  return canvas.getCurText('font_size')
 }
 
 /**
@@ -964,25 +918,17 @@ const getFontSizeMethod = () => {
 * @param {Float} val - Float with the new font size
 * @returns {void}
 */
-const setFontSizeMethod = (val) => {
-  const textElements = getSelectedTextElements()
-  const changedTextElements = getChangedTextElements(textElements, 'font-size', val)
-  svgCanvas.setCurText('font_size', val)
-  if (changedTextElements.length > 0) {
-    svgCanvas.changeSelectedAttribute('font-size', val, changedTextElements)
-  }
-  if (!textElements.some(el => el.textContent)) {
-    svgCanvas.textActions.setCursor()
-  }
-  notifyTextChange(changedTextElements)
+const createSetFontSize = canvas => (val) => {
+  canvas.setCurText('font_size', val)
+  applyTextStyle(canvas, 'font-size', val)
 }
 
 /**
 * @function module:svgcanvas.SvgCanvas#getText
 * @returns {string} The current text of the selected element, with a line break between its lines
 */
-const getTextMethod = () => {
-  const selectedElements = svgCanvas.getSelectedElements()
+const createGetText = canvas => () => {
+  const selectedElements = canvas.getSelectedElements()
   const selected = selectedElements[0]
   return (selected) ? getTextValue(selected) : ''
 }
@@ -993,11 +939,18 @@ const getTextMethod = () => {
 * @param {string} val - String with the new text. A line break starts a new line
 * @returns {void}
 */
-const setTextContentMethod = (val) => {
-  svgCanvas.changeSelectedAttribute('#text', val)
-  svgCanvas.textActions.init(val)
-  svgCanvas.textActions.setCursor()
+const createSetTextContent = canvas => (val) => {
+  if (canvas.textActions.isEditing()) {
+    // TextActions records the whole edit (or the insertion) as one undo step.
+    canvas.changeSelectedAttributeNoUndo('#text', val)
+    canvas.textActions.init(val)
+    canvas.textActions.setCursor()
+  } else {
+    canvas.changeSelectedAttribute('#text', val)
+  }
 }
+
+const imageRequests = new WeakMap()
 
 /**
 * Sets the new image URL for the selected image element. Updates its size if
@@ -1007,11 +960,10 @@ const setTextContentMethod = (val) => {
 * @fires module:svgcanvas.SvgCanvas#event:changed
 * @returns {void}
 */
-const setImageURLMethod = (val) => {
-  const { ChangeElementCommand, BatchCommand } = svgCanvas.history
-  const selectedElements = svgCanvas.getSelectedElements()
-  const elem = selectedElements[0]
-  if (!elem) { return }
+const setImageURLMethod = (canvas, val) => {
+  const { ChangeElementCommand, BatchCommand } = canvas.history
+  const elem = canvas.getSelectedElements()[0]
+  if (elem?.localName !== 'image') return
 
   const attrs = {
     width: elem.getAttribute('width'),
@@ -1022,46 +974,44 @@ const setImageURLMethod = (val) => {
   const curHref = getHref(elem)
   const hrefChanged = curHref !== val
 
-  // Do nothing if no URL change or size change
-  if (!hrefChanged && !setsize) {
-    return
-  }
+  // A repeated selection callback can ask for the same missing size.
+  if (!hrefChanged && (!setsize || imageRequests.has(elem))) return
+  imageRequests.get(elem)?.()
 
   const batchCmd = new BatchCommand('Change Image URL')
-
   if (hrefChanged) {
     setHref(elem, val)
-    batchCmd.addSubCommand(new ChangeElementCommand(elem, {
-      '#href': curHref
-    }))
+    batchCmd.addSubCommand(new ChangeElementCommand(elem, { '#href': curHref }))
   }
+  const finish = canvas.undoMgr.beginPendingBatch(batchCmd)
 
-  let finalized = false
-  const finalize = () => {
-    if (finalized) { return }
-    finalized = true
-    if (batchCmd.isEmpty()) { return }
-    svgCanvas.addCommandToHistory(batchCmd)
-    svgCanvas.call('changed', [elem])
+  // A resize followed by a resize back still takes precedence over the load.
+  const cancel = () => complete()
+  const observer = new MutationObserver(cancel)
+  const complete = (change) => {
+    if (imageRequests.get(elem) !== cancel) return false
+    imageRequests.delete(elem)
+    observer.disconnect()
+    return finish(change)
   }
+  imageRequests.set(elem, cancel)
+  observer.observe(elem, { attributeFilter: ['width', 'height'] })
+  if (hrefChanged) canvas.call('changed', [elem])
 
   const img = new Image()
+  img.onerror = cancel
   img.onload = () => {
-    const changes = {
-      width: elem.getAttribute('width'),
-      height: elem.getAttribute('height')
+    if (observer.takeRecords().length || !canvas.getSvgContent().contains(elem)) return cancel()
+
+    // If the edit was undone, keep the dimensions for Redo without changing the drawing.
+    const size = new ChangeElementCommand(elem, attrs)
+    size.newValues = { width: String(img.width), height: String(img.height) }
+    if (!complete(size) || getHref(elem) !== val) return
+    size.apply(null)
+    if (canvas.getSelectedElements().includes(elem)) {
+      canvas.selectorManager.requestSelector(elem)?.resize()
     }
-    elem.setAttribute('width', img.width)
-    elem.setAttribute('height', img.height)
-
-    const selector = svgCanvas.selectorManager.requestSelector(elem)
-    selector && selector.resize()
-
-    batchCmd.addSubCommand(new ChangeElementCommand(elem, changes))
-    finalize()
-  }
-  img.onerror = () => {
-    finalize()
+    canvas.call('changed', [elem])
   }
   img.src = val
 }
@@ -1139,11 +1089,12 @@ const setRectRadiusMethod = (val) => {
 /**
 * Wraps the selected element(s) in an anchor element or converts group to one.
 * @function module:svgcanvas.SvgCanvas#makeHyperlink
+* @param {module:svgcanvas.SvgCanvas} canvas
 * @param {string} url
 * @returns {void}
 */
-const makeHyperlinkMethod = (url) => {
-  svgCanvas.groupSelectedElements('a', url)
+const makeHyperlinkMethod = (canvas, url) => {
+  canvas.groupSelectedElements('a', url)
 }
 
 /**

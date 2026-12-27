@@ -14,7 +14,9 @@ import {
   cleanupElement,
   setHref,
   getHref,
+  getUrlFromAttr,
   getLocalHrefId,
+  getElement,
   preventClickDefault,
   toXml,
   walkTree,
@@ -31,6 +33,7 @@ import { isGecko, isChrome, isWebkit } from '../common/browser.js'
 import * as pathModule from './path.js'
 import { NS } from './namespaces.js'
 import * as draw from './draw.js'
+import { syncFormControlState } from './sanitize.js'
 import { getClosest } from '../common/util.js'
 
 const {
@@ -40,6 +43,8 @@ const {
   BatchCommand
 } = history
 
+// Rounding an ID like "001" to "1" can point a <use> at a different shape.
+const nameAttributes = new Set(['id', 'class', 'href', 'target', 'viewTarget', 'in', 'in2', 'result'])
 const opacityAttributes = new Set(['opacity', 'fill-opacity', 'stroke-opacity', 'stop-opacity', 'flood-opacity'])
 
 let svgCanvas = null
@@ -97,6 +102,9 @@ const copyForSave = canvas => {
  * @returns {string} The SVG image for output
  */
 const createSvgCanvasToString = canvas => () => {
+  // Live form-control edits exist only as properties; write them into the
+  // attributes before any copy for saving is made from them.
+  syncFormControlState(canvas.getSvgContent())
   const ownsTools = canvas === svgCanvas
   const content = ownsTools ? canvas.getSvgContent() : copyForSave(canvas)
   while (removeUnusedDefElems(canvas, content) > 0) {} // eslint-disable-line no-empty
@@ -283,7 +291,12 @@ const createSvgToString = canvas => (elem, indent) => {
       // Do not iterate attributes in reverse order!
       for (let i = 0; i < attrs.length; i++) {
         const attr = attrs[i]
-        let attrVal = toXml(attr.value)
+        // The editor adds its own `pointer-events` to the style of what is drawn
+        let attrVal = toXml(attr.localName === 'style'
+          ? attr.value.replace(/(^|;)\s*pointer-events\s*:[^;]*;?/gi, '$1').replace(/^[;\s]+/, '')
+          : attr.value)
+        // The prefix of an element is not saved, so its default namespace has to be its own
+        if (attr.nodeName === 'xmlns' && [NS.HTML, NS.MATH].includes(elem.namespaceURI)) attrVal = elem.namespaceURI
         const isDataAttr = /^data-/i.test(attr.localName)
         // remove bogus attributes added by Gecko
         if (mozAttrs.includes(attr.localName)) {
@@ -299,9 +312,6 @@ const createSvgToString = canvas => (elem, indent) => {
         }
 
         if (attrVal !== '') {
-          if (attrVal.startsWith('pointer-events')) {
-            continue
-          }
           if (attr.localName === 'class' && attrVal.startsWith('se_')) {
             continue
           }
@@ -310,7 +320,9 @@ const createSvgToString = canvas => (elem, indent) => {
             attrVal = canvas.pathActions.convertPath(elem, true, elemDigits)
           }
           // Coordinate rounding can make a shape transparent or collapse adjacent gradient stops.
-          const preserveValue = isDataAttr || opacityAttributes.has(attr.localName) ||
+          const preserveValue = isDataAttr || elem.namespaceURI === NS.HTML ||
+            nameAttributes.has(attr.localName) || attr.localName.startsWith('aria-') ||
+            opacityAttributes.has(attr.localName) ||
             (elem.localName === 'stop' && attr.localName === 'offset')
           if (!preserveValue && !isNaN(attrVal) && !isNaN(parseFloat(attrVal))) {
             attrVal = shortFloat(attrVal, elemDigits)
@@ -362,13 +374,22 @@ const createSvgToString = canvas => (elem, indent) => {
           }
         }
       }
+      // The parent that declared the namespace may be gone, because opening a drawing removes unsupported elements.
+      // SVG is left out: an icon in HTML is opened inside a <g>, and an SVG <g> would hide it there.
+      const parent = elem.parentElement
+      if (
+        [NS.HTML, NS.MATH].includes(elem.namespaceURI) &&
+        parent && parent.namespaceURI !== elem.namespaceURI && !elem.hasAttribute('xmlns')
+      ) {
+        out.push(` xmlns="${elem.namespaceURI}"`)
+      }
     }
 
     if (elem.hasChildNodes()) {
       out.push('>')
       indent++
       // Trimming or indenting text can change SVG labels and embedded HTML.
-      const inText = elem.namespaceURI === NS.HTML || Boolean(elem.closest('text'))
+      const inText = elem.namespaceURI === NS.HTML || elem.localName === 'foreignObject' || Boolean(elem.closest('text'))
       let bOneLine = inText
 
       for (let i = 0; i < childs.length; i++) {
@@ -418,6 +439,98 @@ const createSvgToString = canvas => (elem, indent) => {
   return out.join('')
 } // end svgToString()
 
+// The size of the box that an origin in % refers to
+const getTransformBoxSize = elem => {
+  const style = elem.getAttribute('style')
+  elem.style.setProperty('transform-origin', '100% 100%', 'important')
+  const size = getComputedStyle(elem).transformOrigin.split(' ').map(parseFloat)
+  if (style === null) elem.removeAttribute('style')
+  else elem.setAttribute('style', style)
+  return size
+}
+
+// The point that a transform is relative to, or null for the default of 0,0
+const getTransformOrigin = elem => {
+  const { transformOrigin, transformBox } = getComputedStyle(elem)
+  let [x, y] = (transformOrigin ?? '').split(' ').map(parseFloat)
+  if (['fill-box', 'content-box', 'stroke-box', 'border-box'].includes(transformBox)) {
+    const box = utilsGetBBox(elem) ?? elem.getBBox?.()
+    x += box?.x
+    y += box?.y
+    if (box && ['stroke-box', 'border-box'].includes(transformBox)) {
+      // The stroke is as wide on both sides
+      const [width, height] = getTransformBoxSize(elem)
+      x -= (width - box.width) / 2
+      y -= (height - box.height) / 2
+    }
+  }
+  return Number.isFinite(x) && Number.isFinite(y) && (x || y) ? { x, y } : null
+}
+
+// A transform in a style sheet replaces the attribute, and still needs its origin
+const hasStyleSheetTransform = elem => {
+  const transform = elem.getAttribute('transform')
+  // Keep the attribute, as a selector can depend on it
+  if (transform !== null) elem.setAttribute('transform', '')
+  const isReplaced = getComputedStyle(elem).transform !== 'none'
+  if (transform !== null) elem.setAttribute('transform', transform)
+  return isReplaced
+}
+
+/**
+ * Writes the origin of each transform into the transform itself. The editor
+ * calculates with the `transform` attribute, which is relative to 0,0.
+ * @param {SVGSVGElement} svg - The drawing, which is taken out of its document
+ * @returns {void}
+ */
+const applyTransformOrigins = svg => {
+  // The style sheet of the page resets the origins of the elements on the canvas
+  const host = document.createElement('div')
+  host.style.cssText = 'position: absolute; visibility: hidden'
+  host.attachShadow({ mode: 'open' }).append(svg)
+  document.body.append(host)
+
+  try {
+    // Read them all first, as the box of a group depends on what is inside it
+    const origins = [...svg.querySelectorAll('[transform]')]
+      .filter(elem => getTransformOrigin(elem) && !hasStyleSheetTransform(elem))
+      .map(elem => [elem, getTransformOrigin(elem)])
+
+    for (const elem of svg.querySelectorAll('[transform-origin], [style*="transform-"]')) {
+      // A referenced SVG can default to a centered origin inside a <use>.
+      // Keep an explicit zero there even when it matches the source viewport.
+      if (elem.localName === 'svg' && elem.getAttribute('transform-origin') === '0 0' && !getTransformOrigin(elem)) continue
+      const { transformOrigin } = getComputedStyle(elem)
+      elem.removeAttribute('transform-origin')
+      if (hasStyleSheetTransform(elem)) {
+        // The style sheet of the page would replace the attribute
+        elem.style.setProperty('transform-origin', transformOrigin)
+        continue
+      }
+      elem.style.removeProperty('transform-origin')
+      elem.style.removeProperty('transform-box')
+      if (!elem.getAttribute('style')) elem.removeAttribute('style')
+    }
+
+    for (const [elem, { x, y }] of origins) {
+      const transform = elem.getAttribute('transform')
+      const angle = /^\s*rotate\(\s*([^\s,()]+)\s*\)\s*$/.exec(transform)?.[1]
+      elem.setAttribute('transform', angle
+        ? `rotate(${angle} ${x} ${y})`
+        : `translate(${x} ${y}) ${transform} translate(${-x} ${-y})`)
+    }
+
+    // What is left comes from a style sheet
+    for (const elem of svg.querySelectorAll('[transform]')) {
+      if (!getTransformOrigin(elem) || hasStyleSheetTransform(elem)) continue
+      elem.style.setProperty('transform-origin', '0 0', 'important')
+      elem.style.setProperty('transform-box', 'view-box', 'important')
+    }
+  } finally {
+    host.remove()
+  }
+}
+
 /**
  * This function sets the current drawing as the input SVG XML.
  * @function module:svgcanvas.SvgCanvas#setSvgString
@@ -447,6 +560,9 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
     }
 
     canvas.prepareSvg(newDoc)
+    const newContent = newDoc.documentElement
+    if (/transform-/i.test(xmlString)) applyTransformOrigins(newContent)
+    canvas.scaledRectResize?.cancel()
 
     if (resetDocument) {
       // Processing needs a live SVG (e.g. for bounding boxes). Keep the original
@@ -501,11 +617,11 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
     // If DOM3 adoptNode() available, use it. Otherwise fall back to DOM2 importNode()
     if (canvas.getDOMDocument().adoptNode) {
       canvas.setSvgContent(
-        canvas.getDOMDocument().adoptNode(newDoc.documentElement)
+        canvas.getDOMDocument().adoptNode(newContent)
       )
     } else {
       canvas.setSvgContent(
-        canvas.getDOMDocument().importNode(newDoc.documentElement, true)
+        canvas.getDOMDocument().importNode(newContent, true)
       )
     }
 
@@ -525,62 +641,45 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
       canvas.call('unsetnonce')
     }
 
-    // change image href vals if possible
+    // Only linked images need encoding. Re-encoding a data URL would embed
+    // the previous image again in the svgedit_url metadata on each save.
     const elements = content.querySelectorAll('image')
     Array.prototype.forEach.call(elements, image => {
       preventClickDefault(image)
       const val = canvas.getHref(image)
-      if (val) {
-        if (val.startsWith('data:')) {
-          // Check if an SVG-edit data URI
-          const m = val.match(/svgedit_url=(.*?);/)
-          // const m = val.match(/svgedit_url=(?<url>.*?);/);
-          if (m) {
-            const url = decodeURIComponent(m[1])
-            // const url = decodeURIComponent(m.groups.url);
-            const iimg = new Image()
-            iimg.addEventListener('load', () => {
-              // Set the href attribute to the data URL
-              setHref(image, val)
-            })
-            iimg.src = url
-          }
-        }
-        // Add to encodableImages if it loads
+      if (val && !/^data:/i.test(val.trim())) {
         canvas.embedImage(val)
       }
     })
-    // Duplicate id replace changes
-    const nodes = content.querySelectorAll('[id]')
-    const ids = {}
-    const totalNodes = nodes.length
-
-    for (let i = 0; i < totalNodes; i++) {
-      const currentId = nodes[i].id ? nodes[i].id : 'undefined'
-      if (isNaN(ids[currentId])) {
-        ids[currentId] = 0
-      }
-      ids[currentId]++
+    // References to a duplicate resolve to the first element in document order.
+    const ids = new Set()
+    for (const elem of content.querySelectorAll('[id]')) {
+      if (ids.has(elem.id)) elem.id = canvas.getNextId()
+      ids.add(elem.id)
     }
 
-    Object.entries(ids).forEach(([key, value]) => {
-      if (value > 1) {
-        const nodes = content.querySelectorAll(`[id="${key}"]`)
-        for (let i = 1; i < nodes.length; i++) {
-          nodes[i].setAttribute('id', canvas.getNextId())
-        }
-      }
-    })
+    // The editor assigns this ID to the root below. Remap only the colliding
+    // element, including references to it from outside its own subtree.
+    if (ids.has('svgcontent')) remapIds(canvas, content, 'svgcontent')
 
-    // Wrap child SVGs in group elements
+    // Keep the same ID on open across browsers that disagree on UTF-8
+    // escapes. A literal ID wins if both spellings exist, as on import.
+    for (const use of content.querySelectorAll('use')) {
+      const href = canvas.getHref(use)
+      if (!href?.startsWith('#') || !/%[89a-f][0-9a-f]/i.test(href)) continue
+      const id = resolveHrefId(href, content)
+      if (id !== href.slice(1) && ids.has(id)) {
+        canvas.setHref(use, '#' + id.replace(/[% \t\r\n]/g, encodeURIComponent))
+      }
+    }
+
+    // Wrap nested SVGs without changing the IDs that other shapes refer to.
     const svgElements = content.querySelectorAll('svg')
     Array.prototype.forEach.call(svgElements, element => {
       // Skip if it's in a <defs>
       if (getClosest(element.parentNode, 'defs')) {
         return
       }
-
-      canvas.uniquifyElems(element)
 
       // Check if it already has a gsvg group
       const pa = element.parentNode
@@ -788,12 +887,14 @@ const createImportSvgString = svgCanvas => (xmlString, preserveDimension, doNotU
       const newDoc = text2xml(xmlString)
 
       svgCanvas.prepareSvg(newDoc)
+      const newContent = newDoc.documentElement
+      if (/transform-/i.test(xmlString)) applyTransformOrigins(newContent)
 
       // import new svg document into our document
       // If DOM3 adoptNode() available, use it. Otherwise fall back to DOM2 importNode()
       const svg = svgCanvas.getDOMDocument().adoptNode
-        ? svgCanvas.getDOMDocument().adoptNode(newDoc.documentElement)
-        : svgCanvas.getDOMDocument().importNode(newDoc.documentElement, true)
+        ? svgCanvas.getDOMDocument().adoptNode(newContent)
+        : svgCanvas.getDOMDocument().importNode(newContent, true)
 
       svgCanvas.uniquifyElems(svg)
 
@@ -1023,6 +1124,33 @@ const convertImagesToBase64 = async svgElement => {
   await Promise.all(promises)
 }
 
+const renderExportImage = async (svg, source, render) => {
+  const hasHtml = svg.querySelector('foreignObject')
+  const url = URL.createObjectURL(new Blob([source], { type: 'image/svg+xml;charset=utf-8' }))
+  const image = new Image()
+  try {
+    image.src = url
+    await image.decode()
+    if (hasHtml) {
+      // Firefox can export directly from a blob, including on hosts that disallow
+      // data URLs. Chromium decodes the blob but cannot read its pixels back.
+      // Check before drawing to the export canvas, which must remain readable.
+      const probe = document.createElement('canvas')
+      probe.width = probe.height = 1
+      const ctx = probe.getContext('2d')
+      ctx.drawImage(image, 0, 0, 1, 1)
+      ctx.getImageData(0, 0, 1, 1)
+    }
+  } catch (err) {
+    if (!hasHtml || !['SecurityError', 'EncodingError'].includes(err.name)) throw err
+    image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(source)
+    await image.decode()
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+  render(image)
+}
+
 /**
  * Generates a raster image (PNG, JPEG, etc.) from the SVG content.
  * @param {string} [imgType='PNG'] - The image type to generate.
@@ -1046,11 +1174,6 @@ const rasterExport = (
     convertImagesToBase64(svgClone)
       .then(() => {
         const svgData = new XMLSerializer().serializeToString(svgClone)
-        const svgBlob = new Blob([svgData], {
-          type: 'image/svg+xml;charset=utf-8'
-        })
-        const url = URL.createObjectURL(svgBlob)
-
         const canvas = document.createElement('canvas')
         const ctx = canvas.getContext('2d')
         if (!ctx) {
@@ -1064,8 +1187,7 @@ const rasterExport = (
         canvas.width = width
         canvas.height = height
 
-        const img = new Image()
-        img.onload = () => {
+        return renderExportImage(svgClone, svgData, img => {
           // These formats have no transparency, so empty areas would turn black.
           // Icons can have it, so an ICO request is left alone.
           if (['JPEG', 'BMP'].includes(imgType.toUpperCase())) {
@@ -1073,10 +1195,8 @@ const rasterExport = (
             ctx.fillRect(0, 0, canvas.width, canvas.height)
           }
           ctx.drawImage(img, 0, 0, width, height)
-          URL.revokeObjectURL(url)
 
           const datauri = canvas.toDataURL(mimeType, quality)
-          let blobUrl
 
           const onExportComplete = blobUrl => {
             const exportObj = {
@@ -1098,20 +1218,16 @@ const rasterExport = (
 
           canvas.toBlob(
             blob => {
-              blobUrl = URL.createObjectURL(blob)
-              onExportComplete(blobUrl)
+              if (!blob) {
+                reject(new Error('Failed to encode the exported image'))
+                return
+              }
+              onExportComplete(URL.createObjectURL(blob))
             },
             mimeType,
             quality
           )
-        }
-
-        img.onerror = err => {
-          console.error('Failed to load SVG into image element:', err)
-          reject(err)
-        }
-
-        img.src = url
+        })
       })
       .catch(reject)
   })
@@ -1136,20 +1252,13 @@ const exportPDF = (
     convertImagesToBase64(svgElement)
       .then(() => {
         const svgData = new XMLSerializer().serializeToString(svgElement)
-        const svgBlob = new Blob([svgData], {
-          type: 'image/svg+xml;charset=utf-8'
-        })
-        const url = URL.createObjectURL(svgBlob)
-
         const canvas = document.createElement('canvas')
         const ctx = canvas.getContext('2d')
         canvas.width = res.w
         canvas.height = res.h
 
-        const img = new Image()
-        img.onload = () => {
+        return renderExportImage(svgElement, svgData, img => {
           ctx.drawImage(img, 0, 0, res.w, res.h)
-          URL.revokeObjectURL(url)
 
           const imgData = canvas.toDataURL('image/png')
           const doc = new JsPDF({ orientation, unit, format: [res.w, res.h] })
@@ -1168,14 +1277,7 @@ const exportPDF = (
 
           svgCanvas.call('exportedPDF', obj)
           resolve(obj)
-        }
-
-        img.onerror = err => {
-          error('Failed to load SVG into image element', err, 'svg-exec')
-          reject(err)
-        }
-
-        img.src = url
+        })
       })
       .catch(reject)
   })
@@ -1202,13 +1304,29 @@ const renameIdsInStyleSheet = (css, newIds) => {
   ).replace(/(url\(\s*["']?#)([^"')]+)/gi, rename)
 }
 
+const resolveHrefId = (href, root) => {
+  const local = getLocalHrefId(href)
+  if (local !== null) return local
+  // Browsers differ on non-ASCII escapes. Prefer an exact ID when both
+  // spellings exist, otherwise try the UTF-8 target before renaming it.
+  const raw = href.slice(1)
+  if (!/%[89a-f][0-9a-f]/i.test(raw) || getElement(raw, root)) return raw
+  try {
+    return decodeURIComponent(raw)
+  } catch {
+    return raw
+  }
+}
+
 /**
  * Ensure each element has a unique ID.
  * @function module:svgcanvas.SvgCanvas#uniquifyElems
  * @param {Element} g - The parent element of the tree to give unique IDs
  * @returns {void}
  */
-const createUniquifyElems = canvas => g => {
+const createUniquifyElems = canvas => g => remapIds(canvas, g)
+
+const remapIds = (canvas, g, onlyId) => {
   const ids = Object.create(null)
   const ariaRefs = []
   // TODO: Handle markers and connectors. These are not yet re-identified properly
@@ -1220,7 +1338,9 @@ const createUniquifyElems = canvas => g => {
   // Problem #1: if svg_1 gets renamed, we do not update the polyline's se:connector attribute
   // Problem #2: if the polyline svg_7 gets renamed, we do not update the marker id nor the polyline's marker-end attribute
   const refElems = [
+    'a',
     'filter',
+    'image',
     'linearGradient',
     'pattern',
     'radialGradient',
@@ -1233,7 +1353,7 @@ const createUniquifyElems = canvas => g => {
     // if it's an element node
     if (n.nodeType === 1) {
       // and the element has an ID
-      if (n.id) {
+      if (n.id && (!onlyId || (n !== g && n.id === onlyId))) {
         // and we haven't tracked this ID yet
         if (!(n.id in ids)) {
           // add this id to our map
@@ -1265,11 +1385,9 @@ const createUniquifyElems = canvas => g => {
         if (attr) ariaRefs.push(attr)
       }
 
-      // check xlink:href now
       const href = canvas.getHref(n)
-      // TODO: what if an <image> or <a> element refers to an element internally?
-      if (href && refElems.includes(n.nodeName)) {
-        const refid = href.substr(1)
+      if (href?.startsWith('#') && refElems.includes(n.nodeName)) {
+        const refid = resolveHrefId(href, g)
         if (refid) {
           if (!(refid in ids)) {
             // add this id to our map
@@ -1300,7 +1418,7 @@ const createUniquifyElems = canvas => g => {
       let j = attrs.length
       while (j--) {
         const attr = attrs[j]
-        attr.ownerElement.setAttribute(attr.name, `url(#${newid})`)
+        attr.value = attr.value.replace('#' + oldid, () => '#' + newid)
       }
 
       // remap all href attributes
@@ -1407,9 +1525,14 @@ const removeUnusedDefElems = (canvas, svgContent) => {
     }
   }
 
-  // Drawing programs often refer to gradients from a style sheet instead
-  for (const { textContent } of svgContent.querySelectorAll('style')) {
-    for (const [, id] of textContent.matchAll(/url\(\s*["']?#([^"')]+)/gi)) {
+  // Drawing programs often refer to gradients from a style sheet instead, and
+  // the style attribute of an element that has one may have to override it
+  const styles = [
+    ...[...svgContent.querySelectorAll('style')].map(({ textContent }) => textContent),
+    ...allEls.map(el => el.getAttribute('style') ?? '')
+  ]
+  for (const style of styles) {
+    for (const [, id] of style.matchAll(/url\(\s*["']?#([^"')]+)/gi)) {
       defelemUses.push(id.trim())
     }
   }
@@ -1475,26 +1598,37 @@ const getUserSpaceCoords = (grad, resolve) => {
 // These pass their paint on to elements that each have their own bounding box
 const isPaintContainer = elem => ['a', 'g', 'svg', 'switch', 'symbol', 'use'].includes(elem.localName)
 
-/**
- * Sets a paint that a group passes on to its shapes on the shapes themselves.
- * @param {Element} root - The tree to change
- * @param {string} url - The paint, such as `url(#id)`
- * @returns {void}
- */
-const setInheritedPaint = (root, url) => {
+// Before unlinking, copy a group's inherited paint to shapes that have no closer override.
+const setInheritedPaint = (root, refs) => {
   const shapes = 'circle, ellipse, line, path, polygon, polyline, rect, text'
   for (const attr of ['fill', 'stroke']) {
-    for (const group of root.querySelectorAll(`[${attr}="${url}"]`)) {
+    for (const group of [root, ...root.querySelectorAll(`[${attr}]`)]) {
       if (!isPaintContainer(group)) continue
+      const paint = group.getAttribute(attr)
+      if (!refs.has(getUrlFromAttr(paint))) continue
       for (const shape of group.querySelectorAll(shapes)) {
         let source = shape
         while (source !== group && !source.style.getPropertyValue(attr) && !source.hasAttribute(attr)) {
           source = source.parentNode
         }
-        if (source === group) shape.setAttribute(attr, url)
+        if (source === group) shape.setAttribute(attr, paint)
       }
     }
   }
+}
+
+// Index by effective URL once, regardless of whitespace, quotation marks or fallback paint.
+const indexPaintUsers = (content) => {
+  const users = new Map()
+  for (const user of content.querySelectorAll('[fill], [stroke]')) {
+    for (const attr of ['fill', 'stroke']) {
+      const ref = getUrlFromAttr(user.getAttribute(attr))
+      if (!ref?.startsWith('#')) continue
+      if (!users.has(ref)) users.set(ref, new Set())
+      users.get(ref).add(user)
+    }
+  }
+  return users
 }
 
 // A shared gradient needs a separate bounding-box transform for each distinct
@@ -1563,7 +1697,10 @@ const convertSharedGradient = (canvas, grad, coords, users, paintRoot, deferred)
         byTransform.set(mapping, derived)
       }
       for (const attr of ['fill', 'stroke']) {
-        if (user.getAttribute(attr) === `url(#${grad.id})`) user.setAttribute(attr, `url(#${derived.id})`)
+        const paint = user.getAttribute(attr)
+        if (getUrlFromAttr(paint) === '#' + grad.id) {
+          user.setAttribute(attr, paint.replace('#' + grad.id, () => '#' + derived.id))
+        }
       }
     }
   }
@@ -1582,7 +1719,7 @@ const getIndirectPaintRefs = (canvas, content) => {
       const hash = url?.lastIndexOf('#') ?? -1
       if (hash < 0) continue
       const ref = url.slice(hash)
-      if (shape.getAttribute(attr) !== `url(${ref})`) refs.add(ref)
+      if (getUrlFromAttr(shape.getAttribute(attr)) !== ref) refs.add(ref)
     }
   }
   for (const gradient of content.querySelectorAll('linearGradient, radialGradient')) {
@@ -1708,13 +1845,14 @@ const createConvertGradients = canvas => (elem, paintRoot, deferred) => {
     }
   }
   const svgContent = canvas.getSvgContent()
-  for (const grad of elems) {
-    if (grad.getAttribute('gradientUnits') !== 'userSpaceOnUse') continue
-    const url = `url(#${grad.id})`
-    // The shapes of an unlinked symbol get new coordinates, each its own
-    if (paintRoot) setInheritedPaint(paintRoot, url)
-    const users = svgContent.querySelectorAll(`[fill="${url}"],[stroke="${url}"]`)
-    if (!users.length) continue
+  const gradients = [...elems].filter(grad => grad.getAttribute('gradientUnits') === 'userSpaceOnUse')
+  if (!gradients.length) return
+  if (paintRoot) setInheritedPaint(paintRoot, new Set(gradients.map(grad => '#' + grad.id)))
+  const usersByRef = indexPaintUsers(svgContent)
+  for (const grad of gradients) {
+    const matches = usersByRef.get('#' + grad.id)
+    if (!matches) continue
+    const users = [...matches]
     // Percentages follow the size of the drawing, so keep them until an unlink
     const coords = getUserSpaceCoords(grad, Boolean(paintRoot))
     if (!coords) continue

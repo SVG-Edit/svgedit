@@ -17,15 +17,14 @@ import { ChangeElementCommand } from './history.js'
 import { getCharacters } from './text-content.js'
 import { LINE_HEIGHT, getTextLines, getTextState, getTextValue, isTextState, setTextState } from './text-lines.js'
 
-let svgCanvas = null
-
 /**
  * @function module:text-actions.init
- * @param {module:text-actions.svgCanvas} textActionsContext
- * @returns {void}
+ * @param {module:svgcanvas.SvgCanvas} canvas
+ * @returns {TextActions} Text editor for this canvas
  */
 export const init = canvas => {
-  svgCanvas = canvas
+  textActionsMethod = new TextActions(canvas)
+  return textActionsMethod
 }
 
 /**
@@ -35,6 +34,10 @@ export const init = canvas => {
  * @memberof module:svgcanvas.SvgCanvas#
  */
 class TextActions {
+  constructor (canvas) {
+    this.canvas = canvas
+  }
+
   #curtext = null
   #textinput = null
   #cursor = null
@@ -59,7 +62,7 @@ class TextActions {
    * @private
    */
   #getAccumulatedMatrix = (elem) => {
-    const svgContent = svgCanvas.getSvgContent()
+    const svgContent = this.canvas.getSvgContent()
     const matrices = []
 
     let current = elem
@@ -109,7 +112,7 @@ class TextActions {
     if (!empty) {
       this.#textinput.setSelectionRange(index, index)
     }
-    this.#cursor = getElement('text_cursor')
+    this.#cursor = getElement('text_cursor', this.canvas.getSvgRoot())
     if (!this.#cursor) {
       this.#cursor = document.createElementNS(NS.SVG, 'line')
       assignAttributes(this.#cursor, {
@@ -117,7 +120,7 @@ class TextActions {
         stroke: '#333',
         'stroke-width': 1
       })
-      getElement('selectorParentGroup').append(this.#cursor)
+      getElement('selectorParentGroup', this.canvas.getSvgRoot()).append(this.#cursor)
     }
 
     if (!this.#blinker) {
@@ -162,7 +165,7 @@ class TextActions {
       this.#textinput.setSelectionRange(start, end)
     }
 
-    this.#selblock = getElement('text_selectblock')
+    this.#selblock = getElement('text_selectblock', this.canvas.getSvgRoot())
     if (!this.#selblock) {
       this.#selblock = document.createElementNS(NS.SVG, 'path')
       assignAttributes(this.#selblock, {
@@ -171,7 +174,7 @@ class TextActions {
         opacity: 0.5,
         style: 'pointer-events:none'
       })
-      getElement('selectorParentGroup').append(this.#selblock)
+      getElement('selectorParentGroup', this.canvas.getSvgRoot()).append(this.#selblock)
     }
 
     this.#cursor.setAttribute('visibility', 'hidden')
@@ -204,7 +207,7 @@ class TextActions {
    */
   #getIndexFromPoint = (mouseX, mouseY) => {
     // Position cursor here
-    const pt = svgCanvas.getSvgRoot().createSVGPoint()
+    const pt = this.canvas.getSvgRoot().createSVGPoint()
     pt.x = mouseX
     pt.y = mouseY
 
@@ -307,7 +310,7 @@ class TextActions {
       x: xIn,
       y: yIn
     }
-    const zoom = svgCanvas.getZoom()
+    const zoom = this.canvas.getZoom()
     out.x /= zoom
     out.y /= zoom
 
@@ -338,7 +341,7 @@ class TextActions {
       out.x = pt.x
       out.y = pt.y
     }
-    const zoom = svgCanvas.getZoom()
+    const zoom = this.canvas.getZoom()
     out.x *= zoom
     out.y *= zoom
 
@@ -362,8 +365,8 @@ class TextActions {
     const drawnCount = len ? line.getNumberOfChars() : 0
     // Some browsers report character positions in the outer SVG.
     const local = supportsGoodTextCharPos()
-    const zoom = local ? 1 : svgCanvas.getZoom()
-    const offset = local ? 0 : svgCanvas.getOffset().x - svgCanvas.getPageOrigin().x * zoom
+    const zoom = local ? 1 : this.canvas.getZoom()
+    const offset = local ? 0 : this.canvas.getOffset().x - this.canvas.getPageOrigin().x * zoom
     let endX = emptyX
     let drawn = 0
 
@@ -410,8 +413,8 @@ class TextActions {
     if (!this.#allowDbl || !this.#curtext) {
       return
     }
-    const zoom = svgCanvas.getZoom()
-    const ept = transformPoint(evt.pageX, evt.pageY, svgCanvas.getrootSctm())
+    const zoom = this.canvas.getZoom()
+    const ept = transformPoint(evt.pageX, evt.pageY, this.canvas.getrootSctm())
     const mouseX = ept.x * zoom
     const mouseY = ept.y * zoom
     const pt = this.#screenToPt(mouseX, mouseY)
@@ -424,7 +427,7 @@ class TextActions {
     this.#setSelection(first, last)
 
     // Set tripleclick
-    svgCanvas.$click(evt.target, this.#selectAll)
+    this.canvas.$click(evt.target, this.#selectAll)
 
     setTimeout(() => {
       evt.target.removeEventListener('click', this.#selectAll)
@@ -439,7 +442,7 @@ class TextActions {
    */
   select (target, x, y) {
     this.#curtext = target
-    svgCanvas.textActions.toEditMode(x, y)
+    this.toEditMode(x, y)
   }
 
   /**
@@ -448,7 +451,7 @@ class TextActions {
    */
   start (elem) {
     this.#curtext = elem
-    svgCanvas.textActions.toEditMode()
+    this.toEditMode()
     // The step that adds this new text covers what is typed now
     this.#oldText = null
   }
@@ -470,8 +473,8 @@ class TextActions {
     const oldText = this.#oldText
     this.#oldText = null
     if (isEdited) {
-      svgCanvas.addCommandToHistory(new ChangeElementCommand(this.#curtext, { '#text': oldText }))
-      svgCanvas.call('changed', [this.#curtext])
+      this.canvas.addCommandToHistory(new ChangeElementCommand(this.#curtext, { '#text': oldText }))
+      this.canvas.call('changed', [this.#curtext])
     }
   }
 
@@ -483,6 +486,7 @@ class TextActions {
    * @returns {void}
    */
   mouseDown (evt, mouseTarget, startX, startY) {
+    if (!this.#curtext) return
     const pt = this.#screenToPt(startX, startY)
 
     this.#textinput.focus()
@@ -499,6 +503,7 @@ class TextActions {
    * @returns {void}
    */
   mouseMove (mouseX, mouseY) {
+    if (!this.#curtext) return
     const pt = this.#screenToPt(mouseX, mouseY)
     this.#setEndSelectionFromPoint(pt.x, pt.y)
   }
@@ -510,6 +515,7 @@ class TextActions {
    * @returns {void}
    */
   mouseUp (evt, mouseX, mouseY) {
+    if (!this.#curtext) return
     const pt = this.#screenToPt(mouseX, mouseY)
 
     this.#setEndSelectionFromPoint(pt.x, pt.y, true)
@@ -517,7 +523,7 @@ class TextActions {
     // TODO: Find a way to make this work: Use transformed BBox instead of evt.target
     // if (lastX === mouseX && lastY === mouseY
     //   && !rectsIntersect(transbb, {x: pt.x, y: pt.y, width: 0, height: 0})) {
-    //   svgCanvas.textActions.toSelectMode(true);
+    //   this.toSelectMode(true);
     // }
 
     if (
@@ -528,7 +534,7 @@ class TextActions {
       mouseY < this.#lastY + 2 &&
       mouseY > this.#lastY - 2
     ) {
-      svgCanvas.textActions.toSelectMode(true)
+      this.toSelectMode(true)
     }
   }
 
@@ -538,6 +544,13 @@ class TextActions {
    */
   setCursor (index) {
     this.#setCursor(index)
+  }
+
+  /**
+   * @returns {boolean} Whether this canvas has a live text input
+   */
+  isEditing () {
+    return Boolean(this.#curtext && this.#textinput && this.canvas.getCurrentMode() === 'textedit')
   }
 
   /**
@@ -554,13 +567,13 @@ class TextActions {
    */
   toEditMode (x, y) {
     this.#allowDbl = false
-    svgCanvas.setCurrentMode('textedit')
-    svgCanvas.selectorManager.requestSelector(this.#curtext).showGrips(false)
+    this.canvas.setCurrentMode('textedit')
+    this.canvas.selectorManager.requestSelector(this.#curtext).showGrips(false)
     // Make selector group accept clicks
-    /* const selector = */ svgCanvas.selectorManager.requestSelector(this.#curtext) // Do we need this? Has side effect of setting lock, so keeping for now, but next line wasn't being used
+    /* const selector = */ this.canvas.selectorManager.requestSelector(this.#curtext) // Do we need this? Has side effect of setting lock, so keeping for now, but next line wasn't being used
     // const sel = selector.selectorRect;
 
-    svgCanvas.textActions.init()
+    this.init()
 
     this.#curtext.style.cursor = 'text'
     this.#oldText = getTextState(this.#curtext)
@@ -588,6 +601,7 @@ class TextActions {
    * @returns {void}
    */
   toSelectMode (selectElem) {
+    if (!this.#curtext) return
     clearInterval(this.#blinker)
     this.#blinker = null
     if (this.#selblock) {
@@ -608,18 +622,18 @@ class TextActions {
     }
     // Only now: in select mode, the change would press the select tool, also
     // when the edit ends because another tool was picked.
-    svgCanvas.setCurrentMode('select')
+    this.canvas.setCurrentMode('select')
 
     if (selectElem) {
-      svgCanvas.clearSelection()
+      this.canvas.clearSelection()
       this.#curtext.style.cursor = 'move'
 
-      svgCanvas.call('selected', [this.#curtext])
-      svgCanvas.addToSelection([this.#curtext], true)
+      this.canvas.call('selected', [this.#curtext])
+      this.canvas.addToSelection([this.#curtext], true)
     }
     if (isEmpty) {
       // No content, so delete
-      svgCanvas.deleteSelectedElements()
+      this.canvas.deleteSelectedElements()
     }
 
     this.#textinput.blur()
@@ -643,16 +657,16 @@ class TextActions {
    * @returns {void}
    */
   clear () {
-    if (svgCanvas.getCurrentMode() === 'textedit') {
-      svgCanvas.textActions.toSelectMode()
+    if (this.isEditing()) {
+      this.toSelectMode()
     }
   }
 
   /**
-   * @param {Element} _inputElem Not in use
+   * @param {string} [value] Text supplied by setTextContent
    * @returns {void}
    */
-  init (_inputElem) {
+  init (value) {
     if (!this.#curtext) {
       return
     }
@@ -663,11 +677,13 @@ class TextActions {
 
     if (!this.#curtext.parentNode) {
       // Result of the ffClone, need to get correct element
-      const selectedElements = svgCanvas.getSelectedElements()
+      const selectedElements = this.canvas.getSelectedElements()
       this.#curtext = selectedElements[0]
-      svgCanvas.selectorManager.requestSelector(this.#curtext).showGrips(false)
+      this.canvas.selectorManager.requestSelector(this.#curtext).showGrips(false)
     }
 
+    // Typing already updated the input. Preserve its selection in that case.
+    if (value !== undefined && this.#textinput.value !== value) this.#textinput.value = value
     this.#textbb = utilsGetBBox(this.#curtext)
 
     // Calculate accumulated transform matrix including all parent groups
@@ -702,5 +718,5 @@ class TextActions {
   }
 }
 
-// Export singleton instance for backward compatibility
-export const textActionsMethod = new TextActions()
+// Keep the most recently initialized editor available to direct module users.
+export let textActionsMethod = new TextActions()

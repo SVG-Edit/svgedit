@@ -38,6 +38,8 @@ for (const transform of [
   'translateX(1in)',
   'scaleX(2)',
   'skew(10deg, 5deg)',
+  'rotateZ(30deg)',
+  'translate3d(60px, 20px, 0)',
   'matrix(1, 0.2, 0, 1, 30, 10)'
 ]) {
   test(`opening and saving keeps the CSS transform ${transform}`, async ({ page }) => {
@@ -74,4 +76,26 @@ test('a CSS transform replaces the attribute and can be edited', async ({ page }
   await expect(page.locator('#percentage')).toHaveAttribute('transform', 'rotate(10)')
   const angle = await page.evaluate(() => window.svgEditor.svgCanvas.getRotationAngle(document.getElementById('group')))
   expect(angle).toBe(30)
+})
+
+for (const transform of ['scaleX(-1)', 'rotate(180deg)', 'scale(-1, 1)', 'matrix(-1, 0, 0, -1, 0, 0) !important']) {
+  test(`a drawing whose root has the CSS transform ${transform} stays on the page`, async ({ page }) => {
+    const content = '<rect x="40" y="30" width="60" height="40" fill="red"/>'
+    await setSvgSource(page, wrap(content).replace('<svg ', `<svg style="transform: ${transform}" `))
+    await expect(page.locator('#svgcontent')).not.toHaveAttribute('transform')
+    expect(countChanged(await render(page, wrap(content)), await render(page, await save(page)))).toBe(0)
+  })
+}
+
+test('a CSS transform that leaves the plane is not flattened', async ({ page }) => {
+  await setSvgSource(page, wrap(`<g id="tilted" transform="rotate(10)" style="transform: rotateX(30deg)"><path d="M40 30h60v40"/></g>
+    <g id="raised" transform="rotate(10)" style="transform: translateZ(10px)"><path d="M40 30h60v40"/></g>`))
+  await expect(page.locator('#tilted')).toHaveAttribute('transform', 'rotate(10)')
+  await expect(page.locator('#raised')).toHaveAttribute('transform', 'rotate(10)')
+})
+
+test('a CSS transform with units keeps its transform-origin', async ({ page }) => {
+  const source = wrap('<rect x="100" y="60" width="60" height="40" fill="red" style="transform: rotate(30deg); transform-origin: 130px 80px"/>')
+  await setSvgSource(page, source)
+  expect(countChanged(await render(page, source), await render(page, await save(page)))).toBeLessThan(10)
 })
