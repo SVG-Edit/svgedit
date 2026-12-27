@@ -1,4 +1,5 @@
 import { jGraduate } from './jgraduate/jQuery.jGraduate.js'
+import { getDrawnStyle } from '../drawnStyle.js'
 /**
  *
  */
@@ -69,7 +70,9 @@ class PaintBox {
   static getPaint (svgCanvas, color, opac, type) {
     // update the editor's fill paint
     const opts = { alpha: opac }
-    if (color.startsWith('url(#')) {
+    // `transparent` has no color to show, like `none`
+    const translucent = color.match(/^rgba\((\d+), (\d+), (\d+), (0?\.\d+)\)$/)
+    if (svgCanvas.getUrlFromAttr(color)?.startsWith('#')) {
       // Paint resolves linked stops in the original drawing before cloning.
       const refElem = svgCanvas.getRefElem(color, svgCanvas.getSvgContent()) ||
         document.querySelector('#' + type + '_color defs *')
@@ -81,6 +84,10 @@ class PaintBox {
       }
     } else if (color.startsWith('#')) {
       opts.solidColor = color.substr(1)
+    } else if (translucent) {
+      const [r, g, b, a] = translucent.slice(1).map(Number)
+      opts.solidColor = [r, g, b].map(n => n.toString(16).padStart(2, '0')).join('')
+      opts.alpha = opac * a
     }
     return new jGraduate.Paint(opts)
   }
@@ -91,7 +98,8 @@ class PaintBox {
      * @returns {any}
      */
   update (svgcanvas, selectedElement) {
-    if (!selectedElement) { return null }
+    // The styles of a deleted element are empty
+    if (!selectedElement?.isConnected) { return null }
 
     const { type } = this
     switch (selectedElement.tagName) {
@@ -122,17 +130,12 @@ class PaintBox {
           this._paintColor = null
           return null
         }
-        this._paintColor = gPaint
+        this._paintColor = getDrawnStyle(childs[0], type)
         this._paintOpacity = 1
         break
       } default: {
-        this._paintOpacity = Number.parseFloat(selectedElement.getAttribute(type + '-opacity'))
-        if (Number.isNaN(this._paintOpacity)) {
-          this._paintOpacity = 1.0
-        }
-
-        const defColor = type === 'fill' ? 'black' : 'none'
-        this._paintColor = selectedElement.getAttribute(type) || defColor
+        this._paintOpacity = Number.parseFloat(getDrawnStyle(selectedElement, type + '-opacity'))
+        this._paintColor = getDrawnStyle(selectedElement, type)
       }
     }
 
