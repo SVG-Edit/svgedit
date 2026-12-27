@@ -1291,10 +1291,9 @@ const exportPDF = (
  * @returns {string}
  */
 const renameIdsInStyleSheet = (css, newIds) => {
-  const lookup = id => newIds[id.replace(/\\(.)/g, '$1')]
   const rename = (match, start, id) => {
     if (!id) return match
-    const replacement = lookup(id)
+    const replacement = newIds[id.replace(/\\(.)/g, '$1')]
     return replacement ? start + replacement : match
   }
   // Only what comes right before a brace is a selector. In front of a semicolon,
@@ -1304,7 +1303,7 @@ const renameIdsInStyleSheet = (css, newIds) => {
       ? text.replace(/"[^"]*"|'[^']*'|(#)((?:[\w-]|[^\0-\x7f]|\\.)+)/g, rename) + brace
       : match
   )
-  return remapUrlReferences(renamed, { get: lookup })
+  return remapUrlReferences(renamed, { get: id => newIds[id] })
 }
 
 const resolveHrefId = (href, root) => {
