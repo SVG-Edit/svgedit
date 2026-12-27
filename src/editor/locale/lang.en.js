@@ -121,6 +121,15 @@ export default {
     jgraduate_reflect: 'Reflect',
     jgraduate_repeat: 'Repeat'
   },
+  findText: {
+    name: 'Find and Replace Text',
+    find: 'Find',
+    with: 'Replace with',
+    exact: 'Match case',
+    limit: 'Preview too large. Narrow the search or shorten the replacement.',
+    matches: 'Matching text runs',
+    replace: 'Replace checked'
+  },
   tools: {
     main_menu: 'Main Menu',
     bkgnd_color_opac: 'Change background color/opacity',

@@ -121,6 +121,15 @@ export default {
     class_label: 'classe',
     label: 'étiquette'
   },
+  findText: {
+    name: 'Rechercher et remplacer du texte',
+    find: 'Rechercher',
+    with: 'Remplacer par',
+    exact: 'Respecter la casse',
+    limit: 'Aperçu trop long. Précisez la recherche ou raccourcissez le remplacement.',
+    matches: 'Passages trouvés',
+    replace: 'Remplacer la sélection'
+  },
   tools: {
     main_menu: 'Menu principal',
     bkgnd_color_opac: "Changer la couleur d'arrière-plan/l'opacité",
