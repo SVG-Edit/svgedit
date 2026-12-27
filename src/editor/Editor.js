@@ -292,6 +292,12 @@ class Editor extends EditorStartup {
         }
       },
       {
+        key: 'shift+a',
+        fn: () => {
+          this.svgCanvas.invertSelection()
+        }
+      },
+      {
         key: [modKey + 'a', true],
         fn: () => {
           this.svgCanvas.selectAllInCurrentLayer()

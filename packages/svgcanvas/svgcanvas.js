@@ -1089,6 +1089,32 @@ class SvgCanvas {
     }
   }
 
+  /**
+   * Toggle the selection of visible objects in the active layer or group.
+   * @function module:svgcanvas.SvgCanvas#invertSelection
+   * @returns {void}
+   */
+  invertSelection () {
+    const parent = this.currentGroup || this.getCurrentDrawing().getCurrentLayer()
+    if (!parent) return
+    const selected = new Set(this.getSelectedElements())
+    const remaining = []
+    for (const child of parent.children) {
+      if (!child.matches(visElems + ',switch')) continue
+      // addToSelection exposes the child of a single-object link.
+      const target = child.localName === 'a' && child.childNodes.length === 1
+        ? child.firstChild
+        : child
+      if (!target.getBBox || selected.has(target) || selected.has(child)) continue
+      if (target !== child && getComputedStyle(child).display === 'none') continue
+      const style = getComputedStyle(target)
+      if (style.display !== 'none' && style.visibility === 'visible') remaining.push(target)
+    }
+    this.currentMode = 'select'
+    if (remaining.length) this.selectOnly(remaining, true)
+    else this.clearSelection()
+  }
+
   getOpacity () {
     return this.curShape.opacity
   }

@@ -40,6 +40,12 @@ A: Select an object. `Shift+O` will select the previous object `Shift+P`
 will select the next object. Using the wireframe mode may also help in
 seeing hidden objects.
 
+**Q: How can I select everything except a few objects?**
+
+A: Select the objects you want to leave out, then press `Shift+A` to invert
+the selection. This works on visible objects in the current layer or the
+group you are editing. Press `Shift+A` again to reverse it.
+
 **Q: How can I edit shapes that have been grouped?**
 
 A: Double-click the group and you will shift the editing context to the
