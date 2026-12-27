@@ -209,6 +209,9 @@ export default {
   layers: {
     layer: 'Layer',
     layers: 'Layers',
+    find: 'Find layer',
+    find_help: 'Use ↑ and ↓ to browse matches, Enter to select and Esc to clear.',
+    no_match: 'No matching layers',
     del: 'Delete Layer',
     move_down: 'Move Layer Down',
     new: 'New Layer',
