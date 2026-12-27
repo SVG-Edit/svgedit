@@ -13,7 +13,7 @@ import { warn } from '../common/logger.js'
 const REVERSE_NS = getReverseNS()
 const FONT_ATTRIBUTES = ['font-family', 'font-size', 'font-stretch', 'font-style', 'font-variant', 'font-weight']
 // How text is laid out. Like the font, text inherits most of these from the elements around it.
-const TEXT_LAYOUT_ATTRIBUTES = ['direction', 'dominant-baseline', 'letter-spacing', 'text-decoration', 'word-spacing', 'writing-mode']
+const TEXT_LAYOUT_ATTRIBUTES = ['direction', 'dominant-baseline', 'letter-spacing', 'text-decoration', 'unicode-bidi', 'word-spacing', 'writing-mode']
 // An imported SVG becomes a symbol when saved.
 const ACCESSIBILITY_ATTRIBUTES = ['aria-describedby', 'aria-hidden', 'aria-label', 'aria-labelledby', 'role']
 const MARKER_ATTRIBUTES = ['marker-end', 'marker-mid', 'marker-start']
