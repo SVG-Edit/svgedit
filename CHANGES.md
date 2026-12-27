@@ -32,6 +32,7 @@
 - Fix: saving a drawing keeps the positions of gradient stops even when coordinates are rounded.
 - Fix: saving a drawing keeps gradients, patterns, clip paths and masks that are measured in fractions of a shape.
 - Fix: applying a linear or radial gradient keeps colors inherited from the other gradient type.
+- Fix: saving a drawing keeps IDs, classes, links and filter names that look like numbers, so shapes keep their references and colors.
 - Fix: saving a drawing preserves numeric-looking custom data attribute values.
 - Fix: opening and accepting the fill or stroke picker keeps the look of a gradient (#1227).
 - Fix: opening a drawing keeps the font of text that sets it with the `font` shorthand, like `style="font: bold 40px serif"`.
