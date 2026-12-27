@@ -54,6 +54,51 @@ describe('references from style sheets', function () {
     expect(saved).toContain('id="arrow"')
   })
 
+  it('keeps a quoted paint ID intact and ignores comments and strings', function () {
+    svgCanvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">
+      <defs>
+        <linearGradient id="ink(1)"/><linearGradient id="ink(1"/>
+        <filter id="unused"/><marker id="arrow"/>
+      </defs>
+      <style>/* filter:url(#unused) */ .a{fill:url( '#ink(1)' ) red; --label:"url(#arrow)"}</style>
+      <rect class="a" width="50" height="50"/>
+    </svg>`)
+    const saved = svgCanvas.getSvgString()
+    expect(saved).toContain('id="ink(1)"')
+    expect(saved).not.toContain('id="ink(1"')
+    expect(saved).not.toContain('id="unused"')
+    expect(saved).not.toContain('id="arrow"')
+  })
+
+  it('keeps escaped gradient references on save and remaps them on import', function () {
+    const source = `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">
+      <defs><linearGradient id="ink(1)"/></defs>
+      <style>.a{fill:url(#ink\\(1\\));stroke:url("#ink\\28 1\\29")}</style>
+      <rect class="a" width="50" height="50"/>
+    </svg>`
+    svgCanvas.setSvgString(source)
+    expect(svgCanvas.getSvgString()).toContain('id="ink(1)"')
+
+    svgCanvas.importSvgString(source)
+    const symbol = svgCanvas.getSvgContent().querySelector('symbol')
+    const id = symbol.querySelector('linearGradient').id
+    expect(id).not.toBe('ink(1)')
+    expect(symbol.querySelector('style').textContent).toBe(`.a{fill:url(#${id});stroke:url("#${id}")}`)
+  })
+
+  it('renames every local reference in a filter list, including repeats', function () {
+    const root = svgCanvas.getSvgContent()
+    root.innerHTML = `<rect filter="url(#right) url( '#down(2)' ) url(#right)"/>
+      <defs><filter id="right"/><filter id="down(2)"/></defs>`
+    svgCanvas.uniquifyElems(root)
+    const [right, down] = root.querySelectorAll('filter')
+    expect(right.id).not.toBe('right')
+    expect(down.id).not.toBe('down(2)')
+    const rect = root.querySelector('rect')
+    expect(rect.getAttribute('filter')).toBe(`url(#${right.id}) url( '#${down.id}' ) url(#${right.id})`)
+    expect(svgCanvas.removeUnusedDefElems()).toBe(0)
+  })
+
   it('keeps a filter that a style sheet in <foreignObject> uses', function () {
     const saved = save('', `<foreignObject width="50" height="50">
       <style xmlns="http://www.w3.org/1999/xhtml">p{filter:url(#blur)}</style></foreignObject>`)

@@ -10,8 +10,25 @@ export const urlAttributes = new Set([
 // Consume comments and strings as whole tokens so their contents stay literal.
 const cssLiteral = /\/\*[\s\S]*?\*\/|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'/
 // Parentheses belong to the ID inside quotes, but delimit an unquoted URL.
-const localUrl = /(?<![\w-])url\([ \t\r\n\f]*(?:"#([^"\r\n\f]+)"|'#([^'\r\n\f]+)'|#([^"'() \t\r\n\f]+))[ \t\r\n\f]*\)/
+// In a bare URL a space may also terminate a hex escape, as in url(#a\3a b).
+const fragments = [
+  /"#((?:\\[^\r\n\f]|[^"\\\r\n\f])+)"/,
+  /'#((?:\\[^\r\n\f]|[^'\\\r\n\f])+)'/,
+  /#((?:\\(?:[\da-f]{1,6}(?:\r\n|[ \t\r\n\f])|[^\r\n\f])|[^\\'"() \t\r\n\f])+)/
+]
+const localUrl = new RegExp(/(?<![\w-])url\([ \t\r\n\f]*/.source +
+  '(?:' + fragments.map(pattern => pattern.source).join('|') + ')' + /[ \t\r\n\f]*\)/.source)
 const localUrlReference = new RegExp([cssLiteral.source, localUrl.source].join('|'), 'gi')
+
+// Compare the decoded fragment with DOM IDs, but keep the original spelling
+// when there is no replacement. A hex escape consumes one optional space.
+const decodeUrlId = id => id.replace(/\\(?:([\da-f]{1,6})(?:\r\n|[ \t\r\n\f])?|([^\r\n\f]))/gi, (_, hex, char) => {
+  if (!hex) return char
+  const code = parseInt(hex, 16)
+  return code === 0 || code > 0x10FFFF || (code >= 0xD800 && code <= 0xDFFF)
+    ? '\uFFFD'
+    : String.fromCodePoint(code)
+})
 
 /**
  * Creates an identifier that is stable for the lifetime of one SVG document.
@@ -105,14 +122,14 @@ export const hasClipboardElements = (data) => {
  * @param {'use'|'visual'} kind
  * @returns {void}
  */
-const addUrlReferences = (value, references, kind = 'visual') => {
+export const addUrlReferences = (value, references, kind = 'visual') => {
   if (typeof value !== 'string' || !value) return
 
   localUrlReference.lastIndex = 0
   let match
   while ((match = localUrlReference.exec(value))) {
     const id = match[1] ?? match[2] ?? match[3]
-    if (id) addReference(references, id, kind)
+    if (id) addReference(references, decodeUrlId(id), kind)
   }
 }
 
@@ -229,7 +246,7 @@ export const remapUrlReferences = (value, idMap) => {
   return value.replace(localUrlReference, (match, doubleQuoted, singleQuoted, bare) => {
     const id = doubleQuoted ?? singleQuoted ?? bare
     if (!id) return match
-    const replacement = idMap.get(id)
+    const replacement = idMap.get(decodeUrlId(id))
     return replacement ? match.replace(`#${id}`, () => `#${replacement}`) : match
   })
 }
