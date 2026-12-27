@@ -358,15 +358,15 @@ export const walkTreePost = (elem, cbFn) => {
  * @returns {string|null} String with just the URL, like "someFile.svg#foo"
  */
 export const getUrlFromAttr = (attrVal) => {
-  attrVal = attrVal?.trimStart()
+  attrVal = attrVal?.replace(/^[\t\n\f\r ]+/, '')
   if (attrVal?.slice(0, 4).toLowerCase() !== 'url(') return null
 
   // CSS permits whitespace around the URL, including before its opening quote.
-  const value = attrVal.slice(4).trimStart()
+  const value = attrVal.slice(4).replace(/^[\t\n\f\r ]+/, '')
   const quote = value[0] === '"' || value[0] === "'" ? value[0] : ''
   const end = value.indexOf(quote || ')', quote.length)
   if (end < 0) return null
-  return quote ? value.slice(1, end) : value.slice(0, end).trimEnd()
+  return quote ? value.slice(1, end) : value.slice(0, end).replace(/[\t\n\f\r ]+$/, '')
 }
 
 /**

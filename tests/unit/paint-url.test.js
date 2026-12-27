@@ -40,6 +40,22 @@ describe('local paint references', () => {
     expect(rect.getAttribute('stroke')).toBe(`url( #${derived.id} ) none`)
   })
 
+  it('keeps a nonbreaking space in the fragment when selecting the gradient to unlink', () => {
+    gradient.after(gradient.cloneNode())
+    const nbspGradient = gradient.nextElementSibling
+    nbspGradient.id = 'ink\u00a0'
+    rect.setAttribute('fill', 'url(\t#ink\u00a0 \n) red')
+    rect.removeAttribute('stroke')
+
+    canvas.convertGradients(root, root)
+
+    const derived = Array.from(root.querySelectorAll('linearGradient'))
+      .find(candidate => candidate.getAttribute('href') === '#ink\u00a0')
+    expect(derived).toBeTruthy()
+    expect(root.querySelector('linearGradient[href="#ink"]')).toBeNull()
+    expect(rect.getAttribute('fill')).toBe(`url(\t#${derived.id} \n) red`)
+  })
+
   it('propagates the entire inherited paint only to shapes without overrides', () => {
     const group = rect.parentNode
     group.setAttribute('fill', rect.getAttribute('fill'))
