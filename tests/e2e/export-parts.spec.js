@@ -106,3 +106,36 @@ test('a navigation link does not include unrelated artwork in the export', async
   expect(result[0]).not.toContain('Other artwork')
   expect(result[1]).toBe('')
 })
+
+test('ZIP skips CSS-hidden layers and leaves their styles alone', async ({ page }) => {
+  await page.locator('#back').evaluate(el => { el.style.display = 'none' })
+  const dialog = await openExport(page)
+  await dialog.locator('select').selectOption('zip')
+  const { data } = await download(page, dialog)
+  const files = Object.values(unzipSync(data))
+  expect(files).toHaveLength(1)
+  expect(strFromU8(files[0])).not.toContain('Other artwork')
+  await expect(page.locator('#back')).toHaveCSS('display', 'none')
+})
+
+test('omits drafts and preserves paint from a removed sibling', async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    const style = document.createElementNS('http://www.w3.org/2000/svg', 'style')
+    style.textContent = '#instance + #extra { fill: red }'
+    document.getElementById('front').append(style)
+    const circle = document.getElementById('extra')
+    const fragment = canvas.getSvgFragment([circle])
+    const original = canvas.getDrawnPath
+    try {
+      canvas.getDrawnPath = () => circle
+      return [fragment, canvas.getSvgFragment([document.getElementById('front')]), circle.isConnected]
+    } finally {
+      canvas.getDrawnPath = original
+    }
+  })
+  expect(result[0]).toContain('rgb(255, 0, 0)')
+  expect(result[0]).not.toContain('id="instance"')
+  expect(result[1]).not.toContain('id="extra"')
+  expect(result[2]).toBe(true)
+})

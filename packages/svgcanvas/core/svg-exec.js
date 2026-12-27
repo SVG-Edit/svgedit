@@ -107,38 +107,57 @@ const copyForSave = canvas => {
  */
 const getSvgFragment = (canvas, elements) => {
   const source = canvas.getSvgContent()
-  const selected = new Set(elements.filter(el => el && el !== source && source.contains(el)))
+  const draft = canvas.getDrawnPath()
+  const selected = new Set(elements.filter(el => el && el !== draft && el !== source && source.contains(el)))
   if (!selected.size) return ''
-  const copy = copyWithoutDimming(canvas)
-  const keep = new Set()
-  const copies = copy.querySelectorAll('*')
-  const byId = new Map()
-  const originals = source.querySelectorAll('*')
-  originals.forEach((el, i) => {
-    const node = copies[i]
-    if (node.id && !byId.has(node.id)) byId.set(node.id, node)
-    if (selected.has(el)) {
-      keep.add(node)
-      if (canvas.isLayer(el)) node.removeAttribute('display')
-    }
-  })
   const parents = new Set()
-  for (const node of keep) {
-    for (let parent = node.parentElement; parent && parent !== copy; parent = parent.parentElement) {
+  for (const el of selected) {
+    for (let parent = el.parentElement; parent && parent !== source; parent = parent.parentElement) {
       parents.add(parent)
     }
   }
-  const styles = [...copy.querySelectorAll('style')]
-  const trim = parent => {
-    for (const child of [...parent.children]) {
-      if (keep.has(child) || ['title', 'desc', 'style'].includes(child.localName)) continue
-      if (parents.has(child)) trim(child)
-      else child.remove()
+  const storage = canvas.getCurrentGroup() && canvas.getDataStorage()
+  const styles = [...source.querySelectorAll('style')]
+  const siblingRules = styles.some(style => /[+~]|:(?:first|last|only|nth)-/.test(style.textContent))
+  const copied = new Map()
+  // Only clone selected branches and their ancestor shells. The SVG root
+  // allows referenced shapes to be looked up lazily by ID.
+  const clone = (el, deep) => {
+    const node = el.cloneNode(false)
+    copied.set(el, node)
+    if (storage && el.hasAttribute('opacity')) {
+      const original = storage.get(el, 'orig_opac')
+      if (original === null) node.removeAttribute('opacity')
+      else if (original !== undefined) node.setAttribute('opacity', original)
     }
+    if (selected.has(el) && canvas.isLayer(el)) {
+      node.removeAttribute('display')
+      const css = getComputedStyle(el)
+      if (css.display === 'none') node.style.setProperty('display', 'inline', 'important')
+      if (css.visibility !== 'visible') node.style.setProperty('visibility', 'visible', 'important')
+    }
+    // Removing a sibling can change the paint matched by a CSS combinator.
+    if (siblingRules && el instanceof SVGGraphicsElement && el !== source) {
+      const style = getComputedStyle(el)
+      for (const key of ['fill', 'stroke', 'stroke-width', 'fill-opacity', 'stroke-opacity', 'color']) {
+        const value = style.getPropertyValue(key)
+        if (value && !value.includes('url(')) node.style.setProperty(key, value, 'important')
+      }
+    }
+    for (const child of el.childNodes) {
+      if (child === draft) continue
+      if (child.nodeType !== 1) {
+        if (deep) node.append(child.cloneNode(true))
+        continue
+      }
+      const include = deep || selected.has(child) || ['title', 'desc', 'style'].includes(child.localName)
+      if (include || parents.has(child)) node.append(clone(child, include))
+    }
+    return node
   }
-  trim(copy)
+  const copy = clone(source, false)
   for (const style of styles) {
-    if (!copy.contains(style)) copy.prepend(style)
+    if (!copied.has(style)) copy.append(clone(style, true))
   }
 
   // A use, text path or paint server can depend on artwork in another
@@ -154,10 +173,11 @@ const getSvgFragment = (canvas, elements) => {
       }
     }
     for (const id of ids) {
-      const target = byId.get(id) || byId.get(resolveHrefId('#' + id, source))
-      if (!target || copy.contains(target) || defs.contains(target)) continue
-      defs.append(target)
-      pending.push(target)
+      const target = source.getElementById(id) || source.getElementById(resolveHrefId('#' + id, source))
+      if (!target || target === draft || copied.has(target)) continue
+      const dependency = clone(target, true)
+      defs.append(dependency)
+      pending.push(dependency)
     }
   }
   if (defs.childElementCount) copy.prepend(defs)

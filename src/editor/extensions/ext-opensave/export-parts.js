@@ -1,5 +1,5 @@
 import { fileSave } from 'browser-fs-access'
-import { strToU8, zipSync } from 'fflate'
+import { strToU8, Zip, ZipDeflate } from 'fflate'
 import template from './export-parts.html'
 
 // Never treat a layer name as a directory in the archive.
@@ -12,7 +12,7 @@ export async function openPartExport (editor) {
   if (!menu.closeFinished) await menu.whenClosed()
   const host = document.createElement('div')
   const shadow = host.attachShadow({ mode: 'open' })
-  shadow.innerHTML = template
+  shadow.append(document.createRange().createContextualFragment(template))
   const dialog = shadow.querySelector('dialog')
   const select = shadow.querySelector('select')
   const submit = shadow.querySelector('[type=submit]')
@@ -31,11 +31,14 @@ export async function openPartExport (editor) {
     const name = drawing.getLayerName(i)
     const node = drawing.getLayerByName(name)
     const file = String(i + 1).padStart(2, '0') + '-' + safeName(name) + '.svg'
-    layers.push({ name, node, file })
+    layers.push({ node, file })
     group.append(new Option(name, String(i)))
   }
   select.append(group)
-  const visible = layers.filter(layer => drawing.getLayerVisibility(layer.name))
+  const visible = layers.filter(({ node }) => {
+    const style = getComputedStyle(node)
+    return style.display !== 'none' && style.visibility === 'visible' && style.opacity !== '0'
+  })
   const archive = new Option(label('archive'), 'zip')
   archive.disabled = !visible.length
   select.add(archive)
@@ -58,9 +61,19 @@ export async function openPartExport (editor) {
       let blob, fileName
       const zip = select.value === 'zip'
       if (zip) {
-        const files = {}
-        for (const { file, node } of visible) files[file] = strToU8(svg([node]))
-        blob = new Blob([zipSync(files)], { type: 'application/zip' })
+        // Compress each layer before serializing the next one.
+        const chunks = []
+        const zipFile = new Zip((err, data) => {
+          if (err) throw err
+          chunks.push(data)
+        })
+        for (const { file, node } of visible) {
+          const entry = new ZipDeflate(file)
+          zipFile.add(entry)
+          entry.push(strToU8(svg([node])), true)
+        }
+        zipFile.end()
+        blob = new Blob(chunks, { type: 'application/zip' })
         fileName = 'layers.zip'
       } else {
         const layer = layers[select.value]
