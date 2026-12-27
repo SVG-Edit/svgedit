@@ -45,7 +45,7 @@ class MainMenu {
    * @returns {boolean} Whether there were problems saving the document properties
    */
   saveDocProperties (e) {
-    const { title, w, h, save } = e.detail
+    const { title, description, w, h, save } = e.detail
 
     if (w !== 'fit' && !isValidUnit('width', w)) {
       seAlert(this.editor.i18next.t('notification.invalidAttrValGiven'))
@@ -59,8 +59,8 @@ class MainMenu {
       seAlert(this.editor.i18next.t('notification.noContentToFitTo'))
       return false
     }
-    // set document title
     this.editor.svgCanvas.setDocumentTitle(title)
+    if (description !== undefined) this.editor.svgCanvas.setDocumentDescription(description)
     // Set image save option
     this.editor.configObj.pref('img_save', save)
     this.editor.updateCanvas()
@@ -175,6 +175,7 @@ class MainMenu {
     $imgDialog.setAttribute('width', resolution.w)
     $imgDialog.setAttribute('height', resolution.h)
     $imgDialog.setAttribute('title', this.editor.svgCanvas.getDocumentTitle())
+    $imgDialog.setAttribute('description', this.editor.svgCanvas.getDocumentDescription())
     $imgDialog.setAttribute('dialog', 'open')
   }
 

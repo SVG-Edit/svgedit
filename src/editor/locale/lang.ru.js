@@ -220,6 +220,7 @@ export default {
   },
   config: {
     image_props: 'Свойства изображения',
+    doc_description: 'Описание',
     doc_title: 'Название',
     doc_dims: 'Размеры холста',
     included_images: 'Встроенные изображения',

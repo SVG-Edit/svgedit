@@ -219,6 +219,7 @@ export default {
   },
   config: {
     image_props: 'خصائص الصورة',
+    doc_description: 'الوصف',
     doc_title: 'العنوان',
     doc_dims: 'أبعاد الصفحة',
     included_images: 'الصور المدرجة',

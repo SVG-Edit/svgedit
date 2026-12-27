@@ -424,3 +424,129 @@ for (const merge of ['mergeLayer', 'mergeAllLayers']) {
     await page.locator('#high').click({ trial: true, timeout: 5000 })
   })
 }
+
+test('finds layers without touching the drawing until a match is chosen', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  const layers = Array.from({ length: 30 }, (_, i) =>
+    `<g class="layer"><title>Item ${i}</title></g>`
+  ).join('')
+  await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
+    <g class="layer"><title>Café [A] 日本語</title></g>
+    ${layers}
+    <g class="layer"><title>Café [A] front</title></g>
+    <g class="layer"><title>Current</title>
+      <rect id="shape" x="100" y="100" width="140" height="70" fill="green"/>
+    </g>
+  </svg>`)
+  await page.locator('div#sidepanel_handle').first().click()
+  await page.locator('#layerlist .layername', { hasText: 'Current' }).click()
+  await page.locator('#shape').click()
+  const state = () => page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    return {
+      current: canvas.getCurrentDrawing().getCurrentLayerName(),
+      selected: canvas.getSelectedElements()[0]?.id,
+      history: canvas.undoMgr.getUndoStackSize(),
+      svg: canvas.getSvgString()
+    }
+  })
+  const initial = await state()
+  expect(initial.selected).toBe('shape')
+  const search = page.getByRole('searchbox', { name: 'Find layer' })
+  const status = page.locator('#layer_search_status')
+  await search.fill('cafe\u0301 [a]')
+  await expect(status).toHaveText('1/2 · Café [A] front')
+  await expect(page.locator('#layerlist .layername').last()).not.toBeInViewport()
+  await search.press('ArrowDown')
+  await expect(status).toHaveText('2/2 · Café [A] 日本語')
+  await expect(page.locator('#layerlist .layer-match')).toBeInViewport()
+  await search.press('ArrowDown')
+  await expect(page.locator('#layerlist .layer-match')).toBeInViewport()
+  await expect(status).toHaveText('1/2 · Café [A] front')
+  await search.press('ArrowUp')
+  await expect(page.locator('#layerlist .layer-match')).toBeInViewport()
+  await search.press('Escape')
+  await expect(search).toHaveValue('')
+  await expect(status).toBeEmpty()
+  await expect(page.locator('#layerlist .layersel')).toBeInViewport()
+  await search.fill('missing')
+  await search.press('Enter')
+  await expect(status).toHaveText('No matching layers')
+  expect(await state()).toEqual(initial)
+
+  await search.fill('日本語')
+  await search.press('Enter')
+  await expect(search).toHaveValue('')
+  await expect(page.locator('#layerlist .layersel')).toHaveText('Café [A] 日本語')
+  expect((await state()).current).toBe('Café [A] 日本語')
+})
+
+test('clears the search on mouse selection and when layers are rebuilt', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await page.locator('div#sidepanel_handle').first().click()
+  const search = page.getByRole('searchbox', { name: 'Find layer' })
+  await search.fill('layer')
+  await page.locator('#layerlist .layername').first().click()
+  await expect(search).toHaveValue('')
+  await search.fill('layer')
+  page.once('dialog', dialog => dialog.accept('New name'))
+  await page.locator('#layer_rename').click()
+  await expect(search).toHaveValue('')
+  await expect(page.locator('#layer_search_status')).toBeEmpty()
+  await search.fill('new')
+  await expect(page.locator('#layerlist .layer-match')).toHaveText('New name')
+})
+
+test('Enter in the layer search never submits an embedding form', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await page.locator('div#sidepanel_handle').first().click()
+  const search = page.getByRole('searchbox', { name: 'Find layer' })
+  await search.evaluate(input => {
+    const form = document.createElement('form')
+    input.before(form)
+    form.append(input)
+    form.addEventListener('submit', event => {
+      event.preventDefault()
+      form.dataset.submitted = 'true'
+    })
+  })
+  for (const query of ['', 'no such layer', 'layer']) {
+    await search.fill(query)
+    await search.press('Enter')
+    await expect(page.locator('form[data-submitted]')).toHaveCount(0)
+  }
+  await search.fill('no such layer')
+  await page.evaluate(async () => {
+    const i18n = window.svgEditor.i18next
+    i18n.addResourceBundle('fr', 'translation', {
+      layers: { find: 'Rechercher un calque', find_help: 'Aide', no_match: 'Aucun calque trouvé' }
+    })
+    await i18n.changeLanguage('fr')
+  })
+  const translated = page.getByRole('searchbox', { name: 'Rechercher un calque' })
+  await expect(translated).toHaveAttribute('placeholder', 'Rechercher un calque')
+  await expect(translated).toHaveAttribute('title', 'Aide')
+  await expect(page.locator('#layer_search_status')).toHaveText('Aucun calque trouvé')
+})
+
+test('Find Layer activates the exact duplicate title matched by the keyboard', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">
+    <g class="layer" id="back"><title>Art</title><rect width="20" height="20"/></g>
+    <g class="layer" id="front"><title>Art</title><circle r="10"/></g>
+    <g class="layer" id="other"><title>Art (2)</title></g>
+  </svg>`)
+  await page.locator('div#sidepanel_handle').first().click()
+  const search = page.locator('#layer_search')
+  const current = () => page.evaluate(() => window.svgEditor.svgCanvas.getCurrentDrawing().getCurrentLayer().id)
+  await search.fill('Art')
+  await search.press('ArrowDown')
+  await search.press('Enter')
+  expect(await current()).toBe('front')
+  await expect(page.locator('#layerlist .layersel .layername')).toHaveText('Art (3)')
+  await search.fill('Art')
+  await search.press('ArrowUp')
+  await search.press('Enter')
+  expect(await current()).toBe('back')
+  await expect(page.locator('#layerlist .layersel .layername')).toHaveText('Art')
+})

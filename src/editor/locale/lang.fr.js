@@ -212,6 +212,9 @@ export default {
   layers: {
     layer: 'Calque',
     layers: 'Calques',
+    find: 'Rechercher un calque',
+    find_help: 'Utilisez ↑ et ↓ pour parcourir les résultats, Entrée pour sélectionner et Échap pour effacer.',
+    no_match: 'Aucun calque trouvé',
     del: 'Supprimer le calque',
     move_down: 'Descendre le calque',
     new: 'Nouveau calque',
@@ -220,11 +223,14 @@ export default {
     dupe: 'Dupliquer le calque',
     merge_down: 'Fusionner vers le bas',
     merge_all: 'Tout fusionner',
+    show_only: 'Afficher uniquement ce calque',
+    show_all: 'Afficher tous les calques',
     move_elems_to: 'Déplacer les éléments vers :',
     move_selected: 'Déplacer les éléments sélectionnés vers un autre calque'
   },
   config: {
     image_props: "Propriétés de l'image",
+    doc_description: 'Description',
     doc_title: 'Titre',
     doc_dims: 'Dimensions du canevas',
     included_images: 'Images insérées',

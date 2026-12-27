@@ -219,6 +219,7 @@ export default {
   },
   config: {
     image_props: 'Lastnosti slike',
+    doc_description: 'Opis',
     doc_title: 'Naslov',
     doc_dims: 'Dimenzije slike',
     included_images: 'Vključene slike',

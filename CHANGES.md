@@ -13,12 +13,16 @@
 - Fix: record text and link changes made through the canvas undo manager.
 - Fix: changing text or attributes on one SVG canvas no longer edits another canvas or adds to its undo history.
 - Fix: ungrouping a selection changes only its own drawing and undo history when a page has multiple SVG canvases.
+- Fix: local SVG hyperlinks follow a renamed destination through undo and redo.
 - Fix: renaming a shape keeps local `use` instances linked to it, including after undo and redo.
 - Fix: renaming a path keeps the text laid out along it, including after undo and redo.
+- Fix: pasted SVG groups and shapes keep their own accessible names and descriptions when the originals are removed.
 - Fix: deleting the original selection, group or layer no longer breaks linked shapes, text on a path, gradients, patterns, clips, masks, filters or markers in the copy.
 - Fix: preserve spaces and line breaks in embedded HTML when opening and saving drawings.
 - Fix: opening a drawing keeps form and inline formatting HTML elements inside a `foreignObject`, instead of keeping only their text (#187).
+- Fix: embedded form controls keep their accessible names and descriptions when a drawing is reopened.
 - Fix: box selection no longer removes artwork that shares an ID with a selection outline. Selecting large drawings is faster and linked shapes stay selected as the box moves.
+- Feature: add or edit the SVG description in Document Properties.
 - Fix: keep the role, accessible name and description of SVG drawings and preserve `aria-hidden` on decorative icons.
 - Fix: cloning linked and unlinked shapes together keeps them in the same stacking order.
 - Fix: keep undo and redo attached to the replacement when cloning a parent element.
@@ -105,6 +109,7 @@
 - Fix: keep the focal point of a radial gradient when breaking a symbol link.
 - Fix: opening a drawing keeps hidden shapes hidden, and keeps letter spacing, underlines, small caps, text on a path and other text and outline styles.
 - Fix (connector): preview new connectors and keep them attached to their shapes during grid-snapped drags.
+- Enhancement: show just one layer or reveal all layers from the Layers menu. Undo restores the previous visibility in one step.
 - Enhancement: right-click a shape to select others with the same fill, stroke or type in that layer or group.
 - Fix: finish pending toolbar edits before a canvas click changes the selection.
 - Fix: move and edit shapes with a gradient whose ID contains a colon or starts with a digit.
@@ -127,7 +132,9 @@
 - Fix: keep linear gradients in place when reorienting a path, and undo and redo the whole change.
 - Feature: fit the page width in the zoom menu and start at the top of tall drawings.
 - Feature: move selected objects in SVG document units independently of zoom and grid snapping.
+- Enhancement: find layers by name in the Layers panel. Use the arrow keys to browse matches, Enter to select and Escape to clear.
 - Feature: move objects forward or backward one row in the Layers panel.
+- Feature: press `Shift+A` to invert the selection in the current layer or group.
 - Feature: set the width and height of groups, paths, polygons and polylines in the top panel, with a button to keep proportions (#836).
 - Fix: drag-select the shapes inside the selection box when editing a transformed group.
 - Fix: make resize grips follow the pointer for untransformed shapes inside axis-aligned, positively scaled groups.

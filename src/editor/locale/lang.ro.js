@@ -219,6 +219,7 @@ export default {
   },
   config: {
     image_props: 'Proprietăţile Imaginii',
+    doc_description: 'Descriere',
     doc_title: 'Titlul',
     doc_dims: 'Dimensiunile Şevaletului',
     included_images: 'Imaginile Incluse',

@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.js'
-import { openMainMenu, visitAndApproveStorage } from './helpers.js'
+import { openMainMenu, setSvgSource, visitAndApproveStorage } from './helpers.js'
 
 const open = async page => {
   await openMainMenu(page)
@@ -35,12 +35,14 @@ test('the document properties keep how pictures are saved', async ({ page }) => 
 test('the document properties forget changes that were cancelled', async ({ page }) => {
   await open(page)
   await page.locator('#canvas_title').fill('Other')
+  await page.locator('#canvas_description').fill('Discard this')
   await page.locator('#canvas_width').fill('999')
   await page.locator('#image_ref').check()
   await close(page, '#tool_docprops_cancel')
 
   await open(page)
   await expect(page.locator('#canvas_title')).toHaveValue('')
+  await expect(page.locator('#canvas_description')).toHaveValue('')
   await expect(page.locator('#canvas_width')).toHaveValue('640')
   await expect(page.locator('#image_embed')).toBeChecked()
 
@@ -66,4 +68,33 @@ test('the document properties mark the size that is not valid', async ({ page })
   await expect(page.locator('label.error')).toHaveCount(0)
   await expect(page.locator('#canvas_title')).toHaveValue('')
   await expect(page.locator('#canvas_height')).toHaveValue('480')
+})
+
+test('the description survives saving and reopening without changing shape descriptions', async ({ page }) => {
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
+    <title>Park</title><desc id="summary">Trail map</desc>
+    <rect id="entry" width="40" height="10"><desc>Entrance</desc></rect>
+  </svg>`)
+  const field = page.locator('#canvas_description')
+  const summary = page.locator('#svgcontent > desc')
+  const text = 'North & south trails\n<bridge> near the lake'
+  await open(page)
+  await expect(field).toHaveValue('Trail map')
+  await field.fill(text)
+  await close(page, '#tool_docprops_save')
+  await expect(summary).toHaveText(text)
+  await page.locator('#tool_undo').click()
+  await expect(summary).toHaveText('Trail map')
+  await page.locator('#tool_redo').click()
+  const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, saved)
+  await expect(summary).toHaveAttribute('id', 'summary')
+  await expect(page.locator('#entry desc')).toHaveText('Entrance')
+  await open(page)
+  await expect(field).toHaveValue(text)
+  await field.fill('')
+  await close(page, '#tool_docprops_save')
+  await expect(summary).toHaveCount(0)
+  await expect(page.locator('#entry desc')).toHaveText('Entrance')
 })

@@ -215,11 +215,14 @@ export default {
     dupe: 'Duplicate Layer',
     merge_down: 'Merge Down',
     merge_all: 'Merge All',
+    show_only: 'केवल यह परत दिखाएँ',
+    show_all: 'सभी परतें दिखाएँ',
     move_elems_to: 'अंश को ले जाएँ:',
     move_selected: 'चयनित अंश को दूसरी परत पर  ले जाएँ'
   },
   config: {
     image_props: 'छवि के गुण',
+    doc_description: 'विवरण',
     doc_title: 'शीर्षक',
     doc_dims: 'कैनवास आयाम',
     included_images: 'शामिल छवियाँ',
