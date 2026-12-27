@@ -32,6 +32,74 @@ for (const action of ['SVG Source', 'Import']) {
   })
 }
 
+test('opening a drawing keeps copies of a nested SVG and its child visible', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="40">
+    <svg id="badge" width="40" height="40">
+      <rect id="tile" width="40" height="40" fill="blue"/>
+    </svg>
+    <use href="#badge" x="40" width="40" height="40"/>
+    <use href="#tile" x="80"/>
+  </svg>`)
+
+  const copies = page.locator('#svgcontent use')
+  const widths = () => copies.evaluateAll(uses => uses.map(use => use.getBBox().width))
+  expect(await widths()).toEqual([40, 40])
+
+  const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+  await setSvgSource(page, saved)
+  expect(await widths()).toEqual([40, 40])
+})
+
+test('opening a drawing reserves the editor root ID and keeps the first duplicate', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="40">
+    <svg id="badge" width="40" height="40">
+      <rect id="svgcontent" width="16" height="15"/>
+      <rect id="__proto__" width="12" height="10"/>
+      <rect id="__proto__" width="8" height="5"/>
+    </svg>
+    <use href="#svgcontent" x="40"/>
+    <use href="#__proto__" x="80"/>
+  </svg>`)
+
+  const check = async () => {
+    await expect(page.locator('[id="svgcontent"]')).toHaveCount(1)
+    await expect(page.locator('[id="__proto__"]')).toHaveCount(1)
+    await expect(page.locator('#badge')).toHaveCount(1)
+    expect(await page.locator('#svgcontent use').evaluateAll(uses => uses.map(use => use.getBBox().width))).toEqual([16, 12])
+  }
+  await check()
+  const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+  await setSvgSource(page, saved)
+  await check()
+})
+
+test('opening resolves an escaped UTF-8 use without changing literal or malformed IDs', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  const result = await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    canvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="120" height="40">
+      <svg width="40" height="40">
+        <rect id="café" width="16" height="15"/>
+        <circle id="π" r="3"/>
+        <path id="%CF%80" d="M0 0H20"/>
+        <ellipse id="bad%C3" rx="2" ry="4"/>
+      </svg>
+      <use href="#caf%C3%A9" x="40"/>
+      <use href="#%CF%80"/>
+      <use href="#bad%C3"/>
+    </svg>`)
+    const read = () => Array.from(canvas.getSvgContent().querySelectorAll('use'), use =>
+      [canvas.getHref(use), canvas.getDataStorage().get(use, 'ref')?.localName])
+    const opened = read()
+    canvas.setSvgString(canvas.getSvgString())
+    return [opened, read()]
+  })
+  const expected = [['#café', 'rect'], ['#%CF%80', 'path'], ['#bad%C3', 'ellipse']]
+  expect(result).toEqual([expected, expected])
+})
+
 test('imports different SVG sources and reuses an identical source', async ({ page }) => {
   await visitAndApproveStorage(page)
   const imports = await page.evaluate(() => {
