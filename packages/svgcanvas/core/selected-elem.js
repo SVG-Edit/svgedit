@@ -1169,6 +1169,18 @@ const getClip = (elem, name) => {
   return value && value !== 'none' ? value : null
 }
 
+// Keep a property outside a child's own coordinate system.
+const wrapChild = (svgCanvas, elem, batchCmd) => {
+  const wrapper = svgCanvas.getDOMDocument().createElementNS(NS.SVG, 'g')
+  wrapper.id = svgCanvas.getNextId()
+  const { nextSibling, parentNode } = elem
+  elem.before(wrapper)
+  batchCmd.addSubCommand(new InsertElementCommand(wrapper))
+  wrapper.append(elem)
+  batchCmd.addSubCommand(new MoveElementCommand(elem, nextSibling, parentNode))
+  return wrapper
+}
+
 /**
  * Gives the children of a group that is about to be removed its clip path or
  * mask. One in units of the group is left out, as it has another size on a child.
@@ -1196,13 +1208,7 @@ const pushClip = (g, name, batchCmd) => {
     // The clip of the group is in the coordinates of the group. A child with its own
     // coordinates or clip gets a group around it, so that it keeps both.
     if (elem.hasAttribute('transform') || hasOwnClip || isOverridden || elem.localName === 'svg') {
-      target = svgCanvas.getDOMDocument().createElementNS(NS.SVG, 'g')
-      target.id = svgCanvas.getNextId()
-      const { nextSibling } = elem
-      elem.before(target)
-      batchCmd.addSubCommand(new InsertElementCommand(target))
-      target.append(elem)
-      batchCmd.addSubCommand(new MoveElementCommand(elem, nextSibling, g))
+      target = wrapChild(svgCanvas, elem, batchCmd)
     }
     const oldValue = target.getAttribute(name)
     target.setAttribute(name, `url(#${ref.id})`)
@@ -1315,6 +1321,7 @@ const pushGroupProperty = (g, undoable) => {
     pushClip(g, 'clip-path', batchCmd)
   }
 
+  let linkedIds
   for (let i = 0; i < len; i++) {
     const elem = children[i]
 
@@ -1326,8 +1333,29 @@ const pushGroupProperty = (g, undoable) => {
     // into geometry. Its x/y offsets remain relative to the parent transform.
     if (elem.localName === 'svg' && xform) {
       const transform = elem.getAttribute('transform')
+      if (elem.id) {
+        linkedIds ??= new Set([...svgCanvas.getSvgContent().getElementsByTagNameNS(NS.SVG, 'use')]
+          .map(use => getLocalHrefId(getHref(use))))
+        if (linkedIds.has(elem.id)) {
+          const { transformOrigin, transformBox } = getComputedStyle(elem)
+          // A rotation or skew and its inverse restore the pixels, but expand
+          // the axis-aligned selection box twice. Also keep the group transform
+          // separate if there is no inverse or the SVG has a pivot of its own.
+          if (matrix.b || matrix.c || !determinant(matrix) || transform ||
+            transformOrigin !== '0px 0px' || transformBox !== 'view-box') {
+            if (!undoable && g.childElementCount === 1) return
+            wrapChild(svgCanvas, elem, batchCmd).setAttribute('transform', xform)
+            continue
+          }
+          // Inside a use the viewport can otherwise scale about its center.
+          const origin = elem.getAttribute('transform-origin')
+          elem.setAttribute('transform-origin', '0 0')
+          if (undoable) batchCmd.addSubCommand(new ChangeElementCommand(elem, { 'transform-origin': origin }))
+        }
+      }
       elem.setAttribute('transform', transform ? xform + ' ' + transform : xform)
       if (undoable) batchCmd.addSubCommand(new ChangeElementCommand(elem, { transform }))
+      moved.push(elem)
       continue
     }
 
