@@ -185,7 +185,7 @@ const containers = ['a', 'g', 'svg', 'switch', 'symbol', 'use']
 const textElements = ['text', 'textPath', 'tspan']
 const shapes = ['circle', 'ellipse', 'line', 'path', 'polygon', 'polyline', 'rect']
 const graphics = [...shapes, 'foreignObject', 'image']
-addAttributes(['button', 'input', 'select', 'textarea'], ['aria-labelledby', 'aria-describedby'])
+addAttributes(['button', 'input', 'select', 'textarea'], ['aria-label', 'aria-labelledby', 'aria-describedby'])
 addAttributes([...containers, ...textElements, ...graphics], RENDERING_ATTRIBUTES)
 addAttributes(['a', 'g', 'svg', 'switch', 'use', ...textElements, ...graphics], ['transform-origin'])
 addAttributes([...containers, ...textElements], [...FONT_ATTRIBUTES, ...TEXT_LAYOUT_ATTRIBUTES, 'text-anchor'])
