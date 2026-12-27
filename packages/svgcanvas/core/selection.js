@@ -117,6 +117,10 @@ export const copySelectionStyle = (canvas, selected) => {
   return paintChanged
 }
 
+// A link around a single shape selects the shape, not the wrapper.
+export const getSelectionTarget = elem =>
+  elem.tagName === 'a' && elem.childNodes.length === 1 ? elem.firstChild : elem
+
 /**
  * Adds a list of elements to the selection. The 'selected' handler is then called.
  * @name module:selection.SvgCanvas#addToSelection
@@ -128,21 +132,19 @@ const addToSelectionMethod = (canvas, elemsToAdd, showGrips) => {
   if (!elemsToAdd.length) {
     return
   }
-  const bboxes = new Map()
-  if (elemsToAdd.length > 1) {
-    for (let i = elemsToAdd.length - 1; i >= 0; i--) {
-      let elem = elemsToAdd[i]
-      if (!elem || !elem.getBBox) {
-        continue
-      }
-      if (elem.tagName === 'a' && elem.childNodes.length === 1) {
-        elem = elem.firstChild
-      }
-      if (!selectedElements.includes(elem) && !bboxes.has(elem)) {
-        bboxes.set(elem, getBBox(elem))
-      }
+  // Measure new shapes before drawing any outlines. The map also keeps
+  // duplicate entries (including a link and its child) out of the selection.
+  const selected = new Set(selectedElements)
+  const additions = new Map()
+  for (let i = elemsToAdd.length - 1; i >= 0; i--) {
+    const item = elemsToAdd[i]
+    if (!item?.getBBox) continue
+    const elem = getSelectionTarget(item)
+    if (!selected.has(elem) && !additions.has(elem)) {
+      additions.set(elem, elemsToAdd.length > 1 ? getBBox(elem) : undefined)
     }
   }
+
   // find the first null in our selectedElements array
 
   let firstNull = 0
@@ -153,33 +155,15 @@ const addToSelectionMethod = (canvas, elemsToAdd, showGrips) => {
     ++firstNull
   }
 
-  // now add each element consecutively
-  let i = elemsToAdd.length
-  while (i--) {
-    let elem = elemsToAdd[i]
-    if (!elem || !elem.getBBox) {
-      continue
-    }
-
-    if (elem.tagName === 'a' && elem.childNodes.length === 1) {
-      // Make "a" element's child be the selected element
-      elem = elem.firstChild
-    }
-
-    // if it's not already there, add it
-    if (!selectedElements.includes(elem)) {
-      selectedElements[firstNull] = elem
-
-      // only the first selectedBBoxes element is ever used in the codebase these days
-      // if (j === 0) selectedBBoxes[0] = utilsGetBBox(elem);
-      firstNull++
-      const sel = canvas.selectorManager.requestSelector(elem, bboxes.get(elem))
-
-      if (selectedElements.length > 1) {
-        sel.showGrips(false)
-      }
+  const outlines = additions.size > 1 ? document.createDocumentFragment() : undefined
+  for (const [elem, bbox] of additions) {
+    selectedElements[firstNull++] = elem
+    const sel = canvas.selectorManager.requestSelector(elem, bbox, outlines)
+    if (selectedElements.length > 1) {
+      sel.showGrips(false)
     }
   }
+  if (outlines?.firstChild) canvas.selectorManager.selectorParentGroup.append(outlines)
   if (!selectedElements.length) {
     return
   }

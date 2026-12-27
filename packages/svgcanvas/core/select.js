@@ -7,9 +7,21 @@
  */
 
 import { isWebkit } from '../common/browser.js'
-import { getRotationAngle, getBBox, groupStrokeBounds, getStrokeOffsetAtZoom } from './utilities.js'
+import { NS } from './namespaces.js'
+import { assignAttributes, getRotationAngle, getBBox, groupStrokeBounds, getStrokeOffsetAtZoom } from './utilities.js'
 import { transformListToTransform, transformBox, transformPoint, matrixMultiply, getTransformList } from './math.js'
 import { warn } from '../common/logger.js'
+
+// Selection UI belongs outside the drawing. The shape factory inserts into
+// the current layer and can reuse or remove artwork with the requested ID.
+const createOverlay = (canvas, name, attrs) => {
+  const root = canvas.getSvgRoot()
+  const doc = root.ownerDocument
+  const element = doc.createElementNS(NS.SVG, name)
+  assignAttributes(element, attrs)
+  if (root.getElementById(attrs.id)) element.removeAttribute('id')
+  return element
+}
 
 let defaultCanvas
 // change radius if touch screen
@@ -63,23 +75,14 @@ export class Selector {
     this.locked = true
 
     // this holds a reference to the <g> element that holds all visual elements of the selector
-    this.selectorGroup = svgCanvas.createSVGElement({
-      element: 'g',
-      attr: { id: `selectorGroup${this.id}` }
-    })
-
-    // this holds a reference to the path rect
-    this.selectorRect = svgCanvas.createSVGElement({
-      element: 'path',
-      attr: {
-        id: `selectedBox${this.id}`,
-        fill: 'none',
-        stroke: '#22C',
-        'stroke-width': '1',
-        'stroke-dasharray': '5,5',
-        // need to specify this so that the rect is not selectable
-        style: 'pointer-events:none'
-      }
+    this.selectorGroup = createOverlay(svgCanvas, 'g', { id: `selectorGroup${this.id}` })
+    this.selectorRect = createOverlay(svgCanvas, 'path', {
+      id: `selectedBox${this.id}`,
+      fill: 'none',
+      stroke: '#22C',
+      'stroke-width': '1',
+      'stroke-dasharray': '5,5',
+      style: 'pointer-events:none'
     })
     this.selectorGroup.append(this.selectorRect)
 
@@ -121,7 +124,9 @@ export class Selector {
     if (show) {
       this.updateGrips()
     }
-    mgr.selectorGripsGroup.setAttribute('display', bShow)
+    if (mgr.selectorGripsGroup.getAttribute('display') !== bShow) {
+      mgr.selectorGripsGroup.setAttribute('display', bShow)
+    }
     const elem = this.selectedElement
     this.hasGrips = show
     if (elem && show) {
@@ -462,9 +467,10 @@ export class SelectorManager {
   *
   * @param {Element} elem - DOM element to get the selector for
   * @param {module:utilities.BBoxObject} [bbox] - Optional bbox to use for reset (prevents duplicate getBBox call).
+  * @param {Element|DocumentFragment} [parent] - Where to append a newly created outline.
   * @returns {Selector} The selector based on the given element
   */
-  requestSelector (elem, bbox) {
+  requestSelector (elem, bbox, parent = this.selectorParentGroup) {
     if (!elem) { return null }
 
     const N = this.selectors.length
@@ -485,7 +491,7 @@ export class SelectorManager {
     // if we reached here, no available selectors were found, we create one
     this.selectors[N] = new Selector(N, elem, bbox, this)
     this.firstFreeSelector = N + 1
-    this.selectorParentGroup.append(this.selectors[N].selectorGroup)
+    parent.append(this.selectors[N].selectorGroup)
     this.selectorMap[elem.id] = this.selectors[N]
     return this.selectors[N]
   }
@@ -522,19 +528,15 @@ export class SelectorManager {
   */
   getRubberBandBox () {
     if (!this.rubberBandBox) {
-      this.rubberBandBox =
-        this.canvas.createSVGElement({
-          element: 'rect',
-          attr: {
-            id: 'selectorRubberBand',
-            fill: '#22C',
-            'fill-opacity': 0.15,
-            stroke: '#22C',
-            'stroke-width': 0.5,
-            display: 'none',
-            style: 'pointer-events:none'
-          }
-        })
+      this.rubberBandBox = createOverlay(this.canvas, 'rect', {
+        id: 'selectorRubberBand',
+        fill: '#22C',
+        'fill-opacity': 0.15,
+        stroke: '#22C',
+        'stroke-width': 0.5,
+        display: 'none',
+        style: 'pointer-events:none'
+      })
       this.selectorParentGroup.append(this.rubberBandBox)
     }
     return this.rubberBandBox

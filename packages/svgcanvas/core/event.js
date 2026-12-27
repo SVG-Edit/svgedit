@@ -14,7 +14,7 @@ import {
 import {
   transformPoint, hasMatrixTransform, getMatrix, snapToAngle, getTransformList, NEAR_ZERO
 } from './math.js'
-import { copySelectionStyle } from './selection.js'
+import { copySelectionStyle, getSelectionTarget } from './selection.js'
 import { withStartTransform } from './recalculate.js'
 import * as draw from './draw.js'
 import * as pathModule from './path.js'
@@ -284,7 +284,6 @@ const mouseMoveEvent = (evt) => {
   let dx
   let dy
   let selectionDelta
-  let len
   let angle
   let box
 
@@ -361,30 +360,18 @@ const mouseMoveEvent = (evt) => {
         height: Math.abs(realY - svgCanvas.getRStartY())
       }, 100)
 
-      // for each selected:
-      // - if newList contains selected, do nothing
-      // - if newList doesn't contain selected, remove it from selected
-      // - for any newList that was not in selectedElements, add it to selected
-      const elemsToRemove = selectedElements.slice(); const elemsToAdd = []
-      const newList = svgCanvas.getIntersectionList()
-
-      // For every element in the intersection, add if not present in selectedElements.
-      len = newList.length
-      for (i = 0; i < len; ++i) {
-        const intElem = newList[i]
-        // Found an element that was not selected before, so we should add it.
-        if (!selectedElements.includes(intElem)) {
-          elemsToAdd.push(intElem)
-        }
-        // Found an element that was already selected, so we shouldn't remove it.
-        const foundInd = elemsToRemove.indexOf(intElem)
-        if (foundInd !== -1) {
-          elemsToRemove.splice(foundInd, 1)
+      // Only update shapes that enter or leave the box. Hit testing sees
+      // links, while the selection can hold their child shapes.
+      const remaining = new Set(selectedElements)
+      const elemsToAdd = []
+      for (const elem of svgCanvas.getIntersectionList()) {
+        if (!remaining.delete(getSelectionTarget(elem))) {
+          elemsToAdd.push(elem)
         }
       }
 
-      if (elemsToRemove.length > 0) {
-        svgCanvas.removeFromSelection(elemsToRemove)
+      if (remaining.size) {
+        svgCanvas.removeFromSelection([...remaining])
       }
 
       if (elemsToAdd.length > 0) {
@@ -1247,11 +1234,7 @@ const mouseDownEvent = (evt) => {
 
   let x = mouseX / zoom
   let y = mouseY / zoom
-  let mouseTarget = svgCanvas.getMouseTarget(evt)
-
-  if (mouseTarget.tagName === 'a' && mouseTarget.childNodes.length === 1) {
-    mouseTarget = mouseTarget.firstChild
-  }
+  let mouseTarget = getSelectionTarget(svgCanvas.getMouseTarget(evt))
 
   // realX/y ignores grid-snap value
   const realX = x
@@ -1352,7 +1335,8 @@ const mouseDownEvent = (evt) => {
 
       // Getting the BBox from the selection box, since we know we
       // want to orient around it
-      svgCanvas.setInitBbox(getBBox($id('selectedBox0')))
+      const outline = svgCanvas.selectorManager.requestSelector(mouseTarget).selectorRect
+      svgCanvas.setInitBbox(getBBox(outline))
       const bb = {}
       for (const [key, val] of Object.entries(svgCanvas.getInitBbox())) {
         bb[key] = val / zoom
