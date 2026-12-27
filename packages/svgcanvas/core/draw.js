@@ -404,11 +404,13 @@ export class Drawing {
    * @returns {void}
    */
   mergeLayer (hrService) {
-    const currentGroup = this.current_layer.getGroup()
-    const prevGroup = currentGroup.previousElementSibling
-    if (!prevGroup) {
+    // The element before a layer can also be the title or the definitions
+    const index = this.indexCurrentLayer()
+    if (index < 1) {
       return
     }
+    const currentGroup = this.current_layer.getGroup()
+    const prevGroup = this.all_layers[index - 1].getGroup()
 
     hrService.startBatchCommand('Merge Layer')
 
@@ -430,13 +432,10 @@ export class Drawing {
     // Remove current layer's group
     this.current_layer.removeGroup()
     // Remove the current layer and set the previous layer as the new current layer
-    const index = this.indexCurrentLayer()
-    if (index > 0) {
-      const name = this.current_layer.getName()
-      this.current_layer = this.all_layers[index - 1]
-      this.all_layers.splice(index, 1)
-      delete this.layer_map[name]
-    }
+    const name = this.current_layer.getName()
+    this.current_layer = this.all_layers[index - 1]
+    this.all_layers.splice(index, 1)
+    delete this.layer_map[name]
 
     hrService.endBatchCommand()
   }

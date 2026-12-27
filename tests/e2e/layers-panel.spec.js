@@ -371,3 +371,52 @@ test('editing inside a link moves only the selected child', async ({ page }) => 
   await expect(page.locator('#link + #outside')).toHaveCount(1)
   await expect(list).toHaveValue('shape')
 })
+
+const mergeDown = async (page, name) => {
+  await page.locator('#layerlist td.layername').getByText(name, { exact: true }).click()
+  await page.locator('#layer_moreopts').click()
+  await page.locator('#se-cmenu-layers-more #se-merge-down').click()
+}
+
+for (const [first, markup] of [
+  ['definitions', '<defs><linearGradient id="fade"><stop stop-color="red"/></linearGradient></defs>'],
+  ['a title', '<title>My drawing</title>']
+]) {
+  test(`merging down the bottom layer keeps it when the drawing starts with ${first}`, async ({ page }) => {
+    const errors = []
+    page.on('pageerror', error => errors.push(error.message))
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">${markup}
+      <g class="layer"><title>Bottom</title><rect id="low" x="50" y="50" width="100" height="80"/></g>
+      <g class="layer"><title>Top</title><rect id="high" x="200" y="50" width="100" height="80"/></g>
+    </svg>`)
+    await page.locator('div#sidepanel_handle').first().click()
+    const undoSize = () => page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.getUndoStackSize())
+    const before = await undoSize()
+
+    await mergeDown(page, 'Bottom')
+    await expect(page.locator('#layerlist td.layername')).toHaveText(['Top', 'Bottom'])
+    await expect(page.locator('#svgcontent > g > #low')).toBeVisible()
+    expect(await undoSize()).toBe(before)
+
+    await mergeDown(page, 'Top')
+    await expect(page.locator('#layerlist td.layername')).toHaveText(['Bottom'])
+    await expect(page.locator('#svgcontent > g > rect')).toHaveCount(2)
+    await page.locator('#tool_undo').click()
+    await expect(page.locator('#layerlist td.layername')).toHaveText(['Top', 'Bottom'])
+    expect(errors).toEqual([])
+  })
+}
+
+for (const merge of ['mergeLayer', 'mergeAllLayers']) {
+  test(`${merge}() skips definitions between two layers`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
+      <g class="layer"><title>Bottom</title><rect id="low" x="50" y="50" width="100" height="80"/></g>
+      <defs><linearGradient id="fade"><stop stop-color="red"/></linearGradient></defs>
+      <g class="layer"><title>Top</title><rect id="high" x="200" y="50" width="100" height="80" fill="url(#fade)"/></g>
+    </svg>`)
+    await page.evaluate((merge) => window.svgEditor.svgCanvas[merge](), merge)
+    await expect(page.locator('#low + #high')).toBeVisible()
+  })
+}
