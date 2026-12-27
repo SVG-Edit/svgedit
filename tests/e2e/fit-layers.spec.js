@@ -137,3 +137,39 @@ test('resizing includes the clip with the layer when the artwork moves', async (
   })
   expect(state).toEqual([true, 40, 40, true, true])
 })
+
+for (const separate of [false, true]) {
+  test(`fitting moves a shared source and instance once on ${separate ? 'different layers' : 'one layer'}`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="500" height="200">
+      <g class="layer"><title>A</title><rect id="tile" x="100" y="20" width="40" height="40"/>
+      ${separate ? '</g><g class="layer"><title>B</title>' : ''}
+      <use id="instance" href="#tile" x="140"/></g>
+    </svg>`)
+    const read = () => page.evaluate(async () => {
+      const canvas = window.svgEditor.svgCanvas
+      const image = new Image()
+      image.src = 'data:image/svg+xml,' + encodeURIComponent(canvas.getSvgString())
+      await image.decode()
+      const bitmap = document.createElement('canvas')
+      bitmap.width = image.width
+      bitmap.height = image.height
+      const ctx = bitmap.getContext('2d')
+      ctx.drawImage(image, 0, 0)
+      const pixels = ctx.getImageData(0, 0, image.width, image.height).data
+      const starts = []
+      for (let x = 0; x < image.width; x++) {
+        if (pixels[4 * x + 3] && (!x || !pixels[4 * x - 1])) starts.push(x)
+      }
+      return [image.width, image.height, starts]
+    })
+    const before = await read()
+    await page.evaluate(() => window.svgEditor.svgCanvas.setResolution('fit'))
+    expect(await read()).toEqual([180, 40, [0, 140]])
+    await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.undo())
+    expect(await read()).toEqual(before)
+    await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.redo())
+    await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+    expect(await read()).toEqual([180, 40, [0, 140]])
+  })
+}

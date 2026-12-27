@@ -8,7 +8,7 @@ import Paint from './paint.js'
 import { NS } from './namespaces.js'
 import {
   getVisibleElements, getStrokedBBoxDefaultVisible, findDefs,
-  walkTree, getHref, setHref
+  walkTree, getHref, getLocalHrefId, setHref
 } from './utilities.js'
 import {
   convertToNum
@@ -239,8 +239,28 @@ const createSetResolution = canvas => (x, y) => {
     const dy = origin.y - bbox.y
     if (dx || dy) {
       canvas.selectOnly(elements)
-      // moveSelectedElements takes scalar distances in screen pixels.
-      const cmd = canvas.moveSelectedElements(dx * zoom, dy * zoom, false)
+      // A use follows its source when both are moved. Subtract the part
+      // supplied by that source, in the instance's coordinate system.
+      // Array distances are in drawing units, scalar distances in pixels.
+      const selected = canvas.getSelectedElements()
+      const moving = new Set(selected.filter(Boolean))
+      const xs = selected.map(() => dx)
+      const ys = selected.map(() => dy)
+      const root = canvas.getSvgContent()
+      let shared = false
+      selected.forEach((el, i) => {
+        if (el?.localName !== 'use') return
+        const id = getLocalHrefId(getHref(el))
+        if (!id || !moving.has(root.getElementById(id))) return
+        shared = true
+        const transform = getComputedStyle(el).transform
+        const matrix = transform && transform !== 'none' ? new DOMMatrix(transform) : new DOMMatrix()
+        xs[i] -= matrix.a * dx + matrix.c * dy
+        ys[i] -= matrix.b * dx + matrix.d * dy
+      })
+      const cmd = shared
+        ? canvas.moveSelectedElements(xs, ys, false)
+        : canvas.moveSelectedElements(dx * zoom, dy * zoom, false)
       if (cmd) batchCmd.addSubCommand(cmd)
     }
     canvas.clearSelection()
