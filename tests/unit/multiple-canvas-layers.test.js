@@ -116,6 +116,32 @@ describe('layers and groups on one of several canvases', () => {
     expect(stranger.hasAttribute('opacity')).toBe(false)
   })
 
+  it('leaves a group only when switching out of its layer on that canvas', () => {
+    const paper = a.getCurrentDrawing().getCurrentLayer()
+    paper.setAttribute('opacity', '0.6')
+    a.createLayer('Middle')
+    const middle = a.getCurrentDrawing().getCurrentLayer()
+    a.createLayer('Ink')
+    const group = a.addSVGElementsFromJson({ element: 'g', attr: { id: 'group-a' } })
+    const other = b.addSVGElementsFromJson({ element: 'g', attr: { id: 'group-b' } })
+    a.setContext(group)
+    b.setContext(other)
+    const history = a.undoMgr.getUndoStackSize()
+
+    expect(a.setCurrentLayer('Missing')).toBe(false)
+    expect(a.getCurrentGroup()).toBe(group)
+    expect(a.setCurrentLayer('Ink')).toBe(true)
+    expect(a.getCurrentGroup()).toBe(group)
+
+    expect(a.setCurrentLayer('Layer 1')).toBe(true)
+    expect(a.getCurrentGroup()).toBeNull()
+    expect(paper.getAttribute('opacity')).toBe('0.6')
+    expect(paper.style.pointerEvents).toBe('all')
+    expect(middle.style.pointerEvents).toBe('none')
+    expect(a.undoMgr.getUndoStackSize()).toBe(history)
+    expect(b.getCurrentGroup()).toBe(other)
+  })
+
   it('ignores a foreign group passed to setContext', () => {
     const group = a.addSVGElementsFromJson({ element: 'g', attr: { id: 'grp' } })
     const sibling = a.addSVGElementsFromJson({ element: 'rect', attr: { id: 'sib', width: 5, height: 5 } })
