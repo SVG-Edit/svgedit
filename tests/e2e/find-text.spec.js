@@ -107,3 +107,22 @@ test('rejects oversized previews and recovers when the search narrows', async ({
   await expect(dialog.locator('#results label')).toHaveCount(1)
   await expect(dialog.getByRole('button', { name: 'Replace checked' })).toBeEnabled()
 })
+
+test('clearing a whole line keeps later labels in place through undo and reopening', async ({ page }) => {
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">
+    <text id="routes" x="20" y="30" font-size="20"><tspan x="20">North</tspan><tspan x="20" dy="1.2em">Bus</tspan><tspan x="20" dy="1.2em">South</tspan></text>
+  </svg>`)
+  const south = page.locator('#routes tspan').last()
+  const y = () => south.evaluate(el => el.getStartPositionOfChar(0).y)
+  const before = await y()
+  const dialog = await open(page)
+  await dialog.getByLabel('Find', { exact: true }).fill('Bus')
+  await dialog.getByRole('button', { name: 'Replace checked' }).click()
+  expect(await y()).toBeCloseTo(before)
+  await page.locator('#tool_undo').click()
+  await expect(page.locator('#routes tspan').nth(1)).toHaveText('Bus')
+  await page.locator('#tool_redo').click()
+  await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+  await expect(page.locator('#routes tspan').nth(1)).toHaveText('')
+  expect(await y()).toBeCloseTo(before)
+})

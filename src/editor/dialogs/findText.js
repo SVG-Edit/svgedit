@@ -1,3 +1,4 @@
+import { getTextLines, setTextValue } from '@svgedit/svgcanvas/core/text-lines.js'
 import template from './findText.html'
 
 // Inline formatting can split a word across multiple text nodes. Start a
@@ -157,9 +158,23 @@ export const showFindText = async editor => {
     const elements = [...new Set(edits.map(edit => edit.element))]
     canvas.clearSelection()
     canvas.undoMgr.beginUndoableChange('#text', elements)
+    // Empty tspans do not advance the baseline. Update each multiline
+    // label once so the editor can carry that spacing to the next line.
+    const replacements = new Map()
     for (const { nodes, values } of edits) {
-      nodes.forEach((node, i) => { node.data = values[i] })
+      nodes.forEach((node, i) => replacements.set(node, values[i]))
     }
+    for (const element of elements) {
+      const lines = getTextLines(element)
+      if (!lines) continue
+      const values = lines.map(line => Array.from(line.childNodes, node => {
+        const value = replacements.get(node) ?? node.textContent
+        replacements.delete(node)
+        return value
+      }).join(''))
+      setTextValue(element, values.join('\n'))
+    }
+    for (const [node, value] of replacements) node.data = value
     const batch = canvas.undoMgr.finishUndoableChange()
     batch.notifySubcommands = false
     canvas.addCommandToHistory(batch)
