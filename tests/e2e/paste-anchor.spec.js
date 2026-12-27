@@ -125,3 +125,30 @@ test('pasted links follow copied destinations with encoded IDs after reopening',
   expect(targets).toHaveLength(2)
   expect(links).toEqual([...targets, '#%6Fther', '#%FF'])
 })
+
+test('copying one child of a grouped link keeps its paint and skips unselected siblings', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">
+    <g class="layer"><title>Art</title>
+      <g id="outer" fill="red" style="stroke: navy">
+        <a href="map.svg"><g transform="translate(20 0)">
+          <rect id="piece" width="40" height="40"/>
+          <circle cx="90" cy="90" r="10"/>
+        </g><path d="M50 50h20"/></a>
+      </g>
+    </g>
+  </svg>`)
+  const saved = await page.evaluate(async () => {
+    const canvas = window.svgEditor.svgCanvas
+    canvas.selectOnly([document.getElementById('piece')])
+    canvas.copySelectedElements()
+    await canvas.pasteElements('in_place')
+    document.getElementById('outer').remove()
+    return canvas.getSvgString()
+  })
+  await setSvgSource(page, saved)
+  const rect = page.locator('#svgcontent a[href="map.svg"] > g > rect')
+  await expect(rect).toHaveCSS('fill', 'rgb(255, 0, 0)')
+  await expect(rect).toHaveCSS('stroke', 'rgb(0, 0, 128)')
+  await expect(page.locator('#svgcontent circle, #svgcontent path')).toHaveCount(0)
+})
