@@ -28,7 +28,6 @@ import * as hstry from './history.js'
 import { getClosest } from '../common/util.js'
 
 const { BatchCommand, ChangeElementCommand } = hstry
-let svgCanvas = null
 const TRANSFORM_GEOMETRY_ATTRS = [
   'transform',
   'x', 'y', 'width', 'height',
@@ -57,7 +56,6 @@ const hasTransformGeometryChange = (elem, oldValues) => {
  * @returns {void}
  */
 export const init = (canvas) => {
-  svgCanvas = canvas
   canvas.getMouseTarget = getMouseTargetMethod.bind(null, canvas)
   canvas.clearSelection = clearSelectionMethod.bind(null, canvas)
   canvas.addToSelection = addToSelectionMethod.bind(null, canvas)
@@ -65,8 +63,8 @@ export const init = (canvas) => {
   canvas.runExtensions = createRunExtensions(canvas)
   canvas.groupSvgElem = createGroupSvgElem(canvas)
   canvas.prepareSvg = createPrepareSvg(canvas)
-  svgCanvas.recalculateAllSelectedDimensions = recalculateAllSelectedDimensions
-  svgCanvas.setRotationAngle = setRotationAngle
+  canvas.recalculateAllSelectedDimensions = createRecalculateAllSelectedDimensions(canvas)
+  canvas.setRotationAngle = createSetRotationAngle(canvas)
 }
 
 /**
@@ -77,6 +75,7 @@ export const init = (canvas) => {
  * @fires module:selection.SvgCanvas#event:selected
  */
 const clearSelectionMethod = (canvas, noCall) => {
+  canvas.scaledRectResize?.cancel()
   const selectedElements = canvas.getSelectedElements()
   selectedElements.forEach((elem) => {
     if (!elem) {
@@ -477,7 +476,7 @@ const createPrepareSvg = canvas => (newDoc) => {
  * @fires module:svgcanvas.SvgCanvas#event:changed
  * @returns {void}
  */
-const setRotationAngle = (val, preventUndo) => {
+const createSetRotationAngle = svgCanvas => (val, preventUndo) => {
   const selectedElements = svgCanvas.getSelectedElements()
   // ensure val is the proper type
   val = normalizeRotationAngle(val)
@@ -549,7 +548,7 @@ const setRotationAngle = (val, preventUndo) => {
     selectedElements[0]
   )
   selector.resize()
-  svgCanvas.getSelector().updateGripCursors(val)
+  svgCanvas.getSelector().updateGripCursors(val, svgCanvas.selectorManager)
 }
 
 /**
@@ -559,7 +558,7 @@ const setRotationAngle = (val, preventUndo) => {
  * @fires module:svgcanvas.SvgCanvas#event:changed
  * @returns {void}
  */
-const recalculateAllSelectedDimensions = () => {
+const createRecalculateAllSelectedDimensions = svgCanvas => () => {
   const text =
     svgCanvas.getCurrentResizeMode() === 'none' ? 'position' : 'size'
   const batchCmd = new BatchCommand(text)
