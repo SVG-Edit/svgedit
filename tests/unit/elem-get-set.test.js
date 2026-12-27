@@ -265,6 +265,21 @@ describe('elem-get-set', () => {
       expect(state()).toEqual(['original.png', '60', '40'])
     })
 
+    it('does not add a resize to Redo when the image loads after deletion', () => {
+      canvas.setImageURL('slow.png')
+      image.remove()
+      canvas.addCommandToHistory(new history.RemoveElementCommand(image, null, svgContent))
+      load(0, 100, 70)
+
+      canvas.undoMgr.undo()
+      expect(svgContent.contains(image)).toBe(true)
+      expect(state()).toEqual(['slow.png', '60', '40'])
+      canvas.undoMgr.undo()
+      expect(state()).toEqual(['original.png', '60', '40'])
+      canvas.undoMgr.redo()
+      expect(state()).toEqual(['slow.png', '60', '40'])
+    })
+
     it('fills missing dimensions before a later edit in the undo history', () => {
       image.removeAttribute('height')
       canvas.setImageURL('original.png')
