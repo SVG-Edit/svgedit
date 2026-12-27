@@ -40,8 +40,10 @@ const openOriginal = async page => {
         }
       })
     })
-    window.showOpenFilePicker = async () => [handle('original.svg')]
-    window.showSaveFilePicker = async () => handle('new.svg')
+    window.originalFile = handle('original.svg')
+    window.showOpenFilePicker = async () => [window.originalFile]
+    window.newFile = handle('new.svg')
+    window.showSaveFilePicker = async () => window.newFile
   })
   await visitAndApproveStorage(page)
   await openMainMenu(page)
@@ -57,24 +59,53 @@ const openOriginal = async page => {
   return { title, savedFiles, shortcut }
 }
 
-test('a failed Save As warns the user and keeps the original save target', async ({ page }) => {
+for (const errorName of ['QuotaExceededError', 'AbortError']) {
+  test(`Save As warns on ${errorName} during close and keeps the original save target`, async ({ page }) => {
+    const { title, savedFiles, shortcut } = await openOriginal(page)
+    await page.evaluate(() => {
+      window.pendingSave = new Promise((resolve, reject) => { window.failSave = reject })
+    })
+    await expect(page.locator('#tool_open')).toBeHidden()
+    await openMainMenu(page)
+    await page.locator('#tool_save_as').click()
+    await expect.poll(savedFiles).toEqual(['new.svg'])
+    await page.evaluate(name => {
+      window.failSave(new DOMException('Close failed', name))
+      window.pendingSave = undefined
+    }, errorName)
+    await expect(page.locator('se-elix-alert-dialog')).toContainText('Unable to save SVG')
+    await respond(page, 'Ok')
+    await expect(title).toHaveText('original.svg')
+    await shortcut('s')
+    await expect.poll(savedFiles).toEqual(['new.svg', 'original.svg'])
+  })
+}
+
+test('Save warns when writing to the original file aborts', async ({ page }) => {
+  const { shortcut } = await openOriginal(page)
+  await page.evaluate(() => {
+    window.originalFile.createWritable = async () => new WritableStream({
+      write () { throw new DOMException('Write aborted', 'AbortError') }
+    })
+  })
+  await shortcut('s')
+  await expect(page.locator('se-elix-alert-dialog')).toContainText('Unable to save SVG')
+})
+
+test('cancelling the replacement picker after deleting the original file stays silent', async ({ page }) => {
   const { title, savedFiles, shortcut } = await openOriginal(page)
   await page.evaluate(() => {
-    window.pendingSave = new Promise((resolve, reject) => { window.failSave = reject })
+    window.originalFile.getFile = async () => { throw new DOMException('Deleted', 'NotFoundError') }
+    window.showSaveFilePicker = async () => {
+      window.pickerOpened = true
+      throw new DOMException('Cancelled', 'AbortError')
+    }
   })
-  await expect(page.locator('#tool_open')).toBeHidden()
-  await openMainMenu(page)
-  await page.locator('#tool_save_as').click()
-  await expect.poll(savedFiles).toEqual(['new.svg'])
-  await page.evaluate(() => {
-    window.failSave(new DOMException('Disk full', 'QuotaExceededError'))
-    window.pendingSave = undefined
-  })
-  await expect(page.locator('se-elix-alert-dialog')).toContainText('Unable to save SVG')
-  await respond(page, 'Ok')
-  await expect(title).toHaveText('original.svg')
   await shortcut('s')
-  await expect.poll(savedFiles).toEqual(['new.svg', 'original.svg'])
+  await page.waitForFunction(() => window.pickerOpened)
+  await expect(page.locator('se-elix-alert-dialog')).toHaveCount(0)
+  await expect(title).toHaveText('original.svg')
+  expect(await savedFiles()).toEqual([])
 })
 
 test('cancelling the Save picker does not show a save error', async ({ page }) => {
@@ -124,6 +155,29 @@ test('a Save finishing after New cannot restore the old title or destination', a
   await expect.poll(savedFiles).toEqual(['original.svg', 'new.svg'])
   await expect(title).toHaveText('new.svg')
 })
+
+for (const action of ['New', 'Open']) {
+  test(`a Save failing after ${action} does not interrupt the new document`, async ({ page }) => {
+    const { title, savedFiles, shortcut } = await openOriginal(page)
+    await setSvgSource(page, '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><circle r="5"/></svg>')
+    await page.evaluate(() => {
+      window.pendingSave = new Promise((resolve, reject) => { window.failSave = reject })
+      window.showOpenFilePicker = async () => [window.newFile]
+    })
+    await shortcut('s')
+    await expect.poll(savedFiles).toEqual(['original.svg'])
+    if (action === 'New') {
+      await shortcut('n')
+    } else {
+      await openMainMenu(page)
+      await page.locator('#tool_open').click()
+    }
+    await respond(page, 'Ok')
+    await expect(title).toHaveText(action === 'New' ? 'untitled.svg' : 'new.svg')
+    await page.evaluate(() => window.failSave(new DOMException('Disk full', 'QuotaExceededError')))
+    await expect(page.locator('se-elix-alert-dialog')).toHaveCount(0)
+  })
+}
 
 test('Save without file handles uses the document name until New', async ({ page }) => {
   // Use the input and download fallback even in browsers with native pickers.
