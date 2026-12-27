@@ -21,7 +21,13 @@ const textRuns = element => {
 const findChanges = (nodes, pattern, replacement) => {
   const values = nodes.map(node => node.data)
   const before = values.join('')
-  const matches = [...before.matchAll(pattern)]
+  const matches = []
+  let size = before.length
+  for (const match of before.matchAll(pattern)) {
+    size += replacement.length - match[0].length
+    if (matches.length >= 2000 || size > 65536 || before.length > 65536) return null
+    matches.push(match)
+  }
   if (!matches.length) return
   // Work backwards so offsets stay valid. A replacement inherits the
   // first character's formatting, leaving the other spans in place.
@@ -81,7 +87,14 @@ export const showFindText = async editor => {
   const update = () => {
     submit.disabled = !changes.some(({ nodes, before, after }) => before !== after && !skipped.has(nodes))
   }
-  const preview = () => {
+  let generation = 0
+  const preview = async () => {
+    const request = ++generation
+    submit.disabled = true
+    const rows = document.createDocumentFragment()
+    const pending = []
+    let size = 0
+    let start = performance.now()
     changes = []
     results.replaceChildren()
     output.textContent = ''
@@ -89,9 +102,21 @@ export const showFindText = async editor => {
       const escaped = find.value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
       const pattern = new RegExp(escaped, exact.checked ? 'gu' : 'giu')
       for (const { nodes, name, element } of texts) {
+        if (performance.now() - start > 8) {
+          await new Promise(resolve => setTimeout(resolve, 0))
+          if (request !== generation || !dialog.open) return
+          start = performance.now()
+        }
         const change = findChanges(nodes, pattern, replacement.value)
-        if (!change) continue
-        changes.push({ element, ...change })
+        if (change === undefined) continue
+        // Never offer to apply an incomplete preview.
+        if (change === null || pending.length >= 250 ||
+          size + change.before.length + change.after.length > 500000) {
+          output.textContent = t('findText.limit')
+          return
+        }
+        size += change.before.length + change.after.length
+        pending.push({ element, ...change })
         const row = document.createElement('label')
         const check = document.createElement('input')
         check.type = 'checkbox'
@@ -108,8 +133,10 @@ export const showFindText = async editor => {
         after.textContent = change.after || '∅'
         details.append(layer, change.before, ' → ', after)
         row.append(check, details)
-        results.append(row)
+        rows.append(row)
       }
+      results.append(rows)
+      changes = pending
       output.textContent = t('findText.matches') + ' · ' + changes.length
     }
     update()
@@ -122,8 +149,8 @@ export const showFindText = async editor => {
     event.preventDefault()
     const edits = changes.filter(({ nodes, before, after }) => before !== after && !skipped.has(nodes))
     if (!edits.length) return
-    if (edits.some(({ nodes, before }) => nodes.some(node => !canvas.getSvgContent().contains(node)) ||
-      nodes.map(node => node.data).join('') !== before)) {
+    if (edits.some(({ element, nodes, before }) => !canvas.getSvgContent().contains(element) ||
+      nodes.some(node => !element.contains(node)) || nodes.map(node => node.data).join('') !== before)) {
       dialog.close()
       return
     }

@@ -82,3 +82,28 @@ test('multiple matches across spans keep their suffixes and skip positioned line
   await page.locator('#tool_undo').click()
   await expect(page.locator('#route')).toHaveText('Bus Bus stop')
 })
+
+test('cancels the entire edit if a text node moves to a different label', async ({ page }) => {
+  const size = await undoSize(page)
+  const dialog = await open(page)
+  await dialog.getByLabel('Find', { exact: true }).fill('Bus')
+  await dialog.getByLabel('Replace with').fill('Rail')
+  await expect(dialog.locator('#results label')).toHaveCount(3)
+  await page.evaluate(() => document.getElementById('fare').append(document.getElementById('other').firstChild))
+  await dialog.getByRole('button', { name: 'Replace checked' }).click()
+  await expect(page.locator('#fare')).toHaveText('BUS $1.50 Bus $1.50Bus')
+  await expect(page.locator('#accent')).toHaveText('s stop')
+  expect(await undoSize(page)).toBe(size)
+})
+
+test('rejects oversized previews and recovers when the search narrows', async ({ page }) => {
+  await page.evaluate(() => { document.getElementById('other').textContent = 'x'.repeat(80000) })
+  const dialog = await open(page)
+  const input = dialog.getByLabel('Find', { exact: true })
+  await input.fill('x')
+  await expect(dialog.locator('output')).toContainText('Preview too large')
+  await expect(dialog.getByRole('button', { name: 'Replace checked' })).toBeDisabled()
+  await input.fill('stop')
+  await expect(dialog.locator('#results label')).toHaveCount(1)
+  await expect(dialog.getByRole('button', { name: 'Replace checked' })).toBeEnabled()
+})
