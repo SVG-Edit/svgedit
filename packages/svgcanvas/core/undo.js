@@ -156,13 +156,27 @@ const renameElement = (svgCanvas, elem, newId, recordHistory) => {
     // Escape literal percent signs and ASCII whitespace, while keeping
     // Unicode IDs literal for the browsers that do not decode their escapes.
     const newHref = `#${elem.id.replace(/[% \t\r\n]/g, encodeURIComponent)}`
+    const matchesTarget = (ref, href) => {
+      const id = getLocalHrefId(href)
+      if (id !== null) return id === oldId
+      // A navigation fragment may use UTF-8 escapes. Keep ambiguous
+      // references unchanged if a literal destination also exists.
+      if (ref.localName !== 'a' || !href?.startsWith('#') || !/%[89a-f][0-9a-f]/i.test(href)) return false
+      const fragment = href.slice(1)
+      if (fragment === oldId || content.getElementById(fragment)) return false
+      try {
+        return decodeURIComponent(fragment) === oldId
+      } catch {
+        return false
+      }
+    }
     for (const ref of content.querySelectorAll('a, use, textPath')) {
-      if (ref.namespaceURI !== NS.SVG || getLocalHrefId(getHref(ref)) !== oldId) continue
+      if (ref.namespaceURI !== NS.SVG || !matchesTarget(ref, getHref(ref))) continue
       const previous = { href: ref.getAttribute('href') }
       // Scripts can add xlink:href after import. Keep a matching fallback
       // in sync and let undo restore each spelling independently.
       const legacy = ref.getAttributeNodeNS(NS.XLINK, 'href')
-      if (legacy?.prefix && getLocalHrefId(legacy.value) === oldId) {
+      if (legacy?.prefix && matchesTarget(ref, legacy.value)) {
         previous[legacy.name] = legacy.value
         legacy.value = newHref
       }

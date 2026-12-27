@@ -29,3 +29,28 @@ test('a renamed local destination stays linked through history and reopening', a
   await setSvgSource(page, saved)
   expect(await links()).toEqual(after)
 })
+
+test('renaming handles UTF-8 fragments and preserves the XLink namespace on undo', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">
+    <g class="layer"><title>Art</title>
+      <rect id="café" x="20" y="20" width="40" height="40"/>
+      <a id="jump" href="#caf%C3%A9"><circle cx="120" cy="40" r="15"/></a>
+      <a id="legacy"><circle cx="190" cy="40" r="15"/></a>
+    </g>
+  </svg>`)
+  const state = () => page.evaluate(() => {
+    const legacy = document.getElementById('legacy')
+    return [document.getElementById('jump').getAttribute('href'), legacy.getAttribute('href'),
+      legacy.getAttributeNS('http://www.w3.org/1999/xlink', 'href')]
+  })
+  await page.evaluate(() => {
+    document.getElementById('legacy').setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', '#café')
+    window.svgEditor.svgCanvas.changeSelectedAttribute('id', 'shop', [document.getElementById('café')])
+  })
+  expect(await state()).toEqual(['#shop', '#shop', '#shop'])
+  await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.undo())
+  expect(await state()).toEqual(['#caf%C3%A9', null, '#café'])
+  await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.redo())
+  expect(await state()).toEqual(['#shop', '#shop', '#shop'])
+})
