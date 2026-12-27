@@ -1,6 +1,7 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
+- Fix: opening a drawing keeps CSS transforms with units, such as `style="transform: rotate(45deg)"`.
 - Fix: copies of a nested SVG keep their position and size when its group is removed.
 - Fix: aligning a shape and its selection frame use the outline it takes from its group, and no outline when it has none.
 - Fix: opening a drawing keeps copies linked to a nested SVG and the shapes inside it.
@@ -146,12 +147,14 @@
 - Localization: clarify Hindi file prompts and translate clipboard conflict choices.
 - Fix: opening an SVG applies inline styles as browsers do, so repeated or `!important` declarations keep the right color.
 - Fix: opening or importing an SVG keeps the fill, stroke, opacity and font set on its root element, as icon sets do.
+- Docs: restore the JSDoc build for the radial gradient picker and select options.
 - Docs: show how to configure the editor before initialization (#833)
 - Fix (markers): bring a line back when undoing a middle marker, and keep its dashes, caps and rotation when adding one.
 - Fix: keep drop shadows, lighting, blend modes and other filter settings when opening and saving SVG files.
 - Fix: keep gradients, filters and markers that only a style sheet refers to when saving, as in files from Illustrator.
 - Testing (UI): collect Playwright coverage from embedded editors.
 - Testing (CI): run the browser tests of pull requests in Firefox too.
+- Fix: point the React sample package to its built module and check entry files before publishing.
 - Docs: show how to load the sample React extension and serve extension assets (#1088).
 
 ## 7.5.0
