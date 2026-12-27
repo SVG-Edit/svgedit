@@ -180,13 +180,13 @@ const keepGradients = (canvas, path, from) => {
 
   return ['fill', 'stroke'].flatMap(type => {
     const root = canvas.getSvgRoot()
-    const grad = getRefElem(getComputedStyle(path).getPropertyValue(type))
+    const grad = getRefElem(getComputedStyle(path).getPropertyValue(type), root)
     if (!/^(linear|radial)Gradient$/.test(grad?.localName)) return []
     if (getGradientAttribute(grad, 'gradientUnits', root) === 'userSpaceOnUse') return []
 
     if (grad.localName === 'linearGradient') {
       path.setAttribute(type, `url(#${grad.id})`)
-      reorientGrads(path, root.createSVGMatrix(), from, [type])
+      reorientGrads(path, root.createSVGMatrix(), from, [type], canvas)
     } else {
       const copy = grad.cloneNode(true)
       copy.id = canvas.getNextId()
@@ -195,13 +195,13 @@ const keepGradients = (canvas, path, from) => {
       ]
       const transform = getGradientAttribute(grad, 'gradientTransform', root) ?? ''
       copy.setAttribute('gradientTransform', `matrix(${matrix.map(toText).join(' ')}) ${transform}`.trim())
-      findDefs().append(copy)
+      findDefs(canvas.getSvgContent()).append(copy)
       path.setAttribute(type, `url(#${copy.id})`)
     }
 
-    const copy = getRefElem(path.getAttribute(type))
+    const copy = getRefElem(path.getAttribute(type), root)
     // The paint can also come from a style, which is stronger than the attribute
-    if (getRefElem(getComputedStyle(path).getPropertyValue(type)) !== copy) {
+    if (getRefElem(getComputedStyle(path).getPropertyValue(type), root) !== copy) {
       path.style.setProperty(type, `url(#${copy.id})`)
     }
     return [copy]

@@ -576,19 +576,21 @@ const userSpace = { x: 0, y: 0, width: 1, height: 1 }
 * @param {module:utilities.BBoxObject} [oldBox] - Bounds of the shape before the matrix was written into it.
 *   Without them, the gradients are read in the current bounds.
 * @param {Array<"fill"|"stroke">} [types] - The paints to update
+* @param {module:svgcanvas.SvgCanvas} [canvas] - The canvas that the element is in
 * @returns {void}
 */
-export const reorientGrads = (elem, m, oldBox = utilsGetBBox(elem), types = ['fill', 'stroke']) => {
+export const reorientGrads = (elem, m, oldBox = utilsGetBBox(elem), types = ['fill', 'stroke'], canvas = svgCanvas) => {
   const paints = types.filter(type => elem.getAttribute(type)?.startsWith('url('))
   if (!paints.length) return
   const newBox = utilsGetBBox(elem)
+  const root = canvas.getSvgRoot()
 
   for (const type of paints) {
-    const grad = getRefElem(elem.getAttribute(type))
+    const grad = getRefElem(elem.getAttribute(type), root)
     if (grad?.tagName !== 'linearGradient') continue
 
     // A gradient takes what it doesn't have itself from the one that it refers to
-    const read = name => getGradientAttribute(grad, name, svgCanvas.getSvgRoot())
+    const read = name => getGradientAttribute(grad, name, root)
     // Coordinates are fractions of the bounds, unless they are in user space
     const inUserSpace = read('gradientUnits') === 'userSpaceOnUse'
     const [from, to] = inUserSpace ? [userSpace, userSpace] : [oldBox, newBox]
@@ -625,15 +627,15 @@ export const reorientGrads = (elem, m, oldBox = utilsGetBBox(elem), types = ['fi
 
     newgrad.removeAttribute('gradientTransform')
     // Without one of its own, it would take the transform that is now in its coordinates
-    if (getGradientAttribute(newgrad, 'gradientTransform', svgCanvas.getSvgRoot())) {
+    if (getGradientAttribute(newgrad, 'gradientTransform', root)) {
       newgrad.setAttribute('gradientTransform', 'translate(0 0)')
     }
     newgrad.setAttribute('x1', start.x)
     newgrad.setAttribute('y1', start.y)
     newgrad.setAttribute('x2', end.x - shift * across.x)
     newgrad.setAttribute('y2', end.y - shift * across.y)
-    newgrad.id = svgCanvas.getNextId()
-    findDefs().append(newgrad)
+    newgrad.id = canvas.getNextId()
+    findDefs(canvas.getSvgContent()).append(newgrad)
     elem.setAttribute(type, `url(#${newgrad.id})`)
   }
 }
