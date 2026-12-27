@@ -127,7 +127,7 @@ class LayersPanel {
     } else if (!batch.isEmpty()) {
       // Rebuilding the panel clears the user's current selection.
       for (const row of $id('layerlist').querySelectorAll('tr.layer')) {
-        const name = row.querySelector('.layername').textContent
+        const name = row.querySelector('.layername, .lockedname').textContent
         row.querySelector('.layervis').classList.toggle('layerinvis', !drawing.getLayerVisibility(name))
       }
       this.populateObjects()

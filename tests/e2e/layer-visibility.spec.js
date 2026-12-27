@@ -100,3 +100,12 @@ test('isolating a different row notifies extensions of the new active layer', as
   })
   expect(changes).toEqual([['layerVisChanged', 'back'], ['layersChanged', 'back']])
 })
+
+test('show all updates the eye even when the hidden layer name is not selectable', async ({ page }) => {
+  const row = page.locator('#layerlist tr.layer').nth(1)
+  await row.locator('.layername').evaluate(el => { el.className = 'lockedname' })
+  await page.locator('#layer_moreopts').click()
+  await page.locator('#se-cmenu-layers-more').getByText('Show All Layers').click()
+  expect(await visibility(page)).toEqual([true, true, true])
+  await expect(row.locator('.layervis')).not.toHaveClass(/layerinvis/)
+})
