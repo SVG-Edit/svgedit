@@ -3,6 +3,13 @@ const documentIds = new WeakMap()
 let documentSequence = 0
 
 const hrefAttributeNames = new Set(['href', 'xlink:href'])
+const ariaIdLists = new Set(['aria-labelledby', 'aria-describedby'])
+
+const addLabelReferences = (references, name, value) => {
+  if (!ariaIdLists.has(name) || typeof value !== 'string') return
+  for (const id of value.match(/\S+/g) || []) addReference(references, id, 'visual')
+}
+
 export const urlAttributes = new Set([
   'style', 'fill', 'stroke', 'filter', 'mask', 'clip-path', 'cursor', 'color-profile',
   'marker', 'marker-start', 'marker-mid', 'marker-end', 'offset-path', 'shape-inside', 'shape-subtract'
@@ -165,6 +172,7 @@ export const getElementReferences = (root) => {
           element.localName === 'use' ? 'use' : 'visual'
         )
       }
+      addLabelReferences(references, attr.name, value)
       if (urlAttributes.has(attr.name)) addUrlReferences(value, references)
     })
 
@@ -209,6 +217,7 @@ export const getJsonReferences = (root) => {
           node.element === 'use' ? 'use' : 'visual'
         )
       }
+      addLabelReferences(references, attrName, attrValue)
       if (urlAttributes.has(attrName)) addUrlReferences(attrValue, references)
     })
 
@@ -357,6 +366,10 @@ export const remapJsonReferences = (roots, idMap, source) => {
           }
         }
 
+        // These are lists of IDs. Labels outside the copied subtree stay shared.
+        if (ariaIdLists.has(attrName)) {
+          node.attr[attrName] = attrValue.replace(/\S+/g, id => idMap.get(id) ?? id)
+        }
         if (urlAttributes.has(attrName)) node.attr[attrName] = remapUrlReferences(attrValue, idMap)
       })
 
@@ -447,6 +460,9 @@ export const createClipboardPayload = (svgCanvas, selectedElements) => {
     const { id, kind } = pendingReferences.shift()
     const target = sourceElementsById.get(id)
     if (!target || copiedById.has(id) || isInsideSelection(target)) continue
+    // A label can refer to a containing group. Never copy the selection
+    // twice or bring the entire source document along as a dependency.
+    if (selectedElements.some(element => target.contains(element))) continue
 
     if (kind === 'use') useTargetIds.add(id)
 

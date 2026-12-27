@@ -216,6 +216,7 @@ export default {
   },
   config: {
     image_props: 'Bildegenskaper',
+    doc_description: 'Beskrivning',
     doc_title: 'Titel:',
     doc_dims: 'Ritytans mått',
     included_images: 'Inkluderade bilder',

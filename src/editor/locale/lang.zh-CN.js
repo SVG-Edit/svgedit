@@ -220,6 +220,7 @@ export default {
   },
   config: {
     image_props: '图像属性',
+    doc_description: '描述',
     doc_title: '标题',
     doc_dims: '画布大小',
     included_images: '包含图像',

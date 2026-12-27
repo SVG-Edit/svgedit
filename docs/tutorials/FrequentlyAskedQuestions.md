@@ -4,6 +4,14 @@
 
 A: It is possible you have a popup-blocker such as AdBlock Plus installed.
 
+**How do I work on one layer without the others in the way?**
+
+Right-click the layer in the Layers panel and choose **Show Only This Layer**.
+You can also open **More Options** to isolate the current layer. Choose
+**Show All Layers** to reveal every layer, including ones you had hidden
+earlier. Use **Undo** to restore the previous visibility settings instead.
+Saving the SVG keeps the visibility you see.
+
 **How can I select objects with the same color or shape?**
 
 Right-click a single shape or text object and choose **Select same fill**,
@@ -23,6 +31,13 @@ or through other methods mentioned on our [ConfigOptions]{@tutorial ConfigOption
 For other server-saving behavior you may wish to modify
 `ext-server_opensave.js` or the `filesave.php` file, both available
 under `editor/extensions/`.
+
+**How can I describe a drawing for screen reader users?**
+
+Open **Document Properties** and enter a short title and a description.
+For a chart, describe the trend or takeaway. SVG-Edit saves this text in the
+drawing's own `<title>` and `<desc>` elements. Descriptions on individual
+shapes stay separate.
 
 **Q: How can I serve SVG graphic editor from my own server?**
 
@@ -53,6 +68,12 @@ clear the Stroke paint.
 A: Select an object. `Shift+O` will select the previous object `Shift+P`
 will select the next object. Using the wireframe mode may also help in
 seeing hidden objects.
+
+**Q: How can I select everything except a few objects?**
+
+A: Select the objects you want to leave out, then press `Shift+A` to invert
+the selection. This works on visible objects in the current layer or the
+group you are editing. Press `Shift+A` again to reverse it.
 
 **Q: How can I edit shapes that have been grouped?**
 

@@ -209,6 +209,9 @@ export default {
   layers: {
     layer: 'Layer',
     layers: 'Layers',
+    find: 'Find layer',
+    find_help: 'Use ↑ and ↓ to browse matches, Enter to select and Esc to clear.',
+    no_match: 'No matching layers',
     del: 'Delete Layer',
     move_down: 'Move Layer Down',
     new: 'New Layer',
@@ -217,11 +220,14 @@ export default {
     dupe: 'Duplicate Layer...',
     merge_down: 'Merge Down',
     merge_all: 'Merge All',
+    show_only: 'Show Only This Layer',
+    show_all: 'Show All Layers',
     move_elems_to: 'Move elements to:',
     move_selected: 'Move selected elements to a different layer'
   },
   config: {
     image_props: 'Image Properties',
+    doc_description: 'Description',
     doc_title: 'Title:',
     doc_dims: 'Canvas Dimensions',
     included_images: 'Included Images',

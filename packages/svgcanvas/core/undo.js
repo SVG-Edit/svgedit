@@ -4,6 +4,7 @@
  * @license MIT
  * @copyright 2011 Jeff Schiller
  */
+import { remapStyleSelectors } from './clipboard.js'
 import * as draw from './draw.js'
 import * as hstry from './history.js'
 import { NS } from './namespaces.js'
@@ -139,7 +140,7 @@ export const ffClone = (elem, svgCanvas = activeCanvas) => {
   return clone
 }
 
-// Local uses and text paths must follow their target in one history step.
+// Local links, uses and text paths must follow their target in one history step.
 const renameElement = (svgCanvas, elem, newId, recordHistory) => {
   const oldId = elem.id
   if (oldId === newId) return
@@ -156,18 +157,39 @@ const renameElement = (svgCanvas, elem, newId, recordHistory) => {
   // Another element with the old ID makes the reference ambiguous.
   if (relink && !content.getElementById(oldId)) {
     let changedUse = false
+    const hrefs = new Map()
     // Escape literal percent signs and ASCII whitespace, while keeping
     // Unicode IDs literal for the browsers that do not decode their escapes.
     const newHref = `#${elem.id.replace(/[% \t\r\n]/g, encodeURIComponent)}`
-    for (const ref of content.querySelectorAll('use, textPath')) {
-      if (ref.namespaceURI !== NS.SVG || getLocalHrefId(getHref(ref)) !== oldId) continue
+    const matchesTarget = (ref, href) => {
+      if (ref.localName !== 'a' || !href?.startsWith('#')) return getLocalHrefId(href) === oldId
+      const fragment = href.slice(1)
+      // Browsers can follow the literal ID instead of the decoded one,
+      // even for ASCII escapes. Avoid redirecting an ambiguous link.
+      if (fragment !== oldId && content.getElementById(fragment)) return false
+      const id = getLocalHrefId(href)
+      if (id !== null) return id === oldId
+      if (fragment === oldId || !/%[89a-f][0-9a-f]/i.test(fragment)) return false
+      try {
+        return decodeURIComponent(fragment) === oldId
+      } catch {
+        return false
+      }
+    }
+    for (const ref of content.querySelectorAll('a, use, textPath')) {
+      if (ref.namespaceURI !== NS.SVG || !matchesTarget(ref, getHref(ref))) continue
       const previous = { href: ref.getAttribute('href') }
       // Scripts can add xlink:href after import. Keep a matching fallback
       // in sync and let undo restore each spelling independently.
       const legacy = ref.getAttributeNodeNS(NS.XLINK, 'href')
-      if (legacy?.prefix && getLocalHrefId(legacy.value) === oldId) {
+      if (legacy?.prefix && matchesTarget(ref, legacy.value)) {
         previous[legacy.name] = legacy.value
         legacy.value = newHref
+      }
+      if (previous.href) {
+        // An exact href selector contains a quoted CSS string, not an identifier.
+        const quoted = newHref.slice(1).replace(/["'\\\f]/g, c => '\\' + c.charCodeAt(0).toString(16) + ' ')
+        hrefs.set(previous.href.slice(1), quoted)
       }
       setHref(ref, newHref)
       if (ref.localName === 'use') changedUse = true
@@ -175,6 +197,17 @@ const renameElement = (svgCanvas, elem, newId, recordHistory) => {
         batch.addSubCommand(new hstry.ChangeElementCommand(ref, previous))
         // Listeners should see the new ID and all its references together.
         batch.notifySubcommands = false
+      }
+    }
+    // Exact href selectors match the spelling in the attribute, including
+    // percent escapes. Keep unrelated ID selectors and literal strings intact.
+    if (hrefs.size) {
+      for (const style of content.querySelectorAll('style')) {
+        const css = style.textContent
+        const updated = remapStyleSelectors(css, new Map(), hrefs)
+        if (updated === css) continue
+        style.textContent = updated
+        batch?.addSubCommand(new hstry.ChangeElementCommand(style, { '#text': css }))
       }
     }
     // ARIA references are lists of plain IDs, including on the outer SVG.
