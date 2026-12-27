@@ -215,6 +215,8 @@ export default {
     dupe: 'Duplicate Layer',
     merge_down: 'Merge Down',
     merge_all: 'Merge All',
+    show_only: 'केवल यह परत दिखाएँ',
+    show_all: 'सभी परतें दिखाएँ',
     move_elems_to: 'अंश को ले जाएँ:',
     move_selected: 'चयनित अंश को दूसरी परत पर  ले जाएँ'
   },

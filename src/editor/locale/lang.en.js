@@ -217,6 +217,8 @@ export default {
     dupe: 'Duplicate Layer...',
     merge_down: 'Merge Down',
     merge_all: 'Merge All',
+    show_only: 'Show Only This Layer',
+    show_all: 'Show All Layers',
     move_elems_to: 'Move elements to:',
     move_selected: 'Move selected elements to a different layer'
   },

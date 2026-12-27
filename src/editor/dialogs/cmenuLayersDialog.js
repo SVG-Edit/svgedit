@@ -31,6 +31,8 @@ export class SeCMenuLayerDialog extends HTMLElement {
    * @returns {void}
    */
   init (i18next) {
+    this._shadowRoot.querySelector('#se-show-only').textContent = i18next.t('layers.show_only')
+    this._shadowRoot.querySelector('#se-show-all').textContent = i18next.t('layers.show_all')
     this.setAttribute('layers-dupe', i18next.t('layers.dupe'))
     this.setAttribute('layers-del', i18next.t('layers.del'))
     this.setAttribute('layers-merge_down', i18next.t('layers.merge_down'))
@@ -119,9 +121,13 @@ export class SeCMenuLayerDialog extends HTMLElement {
     const current = this
     const onMenuOpenHandler = (e) => {
       e.preventDefault()
-      current.$dialog.style.top = e.pageY + 'px'
-      current.$dialog.style.left = e.pageX - 126 + 'px'
-      current.$dialog.style.display = 'block'
+      current.layerName = e.target.closest('tr.layer')?.querySelector('.layername')?.textContent
+      const menu = current.$dialog
+      const point = e.changedTouches?.[0] ?? e
+      menu.style.display = 'block'
+      // Keep the last command reachable even on the bottom row of a long list.
+      menu.style.left = Math.max(0, point.clientX - menu.offsetWidth) + 'px'
+      menu.style.top = Math.max(0, Math.min(point.clientY, window.innerHeight - menu.offsetHeight)) + 'px'
     }
     const onMenuCloseHandler = (e) => {
       if (e.button !== 2) {
@@ -129,10 +135,12 @@ export class SeCMenuLayerDialog extends HTMLElement {
       }
     }
     const onMenuClickHandler = (e, action, id) => {
+      e.preventDefault()
       const triggerEvent = new CustomEvent('change', {
         detail: {
           trigger: action,
-          source: id
+          source: id,
+          layerName: current.layerName
         }
       })
       this.dispatchEvent(triggerEvent)
@@ -146,6 +154,8 @@ export class SeCMenuLayerDialog extends HTMLElement {
       this._workarea.addEventListener('mousedown', onMenuCloseHandler)
       this.$sidePanels.addEventListener('mousedown', onMenuCloseHandler)
     }
+    svgEditor.$click(this._shadowRoot.querySelector('#se-show-only'), (evt) => onMenuClickHandler(evt, 'show_only', this.source))
+    svgEditor.$click(this._shadowRoot.querySelector('#se-show-all'), (evt) => onMenuClickHandler(evt, 'show_all', this.source))
     svgEditor.$click(this.$duplicateLink, (evt) => onMenuClickHandler(evt, 'dupe', this.source))
     svgEditor.$click(this.$deleteLink, (evt) => onMenuClickHandler(evt, 'delete', this.source))
     svgEditor.$click(this.$mergeDownLink, (evt) => onMenuClickHandler(evt, 'merge_down', this.source))

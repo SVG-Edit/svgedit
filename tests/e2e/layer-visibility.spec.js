@@ -1,0 +1,69 @@
+import { test, expect } from './fixtures.js'
+import { setSvgSource, visitAndApproveStorage } from './helpers.js'
+
+test.beforeEach(async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120">
+    <g class="layer" id="back"><title>Art</title><rect width="20" height="20"/></g>
+    <g class="layer" id="middle" display="none"><title>Art</title><circle r="5"/></g>
+    <g class="layer" id="front" opacity="0.5"><title>Notes</title><text y="40">Notes</text></g>
+  </svg>`)
+  await page.evaluate(() => window.svgEditor.layersPanel.toggleSidePanel(true))
+})
+
+const historySize = page => page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.getUndoStackSize())
+const visibility = page => page.locator('#svgcontent .layer').evaluateAll(layers =>
+  layers.map(layer => getComputedStyle(layer).display !== 'none'))
+
+test('isolate a hidden layer by its row and restore mixed visibility with one undo', async ({ page }) => {
+  const before = await historySize(page)
+  const rows = page.locator('#layerlist tr.layer')
+  await rows.nth(1).locator('.layervis').click({ button: 'right' })
+  await page.locator('#se-cmenu-layers-list').getByText('Show Only This Layer').click()
+  expect(await visibility(page)).toEqual([false, true, false])
+  await expect(rows.nth(1)).toHaveClass(/layersel/)
+  await expect(rows.locator('.layerinvis')).toHaveCount(2)
+  await expect(page.locator('#objectlist option')).toHaveCount(1)
+  expect(await historySize(page)).toBe(before + 1)
+  await page.locator('#tool_undo').click()
+  expect(await visibility(page)).toEqual([true, false, true])
+  await expect(rows.locator('.layerinvis')).toHaveCount(1)
+  await page.locator('#tool_redo').click()
+  expect(await visibility(page)).toEqual([false, true, false])
+  await expect(page.locator('#front')).toHaveAttribute('opacity', '0.5')
+})
+
+test('show all and isolate the current layer without redundant history entries', async ({ page }) => {
+  const action = async label => {
+    await page.locator('#layer_moreopts').click()
+    await page.locator('#se-cmenu-layers-more').getByText(label).click()
+  }
+  await page.locator('#layerlist .layername').last().click()
+  const before = await historySize(page)
+  await action('Show Only This Layer')
+  expect(await visibility(page)).toEqual([true, false, false])
+  await action('Show Only This Layer')
+  expect(await historySize(page)).toBe(before + 1)
+  await action('Show All Layers')
+  expect(await visibility(page)).toEqual([true, true, true])
+  await action('Show All Layers')
+  expect(await historySize(page)).toBe(before + 2)
+  await page.locator('#tool_undo').click()
+  expect(await visibility(page)).toEqual([true, false, false])
+  const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+  await setSvgSource(page, saved)
+  expect(await visibility(page)).toEqual([true, false, false])
+})
+
+test('the layer menu fits above a low row and supports keyboard activation', async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 420 })
+  const row = page.locator('#layerlist tr.layer').last()
+  await row.locator('.layername').evaluate(cell => {
+    cell.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 800, clientY: 410, button: 2 }))
+  })
+  const command = page.locator('#se-cmenu-layers-list').getByText('Show All Layers')
+  await expect(command).toBeInViewport({ ratio: 1 })
+  await command.press('Enter')
+  expect(await visibility(page)).toEqual([true, true, true])
+  await expect(command).toBeHidden()
+})
