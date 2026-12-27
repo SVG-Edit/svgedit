@@ -256,16 +256,27 @@ export const remapJsonElementIds = (roots, idMap) => {
  * Remaps href and url(#id) references in serialized SVG subtrees.
  * @param {module:svgcanvas.SVGAsJSON[]} roots
  * @param {Map<string, string>} idMap
+ * @param {SVGSVGElement} [source] - Original drawing for same-document paste
  * @returns {void}
  */
-export const remapJsonReferences = (roots, idMap) => {
+export const remapJsonReferences = (roots, idMap, source) => {
   roots.forEach((root) => {
     walkJsonElements(root, (node) => {
       Object.entries(node.attr || {}).forEach(([attrName, attrValue]) => {
         if (typeof attrValue !== 'string' || !attrValue) return
 
         if (hrefAttributeNames.has(attrName) && attrValue.startsWith('#')) {
-          const replacement = idMap.get(attrValue.slice(1))
+          const fragment = attrValue.slice(1)
+          let replacement = idMap.get(fragment)
+          // Prefer a literal destination. Navigation links can also refer to
+          // a copied shape by a percent-encoded ASCII or UTF-8 fragment.
+          if (!replacement && node.element === 'a' && fragment.includes('%') && !source?.getElementById(fragment)) {
+            try {
+              replacement = idMap.get(decodeURIComponent(fragment))
+            } catch {
+              // An invalid escape is not a reason to abort the entire paste.
+            }
+          }
           if (replacement) node.attr[attrName] = `#${replacement}`
         }
 

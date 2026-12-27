@@ -91,3 +91,35 @@ test('cut removes the formatted anchor once and navigation does not import a hid
   await expect(page.locator('#svgcontent a[href="#back"] > rect')).toHaveCount(1)
   await expect(page.locator('#svgcontent a')).toHaveCount(1)
 })
+
+test('pasted links follow copied destinations with encoded IDs after reopening', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">
+    <g class="layer"><title>Art</title>
+      <g id="route">
+        <a href="#%73top"><rect width="20" height="20"/></a>
+        <a href="#caf%C3%A9"><rect width="20" height="20"/></a>
+        <a href="#%6Fther"><rect width="20" height="20"/></a>
+        <a href="#%FF"><rect width="20" height="20"/></a>
+        <circle id="stop" cx="90" cy="20" r="10"/>
+        <circle id="café" cx="150" cy="20" r="10"/>
+      </g>
+      <text id="other" x="20" y="90">Other</text>
+    </g>
+  </svg>`)
+  const saved = await page.evaluate(async () => {
+    const canvas = window.svgEditor.svgCanvas
+    const original = document.getElementById('route')
+    canvas.selectOnly([original])
+    canvas.copySelectedElements()
+    await canvas.pasteElements('in_place')
+    canvas.selectOnly([original])
+    canvas.deleteSelectedElements()
+    return canvas.getSvgString()
+  })
+  await setSvgSource(page, saved)
+  const links = await page.locator('#svgcontent a').evaluateAll(nodes => nodes.map(node => node.getAttribute('href')))
+  const targets = await page.locator('#svgcontent circle').evaluateAll(nodes => nodes.map(node => '#' + node.id))
+  expect(targets).toHaveLength(2)
+  expect(links).toEqual([...targets, '#%6Fther', '#%FF'])
+})

@@ -203,7 +203,7 @@ const pasteInSameDocument = (svgCanvas, clipboardElements, type, x, y) => {
   }
   elements.forEach((element) => checkIDs(element))
 
-  remapJsonReferences(elements, new Map(Object.entries(changedIDs)))
+  remapJsonReferences(elements, new Map(Object.entries(changedIDs)), svgCanvas.getSvgContent())
 
   elements = runIdUpdatedExtensions(svgCanvas, elements, changedIDs)
   if (!elements.length) return
