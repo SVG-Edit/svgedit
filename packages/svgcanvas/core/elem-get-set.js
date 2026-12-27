@@ -14,6 +14,7 @@ import {
   convertToNum
 } from './units.js'
 import { getParents } from '../common/util.js'
+import { getTextNodes } from './text-content.js'
 import { getTextValue } from './text-lines.js'
 
 let svgCanvas = null
@@ -263,17 +264,27 @@ const createSetResolution = canvas => (x, y) => {
       const root = canvas.getSvgContent()
       const sourceMoves = link => {
         const id = getLocalHrefId(getHref(link))
+        // Moving an ancestor leaves the referenced geometry unchanged.
         return id && moving.has(root.getElementById(id))
       }
       const followsSource = element => {
         if (element?.localName === 'use') return sourceMoves(element)
-        if (element?.localName !== 'text') return false
+        if (element?.localName !== 'text' || !element.querySelector('textPath')) return false
         // Moving the whole text would also move any free-standing words.
-        const content = Array.from(element.childNodes).filter(node => node.nodeType === 1
-          ? !['title', 'desc', 'metadata'].includes(node.localName)
-          : node.nodeType !== 8 && node.textContent.trim())
-        return content.length > 0 && content.every(node => node.localName === 'textPath' && sourceMoves(node))
+        const runs = getTextNodes(element).filter(node => node.data.trim() && !node.parentElement.closest('metadata'))
+        return runs.length > 0 && runs.every(node => {
+          const path = node.parentElement.closest('textPath')
+          return path && sourceMoves(path)
+        })
       }
+      // A stylesheet can override the SVG transform. If the attribute had
+      // no effect, apply the same translation to the winning style instead.
+      const correctStyle = (element, matrix) => {
+        const style = element.getAttribute('style')
+        element.style.setProperty('transform', matrix.toString(), 'important')
+        batchCmd.addSubCommand(new ChangeElementCommand(element, { style }))
+      }
+      const styled = []
       let shared = false
       selected.forEach((el, i) => {
         if (!followsSource(el)) return
@@ -282,11 +293,19 @@ const createSetResolution = canvas => (x, y) => {
         const matrix = transform && transform !== 'none' ? new DOMMatrix(transform) : new DOMMatrix()
         xs[i] -= matrix.a * dx + matrix.c * dy
         ys[i] -= matrix.b * dx + matrix.d * dy
+        if (el.localName === 'text' && (xs[i] || ys[i])) styled.push({ el, transform, matrix, i })
       })
       const cmd = shared
         ? canvas.moveSelectedElements(xs, ys, false)
         : canvas.moveSelectedElements(dx * zoom, dy * zoom, false)
       if (cmd) batchCmd.addSubCommand(cmd)
+      for (const { el, transform, matrix, i } of styled) {
+        if (getComputedStyle(el).transform === transform) {
+          matrix.e += xs[i]
+          matrix.f += ys[i]
+          correctStyle(el, matrix)
+        }
+      }
       // A nested instance already moved with its group. Cancel the extra
       // shift from its source before the instance's own scale or rotation.
       for (const group of moving) {
@@ -295,9 +314,19 @@ const createSetResolution = canvas => (x, y) => {
           if (instance.namespaceURI !== NS.SVG || !followsSource(instance)) continue
           if (instance.closest('defs, symbol, clipPath, mask, marker, pattern')) continue
           const transform = instance.getAttribute('transform')
+          const before = instance.localName === 'text' && instance.getCTM()
           const correction = `translate(${-dx} ${-dy})`
           instance.setAttribute('transform', transform ? `${transform} ${correction}` : correction)
-          batchCmd.addSubCommand(new ChangeElementCommand(instance, { transform }))
+          const after = before && instance.getCTM()
+          if (after && before.e === after.e && before.f === after.f) {
+            if (transform === null) instance.removeAttribute('transform')
+            else instance.setAttribute('transform', transform)
+            const css = getComputedStyle(instance).transform
+            const matrix = css === 'none' ? new DOMMatrix() : new DOMMatrix(css)
+            correctStyle(instance, matrix.translate(-dx, -dy))
+          } else {
+            batchCmd.addSubCommand(new ChangeElementCommand(instance, { transform }))
+          }
         }
       }
     }
