@@ -164,7 +164,8 @@ export const getElementReferences = (root) => {
   elements.forEach((element) => {
     Array.from(element.attributes || []).forEach((attr) => {
       const value = attr.value
-      if (hrefAttributeNames.has(attr.name) && value?.startsWith('#')) {
+      // Navigation does not require a hidden copy of its destination in defs.
+      if (element.localName !== 'a' && hrefAttributeNames.has(attr.name) && value?.startsWith('#')) {
         addReference(
           references,
           value.slice(1),
@@ -206,7 +207,7 @@ export const getJsonReferences = (root) => {
   walkJsonElements(root, (node) => {
     Object.entries(node.attr || {}).forEach(([attrName, attrValue]) => {
       if (
-        hrefAttributeNames.has(attrName) &&
+        node.element !== 'a' && hrefAttributeNames.has(attrName) &&
         typeof attrValue === 'string' &&
         attrValue.startsWith('#')
       ) {
@@ -336,17 +337,33 @@ export const remapJsonElementIds = (roots, idMap) => {
  * Remaps href and url(#id) references in serialized SVG subtrees.
  * @param {module:svgcanvas.SVGAsJSON[]} roots
  * @param {Map<string, string>} idMap
+ * @param {SVGSVGElement} [source] - Original drawing for same-document paste
  * @returns {void}
  */
-export const remapJsonReferences = (roots, idMap) => {
+export const remapJsonReferences = (roots, idMap, source) => {
+  const hrefs = new Map(idMap)
+  const sheets = []
   roots.forEach((root) => {
     walkJsonElements(root, (node) => {
       Object.entries(node.attr || {}).forEach(([attrName, attrValue]) => {
         if (typeof attrValue !== 'string' || !attrValue) return
 
         if (hrefAttributeNames.has(attrName) && attrValue.startsWith('#')) {
-          const replacement = idMap.get(attrValue.slice(1))
-          if (replacement) node.attr[attrName] = `#${replacement}`
+          const fragment = attrValue.slice(1)
+          let replacement = idMap.get(fragment)
+          // Prefer a literal destination. Navigation links can also refer to
+          // a copied shape by a percent-encoded ASCII or UTF-8 fragment.
+          if (!replacement && node.element === 'a' && fragment.includes('%') && !source?.getElementById(fragment)) {
+            try {
+              replacement = idMap.get(decodeURIComponent(fragment))
+            } catch {
+              // An invalid escape is not a reason to abort the entire paste.
+            }
+          }
+          if (replacement) {
+            hrefs.set(fragment, replacement)
+            node.attr[attrName] = `#${replacement}`
+          }
         }
 
         // These are lists of IDs. Labels outside the copied subtree stay shared.
@@ -359,12 +376,17 @@ export const remapJsonReferences = (roots, idMap) => {
       if (node.element === 'style' && Array.isArray(node.children)) {
         // Text and CDATA can split a single selector across multiple nodes.
         if (!node.children.every(child => typeof child === 'string')) return
-        const css = node.children.join('')
-        const updated = remapStyleSelectors(remapUrlReferences(css, idMap), idMap)
-        if (updated !== css) node.children = [updated]
+        sheets.push(node)
       }
     })
   })
+  // A style block may precede a link with a percent-encoded destination.
+  // Only href selectors should follow that spelling, not other ID selectors.
+  for (const node of sheets) {
+    const css = node.children.join('')
+    const updated = remapStyleSelectors(remapUrlReferences(css, idMap), idMap, hrefs)
+    if (updated !== css) node.children = [updated]
+  }
 }
 
 /**
@@ -408,6 +430,9 @@ export const createClipboardPayload = (svgCanvas, selectedElements) => {
   const elements = selectedElements
     .map((element) => svgCanvas.getJsonFromSvgElements(element))
     .filter(Boolean)
+  // A partial hyperlink can be a detached copy. Its IDs still belong to
+  // the clipboard payload even though it no longer contains the live nodes.
+  const copiedById = getJsonNodesById(elements)
   const sourceElementsById = new Map()
   const dependencyRoots = []
   const scannedRoots = new Set()
@@ -434,7 +459,7 @@ export const createClipboardPayload = (svgCanvas, selectedElements) => {
   while (pendingReferences.length) {
     const { id, kind } = pendingReferences.shift()
     const target = sourceElementsById.get(id)
-    if (!target || isInsideSelection(target)) continue
+    if (!target || copiedById.has(id) || isInsideSelection(target)) continue
     // A label can refer to a containing group. Never copy the selection
     // twice or bring the entire source document along as a dependency.
     if (selectedElements.some(element => target.contains(element))) continue

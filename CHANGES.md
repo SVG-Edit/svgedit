@@ -2,9 +2,11 @@
 
 ## Unreleased
 - Fix: unlinking a `use` of a nested SVG keeps gradients and patterns with percentages in user space.
+- Fix: undo brings back an arrowhead or other marker that was removed or replaced, and removing one keeps it on other shapes that use it.
 - Fix: select and hide layers with identical titles independently, keeping their original titles when saving.
 - Fix: opening a drawing keeps CSS transforms with units, such as `style="transform: rotate(45deg)"`.
 - Fix: copies of a nested SVG keep their position and size when its group is removed.
+- Fix: new shapes go on the selected layer when you switch layers while editing a group.
 - Fix: aligning a shape and its selection frame use the outline it takes from its group, and no outline when it has none.
 - Fix: opening a drawing keeps copies linked to a nested SVG and the shapes inside it.
 - Fix: moving or resizing a shape keeps sizes in `rem`, `vw`, `Q`, `calc()` and other units that the editor doesn't know, instead of writing `NaN`.
@@ -45,6 +47,7 @@
 - Fix: drawing still works after undoing a new layer with the Layers panel open.
 - Fix: with grid snapping on, the arrow keys move by one grid step also when the unit is not px.
 - Fix: deleting or adding several nodes of a path at once changes the selected nodes and not others.
+- Fix: editing or deleting nodes in a path with a single-point sub-path keeps the point in place.
 - Fix: preserve the current drawing when loading an SVG URL returns an HTTP error.
 - Fix: changing the grid color or hiding the rulers in the editor preferences works, and cancelled changes are forgotten.
 - Fix: saving a drawing keeps embedded HTML visible when it is in a `<body>` or another unsupported element.
@@ -76,6 +79,7 @@
 - Fix: undo and redo restore the document size and the layer list in the built editor.
 - Fix: a second click on the add sub-path button switches the tool off again.
 - Fix: choosing another tool also leaves the add sub-path tool, so the next path is a new one and not added to the last.
+- Fix: clicking the Path tool or pressing P while adding a sub-path starts a separate path.
 - Fix: cut preview detects shared edges when CSS rotates a shape around its fill or stroke box.
 - Fix: flipping a circle, ellipse or rectangle with a dashed outline also flips its dashes.
 - Fix: typing a new position for a mirrored image moves it the right way.
@@ -86,6 +90,7 @@
 - Fix: opening a drawing keeps the `pathLength` of a shape, which sets the size of its dashes, for example in a ring chart.
 - Fix: converting a dashed rectangle with an `ry` of 0 to a path keeps its dashes in place in Firefox too.
 - Fix: converting a shape to a path works with units and percentages, and when a line leaves out coordinates that are 0.
+- Enhancement: find text across layers, preview replacements and apply checked changes with one undo step.
 - Feature: press Enter while editing text to start a new line (#1062).
 - Fix: keep styled parts, and lines made in another program, when their text is edited.
 - Fix: keep the first letters when typing right after adding a text.
@@ -113,6 +118,7 @@
 - Enhancement: right-click a shape to select others with the same fill, stroke or type in that layer or group.
 - Fix: finish pending toolbar edits before a canvas click changes the selection.
 - Fix: move and edit shapes with a gradient whose ID contains a colon or starts with a digit.
+- Enhancement: lock reference layers while drawing and unlock them from the Layers panel.
 - Fix: undoing a move or flip restores positions and sizes in units such as `%` and `cm`, instead of plain numbers.
 - Fix: hide the buttons to make a link, convert to a path and reorient a path when they do not apply. Making a link of a link put one inside the other.
 - Fix: Open/close sub-path opens closed paths again, and both can be undone.
@@ -154,6 +160,7 @@
 - Fix: keep accessible names and descriptions connected when the ID of a label changes.
 - Fix: restore the original dash pattern when undoing a solid stroke applied with the Eyedropper.
 - Fix: save the visible drawing and page size after undoing or redoing an SVG source edit.
+- Fix: Fit to all content includes artwork across visible layers and skips unused definitions.
 - Fix: draw on the new layer after choosing New Image while editing a group.
 - Fix: export shapes outside the group being edited at their own opacity.
 - Fix: keep the current drawing, undo history and save destination when opening an SVG fails.
@@ -161,6 +168,7 @@
 - Fix: prevent browser panning during pen drags on the drawing canvas.
 - Fix: keep the opacity saved on a layer when moving the pointer over the Layers panel.
 - Fix: save and undo new shapes immediately without including the editor's fade in the drawing.
+- Fix: copying or cutting a linked shape keeps its hyperlink and inherited paint when pasted.
 - Fix: saving, viewing the source and pasting keep a shape without an outline in a group with one, and the square corners of a rectangle with an `rx` or `ry` of 0.
 - Enhancement: provide TypeScript declarations for embedding the editor from the svgedit package.
 - Localization: translate size controls and image loading, saving and export prompts into Hindi.

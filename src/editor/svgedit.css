@@ -186,6 +186,31 @@ hr {
   background-color: #CCCCCC;
 }
 
+#layerlist td.layerlock {
+  width: 26px;
+}
+
+#layerlist .layerlock button {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  padding: 3px;
+}
+
+#layerlist .layerlock button::before {
+  content: attr(data-icon);
+}
+
+#layerlist .layerlock button:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+#layerlist td.lockedname {
+  color: #555;
+  cursor: default;
+}
+
 #layerlist td.layervis {
   width: 22px;
   cursor: pointer;

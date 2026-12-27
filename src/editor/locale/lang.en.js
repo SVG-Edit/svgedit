@@ -121,6 +121,15 @@ export default {
     jgraduate_reflect: 'Reflect',
     jgraduate_repeat: 'Repeat'
   },
+  findText: {
+    name: 'Find and Replace Text',
+    find: 'Find',
+    with: 'Replace with',
+    exact: 'Match case',
+    limit: 'Preview too large. Narrow the search or shorten the replacement.',
+    matches: 'Matching text runs',
+    replace: 'Replace checked'
+  },
   tools: {
     main_menu: 'Main Menu',
     bkgnd_color_opac: 'Change background color/opacity',
@@ -213,6 +222,8 @@ export default {
     find_help: 'Use ↑ and ↓ to browse matches, Enter to select and Esc to clear.',
     no_match: 'No matching layers',
     del: 'Delete Layer',
+    lock: 'Lock layer',
+    unlock: 'Unlock layer',
     move_down: 'Move Layer Down',
     new: 'New Layer',
     rename: 'Rename Layer',
@@ -302,6 +313,7 @@ export default {
   },
   notification: {
     invalidAttrValGiven: 'Invalid value given',
+    unlockToFit: 'Unlock the affected layers before fitting the page to the artwork.',
     noContentToFitTo: 'No content to fit to',
     dupeLayerName: 'There is already a layer named that!',
     enterUniqueLayerName: 'Please enter a unique layer name',
