@@ -4,6 +4,22 @@
 
 A: It is possible you have a popup-blocker such as AdBlock Plus installed.
 
+**How do I work on one layer without the others in the way?**
+
+Right-click the layer in the Layers panel and choose **Show Only This Layer**.
+You can also open **More Options** to isolate the current layer. Choose
+**Show All Layers** to reveal every layer, including ones you had hidden
+earlier. Use **Undo** to restore the previous visibility settings instead.
+Saving the SVG keeps the visibility you see.
+
+**How can I select objects with the same color or shape?**
+
+Right-click a single shape or text object and choose **Select same fill**,
+**Select same stroke** or **Select same type** to select matching objects in
+the current layer. Enter a group first to select within that group. Fill and
+stroke compare the paint, including inherited colors, independently of opacity
+and stroke width.
+
 **Q: How can I make SVG-edit save files on my server?**
 
 A: As of SVG-edit 2.5.1, an extension is available that overrides the
@@ -16,10 +32,23 @@ For other server-saving behavior you may wish to modify
 `ext-server_opensave.js` or the `filesave.php` file, both available
 under `editor/extensions/`.
 
+**How can I describe a drawing for screen reader users?**
+
+Open **Document Properties** and enter a short title and a description.
+For a chart, describe the trend or takeaway. SVG-Edit saves this text in the
+drawing's own `<title>` and `<desc>` elements. Descriptions on individual
+shapes stay separate.
+
 **Q: How can I serve SVG graphic editor from my own server?**
 
 A: You need to download the latest version to your server and unzip.
 The exact commands/instructions are here: {@link https://visihow.com/Improve_your_user's_experience_by_adding_svg_graphic_editor_to_your_website_in_less_than_2_minutes}
+
+**How do I read a tall drawing from top to bottom?**
+
+Open the zoom menu at the bottom of the editor and choose **Fit to page width**.
+The top of a tall page stays in view so you can scroll down to read it.
+Choose **Fit to canvas** to see the whole page again.
 
 **Q: How can I help?**
 
@@ -39,6 +68,12 @@ clear the Stroke paint.
 A: Select an object. `Shift+O` will select the previous object `Shift+P`
 will select the next object. Using the wireframe mode may also help in
 seeing hidden objects.
+
+**Q: How can I select everything except a few objects?**
+
+A: Select the objects you want to leave out, then press `Shift+A` to invert
+the selection. This works on visible objects in the current layer or the
+group you are editing. Press `Shift+A` again to reverse it.
 
 **Q: How can I edit shapes that have been grouped?**
 

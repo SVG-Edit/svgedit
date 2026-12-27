@@ -43,10 +43,11 @@ test('ungrouping keeps how text and edges are drawn', async ({ page }) => {
   await visitAndApproveStorage(page)
   await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
     <g class="layer"><title>Layer 1</title>
-      <g id="group" direction="rtl" shape-rendering="crispEdges" text-decoration="underline" writing-mode="vertical-rl">
+      <g id="group" direction="rtl" image-rendering="pixelated" shape-rendering="crispEdges" text-decoration="underline" writing-mode="vertical-rl">
         <text id="plain" x="100" y="80" font-size="20">Plain</text>
         <text id="lined" x="200" y="80" font-size="20" text-decoration="overline">Lined</text>
         <circle id="dot" cx="50" cy="50" r="20"/>
+        <image id="picture" x="50" y="150" width="20" height="20" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E"/>
       </g>
     </g>
   </svg>`)
@@ -61,6 +62,7 @@ test('ungrouping keeps how text and edges are drawn', async ({ page }) => {
   await expect(page.locator('#plain')).toHaveAttribute('text-decoration', 'underline')
   await expect(page.locator('#lined')).toHaveAttribute('text-decoration', 'underline overline')
   await expect(page.locator('#dot')).toHaveAttribute('shape-rendering', 'crispEdges')
+  await expect(page.locator('#picture')).toHaveAttribute('image-rendering', 'pixelated')
 
   await page.locator('#tool_undo').click()
   await expect(page.locator('#group > #lined')).toHaveAttribute('text-decoration', 'overline')

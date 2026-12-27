@@ -366,6 +366,30 @@ describe('draw.Drawing', function () {
     cleanupSVG(svg)
   })
 
+  it('keeps repeated titles addressable and records the original title on rename', () => {
+    const drawing = new draw.Drawing(svg)
+    const groups = setupSVGWith3Layers(svg)
+    for (const group of groups) group.firstChild.textContent = '__proto__'
+    drawing.identifyLayers()
+    groups.forEach((group, i) => {
+      const name = drawing.getLayerName(i)
+      assert.equal(drawing.getLayerByName(name), group)
+      assert.equal(group.firstChild.textContent, '__proto__')
+    })
+    const names = groups.map((group, i) => drawing.getLayerName(i))
+    drawing.setCurrentLayerPosition(0)
+    drawing.identifyLayers()
+    groups.forEach((group, i) => assert.equal(drawing.getLayerByName(names[i]), group))
+    drawing.setCurrentLayer(names[2])
+    const changeElement = vi.fn()
+    drawing.setCurrentLayerName('Foreground', { changeElement })
+    assert.equal(groups[2].firstChild.textContent, 'Foreground')
+    assert.equal(drawing.getCurrentLayerName(), 'Foreground')
+    assert.equal(drawing.getLayerByName('Foreground'), groups[2])
+    expect(changeElement).toHaveBeenCalledWith(groups[2].firstChild, { '#text': '__proto__' })
+    cleanupSVG(svg)
+  })
+
   it('Test identifyLayers() with some layers and orphans', function () {
     setupSVGWith3Layers(svg)
 
@@ -667,6 +691,25 @@ describe('draw.Drawing', function () {
     assert.equal(g.childNodes.length, 1)
     assert.equal(g.id, 'svg_4')
 
+    cleanupSVG(svg)
+  })
+
+  it('clones links between siblings in a layer but keeps links to other layers', function () {
+    const drawing = new draw.Drawing(svg)
+    const layers = setupSVGWith3Layers(svg)
+    const shape = document.createElementNS(NS.SVG, 'rect')
+    shape.id = 'outside'
+    layers[0].append(shape)
+    layers[2].innerHTML = `<title>Artwork</title><use href="#tile"/>
+      <g><rect id="tile"/></g><use href="#outside"/>`
+    drawing.identifyLayers()
+
+    const clone = drawing.cloneLayer('Copy')
+    layers[2].remove()
+    const [inside, outside] = clone.querySelectorAll('use')
+    assert.equal(inside.getAttribute('href'), '#' + clone.querySelector('rect').id)
+    assert.equal(outside.getAttribute('href'), '#outside')
+    assert.equal(clone.querySelector('title').textContent, 'Copy')
     cleanupSVG(svg)
   })
 

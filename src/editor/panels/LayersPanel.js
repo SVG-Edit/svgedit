@@ -24,6 +24,12 @@ class LayersPanel {
   lmenuFunc (e) {
     const action = e?.detail?.trigger
     switch (action) {
+      case 'show_only':
+        this.showLayers(e.detail.layerName ?? this.editor.svgCanvas.getCurrentDrawing().getCurrentLayerName())
+        break
+      case 'show_all':
+        this.showLayers()
+        break
       case 'dupe':
         this.cloneLayer()
         break
@@ -50,6 +56,47 @@ class LayersPanel {
 
     template.innerHTML = LayersPanelHtml
     this.editor.$svgEditor.append(template.content.cloneNode(true))
+    const search = $id('layer_search')
+    const updateSearchLabels = () => {
+      if (!search.isConnected) {
+        i18next.off('languageChanged', updateSearchLabels)
+        return
+      }
+      search.placeholder = i18next.t('layers.find')
+      search.setAttribute('aria-label', search.placeholder)
+      search.title = i18next.t('layers.find_help')
+      if (search.value.trim() && !$id('layerlist').querySelector('.layer-match')) {
+        $id('layer_search_status').textContent = i18next.t('layers.no_match')
+      }
+    }
+    updateSearchLabels()
+    i18next.on('languageChanged', updateSearchLabels)
+    search.addEventListener('input', () => this.findLayer())
+    search.addEventListener('keydown', (event) => {
+      if (event.isComposing) return
+      // Even an empty search can submit a form around an embedded editor.
+      if (event.key === 'Enter') event.preventDefault()
+      if (!search.value) return
+      switch (event.key) {
+        case 'ArrowDown':
+        case 'ArrowUp':
+          this.findLayer(event.key === 'ArrowDown' ? 1 : -1)
+          break
+        case 'Enter': {
+          const match = $id('layerlist').querySelector('.layer-match')
+          if (!match) return
+          this.selectLayer(match)
+          search.blur()
+          break
+        }
+        case 'Escape':
+          this.clearLayerSearch()
+          break
+        default:
+          return
+      }
+      event.preventDefault()
+    })
     $id('objectsLabel').textContent = i18next.t('layers.objects', { defaultValue: 'Objects' })
     for (const [direction, step] of [['up', -1], ['down', 1]]) {
       const button = $id('object_' + direction)
@@ -88,6 +135,46 @@ class LayersPanel {
     this.toggleSidePanel(this.editor.configObj.curConfig.showlayers)
   }
 
+  /**
+   * Reveal all layers, or just the named layer, in one undo step.
+   * @param {string} [only] Layer to keep visible and active
+   * @returns {void}
+   */
+  showLayers (only) {
+    const canvas = this.editor.svgCanvas
+    const drawing = canvas.getCurrentDrawing()
+    const { BatchCommand, ChangeElementCommand } = canvas.history
+    const batch = new BatchCommand('Layer Visibility')
+    batch.notifySubcommands = false
+    const switchLayer = only !== undefined && only !== drawing.getCurrentLayerName()
+    if (switchLayer && !canvas.setCurrentLayer(only)) return
+
+    for (let i = 0; i < drawing.getNumLayers(); i++) {
+      const name = drawing.getLayerName(i)
+      const visible = only === undefined || name === only
+      if (drawing.getLayerVisibility(name) === visible) continue
+      const layer = drawing.getLayerByName(name)
+      const display = layer.getAttribute('display')
+      drawing.setLayerVisibility(name, visible)
+      batch.addSubCommand(new ChangeElementCommand(layer, { display }))
+    }
+
+    // Layer View would hide the other layers again on layersChanged.
+    // Notify it of the explicit visibility choice before refreshing the list.
+    if (!batch.isEmpty()) canvas.addCommandToHistory(batch)
+    canvas.runExtensions('layerVisChanged')
+    if (switchLayer) {
+      this.populateLayers() // also sends layersChanged for the new active layer
+    } else if (!batch.isEmpty()) {
+      // Rebuilding the panel clears the user's current selection.
+      for (const row of $id('layerlist').querySelectorAll('tr.layer')) {
+        const name = row.querySelector('.layername, .lockedname').textContent
+        row.querySelector('.layervis').classList.toggle('layerinvis', !drawing.getLayerVisibility(name))
+      }
+      this.populateObjects()
+    }
+  }
+
   toggleSidePanel (displayFlag) {
     if (displayFlag === undefined) {
       this.editor.$svgEditor.classList.toggle('open')
@@ -97,6 +184,59 @@ class LayersPanel {
       this.editor.$svgEditor.classList.remove('open')
     }
     this.populateObjects()
+  }
+
+  // Scroll just the list, even when the editor is embedded in a longer page.
+  revealLayer (row) {
+    if (!row) return
+    const viewport = $id('layer_rows')
+    const top = row.offsetTop
+    const bottom = top + row.offsetHeight
+    if (top < viewport.scrollTop || row.offsetHeight > viewport.clientHeight) {
+      viewport.scrollTop = top
+    } else if (bottom > viewport.scrollTop + viewport.clientHeight) {
+      viewport.scrollTop = bottom - viewport.clientHeight
+    }
+  }
+
+  // Browsing matches leaves the current layer and its objects selected.
+  findLayer (step = 0) {
+    const query = $id('layer_search').value.trim().normalize().toLowerCase()
+    const list = $id('layerlist')
+    const previous = list.querySelector('.layer-match')
+    previous?.classList.remove('layer-match')
+    const status = $id('layer_search_status')
+    if (!query) {
+      status.textContent = ''
+      this.revealLayer(list.querySelector('.layersel'))
+      return
+    }
+    const matches = Array.from(list.querySelectorAll('td.layername')).filter(
+      cell => cell.textContent.normalize().toLowerCase().includes(query)
+    )
+    if (!matches.length) {
+      status.textContent = this.editor.i18next.t('layers.no_match')
+      return
+    }
+    const index = step ? (matches.indexOf(previous) + step + matches.length) % matches.length : 0
+    const match = matches[index]
+    match.classList.add('layer-match')
+    status.textContent = `${index + 1}/${matches.length} · ${match.textContent}`
+    this.revealLayer(match.parentNode)
+  }
+
+  clearLayerSearch () {
+    $id('layer_search').value = ''
+    this.findLayer()
+  }
+
+  selectLayer (cell) {
+    $id('layerlist').querySelector('.layersel')?.classList.remove('layersel')
+    cell.parentNode.classList.add('layersel')
+    this.clearLayerSearch()
+    this.editor.svgCanvas.setCurrentLayer(cell.textContent)
+    this.populateObjects()
+    this.editor.svgCanvas.runExtensions('layersChanged')
   }
 
   populateObjects (group = this.editor.svgCanvas.getCurrentGroup()) {
@@ -365,17 +505,7 @@ class LayersPanel {
     const nelements = $id('layerlist').querySelectorAll('td.layername')
     Array.from(nelements).forEach(function (element) {
       element.addEventListener('mouseup', function (evt) {
-        const trElements = $id('layerlist').querySelectorAll('tr.layer')
-        Array.from(trElements).forEach(function (element) {
-          element.classList.remove('layersel')
-        })
-        evt.currentTarget.parentNode.classList.add('layersel')
-        self.editor.svgCanvas.setCurrentLayer(evt.currentTarget.textContent)
-        self.populateObjects()
-        // run extension when different layer is selected from listener
-        self.editor.svgCanvas.runExtensions(
-          'layersChanged'
-        )
+        self.selectLayer(evt.currentTarget)
         evt.preventDefault()
       })
       element.addEventListener('mouseup', (evt) => {
@@ -409,6 +539,7 @@ class LayersPanel {
       tlayer.innerHTML = '<td style="color:white">_</td><td/>'
       layerlist.append(tlayer)
     }
+    this.clearLayerSearch()
     this.populateObjects()
     // run extension when layer panel is populated
     self.editor.svgCanvas.runExtensions(

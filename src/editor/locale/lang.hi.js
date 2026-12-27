@@ -127,6 +127,7 @@ export default {
     connector_no_arrow: 'No arrow',
     fitToContent: 'सामग्री के लिए फिट',
     fit_to_all: 'सभी सामग्री के लिए फिट',
+    fit_to_width: 'पेज की चौड़ाई में फ़िट करें',
     fit_to_canvas: 'फिट कैनवास को',
     fit_to_layer_content: 'फिट परत सामग्री के लिए',
     fit_to_sel: 'चयन के लिए फिट',
@@ -214,11 +215,14 @@ export default {
     dupe: 'Duplicate Layer',
     merge_down: 'Merge Down',
     merge_all: 'Merge All',
+    show_only: 'केवल यह परत दिखाएँ',
+    show_all: 'सभी परतें दिखाएँ',
     move_elems_to: 'अंश को ले जाएँ:',
     move_selected: 'चयनित अंश को दूसरी परत पर  ले जाएँ'
   },
   config: {
     image_props: 'छवि के गुण',
+    doc_description: 'विवरण',
     doc_title: 'शीर्षक',
     doc_dims: 'कैनवास आयाम',
     included_images: 'शामिल छवियाँ',

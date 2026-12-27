@@ -10,7 +10,7 @@ import HistoryRecordingService from './historyrecording.js'
 
 import { NS } from './namespaces.js'
 import { getElement } from './utilities.js'
-import { copyElem as utilCopyElem } from './copy-elem.js'
+import { copyElem as utilCopyElem, copyNodes } from './copy-elem.js'
 import { getParentsUntil } from '../common/util.js'
 import { warn } from '../common/logger.js'
 
@@ -33,8 +33,8 @@ const disabledByCanvas = new WeakMap()
  * @param {module:history.HistoryRecordingService} [hrService] - if exists, return it instead of creating a new service.
  * @returns {module:history.HistoryRecordingService}
  */
-const historyRecordingService = (hrService) => {
-  return hrService || new HistoryRecordingService(svgCanvas.undoMgr)
+const historyRecordingService = (hrService, canvas = svgCanvas) => {
+  return hrService || new HistoryRecordingService(canvas.undoMgr)
 }
 
 /**
@@ -134,7 +134,8 @@ export class Drawing {
      *
      * @type {PlainObject<string, Layer>}
      */
-    this.layer_map = {}
+    this.layer_map = Object.create(null)
+    this.layerLabels = new WeakMap()
 
     /**
      * The current layer being used.
@@ -352,6 +353,7 @@ export class Drawing {
       if (finalName) {
         delete this.layer_map[oldName]
         this.layer_map[finalName] = this.current_layer
+        this.layerLabels.set(this.current_layer.getGroup(), { title: finalName, name: finalName })
       }
     }
     return finalName
@@ -507,11 +509,31 @@ export class Drawing {
    */
   identifyLayers () {
     this.all_layers = []
-    this.layer_map = {}
+    this.layer_map = Object.create(null)
     const numchildren = this.svgElem_.childNodes.length
     // loop through all children of SVG element
     const orphans = []
-    const layernames = []
+    // Reserve the file's own titles first. A generated label for a repeated
+    // title must not take the name of a later group (e.g. "Art (2)").
+    const titles = new Map()
+    for (const child of this.svgElem_.children) {
+      if (child.tagName === 'g' && isLayerElement(child)) {
+        titles.set(child, findLayerNameInGroup(child))
+      }
+    }
+    const reserved = new Set(titles.values())
+    // Reordering rebuilds the Layer objects but keeps their SVG groups.
+    // Reserve a surviving group's label before assigning any new ones.
+    const labels = new Map()
+    const claimed = new Set()
+    for (const [group, title] of titles) {
+      const prior = this.layerLabels.get(group)
+      if (prior?.title !== title || claimed.has(prior.name)) continue
+      if (prior.name !== title && reserved.has(prior.name)) continue
+      labels.set(group, prior.name)
+      claimed.add(prior.name)
+    }
+    const nextSuffix = new Map()
     let layer = null
     let childgroups = false
     for (let i = 0; i < numchildren; ++i) {
@@ -520,9 +542,19 @@ export class Drawing {
       if (child?.nodeType === 1) {
         if (child.tagName === 'g') {
           childgroups = true
-          if (isLayerElement(child)) {
-            const name = findLayerNameInGroup(child)
-            layernames.push(name)
+          if (titles.has(child)) {
+            const title = titles.get(child)
+            let name = labels.get(child) ?? title
+            if (!labels.has(child) && claimed.has(name)) {
+              let suffix = nextSuffix.get(title) || 2
+              do {
+                name = `${title} (${suffix++})`
+              } while (reserved.has(name) || claimed.has(name))
+              nextSuffix.set(title, suffix)
+            }
+            claimed.add(name)
+            this.layerLabels.set(child, { title, name })
+            // Layer names are lookup keys. Leave the original SVG titles intact.
             layer = new Layer(name, child)
             this.all_layers.push(layer)
             this.layer_map[name] = layer
@@ -539,7 +571,7 @@ export class Drawing {
 
     // If orphans or no layers found, create a new layer and add all the orphans to it
     if (orphans.length > 0 || !childgroups) {
-      const name = getNewLayerName(layernames)
+      const name = getNewLayerName(Object.keys(this.layer_map))
       layer = new Layer(name, null, this.svgElem_)
       layer.appendChildren(orphans)
       this.all_layers.push(layer)
@@ -614,18 +646,11 @@ export class Drawing {
     const layer = new Layer(name, currentGroup, this.svgElem_)
     const group = layer.getGroup()
 
-    // Clone children
-    const children = [...currentGroup.childNodes]
-    children.forEach(child => {
-      if (child.nodeType !== 1) {
-        group.append(child.cloneNode(true))
-        return
-      }
-      if (child.localName === 'title') {
-        return
-      }
-      group.append(this.copyElem(child))
-    })
+    // The new layer already has its own title.
+    const children = [...currentGroup.childNodes].filter(child => child.localName !== 'title')
+    for (const copy of copyNodes(children, () => this.getNextId(), this.svgElem_)) {
+      group.append(copy)
+    }
 
     if (hrService) {
       hrService.startBatchCommand('Duplicate Layer')
@@ -837,8 +862,8 @@ export const identifyLayers = (canvas = svgCanvas) => {
  * @function module:draw.identifyLayers
  * @returns {void}
  */
-export const indexCurrentLayer = () => {
-  return svgCanvas.getCurrentDrawing().indexCurrentLayer()
+export const indexCurrentLayer = (canvas = svgCanvas) => {
+  return canvas.getCurrentDrawing().indexCurrentLayer()
 }
 
 /**
@@ -851,12 +876,12 @@ export const indexCurrentLayer = () => {
  * @fires module:svgcanvas.SvgCanvas#event:changed
  * @returns {void}
  */
-export const createLayer = (name, hrService) => {
-  const newLayer = svgCanvas
+export const createLayer = (name, hrService, canvas = svgCanvas) => {
+  const newLayer = canvas
     .getCurrentDrawing()
-    .createLayer(name, historyRecordingService(hrService))
-  svgCanvas.clearSelection()
-  svgCanvas.call('changed', [newLayer])
+    .createLayer(name, historyRecordingService(hrService, canvas))
+  canvas.clearSelection(false, canvas)
+  canvas.call('changed', [newLayer])
 }
 
 /**
@@ -869,19 +894,19 @@ export const createLayer = (name, hrService) => {
  * @fires module:svgcanvas.SvgCanvas#event:changed
  * @returns {void}
  */
-export const cloneLayer = (name, hrService) => {
+export const cloneLayer = (name, hrService, canvas = svgCanvas) => {
   // Clone the current layer and make the cloned layer the new current layer
-  const newLayer = svgCanvas
+  const newLayer = canvas
     .getCurrentDrawing()
-    .cloneLayer(name, historyRecordingService(hrService))
+    .cloneLayer(name, historyRecordingService(hrService, canvas))
   if (!newLayer) {
     warn('cloneLayer: no layer returned', null, 'draw')
     return
   }
 
-  svgCanvas.clearSelection()
-  leaveContext()
-  svgCanvas.call('changed', [newLayer])
+  canvas.clearSelection(false, canvas)
+  leaveContext(canvas)
+  canvas.call('changed', [newLayer])
 }
 
 /**
@@ -891,25 +916,25 @@ export const cloneLayer = (name, hrService) => {
  * @fires module:svgcanvas.SvgCanvas#event:changed
  * @returns {boolean} `true` if an old layer group was found to delete
  */
-export const deleteCurrentLayer = () => {
-  const { BatchCommand, RemoveElementCommand } = svgCanvas.history
-  const currentLayer = svgCanvas.getCurrentDrawing().getCurrentLayer()
+export const deleteCurrentLayer = (canvas = svgCanvas) => {
+  const { BatchCommand, RemoveElementCommand } = canvas.history
+  const currentLayer = canvas.getCurrentDrawing().getCurrentLayer()
   if (!currentLayer) {
     warn('deleteCurrentLayer: no current layer', null, 'draw')
     return false
   }
   const { nextSibling } = currentLayer
   const parent = currentLayer.parentNode
-  const removedLayer = svgCanvas.getCurrentDrawing().deleteCurrentLayer()
+  const removedLayer = canvas.getCurrentDrawing().deleteCurrentLayer()
   if (removedLayer && parent) {
     const batchCmd = new BatchCommand('Delete Layer')
     // store in our Undo History
     batchCmd.addSubCommand(
       new RemoveElementCommand(removedLayer, nextSibling, parent)
     )
-    svgCanvas.addCommandToHistory(batchCmd)
-    svgCanvas.clearSelection()
-    svgCanvas.call('changed', [parent])
+    canvas.addCommandToHistory(batchCmd)
+    canvas.clearSelection(false, canvas)
+    canvas.call('changed', [parent])
     return true
   }
   return false
@@ -922,10 +947,10 @@ export const deleteCurrentLayer = () => {
  * @param {string} name - The name of the layer you want to switch to.
  * @returns {boolean} true if the current layer was switched, otherwise false
  */
-export const setCurrentLayer = name => {
-  const result = svgCanvas.getCurrentDrawing().setCurrentLayer(name)
+export const setCurrentLayer = (name, canvas = svgCanvas) => {
+  const result = canvas.getCurrentDrawing().setCurrentLayer(name)
   if (result) {
-    svgCanvas.clearSelection()
+    canvas.clearSelection(false, canvas)
   }
   return result
 }
@@ -939,16 +964,16 @@ export const setCurrentLayer = name => {
  * @fires module:svgcanvas.SvgCanvas#event:changed
  * @returns {boolean} Whether the rename succeeded
  */
-export const renameCurrentLayer = newName => {
-  const drawing = svgCanvas.getCurrentDrawing()
+export const renameCurrentLayer = (newName, canvas = svgCanvas) => {
+  const drawing = canvas.getCurrentDrawing()
   const layer = drawing.getCurrentLayer()
   if (layer) {
     const result = drawing.setCurrentLayerName(
       newName,
-      historyRecordingService()
+      historyRecordingService(undefined, canvas)
     )
     if (result) {
-      svgCanvas.call('changed', [layer])
+      canvas.call('changed', [layer])
       return true
     }
   }
@@ -964,16 +989,16 @@ export const renameCurrentLayer = newName => {
  * 0 and (number of layers - 1)
  * @returns {boolean} `true` if the current layer position was changed, `false` otherwise.
  */
-export const setCurrentLayerPosition = newPos => {
-  const { MoveElementCommand } = svgCanvas.history
-  const drawing = svgCanvas.getCurrentDrawing()
+export const setCurrentLayerPosition = (newPos, canvas = svgCanvas) => {
+  const { MoveElementCommand } = canvas.history
+  const drawing = canvas.getCurrentDrawing()
   const result = drawing.setCurrentLayerPosition(newPos)
   if (result) {
-    svgCanvas.addCommandToHistory(
+    canvas.addCommandToHistory(
       new MoveElementCommand(
         result.currentGroup,
         result.oldNextSibling,
-        svgCanvas.getSvgContent()
+        canvas.getSvgContent()
       )
     )
     return true
@@ -989,9 +1014,9 @@ export const setCurrentLayerPosition = newPos => {
  * @param {boolean} bVisible - Whether the layer should be visible
  * @returns {boolean} true if the layer's visibility was set, false otherwise
  */
-export const setLayerVisibility = (layerName, bVisible) => {
-  const { ChangeElementCommand } = svgCanvas.history
-  const drawing = svgCanvas.getCurrentDrawing()
+export const setLayerVisibility = (layerName, bVisible, canvas = svgCanvas) => {
+  const { ChangeElementCommand } = canvas.history
+  const drawing = canvas.getCurrentDrawing()
   const layerGroup = drawing.getLayerByName(layerName)
   if (!layerGroup) {
     warn('setLayerVisibility: layer not found', layerName, 'draw')
@@ -1002,13 +1027,15 @@ export const setLayerVisibility = (layerName, bVisible) => {
   if (!layer) {
     return false
   }
-  svgCanvas.addCommandToHistory(
+  canvas.addCommandToHistory(
     new ChangeElementCommand(layer, { display: oldDisplay }, 'Layer Visibility')
   )
 
   if (layer === drawing.getCurrentLayer()) {
-    svgCanvas.clearSelection()
-    svgCanvas.pathActions.clear()
+    canvas.clearSelection(false, canvas)
+    if (canvas === svgCanvas) {
+      canvas.pathActions.clear()
+    }
   }
   // call('changed', [selected]);
   return true
@@ -1021,10 +1048,10 @@ export const setLayerVisibility = (layerName, bVisible) => {
  * @param {string} layerName - The name of the layer you want to which you want to move the selected elements
  * @returns {boolean} Whether the selected elements were moved to the layer.
  */
-export const moveSelectedToLayer = layerName => {
-  const { BatchCommand, MoveElementCommand } = svgCanvas.history
+export const moveSelectedToLayer = (layerName, canvas = svgCanvas) => {
+  const { BatchCommand, MoveElementCommand } = canvas.history
   // find the layer
-  const drawing = svgCanvas.getCurrentDrawing()
+  const drawing = canvas.getCurrentDrawing()
   const layer = drawing.getLayerByName(layerName)
   if (!layer) {
     return false
@@ -1033,7 +1060,7 @@ export const moveSelectedToLayer = layerName => {
   const batchCmd = new BatchCommand('Move Elements to Layer')
 
   // loop for each selected element and move it
-  const selElems = svgCanvas.getSelectedElements()
+  const selElems = canvas.getSelectedElements()
   let i = selElems.length
   while (i--) {
     const elem = selElems[i]
@@ -1052,7 +1079,7 @@ export const moveSelectedToLayer = layerName => {
     warn('moveSelectedToLayer: no elements moved', null, 'draw')
     return false
   }
-  svgCanvas.addCommandToHistory(batchCmd)
+  canvas.addCommandToHistory(batchCmd)
 
   return true
 }
@@ -1062,11 +1089,11 @@ export const moveSelectedToLayer = layerName => {
  * @param {module:history.HistoryRecordingService} hrService
  * @returns {void}
  */
-export const mergeLayer = hrService => {
-  svgCanvas.getCurrentDrawing().mergeLayer(historyRecordingService(hrService))
-  svgCanvas.clearSelection()
-  leaveContext()
-  svgCanvas.changeSvgContent()
+export const mergeLayer = (hrService, canvas = svgCanvas) => {
+  canvas.getCurrentDrawing().mergeLayer(historyRecordingService(hrService, canvas))
+  canvas.clearSelection(false, canvas)
+  leaveContext(canvas)
+  canvas.changeSvgContent()
 }
 
 /**
@@ -1074,13 +1101,13 @@ export const mergeLayer = hrService => {
  * @param {module:history.HistoryRecordingService} hrService
  * @returns {void}
  */
-export const mergeAllLayers = hrService => {
-  svgCanvas
+export const mergeAllLayers = (hrService, canvas = svgCanvas) => {
+  canvas
     .getCurrentDrawing()
-    .mergeAllLayers(historyRecordingService(hrService))
-  svgCanvas.clearSelection()
-  leaveContext()
-  svgCanvas.changeSvgContent()
+    .mergeAllLayers(historyRecordingService(hrService, canvas))
+  canvas.clearSelection(false, canvas)
+  leaveContext(canvas)
+  canvas.changeSvgContent()
 }
 
 /**
@@ -1122,19 +1149,19 @@ export const leaveContext = (canvas = svgCanvas) => {
  * @fires module:svgcanvas.SvgCanvas#event:contextset
  * @returns {void}
  */
-export const setContext = elem => {
-  const dataStorage = svgCanvas.getDataStorage()
-  leaveContext()
+export const setContext = (elem, canvas = svgCanvas) => {
+  const dataStorage = canvas.getDataStorage()
+  leaveContext(canvas)
   if (typeof elem === 'string') {
     const id = elem
     try {
-      elem = getElement(id)
+      elem = canvas.getElement ? canvas.getElement(id) : getElement(id)
     } catch (e) {
       elem = null
     }
     if (!elem && typeof document !== 'undefined') {
       const candidate = document.getElementById(id)
-      const svgContent = svgCanvas.getSvgContent?.()
+      const svgContent = canvas.getSvgContent?.()
       elem = candidate && (svgContent ? svgContent.contains(candidate) : true)
         ? candidate
         : null
@@ -1143,9 +1170,13 @@ export const setContext = elem => {
   if (!elem) {
     return
   }
+  const svgContent = canvas.getSvgContent?.()
+  if (svgContent && !svgContent.contains(elem)) {
+    return
+  }
 
   // Edit inside this group
-  svgCanvas.setCurrentGroup(elem)
+  canvas.setCurrentGroup(elem)
 
   // Disable other elements
   const parentsUntil = getParentsUntil(elem, '#svgcontent')
@@ -1177,9 +1208,9 @@ export const setContext = elem => {
     curthis.setAttribute('opacity', opac * 0.33)
     curthis.style.setProperty('pointer-events', 'none')
   })
-  disabledByCanvas.set(svgCanvas, siblings)
-  svgCanvas.clearSelection()
-  svgCanvas.call('contextset', svgCanvas.getCurrentGroup())
+  disabledByCanvas.set(canvas, siblings)
+  canvas.clearSelection(false, canvas)
+  canvas.call('contextset', canvas.getCurrentGroup())
 }
 
 /**

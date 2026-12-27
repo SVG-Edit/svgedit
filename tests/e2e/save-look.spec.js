@@ -25,6 +25,7 @@ test.beforeEach(async ({ page }) => {
   await visitAndApproveStorage(page)
 })
 
+const pixels = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFUlEQVR4nGP4z8DwHwgZGP4zMPwHAB/uBP3mZ0mGAAAAAElFTkSuQmCC'
 const plain = '<rect id="shape" x="60" y="60" width="90" height="60" fill="teal" stroke="none"/>'
 const defaults = `<polyline id="shape" points="60,60 150,60 150,150" fill="gold" stroke="red" stroke-width="1"
   stroke-dasharray="none" stroke-linecap="butt" stroke-linejoin="miter" stroke-opacity="1" fill-opacity="1"/>`
@@ -32,12 +33,31 @@ for (const [name, content] of Object.entries({
   'without an outline in a group with one': `<g stroke="blue" stroke-width="12">${plain}</g>`,
   'without an outline in a group with one from a style sheet': `<style>.lined { stroke: blue; stroke-width: 12px }</style><g class="lined">${plain}</g>`,
   'without an outline in a symbol with an outlined use': `<defs><symbol id="art">${plain}</symbol></defs><use href="#art" stroke="blue" stroke-width="12"/>`,
+  'in a use that is partly transparent': `<defs><symbol id="art">${plain}</symbol></defs><use href="#art" opacity="0.3"/>`,
+  'that is a picture with sharp pixels': `<image id="shape" x="60" y="60" width="90" height="60" style="image-rendering:pixelated" href="${pixels}"/>`,
+  'that is text in a group with a baseline': '<g dominant-baseline="hanging"><text id="shape" x="60" y="60" font-size="40">Text</text></g>',
+  'that is embedded HTML with a clip path': `<clipPath id="clip"><circle cx="100" cy="90" r="25"/></clipPath>
+    <foreignObject id="shape" x="60" y="60" width="90" height="60" clip-path="url(#clip)"><div xmlns="http://www.w3.org/1999/xhtml">A few words of text on three lines</div></foreignObject>`,
   'with default values in a group with other ones': `<g stroke-width="12" stroke-dasharray="20" stroke-linecap="round"
     stroke-linejoin="round" stroke-opacity="0.3" fill-opacity="0.3">${defaults}</g>`,
   'in an alpha mask': `<defs><mask id="alpha" style="mask-type:alpha"><circle cx="105" cy="90" r="25" fill="black"/></mask></defs>
     <g mask="url(#alpha)">${plain}</g>`,
+  'in a mask with a fill': `<mask id="mask" fill="white"><path d="M70 70h70v40h-70z"/></mask><g mask="url(#mask)">${plain}</g>`,
+  'in a clip path with a clip rule and a clip path': `<clipPath id="round"><circle cx="105" cy="90" r="40"/></clipPath>
+    <clipPath id="ring" clip-path="url(#round)" clip-rule="evenodd"><path d="M50 50h110v80h-110z M90 80h30v20h-30z"/></clipPath>
+    <g clip-path="url(#ring)">${plain}</g>`,
+  'with a marker that has a fill and shows what is outside of it': `<marker id="arrow" style="overflow:visible" fill="red" orient="auto">
+    <path d="M0 0 -8 -5v10z"/></marker><path id="shape" d="M60 60h90" stroke="teal" stroke-width="5" marker-end="url(#arrow)"/>`,
+  'with a pattern that has an outline': `<pattern id="hatch" width="10" height="10" patternUnits="userSpaceOnUse" stroke="red" stroke-width="3">
+    <path d="M0 0 10 10"/></pattern><rect id="shape" x="60" y="60" width="90" height="60" fill="url(#hatch)"/>`,
   'with an ry of 0': '<rect id="shape" x="60" y="60" width="90" height="60" rx="20" ry="0"/>',
+  'that is text with a white-space style': '<text id="shape" x="20" y="60" font-size="20" style="white-space:pre">a      b\n   c</text>',
+  'that is text with a white-space style on one line': `<text id="shape" x="20" y="60" font-size="20" xml:space="preserve">a      b<tspan x="20" y="90"
+    style="white-space:normal">c      d</tspan></text>`,
+  'that is HTML with a white-space style': `<foreignObject id="shape" x="20" y="40" width="200" height="120" style="white-space:pre"><div
+    xmlns="http://www.w3.org/1999/xhtml">a      b<p style="white-space:pre-wrap">c      d</p><p style="white-space:normal">e      f</p></div></foreignObject>`,
   'with an rx of 0': '<rect id="shape" x="60" y="60" width="90" height="60" rx="0" ry="20"/>',
+  'that is text with a font shorthand': '<g font-weight="bold"><text id="shape" x="60" y="100" style="font: italic 40px serif">Text</text></g>',
   'with an ry of 0 and an rx from a style sheet': '<style>.round { rx: 20px }</style><rect id="shape" class="round" x="60" y="60" width="90" height="60" ry="0"/>'
 })) {
   test(`saving keeps the look of a shape ${name}`, async ({ page }) => {

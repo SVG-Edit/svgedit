@@ -269,7 +269,7 @@ export const getPointFromGripMethod = (pt, pth) => {
 export const getGripContainerMethod = () => {
   let c = getElement('pathpointgrip_container')
   if (!c) {
-    const parentElement = getElement('selectorParentGroup')
+    const parentElement = svgCanvas.selectorManager.selectorParentGroup
     c = document.createElementNS(NS.SVG, 'g')
     parentElement.append(c)
     c.id = 'pathpointgrip_container'
@@ -1181,7 +1181,8 @@ export class Path {
         this.selected_pts.push(index)
       }
     })
-    this.selected_pts.sort()
+    // By number, because the default order puts 10 before 9
+    this.selected_pts.sort((a, b) => a - b)
     let i = this.selected_pts.length
     const grips = []
     grips.length = i

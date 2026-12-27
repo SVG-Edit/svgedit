@@ -23,6 +23,7 @@ export class SeImgPropDialog extends HTMLElement {
     this.$cancelBtn = this._shadowRoot.querySelector('#tool_docprops_cancel')
     this.$resolution = this._shadowRoot.querySelector('#resolution')
     this.$canvasTitle = this._shadowRoot.querySelector('#canvas_title')
+    this.$canvasDescription = this._shadowRoot.querySelector('#canvas_description')
     this.$canvasWidth = this._shadowRoot.querySelector('#canvas_width')
     this.$canvasHeight = this._shadowRoot.querySelector('#canvas_height')
     this.$imageOptEmbed = this._shadowRoot.querySelector('#image_embed')
@@ -39,6 +40,7 @@ export class SeImgPropDialog extends HTMLElement {
     this.setAttribute('common-ok', i18next.t('common.ok'))
     this.setAttribute('common-cancel', i18next.t('common.cancel'))
     this.setAttribute('config-image_props', i18next.t('config.image_props'))
+    this._shadowRoot.querySelector('#svginfo_description').textContent = i18next.t('config.doc_description')
     this.setAttribute('config-doc_title', i18next.t('config.doc_title'))
     this.setAttribute('config-doc_dims', i18next.t('config.doc_dims'))
     this.setAttribute('common-width', i18next.t('common.width'))
@@ -55,7 +57,7 @@ export class SeImgPropDialog extends HTMLElement {
    * @returns {any} observed
    */
   static get observedAttributes () {
-    return ['title', 'width', 'height', 'save', 'dialog', 'embed', 'common-ok',
+    return ['title', 'description', 'width', 'height', 'save', 'dialog', 'embed', 'common-ok',
       'common-cancel', 'config-image_props', 'config-doc_title', 'config-doc_dims',
       'common-width', 'common-height', 'config-select_predefined',
       'tools-fit-to-content', 'config-included_images', 'config-image_opt_embed',
@@ -75,6 +77,9 @@ export class SeImgPropDialog extends HTMLElement {
     switch (name) {
       case 'title':
         this.$canvasTitle.value = newValue
+        break
+      case 'description':
+        this.$canvasDescription.value = newValue
         break
       case 'width':
         if (newValue === 'fit') {
@@ -99,6 +104,12 @@ export class SeImgPropDialog extends HTMLElement {
       case 'dialog':
         if (this.eventlisten) {
           if (newValue === 'open') {
+            // Changes that were cancelled are still in the fields
+            for (const attr of ['title', 'description', 'width', 'height', 'save']) {
+              if (this.hasAttribute(attr)) this.attributeChangedCallback(attr, null, this.getAttribute(attr))
+            }
+            this.$canvasWidth.parentElement.classList.remove('error')
+            this.$canvasHeight.parentElement.classList.remove('error')
             this.$dialog.open()
           } else {
             this.$dialog.close()
@@ -106,13 +117,8 @@ export class SeImgPropDialog extends HTMLElement {
         }
         break
       case 'save':
-        if (newValue === 'ref') {
-          this.$imageOptEmbed.setAttribute('checked', false)
-          this.$imageOptRef.setAttribute('checked', true)
-        } else {
-          this.$imageOptEmbed.setAttribute('checked', true)
-          this.$imageOptRef.setAttribute('checked', false)
-        }
+        this.$imageOptRef.checked = newValue === 'ref'
+        this.$imageOptEmbed.checked = newValue !== 'ref'
         break
       case 'embed':
         if (newValue.includes('one')) {
@@ -299,7 +305,6 @@ export class SeImgPropDialog extends HTMLElement {
       }
     }
     const onSaveHandler = () => {
-      let saveOpt = ''
       const w = this.$canvasWidth.value
       const h = this.$canvasHeight.value
       if (w !== 'fit' && !isValidUnit('width', w)) {
@@ -307,23 +312,18 @@ export class SeImgPropDialog extends HTMLElement {
       } else {
         this.$canvasWidth.parentElement.classList.remove('error')
       }
-      if (h !== 'fit' && !isValidUnit('height', w)) {
+      if (h !== 'fit' && !isValidUnit('height', h)) {
         this.$canvasHeight.parentElement.classList.add('error')
       } else {
         this.$canvasHeight.parentElement.classList.remove('error')
       }
-      if (this.$imageOptEmbed.getAttribute('checked') === 'true') {
-        saveOpt = 'embed'
-      }
-      if (this.$imageOptRef.getAttribute('checked') === 'true') {
-        saveOpt = 'ref'
-      }
       const closeEvent = new CustomEvent('change', {
         detail: {
           title: this.$canvasTitle.value,
+          description: this.$canvasDescription.value,
           w: this.$canvasWidth.value,
           h: this.$canvasHeight.value,
-          save: saveOpt,
+          save: this.$imageOptRef.checked ? 'ref' : 'embed',
           dialog: 'close'
         }
       })

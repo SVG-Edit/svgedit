@@ -136,6 +136,7 @@ describe('PathActions', () => {
     const selectorParentGroup = document.createElementNS(NS.SVG, 'g')
     selectorParentGroup.id = 'selectorParentGroup'
     svgRoot.append(selectorParentGroup)
+    svgCanvas.selectorManager.selectorParentGroup = selectorParentGroup
 
     // Create pathpointgrip container
     const pathpointgripContainer = document.createElementNS(NS.SVG, 'g')
@@ -459,6 +460,7 @@ describe('PathActions', () => {
     it('should delete selected path nodes', () => {
       pathActionsMethod.toEditMode(pathElement)
       mockPath.selected_pts = [1]
+      mockPath.segs = [{ index: 0 }, { index: 1, prev: {} }]
 
       // Mock canDeleteNodes property
       Object.defineProperty(pathActionsMethod, 'canDeleteNodes', {

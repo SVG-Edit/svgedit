@@ -144,3 +144,22 @@ test.describe('opening and accepting the fill picker', () => {
     expect(d).toBeCloseTo(1, 4)
   })
 })
+
+test('the fill picker reads linked stops from the edited drawing', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80">
+    <defs>
+      <linearGradient id="palette"><stop stop-color="#0000ff"/><stop offset="1" stop-color="#ffffff"/></linearGradient>
+      <linearGradient id="linked" href="#palette"/>
+    </defs>
+    <rect id="swatch" width="100" height="60" fill="url(#linked)"/>
+  </svg>`)
+  await page.evaluate(() => {
+    const host = document.createElement('div')
+    host.innerHTML = '<svg width="0" height="0"><defs><linearGradient id="palette"><stop stop-color="#ff0000"/></linearGradient></defs></svg>'
+    document.body.prepend(host)
+  })
+  await page.locator('#swatch').click()
+  await expect(page.locator('#fill_color defs stop').first()).toHaveAttribute('stop-color', '#0000ff')
+  await expect(page.locator('#svgcontent #linked')).toHaveAttribute('href', '#palette')
+})

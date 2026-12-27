@@ -216,6 +216,7 @@ export default {
   },
   config: {
     image_props: 'Resim Özellikleri',
+    doc_description: 'Açıklama',
     doc_title: 'Başlık:',
     doc_dims: 'Canvas Boyutları',
     included_images: 'Dahili Resimler',
