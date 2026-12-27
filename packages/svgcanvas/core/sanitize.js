@@ -180,19 +180,22 @@ const addAttributes = (elements, attrs) => {
 }
 const containers = ['a', 'g', 'svg', 'switch', 'symbol', 'use']
 const textElements = ['text', 'textPath', 'tspan']
+const shapes = ['circle', 'ellipse', 'line', 'path', 'polygon', 'polyline', 'rect']
 addAttributes([
   ...containers, ...textElements,
-  'circle', 'ellipse', 'foreignObject', 'image', 'line', 'path', 'polygon', 'polyline', 'rect'
+  ...shapes, 'foreignObject', 'image'
 ], RENDERING_ATTRIBUTES)
 addAttributes([
   'a', 'g', 'svg', 'switch', 'use', ...textElements,
-  'circle', 'ellipse', 'foreignObject', 'image', 'line', 'path', 'polygon', 'polyline', 'rect'
+  ...shapes, 'foreignObject', 'image'
 ], ['transform-origin'])
 addAttributes([...containers, ...textElements], [...FONT_ATTRIBUTES, ...TEXT_LAYOUT_ATTRIBUTES, 'text-anchor'])
+// A shape's own font sets the size of lengths such as 2em or 3ex.
+addAttributes([...shapes, 'image'], FONT_ATTRIBUTES)
 // SVG 2 allows markers on every shape, even though not every browser draws them
 addAttributes([...containers, 'circle', 'ellipse', 'rect'], MARKER_ATTRIBUTES)
 // Dashes and text on a path are measured in it
-addAttributes(['circle', 'ellipse', 'line', 'path', 'polygon', 'polyline', 'rect'], ['pathLength'])
+addAttributes(shapes, ['pathLength'])
 // The shapes in these inherit from them, like the shapes in a group
 addAttributes(['clipPath', 'marker', 'mask', 'pattern'], [
   ...PAINT_ATTRIBUTES, ...RENDERING_ATTRIBUTES, ...FONT_ATTRIBUTES, ...TEXT_LAYOUT_ATTRIBUTES, 'text-anchor'
