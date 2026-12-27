@@ -1255,38 +1255,29 @@ export const getStrokedBBox = (elems, addSVGElementsFromJson, pathActions, digit
  * Note that 0-opacity, off-screen etc elements are still considered "visible"
  * for this function.
  * @function module:utilities.getVisibleElements
- * @param {Element} parentElement - The parent DOM element to search within
+ * @param {Element} [parentElement] - Search direct children, or all visible layers if omitted
+ * @param {module:svgcanvas.SvgCanvas} [canvas]
  * @returns {Element[]} All "visible" elements.
  */
 export const getVisibleElements = (parentElement, canvas = svgCanvas) => {
   if (!parentElement) {
-    const svgContent = canvas.getSvgContent()
-    for (let i = 0; i < svgContent.children.length; i++) {
-      if (svgContent.children[i].getBBox) {
-        const bbox = svgContent.children[i].getBBox()
-        if (
-          bbox.width !== 0 &&
-          bbox.height !== 0 &&
-          bbox.width !== 0 &&
-          bbox.height !== 0
-        ) {
-          parentElement = svgContent.children[i]
-          break
-        }
-      }
+    // A definition can have a bounding box even when nothing refers to it.
+    // Measure artwork in every visible layer in page coordinates.
+    const visible = element => {
+      if (element.localName === 'clipPath' || !element.matches(visElems + ',switch')) return false
+      const style = getComputedStyle(element)
+      return style.display !== 'none' && style.visibility === 'visible'
     }
-  }
-
-  const contentElems = []
-  if (parentElement) {
-    const children = parentElement.children
-    // eslint-disable-next-line array-callback-return
-    Array.from(children, elem => {
-      if (elem.getBBox) {
-        contentElems.push(elem)
-      }
+    return getVisibleElements(canvas.getSvgContent(), canvas).filter(visible).flatMap(element => {
+      if (!element.matches('g.layer')) return [element]
+      const children = getVisibleElements(element, canvas).filter(visible)
+      if (!children.length) return []
+      // Flatten plain layers to include individual strokes, but keep layer transforms.
+      return element.hasAttribute('transform') ? [element] : children
     })
   }
+
+  const contentElems = Array.from(parentElement.children).filter(elem => elem.getBBox)
   return contentElems.reverse()
 }
 
