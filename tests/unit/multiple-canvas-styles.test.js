@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import SvgCanvas from '../../packages/svgcanvas/svgcanvas.js'
 
 const makeCanvas = (id) => {
@@ -33,7 +33,6 @@ describe('styles, zoom, links and blur on one of several canvases', () => {
   })
 
   afterEach(() => {
-    vi.restoreAllMocks()
     document.body.textContent = ''
   })
 
@@ -86,7 +85,24 @@ describe('styles, zoom, links and blur on one of several canvases', () => {
     a.setCanvas('fillGrad', defsGradientsA[0])
     a.setGradient('fill')
     expect(rectA2.getAttribute('fill')).toBe(`url(#${defsGradientsA[0].id})`)
+    expect(rectB.getAttribute('fill')).toBe('#FF0000')
     expect(b.undoMgr.getUndoStackSize()).toBe(0)
+
+    const gradB = document.createElementNS(b.NS.SVG, 'linearGradient')
+    const stopB = document.createElementNS(b.NS.SVG, 'stop')
+    stopB.setAttribute('offset', '0')
+    stopB.setAttribute('stop-color', '#654321')
+    gradB.append(stopB)
+
+    b.setPaint('fill', { type: 'linearGradient', linearGradient: gradB, alpha: 90 })
+    const defsGradientsB2 = b.getSvgContent().querySelectorAll('defs linearGradient')
+    expect(defsGradientsB2).toHaveLength(1)
+    expect(defsGradientsB2[0].id).not.toBe(defsGradientsA[0].id)
+    expect(document.querySelectorAll(`[id="${defsGradientsA[0].id}"]`)).toHaveLength(1)
+    expect(document.querySelectorAll(`[id="${defsGradientsB2[0].id}"]`)).toHaveLength(1)
+    expect(rectB.getAttribute('fill')).toBe(`url(#${defsGradientsB2[0].id})`)
+    expect(rectA.getAttribute('fill')).toBe(`url(#${defsGradientsA[0].id})`)
+    expect(rectA2.getAttribute('fill')).toBe(`url(#${defsGradientsA[0].id})`)
   })
 
   it('updates and removes hyperlinks only on the requested canvas', () => {
@@ -130,11 +146,33 @@ describe('styles, zoom, links and blur on one of several canvases', () => {
     expect(a.getSvgContent().getAttribute('xmlns:se')).toBe(a.NS.SE)
     expect(b.getSvgContent().hasAttribute('xmlns:se')).toBe(false)
 
-    a.pathActions = { ...a.pathActions, setSegType: vi.fn() }
-    b.pathActions = { ...b.pathActions, setSegType: vi.fn() }
+    const pathA = a.addSVGElementsFromJson({
+      element: 'path',
+      attr: { id: 'path-a', d: 'M10,10 L30,10 L30,30' }
+    })
+    const pathB = b.addSVGElementsFromJson({
+      element: 'path',
+      attr: { id: 'path-b', d: 'M10,10 L30,10 L30,30' }
+    })
+    a.undoMgr.resetUndoStack()
+    b.undoMgr.resetUndoStack()
+
+    b.pathActions.toEditMode(pathB)
+    b.getPath_(pathB).selectPt(1)
     a.setSegType(6)
-    expect(a.pathActions.setSegType).toHaveBeenCalledWith(6)
-    expect(b.pathActions.setSegType).not.toHaveBeenCalled()
+    expect(pathB.pathSegList.getItem(1).pathSegType).toBe(4)
+    expect(pathA.pathSegList.getItem(1).pathSegType).toBe(4)
+    expect(a.undoMgr.getUndoStackSize()).toBe(0)
+    expect(b.undoMgr.getUndoStackSize()).toBe(0)
+
+    b.setSegType(6)
+    expect(pathB.pathSegList.getItem(1).pathSegType).toBe(6)
+    expect(pathA.pathSegList.getItem(1).pathSegType).toBe(4)
+    expect(a.undoMgr.getUndoStackSize()).toBe(0)
+    expect(b.undoMgr.getUndoStackSize()).toBe(1)
+
+    b.undoMgr.undo()
+    expect(pathB.pathSegList.getItem(1).pathSegType).toBe(4)
   })
 
   it('creates, updates, reads and undoes blur filters only on the requested canvas', () => {
@@ -156,14 +194,23 @@ describe('styles, zoom, links and blur on one of several canvases', () => {
     expect(a.getBlur(rectA)).toBe('4')
     expect(b.getBlur(rectB)).toBe('1')
 
+    const filterA = a.getRefElem(rectA.getAttribute('filter'))
+    const filterB = b.getRefElem(rectB.getAttribute('filter'))
+    expect(filterA).toBeTruthy()
+    expect(filterB).toBeTruthy()
+    expect(filterB.id).not.toBe(filterA.id)
+    expect(document.querySelectorAll(`[id="${filterA.id}"]`)).toHaveLength(1)
+    expect(document.querySelectorAll(`[id="${filterB.id}"]`)).toHaveLength(1)
+    expect(b.getSvgContent().querySelector('#same_blur')).toBeNull()
+
     a.setBlurNoUndo(5)
     expect(a.getBlur(rectA)).toBe('5')
     expect(b.getBlur(rectB)).toBe('1')
 
-    const filterA = a.getElement('same_blur')
-    const filterB = b.getElement('same_blur')
-    expect(filterA).toBeTruthy()
-    expect(filterB).toBeTruthy()
+    b.setBlurNoUndo(2)
+    expect(a.getBlur(rectA)).toBe('5')
+    expect(b.getBlur(rectB)).toBe('2')
+
     a.setBlurOffsets(filterA, 1)
     expect(filterA.hasAttribute('x')).toBe(false)
     a.setBlurOffsets(filterA, 4)
@@ -172,6 +219,6 @@ describe('styles, zoom, links and blur on one of several canvases', () => {
 
     a.undoMgr.undo()
     expect(rectA.hasAttribute('filter')).toBe(false)
-    expect(b.getBlur(rectB)).toBe('1')
+    expect(b.getBlur(rectB)).toBe('2')
   })
 })

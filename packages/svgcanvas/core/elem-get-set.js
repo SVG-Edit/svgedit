@@ -475,6 +475,15 @@ const applyColor = (canvas, type, val, preventUndo, opacity) => {
 */
 const setGradientMethod = (canvas, type) => applyGradient(canvas, type)
 
+const getDocumentUniqueId = (canvas) => {
+  const doc = canvas.getDOMDocument?.()
+  let id = canvas.getNextId()
+  while (doc?.getElementById?.(id)) {
+    id = canvas.getNextId()
+  }
+  return id
+}
+
 const applyGradient = (canvas, type, opacity) => {
   if (!canvas.getCurProperties(`${type}_paint`) ||
     canvas.getCurProperties(`${type}_paint`).type === 'solidColor') { return }
@@ -487,9 +496,9 @@ const applyGradient = (canvas, type, opacity) => {
   if (!duplicateGrad) {
     // const origGrad = grad;
     grad = canvas.getDOMDocument().importNode(grad, true)
+    // Avoid duplicate IDs across canvases sharing the same HTML document
+    grad.id = getDocumentUniqueId(canvas)
     defs.append(grad)
-    // get next id and set it on the grad
-    grad.id = canvas.getNextId()
   } else { // use existing gradient
     grad = duplicateGrad
   }
@@ -1114,6 +1123,8 @@ const removeHyperlinkMethod = (canvas) => {
 * @returns {void}
 */
 const setSegTypeMethod = (canvas, newType) => {
+  const pathElem = canvas.getPathObj?.()?.elem
+  if (pathElem && !canvas.getSvgContent().contains(pathElem)) { return }
   canvas.pathActions.setSegType(newType)
 }
 

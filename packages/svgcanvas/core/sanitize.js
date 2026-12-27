@@ -302,6 +302,31 @@ const parseStyleDeclarations = (style) => {
   return declarations
 }
 
+const SVG_TRANSFORM = /^(?:(?:matrix|translate|scale|rotate|skewX|skewY)\([\d.,eE+\s-]+\)[\s,]*)+$/
+
+/**
+ * CSS transforms need units and have functions that the `transform` attribute does not know.
+ * @param {string} value - The value of the CSS property
+ * @returns {string|null} The value for the attribute, `null` if there is no such value
+ */
+const toTransformAttribute = (value) => {
+  if (/^(?:none|initial|unset|revert|revert-layer)$/i.test(value)) return ''
+  // Keep the functions where possible, so that the editor still shows the angle of a rotation
+  const plain = value.replace(/(\d)(?:px|deg)\b/gi, '$1')
+  if (SVG_TRANSFORM.test(plain)) return plain
+  if (!globalThis.DOMMatrix) return null
+  try {
+    // Not `is2D`, because Firefox says that `rotateZ()` and `translate3d(x, y, 0)` are not flat
+    const { a, b, c, d, e, f, m13, m14, m23, m24, m31, m32, m33, m34, m43, m44 } = new DOMMatrix(value)
+    if ([m13, m14, m23, m24, m31, m32, m34, m43].some(Boolean) || m33 !== 1 || m44 !== 1) return null
+    // Not rounded, because a small scale can belong to a large shape
+    return `matrix(${[a, b, c, d, e, f].join(' ')})`
+  } catch {
+    // The size of the element decides what a percentage means
+    return null
+  }
+}
+
 // An SVG being opened has no active stylesheets yet. Parse their transform
 // selectors once, only if the drawing contains an important inline matrix.
 const transformMatcher = root => {
@@ -413,6 +438,8 @@ const sanitizeNode = (node, context) => {
     while (i--) {
       // if the attribute is not in our whitelist, then remove it
       const attr = node.attributes.item(i)
+      // A style that says `transform: none` also removes the attribute
+      if (!attr) continue
       const attrName = attr.nodeName
       const attrLocalName = attr.localName
       const attrNsURI = attr.namespaceURI
@@ -461,6 +488,12 @@ const sanitizeNode = (node, context) => {
           // Now check that this attribute is supported, and do not let a value the
           // browser would ignore replace an existing attribute
           if (allowedAttrs.includes(name) && (valid || !node.hasAttribute(name))) {
+            // CSS turns the root around its center, but the attribute turns it around 0,0,
+            // which can move the whole drawing off the page
+            if (name === 'transform' && node === context.root && node.localName === 'svg') {
+              warn(`transform ${value} of the drawing itself is not supported and is removed`, null, 'sanitize')
+              return
+            }
             // Keep the inline override only where a stylesheet would win on reopen.
             // Otherwise the editor needs an editable SVG transform attribute.
             if (name === 'transform' && important && valid && /^matrix\([\d.,eE+\s-]+\)$/.test(value)) {
@@ -469,6 +502,17 @@ const sanitizeNode = (node, context) => {
                 node.style.setProperty(name, value, 'important')
                 return
               }
+            }
+            if (name === 'transform' && valid) {
+              const transform = toTransformAttribute(value)
+              if (transform === null) {
+                warn(`transform ${value} in element ${node.nodeName} is not supported and is removed`, null, 'sanitize')
+              } else if (transform) {
+                node.setAttribute(name, transform)
+              } else {
+                node.removeAttribute(name)
+              }
+              return
             }
             node.setAttribute(name, value)
           }

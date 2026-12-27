@@ -25,6 +25,50 @@ const getFeGaussianBlurElem = (filterElem) => {
   return filterElem.querySelector('feGaussianBlur') || filterElem.firstElementChild
 }
 
+const findElementBlurFilter = (canvas, elem) => {
+  const filterAttr = elem.getAttribute('filter')
+  if (filterAttr) {
+    const refFilter = canvas.getRefElem?.(filterAttr)
+    if (refFilter && getFeGaussianBlurElem(refFilter)) {
+      return refFilter
+    }
+  }
+  return canvas.getElement(`${elem.id}_blur`)
+}
+
+const getUniqueBlurFilterId = (canvas, elemId) => {
+  const baseId = `${elemId}_blur`
+  const doc = canvas.getDOMDocument?.()
+  let candidate = baseId
+  let suffix = 1
+  while (doc?.getElementById?.(candidate)) {
+    candidate = `${baseId}_${suffix++}`
+  }
+  return candidate
+}
+
+const createBlurFilter = (canvas, elem, val) => {
+  const blurElem = canvas.addSVGElementsFromJson({
+    element: 'feGaussianBlur',
+    attr: {
+      in: 'SourceGraphic',
+      stdDeviation: val
+    }
+  })
+  const filter = canvas.addSVGElementsFromJson({
+    element: 'filter',
+    attr: {
+      id: getUniqueBlurFilterId(canvas, elem.id)
+    }
+  })
+  filter.append(blurElem)
+  const defs = canvas.findDefs()
+  if (defs && defs.ownerDocument === filter.ownerDocument) {
+    defs.append(filter)
+  }
+  return filter
+}
+
 /**
 * Sets the `stdDeviation` blur value on the selected element without being undoable.
 * @function module:svgcanvas.SvgCanvas#setBlurNoUndo
@@ -38,7 +82,7 @@ export const setBlurNoUndo = (val, canvas = svgCanvas) => {
 
   let filter = canvas.getFilter()
   if (!filter) {
-    filter = canvas.getElement(`${elem.id}_blur`)
+    filter = findElementBlurFilter(canvas, elem)
   }
 
   if (val === 0) {
@@ -49,21 +93,7 @@ export const setBlurNoUndo = (val, canvas = svgCanvas) => {
   } else {
     if (!filter) {
       // Create the filter if missing, but don't add history.
-      const blurElem = canvas.addSVGElementsFromJson({
-        element: 'feGaussianBlur',
-        attr: {
-          in: 'SourceGraphic',
-          stdDeviation: val
-        }
-      })
-      filter = canvas.addSVGElementsFromJson({
-        element: 'filter',
-        attr: {
-          id: `${elem.id}_blur`
-        }
-      })
-      filter.append(blurElem)
-      canvas.findDefs().append(filter)
+      filter = createBlurFilter(canvas, elem, val)
     }
 
     if (canvas.getFilterHidden() || !elem.getAttribute('filter')) {
@@ -161,8 +191,7 @@ export const setBlur = (val, complete, canvas = svgCanvas) => {
   if (!elem) {
     return
   }
-  const elemId = elem.id
-  let filter = canvas.getElement(`${elemId}_blur`)
+  let filter = findElementBlurFilter(canvas, elem)
   canvas.setFilter(filter)
 
   val = Number(val) || 0
@@ -185,25 +214,7 @@ export const setBlur = (val, complete, canvas = svgCanvas) => {
 
   // Ensure blur filter exists.
   if (!filter) {
-    const newblur = canvas.addSVGElementsFromJson({
-      element: 'feGaussianBlur',
-      attr: {
-        in: 'SourceGraphic',
-        stdDeviation: val
-      }
-    })
-
-    filter = canvas.addSVGElementsFromJson({
-      element: 'filter',
-      attr: {
-        id: `${elemId}_blur`
-      }
-    })
-    filter.append(newblur)
-    const defs = canvas.findDefs()
-    if (defs && defs.ownerDocument === filter.ownerDocument) {
-      defs.append(filter)
-    }
+    filter = createBlurFilter(canvas, elem, val)
     canvas.setFilter(filter)
     batchCmd.addSubCommand(new InsertElementCommand(filter))
   }
