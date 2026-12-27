@@ -186,7 +186,11 @@ const renameElement = (svgCanvas, elem, newId, recordHistory) => {
         previous[legacy.name] = legacy.value
         legacy.value = newHref
       }
-      if (previous.href) hrefs.set(previous.href.slice(1), CSS.escape(newHref.slice(1)))
+      if (previous.href) {
+        // An exact href selector contains a quoted CSS string, not an identifier.
+        const quoted = newHref.slice(1).replace(/["'\\\f]/g, c => '\\' + c.charCodeAt(0).toString(16) + ' ')
+        hrefs.set(previous.href.slice(1), quoted)
+      }
       setHref(ref, newHref)
       if (ref.localName === 'use') changedUse = true
       if (batch) {

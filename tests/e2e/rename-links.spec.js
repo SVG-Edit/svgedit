@@ -95,3 +95,25 @@ test('exact link selectors follow a renamed target through undo and reopen', asy
   await expect(rect).toHaveCSS('fill', 'rgb(255, 0, 0)')
   await expect(page.locator('#svgcontent a')).toHaveAttribute('href', '#station')
 })
+
+test('quotes and backslashes survive two renames and reopening', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200">
+    <style>a[href="#stop"] > rect { fill: red } a[href='#stop'] > rect { stroke: navy }</style>
+    <circle id="stop" cx="120" cy="20" r="10"/>
+    <a href="#stop"><rect width="20" height="20"/></a>
+  </svg>`)
+  const rect = page.locator('#svgcontent a rect')
+  for (const id of ['a"\'\\b', 'station']) {
+    const svg = await page.evaluate(id => {
+      const canvas = window.svgEditor.svgCanvas
+      canvas.changeSelectedAttribute('id', id, [document.querySelector('#svgcontent circle')])
+      return canvas.getSvgString()
+    }, id)
+    await expect(rect).toHaveCSS('fill', 'rgb(255, 0, 0)')
+    await setSvgSource(page, svg)
+    await expect(page.locator('#svgcontent a')).toHaveAttribute('href', '#' + id)
+    await expect(rect).toHaveCSS('stroke', 'rgb(0, 0, 128)')
+    await expect(rect).toHaveCSS('fill', 'rgb(255, 0, 0)')
+  }
+})
