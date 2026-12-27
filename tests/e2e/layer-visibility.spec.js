@@ -67,3 +67,36 @@ test('the layer menu fits above a low row and supports keyboard activation', asy
   expect(await visibility(page)).toEqual([true, true, true])
   await expect(command).toBeHidden()
 })
+
+test('show all exits Layer View and preserves selected artwork', async ({ page }) => {
+  await page.locator('#layerlist .layername').last().click()
+  await page.locator('#tool_layerView').click()
+  await page.evaluate(() => {
+    window.svgEditor.svgCanvas.selectOnly([document.querySelector('#back rect')])
+  })
+  expect(await visibility(page)).toEqual([true, false, false])
+  await page.locator('#layer_moreopts').click()
+  await page.locator('#se-cmenu-layers-more').getByText('Show All Layers').click()
+  expect(await visibility(page)).toEqual([true, true, true])
+  await expect(page.locator('#layerlist .layerinvis')).toHaveCount(0)
+  expect(await page.evaluate(() => window.svgEditor.svgCanvas.getSelectedElements()[0] === document.querySelector('#back rect'))).toBe(true)
+  await page.locator('#layerlist .layername').first().click()
+  expect(await visibility(page)).toEqual([true, true, true])
+})
+
+test('isolating a different row notifies extensions of the new active layer', async ({ page }) => {
+  const changes = await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    const events = []
+    const run = canvas.runExtensions
+    canvas.runExtensions = (name, ...args) => {
+      if (name === 'layersChanged' || name === 'layerVisChanged') {
+        events.push([name, canvas.getCurrentDrawing().getCurrentLayer().id])
+      }
+      return run(name, ...args)
+    }
+    window.svgEditor.layersPanel.showLayers('Art')
+    return events
+  })
+  expect(changes).toEqual([['layerVisChanged', 'back'], ['layersChanged', 'back']])
+})

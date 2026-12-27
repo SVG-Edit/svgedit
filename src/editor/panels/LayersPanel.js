@@ -118,13 +118,20 @@ class LayersPanel {
       batch.addSubCommand(new ChangeElementCommand(layer, { display }))
     }
 
-    if (batch.isEmpty()) {
-      if (switchLayer) this.populateLayers()
-      return
-    }
-    canvas.addCommandToHistory(batch)
-    this.populateLayers()
+    // Layer View would hide the other layers again on layersChanged.
+    // Notify it of the explicit visibility choice before refreshing the list.
+    if (!batch.isEmpty()) canvas.addCommandToHistory(batch)
     canvas.runExtensions('layerVisChanged')
+    if (switchLayer) {
+      this.populateLayers() // also sends layersChanged for the new active layer
+    } else if (!batch.isEmpty()) {
+      // Rebuilding the panel clears the user's current selection.
+      for (const row of $id('layerlist').querySelectorAll('tr.layer')) {
+        const name = row.querySelector('.layername').textContent
+        row.querySelector('.layervis').classList.toggle('layerinvis', !drawing.getLayerVisibility(name))
+      }
+      this.populateObjects()
+    }
   }
 
   toggleSidePanel (displayFlag) {
