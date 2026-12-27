@@ -1146,9 +1146,9 @@ export const leaveContext = (canvas = svgCanvas) => {
   }
   if (len || canvas.getCurrentGroup()) {
     canvas.clearSelection(true, canvas)
+    canvas.setCurrentGroup(null)
     canvas.call('contextset', null)
   }
-  canvas.setCurrentGroup(null)
 }
 
 /**
