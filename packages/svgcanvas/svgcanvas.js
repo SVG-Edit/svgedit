@@ -35,6 +35,7 @@ import {
 } from './core/json.js'
 import * as elemGetSet from './core/elem-get-set.js'
 import { init as selectedElemInit } from './core/selected-elem.js'
+import { init as combineInit } from './core/combine.js'
 import {
   init as blurInit,
   setBlurNoUndo,
@@ -304,6 +305,7 @@ class SvgCanvas {
 
     blurInit(this)
     selectedElemInit(this)
+    combineInit(this)
 
     /**
      * Transfers sessionStorage from one tab to another.

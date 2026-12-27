@@ -168,6 +168,10 @@ export default {
     clone: 'Duplicate Element(s)',
     del: 'Delete Element(s)',
     group_elements: 'Group Elements',
+    combine_union: 'Union: make one shape',
+    combine_subtract: 'Subtract from the shape at the bottom',
+    combine_intersect: 'Intersect: keep where all shapes overlap',
+    combine_exclude: 'Exclude: remove where shapes overlap',
     make_link: 'Make (hyper)link',
     set_link_url: 'Set link URL (leave empty to remove)',
     to_path: 'Convert to Path',
@@ -293,6 +297,7 @@ export default {
   notification: {
     invalidAttrValGiven: 'Invalid value given',
     noContentToFitTo: 'No content to fit to',
+    combineNothingLeft: 'Nothing would be left of the selected shapes, so they are not changed.',
     dupeLayerName: 'There is already a layer named that!',
     enterUniqueLayerName: 'Please enter a unique layer name',
     enterNewLayerName: 'Please enter the new layer name',

@@ -1,0 +1,120 @@
+import { expect, test } from './fixtures.js'
+import { setSvgSource, visitAndApproveStorage } from './helpers.js'
+
+const open = (page, shapes) => setSvgSource(page,
+  `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg"><g class="layer"><title>Layer 1</title>${shapes}</g></svg>`)
+
+const select = (page, ids) => page.evaluate(ids => {
+  const { svgCanvas } = window.svgEditor
+  svgCanvas.selectOnly(ids.map(id => svgCanvas.getElement(id)), true)
+}, ids)
+
+/** Which of the points, in units of the drawing, the shape covers. */
+const covers = (page, id, points) => page.evaluate(({ id, points }) => {
+  const elem = window.svgEditor.svgCanvas.getElement(id)
+  const matrix = elem.getScreenCTM().inverse().multiply(elem.closest('.layer').getScreenCTM())
+  return points.map(([x, y]) => elem.isPointInFill(new DOMPoint(x, y).matrixTransform(matrix)))
+}, { id, points })
+
+const ids = page => page.evaluate(() =>
+  [...window.svgEditor.svgCanvas.getSvgContent().querySelectorAll('.layer > :not(title)')].map(({ id }) => id))
+
+const combine = (page, operation) => page.locator(`#tool_combine_${operation}`).click()
+
+const squares = '<rect id="a" x="100" y="100" width="100" height="100" fill="#ff0000" stroke="#0000ff" stroke-width="4"/>' +
+  '<rect id="other" x="400" y="300" width="20" height="20"/>' +
+  '<rect id="b" x="150" y="150" width="100" height="100" fill="#00ff00"/>'
+
+test.describe('Combine shapes', () => {
+  test.beforeEach(async ({ page }) => {
+    await visitAndApproveStorage(page)
+  })
+
+  // Only in a, in both, only in b, in neither
+  const points = [[110, 110], [175, 175], [240, 240], [240, 110]]
+  for (const [operation, expected] of Object.entries({
+    union: [true, true, true, false],
+    subtract: [true, false, false, false],
+    intersect: [false, true, false, false],
+    exclude: [true, false, true, false]
+  })) {
+    test(`${operation} makes one path that looks like the shape at the bottom`, async ({ page }) => {
+      await open(page, squares)
+      // The order of the selection doesn't matter
+      await select(page, ['b', 'a'])
+      await combine(page, operation)
+
+      expect(await ids(page)).toEqual(['a', 'other'])
+      expect(await covers(page, 'a', points)).toEqual(expected)
+      const path = page.locator('#a')
+      await expect(path).toHaveAttribute('fill', '#ff0000')
+      await expect(path).toHaveAttribute('stroke-width', '4')
+      expect(await path.evaluate(({ localName }) => localName)).toBe('path')
+      await expect(path).not.toHaveAttribute('width')
+      expect(await page.evaluate(() => window.svgEditor.svgCanvas.getSelectedElements().map(({ id }) => id))).toEqual(['a'])
+
+      await page.locator('#tool_undo').click()
+      expect(await ids(page)).toEqual(['a', 'other', 'b'])
+      expect(await page.locator('#a').evaluate(({ localName }) => localName)).toBe('rect')
+      await page.locator('#tool_redo').click()
+      expect(await ids(page)).toEqual(['a', 'other'])
+      expect(await covers(page, 'a', points)).toEqual(expected)
+    })
+  }
+
+  test('writes short path data and closes it', async ({ page }) => {
+    await open(page, squares)
+    await select(page, ['a', 'b'])
+    await combine(page, 'intersect')
+    await expect(page.locator('#a')).toHaveAttribute('d', /^M\d+ \d+(L\d+ \d+){3}Z$/)
+  })
+
+  test('keeps curves', async ({ page }) => {
+    await open(page, '<rect id="a" x="100" y="100" width="100" height="100"/><circle id="b" cx="200" cy="150" r="50"/>')
+    await select(page, ['a', 'b'])
+    await combine(page, 'union')
+    expect(await covers(page, 'a', [[248, 150], [235, 186], [234, 183], [248, 110]])).toEqual([true, false, true, false])
+    await expect(page.locator('#a')).toHaveAttribute('d', /C/)
+  })
+
+  test('reads the transforms of the shapes and keeps the one of the bottom shape', async ({ page }) => {
+    await open(page,
+      '<rect id="a" x="100" y="100" width="100" height="20" transform="rotate(90 150 110)"/>' +
+      '<path id="b" d="M0 0A10 10 0 0 1 20 0Z" transform="matrix(5 0 0 -2.5 100 100)"/>')
+    await select(page, ['a', 'b'])
+    await combine(page, 'union')
+    await expect(page.locator('#a')).toHaveAttribute('transform', 'rotate(90 150 110)')
+    expect(await covers(page, 'a', [[150, 65], [150, 158], [150, 122], [110, 105], [190, 105], [110, 122], [110, 95], [165, 140]]))
+      .toEqual([true, true, true, true, true, false, false, false])
+  })
+
+  test('combines more than two shapes, open lines and shapes with holes', async ({ page }) => {
+    await open(page,
+      '<path id="a" fill-rule="evenodd" d="M100 100h100v100h-100zm20 20h60v60h-60z"/>' +
+      '<polyline id="b" points="140,140 160,140 160,160 140,160"/>' +
+      '<path id="c" d="M300 100h50v50m50 0h50v50"/>')
+    await select(page, ['a', 'b', 'c'])
+    await combine(page, 'union')
+    expect(await ids(page)).toEqual(['a'])
+    // The rim, the hole, the shape in the hole and both sub-paths, of which the second starts next to the end of the first
+    expect(await covers(page, 'a', [[110, 150], [130, 150], [150, 150], [340, 110], [440, 160], [410, 190]]))
+      .toEqual([true, false, true, true, true, false])
+  })
+
+  test('changes nothing when nothing would be left', async ({ page }) => {
+    await open(page, squares)
+    await select(page, ['a', 'other'])
+    await combine(page, 'intersect')
+    await expect(page.locator('se-elix-alert-dialog')).toContainText('Nothing would be left')
+    expect(await ids(page)).toEqual(['a', 'other', 'b'])
+    await expect(page.locator('#a')).toHaveAttribute('width', '100')
+  })
+
+  test('is only offered for several shapes', async ({ page }) => {
+    await open(page, squares + '<text id="t" x="20" y="40">Text</text><line id="l" x1="0" y1="0" x2="9" y2="9" stroke="#000"/>')
+    for (const [selection, visible] of [[['a'], false], [['a', 'b'], true], [['a', 'b', 't'], false], [['a', 'l'], false]]) {
+      await select(page, selection)
+      await expect(page.locator('#tool_combine_union')).toBeVisible({ visible })
+    }
+  })
+})
