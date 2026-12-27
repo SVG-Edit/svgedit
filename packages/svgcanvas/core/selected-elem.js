@@ -32,6 +32,7 @@ import {
 import { determinant, keepsLengths, withGradientsInPlace, withStartTransform } from './recalculate.js'
 import { getParents } from '../common/util.js'
 import { copySelectionStyle } from './selection.js'
+import { copyNodes } from './copy-elem.js'
 import { createClipboardPayload } from './clipboard.js'
 
 const {
@@ -368,6 +369,14 @@ const finishMove = (canvas, selectedElements, batchCmd, undoable) => {
   return undefined
 }
 
+const preservePaint = (original, copy) => {
+  const before = getComputedStyle(original)
+  const after = getComputedStyle(copy)
+  for (const prop of ['color', 'fill', 'stroke', 'fill-opacity', 'stroke-opacity', 'stroke-width']) {
+    if (before[prop] !== after[prop]) copy.style.setProperty(prop, before[prop])
+  }
+}
+
 /**
  * Create deep DOM copies (clones) of all selected elements and move them slightly
  * from their originals.
@@ -395,8 +404,16 @@ const cloneSelectedElements = (svgCanvas, x, y) => {
 
   const drawing = svgCanvas.getDrawing()
   const parent = currentGroup || drawing.getCurrentLayer()
-  const copies = originals.map(original => {
-    const copy = drawing.copyElem(original)
+  const zoom = svgCanvas.getZoom()
+  const copies = copyNodes(originals, () => drawing.getNextId(), svgCanvas.getSvgContent(), instance => {
+    // The target moves with the selection. Cancel that extra translation
+    // inside the instance's own transform, including when it is scaled.
+    const shift = svgCanvas.getSvgRoot().createSVGTransform()
+    shift.setTranslate(-x / zoom, -y / zoom)
+    getTransformList(instance).appendItem(shift)
+  })
+  for (const [index, copy] of copies.entries()) {
+    const original = originals[index]
     parent.append(copy)
     if (original.localName === 'a' && original.id) {
       // A fresh ID can stop a stylesheet rule from matching the link.
@@ -404,18 +421,18 @@ const cloneSelectedElements = (svgCanvas, x, y) => {
       const wireframe = original.closest('#workarea.wireframe')
       try {
         wireframe?.classList.remove('wireframe')
-        const before = getComputedStyle(original)
-        const after = getComputedStyle(copy)
-        for (const prop of ['color', 'fill', 'stroke', 'fill-opacity', 'stroke-opacity', 'stroke-width']) {
-          if (before[prop] !== after[prop]) copy.style.setProperty(prop, before[prop])
+        preservePaint(original, copy)
+        // A selector such as #link > rect applies only to the child.
+        // Compare it after inherited paint has been restored on the link.
+        if (original.children.length === 1) {
+          preservePaint(original.firstElementChild, copy.firstElementChild)
         }
       } finally {
         wireframe?.classList.add('wireframe')
       }
     }
     batchCmd.addSubCommand(new InsertElementCommand(copy))
-    return copy
-  })
+  }
 
   if (!batchCmd.isEmpty()) {
     svgCanvas.addToSelection(copies)

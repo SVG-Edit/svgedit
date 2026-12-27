@@ -71,3 +71,27 @@ test('formatting whitespace around the selected shape keeps its link', async ({ 
   })
   await expect(page.locator('#svgcontent a[href="drawing.svg"] > rect')).toHaveCount(2)
 })
+
+test('cloning preserves paint applied directly to a link child after reopening', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">
+    <style>#link > rect { fill: red; stroke: navy }</style>
+    <g class="layer"><title>Art</title>
+      <rect width="40" height="20" fill="blue"/>
+      <a id="link" href="drawing.svg"><rect width="40" height="20"/></a>
+    </g>
+  </svg>`)
+  const saved = await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    canvas.selectAllInCurrentLayer()
+    canvas.cloneSelectedElements(20, 10)
+    canvas.undoMgr.undo()
+    canvas.undoMgr.redo()
+    return canvas.getSvgString()
+  })
+  await setSvgSource(page, saved)
+  const linked = page.locator('#svgcontent a > rect')
+  await expect(linked).toHaveCount(2)
+  await expect(linked.last()).toHaveCSS('fill', 'rgb(255, 0, 0)')
+  await expect(linked.last()).toHaveCSS('stroke', 'rgb(0, 0, 128)')
+})

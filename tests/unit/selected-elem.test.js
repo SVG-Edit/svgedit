@@ -251,6 +251,35 @@ describe('selected-elem', () => {
     expect(svgCanvas.getDataStorage().get(partlyEscaped, 'ref')).toBe(malformed)
   })
 
+  it('keeps root and embedded labels intact on collisions and through undo', () => {
+    const content = svgCanvas.getSvgContent()
+    const label = svgCanvas.addSVGElementsFromJson({ element: 'text', attr: { id: 'label' } })
+    const panel = document.createElementNS(NS.SVG, 'foreignObject')
+    panel.id = 'taken'
+    const control = document.createElement('button')
+    control.setAttribute('aria-labelledby', 'label  label2')
+    control.setAttribute('aria-describedby', 'help label')
+    panel.append(control)
+    label.after(panel)
+    content.setAttribute('aria-labelledby', 'label')
+    const before = svgCanvas.undoMgr.getUndoStackSize()
+    const check = id => {
+      expect(label.id).toBe(id)
+      expect(content.getAttribute('aria-labelledby')).toBe(id)
+      expect(control.getAttribute('aria-labelledby')).toBe(`${id}  label2`)
+      expect(control.getAttribute('aria-describedby')).toBe(`help ${id}`)
+    }
+    svgCanvas.changeSelectedAttribute('id', 'taken', [label])
+    check('label')
+    expect(svgCanvas.undoMgr.getUndoStackSize()).toBe(before)
+    svgCanvas.changeSelectedAttribute('id', 'name', [label])
+    check('name')
+    svgCanvas.undoMgr.undo()
+    check('label')
+    svgCanvas.undoMgr.redo()
+    check('name')
+  })
+
   it('does not redirect ambiguous references or record a no-undo rename', () => {
     const shape = svgCanvas.addSVGElementsFromJson({ element: 'rect', attr: { id: 'original', width: 40, height: 40 } })
     const duplicate = shape.cloneNode()

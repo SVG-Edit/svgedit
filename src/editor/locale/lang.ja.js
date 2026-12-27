@@ -127,6 +127,7 @@ export default {
     connector_no_arrow: '矢印なし',
     fitToContent: 'コンテンツに合わせる',
     fit_to_all: 'すべてのコンテンツに合わせる',
+    fit_to_width: 'ページ幅に合わせる',
     fit_to_canvas: 'キャンバスに合わせる',
     fit_to_layer_content: 'レイヤー上のコンテンツに合わせる',
     fit_to_sel: '選択対象に合わせる',

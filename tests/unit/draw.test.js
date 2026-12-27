@@ -694,6 +694,25 @@ describe('draw.Drawing', function () {
     cleanupSVG(svg)
   })
 
+  it('clones links between siblings in a layer but keeps links to other layers', function () {
+    const drawing = new draw.Drawing(svg)
+    const layers = setupSVGWith3Layers(svg)
+    const shape = document.createElementNS(NS.SVG, 'rect')
+    shape.id = 'outside'
+    layers[0].append(shape)
+    layers[2].innerHTML = `<title>Artwork</title><use href="#tile"/>
+      <g><rect id="tile"/></g><use href="#outside"/>`
+    drawing.identifyLayers()
+
+    const clone = drawing.cloneLayer('Copy')
+    layers[2].remove()
+    const [inside, outside] = clone.querySelectorAll('use')
+    assert.equal(inside.getAttribute('href'), '#' + clone.querySelector('rect').id)
+    assert.equal(outside.getAttribute('href'), '#outside')
+    assert.equal(clone.querySelector('title').textContent, 'Copy')
+    cleanupSVG(svg)
+  })
+
   it('Test cloneLayer() with non-element nodes', function () {
     const drawing = new draw.Drawing(svg)
     const layers = setupSVGWith3Layers(svg)
