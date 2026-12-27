@@ -120,8 +120,8 @@ export default {
     const getNewMarkerId = (pos, el) => {
       let id = `mkr_${pos}_${el.id}`
       for (let i = 2; svgCanvas.getElement(id) || svgCanvas.removedElements.has(id); i++) {
-        // isOwnMarker() has to recognize it
-        id = `mkr_${pos}_${i}_${el.id}`
+        // The number comes first, as the id of another shape can start with one
+        id = `mkr${i}_${pos}_${el.id}`
       }
       return id
     }
@@ -133,10 +133,7 @@ export default {
      * @returns {boolean} Whether the marker was made for this shape
      */
     const isOwnMarker = (marker, pos, el) => {
-      const prefix = `mkr_${pos}_`
-      if (!marker.id.startsWith(prefix)) { return false }
-      const rest = marker.id.slice(prefix.length)
-      return rest === el.id || rest.replace(/^\d+_/, '') === el.id
+      return marker.id.replace(/^mkr\d+_/, 'mkr_') === `mkr_${pos}_${el.id}`
     }
 
     /**

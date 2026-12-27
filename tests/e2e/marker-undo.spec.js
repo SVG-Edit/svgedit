@@ -194,6 +194,29 @@ for (const [line, layerStroke, stroke, id] of [
   })
 }
 
+test('undo keeps the color of a replaced arrowhead shared with a line whose id starts with a number', async ({ page }) => {
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
+    <g class="layer">
+      <title>Layer 1</title>
+      <line id="east" x1="100" y1="100" x2="300" y2="200" stroke="#ff0000"/>
+      <line id="2_east" x1="100" y1="200" x2="300" y2="300" stroke="#000080"/>
+    </g>
+  </svg>`)
+  await select(page, 'east')
+  await setMarker(page, 'end', 'box')
+  await setMarker(page, 'end', 'rightarrow')
+  const getColor = () => page.evaluate(() => {
+    const url = document.getElementById('east').getAttribute('marker-end')
+    document.getElementById('2_east').setAttribute('marker-end', url)
+    return document.getElementById(url.slice(5, -1)).firstElementChild.getAttribute('fill')
+  })
+  expect(await getColor()).toBe('#ff0000')
+  await select(page, '2_east')
+  await setMarker(page, 'end', 'nomarker')
+  await page.locator('#tool_undo').click()
+  expect(await getColor()).toBe('#ff0000')
+})
+
 test('an arrowhead follows the color of its line, also on undo and redo', async ({ page }) => {
   await setMarker(page, 'end', 'rightarrow')
   const arrow = page.locator('#mkr_end_shape > path')
