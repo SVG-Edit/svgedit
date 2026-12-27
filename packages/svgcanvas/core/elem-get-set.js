@@ -45,7 +45,7 @@ export const init = (canvas) => {
   svgCanvas.setFontSize = setFontSizeMethod // Applies the given font size to the selected element.
   svgCanvas.getText = getTextMethod // current text of the selected element, with line breaks
   svgCanvas.setTextContent = setTextContentMethod // Updates the text element with the given string.
-  svgCanvas.setImageURL = setImageURLMethod // Sets the new image URL for the selected image element
+  canvas.setImageURL = setImageURLMethod.bind(null, canvas) // Sets the new image URL for the selected image element
   svgCanvas.setLinkURL = setLinkURLMethod // Sets the new link URL for the selected anchor element.
   svgCanvas.setRectRadius = setRectRadiusMethod // Sets the `rx` and `ry` values to the selected `rect` element
   canvas.makeHyperlink = makeHyperlinkMethod.bind(null, canvas) // Wraps the selected element(s) in an anchor element or converts group to one.
@@ -1028,6 +1028,8 @@ const setTextContentMethod = (val) => {
   svgCanvas.textActions.setCursor()
 }
 
+const imageRequests = new WeakMap()
+
 /**
 * Sets the new image URL for the selected image element. Updates its size if
 * a new URL is given.
@@ -1036,11 +1038,10 @@ const setTextContentMethod = (val) => {
 * @fires module:svgcanvas.SvgCanvas#event:changed
 * @returns {void}
 */
-const setImageURLMethod = (val) => {
-  const { ChangeElementCommand, BatchCommand } = svgCanvas.history
-  const selectedElements = svgCanvas.getSelectedElements()
-  const elem = selectedElements[0]
-  if (!elem) { return }
+const setImageURLMethod = (canvas, val) => {
+  const { ChangeElementCommand, BatchCommand } = canvas.history
+  const elem = canvas.getSelectedElements()[0]
+  if (elem?.localName !== 'image') return
 
   const attrs = {
     width: elem.getAttribute('width'),
@@ -1065,32 +1066,29 @@ const setImageURLMethod = (val) => {
     }))
   }
 
-  let finalized = false
-  const finalize = () => {
-    if (finalized) { return }
-    finalized = true
-    if (batchCmd.isEmpty()) { return }
-    svgCanvas.addCommandToHistory(batchCmd)
-    svgCanvas.call('changed', [elem])
+  // Record URL edits in the user's order, even if a request fails or finishes last.
+  const request = Symbol('image URL')
+  imageRequests.set(elem, request)
+  if (hrefChanged) {
+    canvas.addCommandToHistory(batchCmd)
+    canvas.call('changed', [elem])
   }
 
   const img = new Image()
   img.onload = () => {
-    const changes = {
-      width: elem.getAttribute('width'),
-      height: elem.getAttribute('height')
-    }
+    // A newer URL, Undo, a different drawing or a manual resize wins.
+    if (imageRequests.get(elem) !== request || !canvas.getSvgContent().contains(elem) ||
+      getHref(elem) !== val || elem.getAttribute('width') !== attrs.width ||
+      elem.getAttribute('height') !== attrs.height) return
+
     elem.setAttribute('width', img.width)
     elem.setAttribute('height', img.height)
-
-    const selector = svgCanvas.selectorManager.requestSelector(elem)
-    selector && selector.resize()
-
-    batchCmd.addSubCommand(new ChangeElementCommand(elem, changes))
-    finalize()
-  }
-  img.onerror = () => {
-    finalize()
+    if (canvas.getSelectedElements().includes(elem)) {
+      canvas.selectorManager.requestSelector(elem)?.resize()
+    }
+    batchCmd.addSubCommand(new ChangeElementCommand(elem, attrs))
+    if (!hrefChanged) canvas.addCommandToHistory(batchCmd)
+    canvas.call('changed', [elem])
   }
   img.src = val
 }
