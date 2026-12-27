@@ -934,6 +934,8 @@ export const convertToPath = (elem, attrs, svgCanvas) => {
   const d = getPathDFromElement(elem)
   if (d) {
     path.setAttribute('d', d)
+    // Give the first corner a node, as on paths loaded from a drawing.
+    if (elem.localName === 'polygon') svgCanvas.pathActions.fixEnd(path)
     path.append(...[...elem.childNodes].map(child => child.cloneNode(true)))
 
     // Replace the current element with the converted one
