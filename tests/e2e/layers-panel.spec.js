@@ -402,6 +402,8 @@ for (const [first, markup] of [
     await mergeDown(page, 'Top')
     await expect(page.locator('#layerlist td.layername')).toHaveText(['Bottom'])
     await expect(page.locator('#svgcontent > g > #low + #high')).toBeVisible()
+    await page.locator('#high').click()
+    expect(await page.evaluate(() => window.svgEditor.svgCanvas.getSelectedElements()[0]?.id)).toBe('high')
     await page.locator('#tool_undo').click()
     await expect(page.locator('#layerlist td.layername')).toHaveText(['Top', 'Bottom'])
     expect(errors).toEqual([])
@@ -418,5 +420,7 @@ for (const merge of ['mergeLayer', 'mergeAllLayers']) {
     </svg>`)
     await page.evaluate((merge) => window.svgEditor.svgCanvas[merge](), merge)
     await expect(page.locator('#low + #high')).toBeVisible()
+    // The merged layer takes clicks
+    await page.locator('#high').click({ trial: true, timeout: 5000 })
   })
 }

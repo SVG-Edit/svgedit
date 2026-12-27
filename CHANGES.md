@@ -1,7 +1,7 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
-- Fix: Merge Down and Merge All no longer hide shapes when a layer comes right after gradients, a title or other non-layer content. Merge Down on the bottom layer does nothing.
+- Fix: Merge Down and Merge All no longer hide shapes when a layer comes right after gradients, a title or other non-layer content. Merge Down on the bottom layer does nothing. After merging, the shapes can be clicked right away.
 - Fix: select and hide layers with identical titles independently, keeping their original titles when saving.
 - Fix: opening a drawing keeps CSS transforms with units, such as `style="transform: rotate(45deg)"`.
 - Fix: copies of a nested SVG keep their position and size when its group is removed.

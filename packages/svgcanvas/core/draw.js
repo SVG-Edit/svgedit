@@ -434,6 +434,7 @@ export class Drawing {
     // Remove the current layer and set the previous layer as the new current layer
     const name = this.current_layer.getName()
     this.current_layer = this.all_layers[index - 1]
+    this.current_layer.activate()
     this.all_layers.splice(index, 1)
     delete this.layer_map[name]
 
