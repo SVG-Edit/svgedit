@@ -369,6 +369,12 @@ const finishMove = (canvas, selectedElements, batchCmd, undoable) => {
   return undefined
 }
 
+// Titles and descriptions are children of a link, but not extra shapes.
+const singleShape = link => {
+  const shapes = Array.from(link.children).filter(child => !child.matches('title, desc, metadata'))
+  return shapes.length === 1 ? shapes[0] : null
+}
+
 const preservePaint = (original, copy) => {
   const before = getComputedStyle(original)
   const after = getComputedStyle(copy)
@@ -392,7 +398,7 @@ const cloneSelectedElements = (svgCanvas, x, y) => {
   const currentGroup = svgCanvas.getCurrentGroup()
   const originals = svgCanvas.getSelectedElements().filter(Boolean).map(element => {
     const parent = element.parentNode
-    return parent?.localName === 'a' && parent !== currentGroup && parent.children.length === 1
+    return parent?.localName === 'a' && parent !== currentGroup && singleShape(parent) === element
       ? parent
       : element
   })
@@ -424,9 +430,8 @@ const cloneSelectedElements = (svgCanvas, x, y) => {
         preservePaint(original, copy)
         // A selector such as #link > rect applies only to the child.
         // Compare it after inherited paint has been restored on the link.
-        if (original.children.length === 1) {
-          preservePaint(original.firstElementChild, copy.firstElementChild)
-        }
+        const shape = singleShape(original)
+        if (shape) preservePaint(shape, singleShape(copy))
       } finally {
         wireframe?.classList.add('wireframe')
       }

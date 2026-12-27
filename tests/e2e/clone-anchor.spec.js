@@ -78,7 +78,7 @@ test('cloning preserves paint applied directly to a link child after reopening',
     <style>#link > rect { fill: red; stroke: navy }</style>
     <g class="layer"><title>Art</title>
       <rect width="40" height="20" fill="blue"/>
-      <a id="link" href="drawing.svg"><rect width="40" height="20"/></a>
+      <a id="link" href="drawing.svg"><title>Open the map</title><rect width="40" height="20"/><desc>Local map</desc></a>
     </g>
   </svg>`)
   const saved = await page.evaluate(() => {
@@ -92,6 +92,8 @@ test('cloning preserves paint applied directly to a link child after reopening',
   await setSvgSource(page, saved)
   const linked = page.locator('#svgcontent a > rect')
   await expect(linked).toHaveCount(2)
+  await expect(page.locator('#svgcontent a > title').last()).toHaveText('Open the map')
+  await expect(page.locator('#svgcontent a > desc').last()).toHaveText('Local map')
   await expect(linked.last()).toHaveCSS('fill', 'rgb(255, 0, 0)')
   await expect(linked.last()).toHaveCSS('stroke', 'rgb(0, 0, 128)')
 })
