@@ -125,6 +125,27 @@ describe('export precision through the canvas serializer', () => {
     expect(canvas.getElement('part').getAttribute('width')).toBe('0.125')
   })
 
+  it.each([
+    ['M10 30 H10.4 H10.8 H11.2 H11.6 H12', 'm10,30l0,0l1,0l0,0l1,0l0,0'],
+    ['M0.4 0.4 v0.4 c0.4 0.4 0.8 0.8 1.2 1.2 a2.4 3.6 12.4 0 1 0.8 0.8 z m0.8 0.8 L3 3',
+      'm0,0l0,1c1,0 1,1 2,1a2,4 12 0 1 0,1zm1,1l2,2']
+  ])('rounds path coordinates without losing the endpoint in %s', (source, expected) => {
+    const input = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+      <g class="layer"><title>Art</title><path id="line" d="M0 0 L1 1" stroke="red" stroke-width="3" fill="none"/></g>
+    </svg>`
+    expect(canvas.setSvgString(input, { resetDocument: true })).toBe(true)
+    const path = canvas.getElement('line')
+    path.setAttribute('d', source)
+    const before = canvas.getSvgString()
+
+    canvas.setSvgOption('geometry_precision', 0)
+    const saved = new DOMParser().parseFromString(canvas.svgCanvasToString(true), 'image/svg+xml')
+
+    expect(saved.getElementById('line').getAttribute('d')).toBe(expected)
+    expect(canvas.getSvgString()).toBe(before)
+    expect(path.getAttribute('d')).toBe(source)
+  })
+
   it('keeps an unsupported transform and XML-escapes attribute text', () => {
     canvas.setSvgString('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="100"><rect id="part" width="8" height="8"/></svg>', { resetDocument: true })
     const part = canvas.getElement('part')

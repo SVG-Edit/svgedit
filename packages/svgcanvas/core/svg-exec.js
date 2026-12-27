@@ -174,7 +174,8 @@ const createSvgToString = canvas => (elem, indent, applyPrecision = false) => {
   // Only explicit SVG saves may opt into the new (potentially lossy) values.
   const { geometry_precision: geometry, transform_precision: transform } = applyPrecision ? canvas.getSvgOption() : {}
   const defaultDigits = canvas.getRoundDigits()
-  const digits = validPrecision(geometry) ? geometry : defaultDigits
+  const roundGeometry = validPrecision(geometry)
+  const digits = roundGeometry ? geometry : defaultDigits
   const curConfig = canvas.getCurConfig()
   const nsMap = canvas.getNsMap()
   const out = []
@@ -333,9 +334,9 @@ const createSvgToString = canvas => (elem, indent, applyPrecision = false) => {
             attrVal = roundTransform(attrVal, getElementDigits(elem, transform))
           }
           if (isSvgAttribute && attr.localName === 'd') {
-            attrVal = canvas.pathActions.convertPath(elem, true, elemDigits)
+            attrVal = canvas.pathActions.convertPath(elem, true, elemDigits, roundGeometry)
           }
-          if (isSvgAttribute && validPrecision(geometry) && attr.localName === 'points') {
+          if (isSvgAttribute && roundGeometry && attr.localName === 'points') {
             attrVal = roundPoints(attrVal, elemDigits)
           }
           const attrDigits = isSvgAttribute && geometryAttributes.has(attr.localName) ? elemDigits : defaultElemDigits
