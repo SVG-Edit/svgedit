@@ -208,7 +208,7 @@ class SvgCanvas {
     clearInit(this)
     this.clearSvgContentElement()
     // Current `draw.Drawing` object.
-    this.current_drawing_ = new draw.Drawing(this.svgContent, this.idprefix)
+    this.current_drawing_ = new draw.Drawing(this.svgContent, this.idprefix, this)
     // Float displaying the current zoom level (1 = 100%, .5 = 50%, etc.).
     this.zoom = 1
 
@@ -920,7 +920,7 @@ class SvgCanvas {
     this.clearSvgContentElement()
     resetClipboardDocumentId(this.svgContent)
     // create new document
-    this.current_drawing_ = new draw.Drawing(this.svgContent)
+    this.current_drawing_ = new draw.Drawing(this.svgContent, undefined, this)
     // create empty first layer
     this.createLayer()
     // clear the undo stack

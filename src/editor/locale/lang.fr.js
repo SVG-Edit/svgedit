@@ -216,6 +216,8 @@ export default {
     find_help: 'Utilisez ↑ et ↓ pour parcourir les résultats, Entrée pour sélectionner et Échap pour effacer.',
     no_match: 'Aucun calque trouvé',
     del: 'Supprimer le calque',
+    lock: 'Verrouiller le calque',
+    unlock: 'Déverrouiller le calque',
     move_down: 'Descendre le calque',
     new: 'Nouveau calque',
     rename: 'Renommer le calque',
@@ -306,6 +308,7 @@ export default {
   },
   notification: {
     invalidAttrValGiven: 'Valeur fournie invalide',
+    unlockToFit: 'Déverrouillez les calques concernés avant d’ajuster la page au dessin.',
     noContentToFitTo: "Il n'y a pas de contenu auquel ajuster",
     dupeLayerName: 'Un autre calque porte déjà ce nom !',
     enterUniqueLayerName: 'Veuillez entrer un nom (unique) pour le calque',
