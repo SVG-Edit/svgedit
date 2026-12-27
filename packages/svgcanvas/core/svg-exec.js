@@ -164,12 +164,13 @@ const getSvgFragment = (canvas, elements) => {
   // layer. Keep only reachable targets, in defs so they do not paint twice.
   const defs = source.ownerDocument.createElementNS(NS.SVG, 'defs')
   const pending = [copy]
+  const labels = new Set()
   while (pending.length) {
     const node = pending.pop()
     const ids = new Set(getElementReferences(node, false).keys())
     for (const el of [node, ...node.querySelectorAll('[aria-labelledby], [aria-describedby]')]) {
       for (const attr of ['aria-labelledby', 'aria-describedby']) {
-        for (const id of el.getAttribute(attr)?.match(/\S+/g) || []) ids.add(id)
+        for (const id of el.getAttribute(attr)?.match(/\S+/g) || []) labels.add(id)
       }
     }
     for (const id of ids) {
@@ -179,6 +180,15 @@ const getSvgFragment = (canvas, elements) => {
       defs.append(dependency)
       pending.push(dependency)
     }
+  }
+  // A label alone should never pull a hidden group's geometry into the file.
+  for (const id of labels) {
+    const target = source.getElementById(id)
+    if (!target || copied.has(target) || target === draft) continue
+    const label = source.ownerDocument.createElementNS(NS.SVG, 'desc')
+    label.id = id
+    label.textContent = target.getAttribute('aria-label') || target.querySelector('title')?.textContent || target.textContent
+    defs.append(label)
   }
   if (defs.childElementCount) copy.prepend(defs)
   syncFormControlState(copy)

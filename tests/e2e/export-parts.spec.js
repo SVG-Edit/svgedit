@@ -4,12 +4,16 @@ import { test, expect } from './fixtures.js'
 import { openMainMenu, setSvgSource, visitAndApproveStorage } from './helpers.js'
 
 test.beforeEach(async ({ page }) => {
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
   await page.addInitScript(() => {
     delete window.showOpenFilePicker
     delete window.showSaveFilePicker
     delete HTMLInputElement.prototype.showPicker
   })
   await visitAndApproveStorage(page)
+  await expect(page.locator('#tool_export_parts')).toHaveCount(1)
+  expect(errors).toEqual([])
   await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120">
     <defs>
       <linearGradient id="ink"><stop stop-color="red"/><stop offset="1" stop-color="red"/></linearGradient>
@@ -138,4 +142,31 @@ test('omits drafts and preserves paint from a removed sibling', async ({ page })
   expect(result[0]).not.toContain('id="instance"')
   expect(result[1]).not.toContain('id="extra"')
   expect(result[2]).toBe(true)
+})
+
+test('an accessible name keeps its label without copying private layer content', async ({ page }) => {
+  const svg = await page.evaluate(() => {
+    const artwork = document.getElementById('extra')
+    artwork.setAttribute('aria-labelledby', 'middle')
+    return window.svgEditor.svgCanvas.getSvgFragment([artwork])
+  })
+  expect(svg).toContain('aria-labelledby="middle"')
+  expect(svg).toContain('id="middle">Notes</desc>')
+  expect(svg).not.toContain('Hidden notes')
+})
+
+test('a use keeps its source geometry without inheriting the source layer transform or siblings', async ({ page }) => {
+  const pixels = await page.evaluate(async () => {
+    const back = document.getElementById('back')
+    back.setAttribute('transform', 'translate(110 0)')
+    back.setAttribute('display', 'none')
+    const svg = window.svgEditor.svgCanvas.getSvgFragment([document.getElementById('instance')])
+    const image = new Image()
+    image.src = 'data:image/svg+xml,' + encodeURIComponent(svg)
+    await image.decode()
+    const ctx = document.createElement('canvas').getContext('2d')
+    ctx.drawImage(image, 0, 0)
+    return [ctx.getImageData(55, 15, 1, 1).data[3], ctx.getImageData(165, 15, 1, 1).data[3], svg.includes('Other artwork')]
+  })
+  expect(pixels).toEqual([255, 0, false])
 })

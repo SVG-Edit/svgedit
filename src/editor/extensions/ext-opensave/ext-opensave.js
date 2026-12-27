@@ -260,6 +260,10 @@ export default {
       },
       // The callback should be used to load the DOM with the appropriate UI items
       callback () {
+        const exportParts = '<se-menu-item id="tool_export_parts" label="opensave.parts" src="export.svg"></se-menu-item>'
+        $id('tool_export').after(svgCanvas.stringToHTML(exportParts))
+        $id('tool_export_parts').addEventListener('click', () => openPartExport(svgEditor))
+
         const buttonTemplate = `
         <se-menu-item id="tool_clear" label="opensave.new_doc" shortcut="N" src="new.svg"></se-menu-item>`
         svgCanvas.insertChildAtIndex($id('main_button'), buttonTemplate, 0)
@@ -271,10 +275,6 @@ export default {
         svgCanvas.insertChildAtIndex($id('main_button'), saveAsButtonTemplate, 3)
         const importButtonTemplate = '<se-menu-item id="tool_import" label="tools.import_doc" src="importImg.svg"></se-menu-item>'
         svgCanvas.insertChildAtIndex($id('main_button'), importButtonTemplate, 4)
-
-        const exportParts = '<se-menu-item id="tool_export_parts" label="opensave.parts" src="export.svg"></se-menu-item>'
-        $id('tool_export').after(document.createRange().createContextualFragment(exportParts))
-        $id('tool_export_parts').addEventListener('click', () => openPartExport(svgEditor))
 
         // handler
         $click($id('tool_clear'), clickClear.bind(this))
