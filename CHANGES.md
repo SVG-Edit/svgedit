@@ -151,6 +151,7 @@
 - Fix: keep gradients, filters and markers that only a style sheet refers to when saving, as in files from Illustrator.
 - Testing (UI): collect Playwright coverage from embedded editors.
 - Testing (CI): run the browser tests of pull requests in Firefox too.
+- Fix: point the React sample package to its built module and check entry files before publishing.
 - Docs: show how to load the sample React extension and serve extension assets (#1088).
 
 ## 7.5.0
