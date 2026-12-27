@@ -32,7 +32,9 @@ export default class Paint {
 
   static #resolveGradient (gradient) {
     if (!gradient?.cloneNode) return null
-    const doc = gradient.ownerDocument || document
+    // Linked gradients in separate drawings can share the same IDs. A missing
+    // stop template in one drawing must not resolve against another drawing.
+    const root = gradient.closest?.('svg#svgroot > svg#svgcontent') || gradient.ownerDocument || document
     const visited = new Set()
     const clone = gradient.cloneNode(true)
 
@@ -43,7 +45,7 @@ export default class Paint {
     while (refId && !visited.has(refId)) {
       visited.add(refId)
 
-      const referenced = doc.getElementById(refId)
+      const referenced = root.getElementById(refId)
       if (!referenced?.getAttribute) break
 
       const cloneTag = String(clone.tagName || '').toLowerCase()

@@ -799,7 +799,7 @@ class TopPanel {
    */
   addSubPath () {
     const button = $id('tool_add_subpath')
-    const sp = !button.classList.contains('pressed')
+    const sp = !button.pressed
     button.pressed = sp
     // button.toggleClass('push_button_pressed tool_button');
     this.path.addSubPath(sp)

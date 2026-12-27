@@ -3,7 +3,15 @@ const documentIds = new WeakMap()
 let documentSequence = 0
 
 const hrefAttributeNames = new Set(['href', 'xlink:href'])
-const localUrlReference = /url\(\s*(["']?)#([^"'()\s]+)\1\s*\)/gi
+const urlAttributes = new Set([
+  'style', 'fill', 'stroke', 'filter', 'mask', 'clip-path', 'cursor', 'color-profile',
+  'marker', 'marker-start', 'marker-mid', 'marker-end', 'offset-path', 'shape-inside', 'shape-subtract'
+])
+// Consume comments and strings as whole tokens so their contents stay literal.
+const cssLiteral = /\/\*[\s\S]*?\*\/|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'/
+// Parentheses belong to the ID inside quotes, but delimit an unquoted URL.
+const localUrl = /(?<![\w-])url\([ \t\r\n\f]*(?:"#([^"\r\n\f]+)"|'#([^'\r\n\f]+)'|#([^"'() \t\r\n\f]+))[ \t\r\n\f]*\)/
+const localUrlReference = new RegExp([cssLiteral.source, localUrl.source].join('|'), 'gi')
 
 /**
  * Creates an identifier that is stable for the lifetime of one SVG document.
@@ -103,7 +111,7 @@ const addUrlReferences = (value, references, kind = 'visual') => {
   localUrlReference.lastIndex = 0
   let match
   while ((match = localUrlReference.exec(value))) {
-    const id = match[2]
+    const id = match[1] ?? match[2] ?? match[3]
     if (id) addReference(references, id, kind)
   }
 }
@@ -139,7 +147,7 @@ export const getElementReferences = (root) => {
           element.localName === 'use' ? 'use' : 'visual'
         )
       }
-      addUrlReferences(value, references)
+      if (urlAttributes.has(attr.name)) addUrlReferences(value, references)
     })
 
     if (element.localName === 'style') {
@@ -183,7 +191,7 @@ export const getJsonReferences = (root) => {
           node.element === 'use' ? 'use' : 'visual'
         )
       }
-      addUrlReferences(attrValue, references)
+      if (urlAttributes.has(attrName)) addUrlReferences(attrValue, references)
     })
 
     if (node.element === 'style') {
@@ -218,9 +226,11 @@ export const getJsonNodesById = (roots) => {
  */
 const remapUrlReferences = (value, idMap) => {
   localUrlReference.lastIndex = 0
-  return value.replace(localUrlReference, (match, quote, id) => {
+  return value.replace(localUrlReference, (match, doubleQuoted, singleQuoted, bare) => {
+    const id = doubleQuoted ?? singleQuoted ?? bare
+    if (!id) return match
     const replacement = idMap.get(id)
-    return replacement ? match.replace(`#${id}`, `#${replacement}`) : match
+    return replacement ? match.replace(`#${id}`, () => `#${replacement}`) : match
   })
 }
 
@@ -258,7 +268,7 @@ export const remapJsonReferences = (roots, idMap) => {
           if (replacement) node.attr[attrName] = `#${replacement}`
         }
 
-        node.attr[attrName] = remapUrlReferences(node.attr[attrName], idMap)
+        if (urlAttributes.has(attrName)) node.attr[attrName] = remapUrlReferences(attrValue, idMap)
       })
 
       if (node.element === 'style' && Array.isArray(node.children)) {

@@ -1376,19 +1376,19 @@ class SvgCanvas {
     this.sanitizeSvg = sanitizeSvg
     this.pasteElements = pasteElementsMethod.bind(null, this)
     this.identifyLayers = () => draw.identifyLayers(this)
-    this.createLayer = draw.createLayer
-    this.cloneLayer = draw.cloneLayer
-    this.deleteCurrentLayer = draw.deleteCurrentLayer
-    this.setCurrentLayer = draw.setCurrentLayer
-    this.renameCurrentLayer = draw.renameCurrentLayer
-    this.setCurrentLayerPosition = draw.setCurrentLayerPosition
-    this.indexCurrentLayer = draw.indexCurrentLayer
-    this.setLayerVisibility = draw.setLayerVisibility
-    this.moveSelectedToLayer = draw.moveSelectedToLayer
-    this.mergeLayer = draw.mergeLayer
-    this.mergeAllLayers = draw.mergeAllLayers
+    this.createLayer = (name, hrService) => draw.createLayer(name, hrService, this)
+    this.cloneLayer = (name, hrService) => draw.cloneLayer(name, hrService, this)
+    this.deleteCurrentLayer = () => draw.deleteCurrentLayer(this)
+    this.setCurrentLayer = name => draw.setCurrentLayer(name, this)
+    this.renameCurrentLayer = newName => draw.renameCurrentLayer(newName, this)
+    this.setCurrentLayerPosition = newPos => draw.setCurrentLayerPosition(newPos, this)
+    this.indexCurrentLayer = () => draw.indexCurrentLayer(this)
+    this.setLayerVisibility = (layerName, bVisible) => draw.setLayerVisibility(layerName, bVisible, this)
+    this.moveSelectedToLayer = layerName => draw.moveSelectedToLayer(layerName, this)
+    this.mergeLayer = hrService => draw.mergeLayer(hrService, this)
+    this.mergeAllLayers = hrService => draw.mergeAllLayers(hrService, this)
     this.leaveContext = () => draw.leaveContext(this)
-    this.setContext = draw.setContext
+    this.setContext = elem => draw.setContext(elem, this)
     this.changeSelectedAttributeNoUndo = changeSelectedAttributeNoUndoMethod // This function makes the changes to the elements. It does not add the change to the history stack.
     this.changeSelectedAttribute = changeSelectedAttributeMethod // Change the given/selected element and add the original value to the history stack.
     this.setBlurNoUndo = setBlurNoUndo // Sets the `stdDeviation` blur value on the selected element without being undoable.
