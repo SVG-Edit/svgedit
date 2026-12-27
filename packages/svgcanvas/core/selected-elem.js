@@ -202,8 +202,7 @@ const moveUpDownSelected = (svgCanvas, dir) => {
  * @returns {BatchCommand|void} Batch command for the move
  */
 
-const moveOnCanvas = (svgCanvas, dx, dy, undoable = true) => {
-  const selectedElements = svgCanvas.getSelectedElements()
+const moveOnCanvas = (svgCanvas, dx, dy, undoable = true, elements = svgCanvas.getSelectedElements()) => {
   const zoom = svgCanvas.getZoom()
   // if undoable is not sent, default to true
   // if single values, scale them to the zoom
@@ -213,7 +212,7 @@ const moveOnCanvas = (svgCanvas, dx, dy, undoable = true) => {
   }
 
   const batchCmd = new BatchCommand('position')
-  selectedElements.forEach((selected, i) => {
+  elements.forEach((selected, i) => {
     if (selected) {
       // Store the existing transform before modifying
       const existingTransform = selected.getAttribute('transform') || ''
@@ -250,7 +249,7 @@ const moveOnCanvas = (svgCanvas, dx, dy, undoable = true) => {
       }
     }
   })
-  return finishMove(svgCanvas, selectedElements, batchCmd, undoable)
+  return finishMove(svgCanvas, svgCanvas.getSelectedElements(), batchCmd, undoable)
 }
 
 // Use the SVG transforms directly. A screen CTM can include the editor's
@@ -383,7 +382,7 @@ const cloneSelectedElements = (svgCanvas, x, y) => {
   // unless we are already editing inside the link.
   const selectedElements = svgCanvas.getSelectedElements().map(element => {
     const parent = element?.parentNode
-    return parent?.localName === 'a' && parent !== currentGroup && parent.childNodes.length === 1
+    return parent?.localName === 'a' && parent !== currentGroup && parent.children.length === 1
       ? parent
       : element
   })
@@ -429,14 +428,32 @@ const cloneSelectedElements = (svgCanvas, x, y) => {
   i = copiedElements.length
   while (i--) {
     // clone each element and replace it within copiedElements
-    elem = copiedElements[i] = drawing.copyElem(copiedElements[i])
+    const original = copiedElements[i]
+    elem = copiedElements[i] = drawing.copyElem(original)
     ;(currentGroup || drawing.getCurrentLayer()).append(elem)
+    if (original.localName === 'a' && original.id) {
+      // A fresh ID can stop a stylesheet rule from matching the link.
+      // Only carry over paint that the copy would otherwise lose.
+      const wireframe = original.closest('#workarea.wireframe')
+      try {
+        wireframe?.classList.remove('wireframe')
+        const before = getComputedStyle(original)
+        const after = getComputedStyle(elem)
+        for (const prop of ['color', 'fill', 'stroke', 'fill-opacity', 'stroke-opacity', 'stroke-width']) {
+          if (before[prop] !== after[prop]) elem.style.setProperty(prop, before[prop])
+        }
+      } finally {
+        wireframe?.classList.add('wireframe')
+      }
+    }
     batchCmd.addSubCommand(new InsertElementCommand(elem))
   }
 
   if (!batchCmd.isEmpty()) {
     svgCanvas.addToSelection(copiedElements.reverse()) // Need to reverse for correct selection-adding
-    svgCanvas.moveSelectedElements(x, y, false)
+    // Selection exposes the child of a link. Move the copies themselves so
+    // a transform on a link does not scale or rotate the displacement.
+    moveOnCanvas(svgCanvas, x, y, false, copiedElements)
     svgCanvas.addCommandToHistory(batchCmd)
   }
 }

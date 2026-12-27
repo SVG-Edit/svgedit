@@ -35,3 +35,39 @@ test('cloning inside a link does not nest a second link', async ({ page }) => {
   await expect(page.locator('#link > rect')).toHaveCount(2)
   await expect(page.locator('#link a')).toHaveCount(0)
 })
+
+test('a transformed link moves by the requested distance and keeps ID-based paint', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">
+    <style>#link { fill: red; stroke: navy }</style>
+    <g class="layer"><title>Layer 1</title>
+      <a id="link" href="drawing.svg" transform="scale(2)"><rect id="box" x="20" y="20" width="40" height="40"/></a>
+    </g>
+  </svg>`)
+  const result = await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    const box = document.getElementById('box')
+    const link = box.parentNode
+    const before = box.getBoundingClientRect()
+    canvas.selectOnly([box])
+    canvas.cloneSelectedElements(20, 10)
+    const copy = link.nextElementSibling.querySelector('rect')
+    const after = copy.getBoundingClientRect()
+    return [after.x - before.x, after.y - before.y, getComputedStyle(copy).fill, getComputedStyle(copy).stroke]
+  })
+  expect(result).toEqual([20, 10, 'rgb(255, 0, 0)', 'rgb(0, 0, 128)'])
+})
+
+test('formatting whitespace around the selected shape keeps its link', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">
+    <a id="link" href="drawing.svg"><rect id="box" width="40" height="40"/></a>
+  </svg>`)
+  await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    document.getElementById('link').prepend('\n  ')
+    canvas.selectOnly([document.getElementById('box')])
+    canvas.cloneSelectedElements(10, 10)
+  })
+  await expect(page.locator('#svgcontent a[href="drawing.svg"] > rect')).toHaveCount(2)
+})
