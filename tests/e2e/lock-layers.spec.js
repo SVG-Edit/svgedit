@@ -78,14 +78,17 @@ test('Delete Layer from the eye icon targets that row and keeps the active artwo
   await page.locator('#se-cmenu-layers-list').getByText('Delete Layer', { exact: true }).click()
   await expect(page.locator('#front #tile')).toBeVisible()
   await expect(page.locator('#back')).toHaveCount(0)
+  await expect(page.locator('#dot')).toHaveCount(0)
 
   await page.locator('#tool_undo').click()
   await expect(page.locator('#back #dot')).toBeVisible()
   await page.locator('#tool_redo').click()
+  await expect(page.locator('#dot')).toHaveCount(0)
   const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
   await setSvgSource(page, saved)
   await expect(page.locator('#front #tile')).toBeVisible()
   await expect(page.locator('#back')).toHaveCount(0)
+  await expect(page.locator('#dot')).toHaveCount(0)
 })
 
 test('locking a layer while its menu is open cancels the delete', async ({ page }) => {
@@ -99,6 +102,7 @@ test('locking a layer while its menu is open cancels the delete', async ({ page 
   await page.locator('#se-cmenu-layers-list').getByText('Delete Layer', { exact: true }).click()
   expect(await layer(page)).toBe('Sketch')
   await expect(page.locator('#svgcontent > g.layer > title')).toHaveText(['Art', 'Guide', 'Sketch'])
+  await expect(page.locator('#back #dot')).toBeVisible()
 })
 
 test('right-clicking a locked row or its padlock cannot delete the active layer', async ({ page }) => {
