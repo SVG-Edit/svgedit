@@ -894,7 +894,14 @@ const setSelectedElementSize = (svgCanvas, width, height) => {
  * @returns {void}
  */
 const copySelectedElements = (svgCanvas) => {
-  const selectedElements = svgCanvas.getSelectedElements().filter(Boolean)
+  // Selection exposes the shape inside a single-child hyperlink. Copy
+  // the same object that Cut removes, except when editing inside the link.
+  const selectedElements = svgCanvas.getSelectedElements().filter(Boolean).map(element => {
+    const parent = element.parentNode
+    return parent?.localName === 'a' && parent.children.length === 1 && parent !== svgCanvas.getCurrentGroup()
+      ? parent
+      : element
+  })
   const data = JSON.stringify(createClipboardPayload(svgCanvas, selectedElements))
   svgCanvas.setClipboardData(data)
   svgCanvas.call('clipboardChanged')
