@@ -201,13 +201,25 @@ test('resizes the selected star grips after Undo and Redo', async ({ page }) => 
   expect(await grip.getAttribute('cx')).toBe(after)
 })
 
-for (const [tool, name] of [['#tool_star', 'star'], ['#tool_polygon', 'polygon']]) {
+for (const [tool, name, type] of [
+  ['#tool_star', 'star', 'star'],
+  ['#tool_polygon', 'polygon', 'regularPoly']
+]) {
   test(`a ${name} follows the pointer at any zoom`, async ({ page }) => {
     await visitAndApproveStorage(page)
     await page.evaluate(() => {
       window.svgEditor.setConfig({ gridSnapping: false })
     })
-    const reach = []
+    const shape = page.locator('#svgcontent polygon')
+    // How far the shape reaches from where the drag began, in screen pixels
+    const getReach = (start) => shape.evaluate((element, start) => {
+      const matrix = element.getScreenCTM()
+      return Math.max(...[...element.points].map((point) => {
+        const { x, y } = point.matrixTransform(matrix)
+        return Math.hypot(x - start.x, y - start.y)
+      }))
+    }, start)
+    let expected
     for (const zoom of [1, 2, 0.5]) {
       await page.evaluate((zoom) => {
         window.svgEditor.svgCanvas.clear()
@@ -220,20 +232,18 @@ for (const [tool, name] of [['#tool_star', 'star'], ['#tool_polygon', 'polygon']
       await page.mouse.move(start.x, start.y)
       await page.mouse.down()
       await page.mouse.move(start.x + 60, start.y)
-      const shape = page.locator('#svgcontent polygon')
+      await expect(shape).toHaveAttribute('shape', type)
       await expect(shape).toHaveAttribute('points', /\d/)
-      // How far the shape reaches from where the drag began, in screen pixels
-      reach.push(await shape.evaluate((element, start) => {
-        const matrix = element.getScreenCTM()
-        return Math.max(...[...element.points].map((point) => {
-          const { x, y } = point.matrixTransform(matrix)
-          return Math.hypot(x - start.x, y - start.y)
-        }))
-      }, start))
+      const reach = await getReach(start)
+      await page.mouse.move(start.x + 120, start.y)
+      const farther = await getReach(start)
       await page.mouse.up()
+
+      // The size at 100% is what every other zoom has to match
+      expected ??= reach
+      expect(reach).toBeGreaterThan(20)
+      expect(Math.abs(reach - expected)).toBeLessThan(2)
+      expect(Math.abs(farther - 2 * expected)).toBeLessThan(3)
     }
-    expect(reach[0]).toBeGreaterThan(20)
-    expect(Math.abs(reach[1] - reach[0])).toBeLessThan(2)
-    expect(Math.abs(reach[2] - reach[0])).toBeLessThan(2)
   })
 }
