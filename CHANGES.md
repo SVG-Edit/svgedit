@@ -109,6 +109,7 @@
 - Fix: Open/close sub-path opens closed paths again, and both can be undone.
 - Fix: show and change the address of a link around several shapes.
 - Fix: prefer href over xlink:href when opening or importing an SVG.
+- Fix: PNG and PDF exports use the requested drawing when a page has several SVG canvases. They also work without an HTML canvas on the page.
 - Fix: use the displayed image when both href and xlink:href are set during raster export.
 - Fix: exporting a PDF from the menu downloads the file in Firefox and Safari too. As in Chrome, `exportedPDF` handlers then get no `output`; set `customExportPDF` to keep receiving it there.
 - Fix: keep nested SVG artwork in symbols when saving or viewing SVG source.
