@@ -15,6 +15,7 @@
 - Fix: preserve spaces and line breaks in embedded HTML when opening and saving drawings.
 - Fix: opening a drawing keeps form and inline formatting HTML elements inside a `foreignObject`, instead of keeping only their text (#187).
 - Fix: keep the role, accessible name and description of SVG drawings and preserve `aria-hidden` on decorative icons.
+- Fix: cloning linked and unlinked shapes together keeps them in the same stacking order.
 - Fix: keep undo and redo attached to the replacement when cloning a parent element.
 - Fix: undo the color and opacity together after using the fill or stroke picker.
 - Fix: resizing a plain rectangle that was already scaled keeps its outline thickness while dragging and after release (#404).
