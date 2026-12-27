@@ -2,6 +2,7 @@
 
 ## Unreleased
 - Fix: unlinking a `use` of a nested SVG keeps gradients and patterns with percentages in user space.
+- Fix: drawing a star or polygon follows the pointer when the zoom is not 100%.
 - Fix: undo brings back an arrowhead or other marker that was removed or replaced, and removing one keeps it on other shapes that use it.
 - Fix: select and hide layers with identical titles independently, keeping their original titles when saving.
 - Fix: opening a drawing keeps CSS transforms with units, such as `style="transform: rotate(45deg)"`.
@@ -94,6 +95,7 @@
 - Feature: press Enter while editing text to start a new line (#1062).
 - Fix: keep styled parts, and lines made in another program, when their text is edited.
 - Fix: keep the first letters when typing right after adding a text.
+- Fix: undo and redo adding a sub-path without changing the rest of the drawing.
 - Fix: undo and redo text edits, one step for each time a text is edited.
 - Fix: warn about unsaved changes after a text was edited.
 - Fix: opening a drawing keeps the opacity of a `use` (for example an imported SVG), pictures with sharp pixels (`image-rendering`), the `dominant-baseline` of a group and the clip path of embedded HTML.
@@ -136,6 +138,7 @@
 - Fix: flipping or aligning a rotated rectangle that has units or percentages no longer fails.
 - Fix: measuring a rotated shape adds no copies of its gradient to the drawing, and reorienting a path keeps the shape of its arcs.
 - Fix: keep linear gradients in place when reorienting a path, and undo and redo the whole change.
+- Fix: keep radial fills and strokes in place when reorienting a path.
 - Feature: fit the page width in the zoom menu and start at the top of tall drawings.
 - Feature: move selected objects in SVG document units independently of zoom and grid snapping.
 - Enhancement: find layers by name in the Layers panel. Use the arrow keys to browse matches, Enter to select and Escape to clear.

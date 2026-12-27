@@ -200,3 +200,50 @@ test('resizes the selected star grips after Undo and Redo', async ({ page }) => 
   await replay('apply')
   expect(await grip.getAttribute('cx')).toBe(after)
 })
+
+for (const [tool, name, type] of [
+  ['#tool_star', 'star', 'star'],
+  ['#tool_polygon', 'polygon', 'regularPoly']
+]) {
+  test(`a ${name} follows the pointer at any zoom`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await page.evaluate(() => {
+      window.svgEditor.setConfig({ gridSnapping: false })
+    })
+    const shape = page.locator('#svgcontent polygon')
+    // How far the shape reaches from where the drag began, in screen pixels
+    const getReach = (start) => shape.evaluate((element, start) => {
+      const matrix = element.getScreenCTM()
+      return Math.max(...[...element.points].map((point) => {
+        const { x, y } = point.matrixTransform(matrix)
+        return Math.hypot(x - start.x, y - start.y)
+      }))
+    }, start)
+    let expected
+    for (const zoom of [1, 2, 0.5]) {
+      await page.evaluate((zoom) => {
+        window.svgEditor.svgCanvas.clear()
+        window.svgEditor.zoomChanged(window, { width: 0, height: 0, x: 320, y: 240, zoom })
+      }, zoom)
+      await page.locator('#tools_polygon .handle').click()
+      await page.locator(tool).click()
+      const box = await page.locator('#workarea').boundingBox()
+      const start = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+      await page.mouse.move(start.x, start.y)
+      await page.mouse.down()
+      await page.mouse.move(start.x + 60, start.y)
+      await expect(shape).toHaveAttribute('shape', type)
+      await expect(shape).toHaveAttribute('points', /\d/)
+      const reach = await getReach(start)
+      await page.mouse.move(start.x + 120, start.y)
+      const farther = await getReach(start)
+      await page.mouse.up()
+
+      // The size at 100% is what every other zoom has to match
+      expected ??= reach
+      expect(reach).toBeGreaterThan(20)
+      expect(Math.abs(reach - expected)).toBeLessThan(2)
+      expect(Math.abs(farther - 2 * expected)).toBeLessThan(3)
+    }
+  })
+}
