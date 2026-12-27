@@ -10,7 +10,7 @@ import HistoryRecordingService from './historyrecording.js'
 
 import { NS } from './namespaces.js'
 import { getElement } from './utilities.js'
-import { copyElem as utilCopyElem } from './copy-elem.js'
+import { copyElem as utilCopyElem, copyNodes } from './copy-elem.js'
 import { getParentsUntil } from '../common/util.js'
 import { warn } from '../common/logger.js'
 
@@ -614,18 +614,11 @@ export class Drawing {
     const layer = new Layer(name, currentGroup, this.svgElem_)
     const group = layer.getGroup()
 
-    // Clone children
-    const children = [...currentGroup.childNodes]
-    children.forEach(child => {
-      if (child.nodeType !== 1) {
-        group.append(child.cloneNode(true))
-        return
-      }
-      if (child.localName === 'title') {
-        return
-      }
-      group.append(this.copyElem(child))
-    })
+    // The new layer already has its own title.
+    const children = [...currentGroup.childNodes].filter(child => child.localName !== 'title')
+    for (const copy of copyNodes(children, () => this.getNextId(), this.svgElem_)) {
+      group.append(copy)
+    }
 
     if (hrService) {
       hrService.startBatchCommand('Duplicate Layer')

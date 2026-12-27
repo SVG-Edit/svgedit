@@ -1,7 +1,7 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
-- Fix: deleting the original group no longer breaks linked shapes or text on a path inside its clone.
+- Fix: cloning a group or layer keeps its linked shapes and text on a path working after the original is deleted.
 - Fix: opening a drawing keeps CSS transforms with units, such as `style="transform: rotate(45deg)"`.
 - Fix: copies of a nested SVG keep their position and size when its group is removed.
 - Fix: aligning a shape and its selection frame use the outline it takes from its group, and no outline when it has none.

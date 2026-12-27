@@ -42,3 +42,30 @@ test('a cloned group keeps its own instances after the original is deleted', asy
   await expect(page.locator('#original')).toHaveCount(0)
   await check()
 })
+
+test('a copied layer still renders links to its other children after reopening', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">
+    <g class="layer"><title>Original</title>
+      <use href="#tile" x="80"/>
+      <g><rect id="tile" width="40" height="20"/></g>
+      <path id="curve" d="M10 60H200"/>
+      <text><textPath href="#curve">Hello</textPath></text>
+    </g>
+  </svg>`)
+  const saved = await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    canvas.cloneLayer('Copy')
+    canvas.setCurrentLayer('Original')
+    canvas.deleteCurrentLayer()
+    return canvas.getSvgString()
+  })
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, saved)
+  const layer = page.locator('#svgcontent .layer')
+  await expect(layer).toHaveCount(1)
+  await expect(layer.locator('title')).toHaveText('Copy')
+  const target = await layer.locator('path').getAttribute('id')
+  await expect(layer.locator('textPath')).toHaveAttribute('href', '#' + target)
+  expect(await layer.locator('use').evaluate(use => use.getBBox().width)).toBe(40)
+})

@@ -98,6 +98,39 @@ describe('copyElem', () => {
     expect(dataStorage.get(use, 'ref')).toBe(symbol)
   })
 
+  it('updates both spellings of a link and drops a stale symbol for an ordinary shape', () => {
+    const group = document.createElementNS(NS_SVG, 'g')
+    group.innerHTML = '<rect id="shape"/><use href="#shape"/>'
+    const use = group.querySelector('use')
+    const xlink = 'http://www.w3.org/1999/xlink'
+    use.setAttributeNS(xlink, 'xlink:href', '#shape')
+    dataStorage.put(use, 'symbol', document.createElementNS(NS_SVG, 'symbol'))
+
+    const copy = copyElem(group, buildIdGenerator())
+    const instance = copy.querySelector('use')
+    const rect = copy.querySelector('rect')
+    expect(instance.getAttribute('href')).toBe('#' + rect.id)
+    expect(instance.getAttributeNS(xlink, 'href')).toBe('#' + rect.id)
+    expect(dataStorage.get(instance, 'ref')).toBe(rect)
+    expect(dataStorage.has(instance, 'symbol')).toBe(false)
+  })
+
+  it('resolves UTF-8 fragments without overriding an exact ID or an external link', () => {
+    const group = document.createElementNS(NS_SVG, 'g')
+    group.innerHTML = `<path id="曲"/><text><textPath href="#%E6%9B%B2">Hi</textPath></text>
+      <use href="other.svg#%E6%9B%B2"/><use href="#%E6%9B"/>`
+    const copy = copyElem(group, buildIdGenerator())
+    expect(copy.querySelector('textPath').getAttribute('href')).toBe('#' + copy.querySelector('path').id)
+    expect(copy.querySelector('use').getAttribute('href')).toBe('other.svg#%E6%9B%B2')
+    expect(copy.lastElementChild.getAttribute('href')).toBe('#%E6%9B')
+
+    const literal = document.createElementNS(NS_SVG, 'path')
+    literal.id = '%E6%9B%B2'
+    group.append(literal)
+    const both = copyElem(group, buildIdGenerator())
+    expect(both.querySelector('textPath').getAttribute('href')).toBe('#' + both.lastElementChild.id)
+  })
+
   it('prevents default click behaviour on cloned images', () => {
     const getNextId = buildIdGenerator()
     const image = document.createElementNS(NS_SVG, 'image')

@@ -1,4 +1,4 @@
-import { getLocalHrefId, preventClickDefault } from './utilities.js'
+import { preventClickDefault, resolveHrefId } from './utilities.js'
 import dataStorage from './dataStorage.js'
 import { NS } from './namespaces.js'
 
@@ -9,26 +9,44 @@ import { NS } from './namespaces.js'
  * @param {module:utilities.GetNextID} getNextId - The getter of the next unique ID.
  * @returns {Element} The cloned element
  */
-export const copyElem = (el, getNextId) => {
+export const copyElem = (el, getNextId) => copyNodes([el], getNextId, el.ownerSVGElement || el)[0]
+
+/**
+ * Copy related nodes together so links can point across siblings in a layer.
+ * @param {Node[]} nodes - Nodes to copy, in paint order
+ * @param {module:utilities.GetNextID} getNextId - The getter of the next unique ID.
+ * @param {Element} root - The original SVG or subtree
+ * @returns {Node[]}
+ */
+export const copyNodes = (nodes, getNextId, root) => {
   const copies = new Map()
   const links = []
-  const copy = copyTree(el, getNextId, copies, links)
+  const result = nodes.map(node => node.nodeType === 1
+    ? copyTree(node, getNextId, copies, links)
+    : node.cloneNode(true))
 
-  // A use or textPath can precede its target. Resolve links only after the
-  // whole subtree has been copied, leaving references outside it alone.
+  // A use or textPath can precede its target. Leave links outside the copy alone.
+  const reconnect = attr => {
+    if (!attr?.value.startsWith('#')) return
+    const target = copies.get(resolveHrefId(attr.value, root))
+    if (target) attr.value = '#' + target.id
+    return target
+  }
   for (const link of links) {
-    const href = link.getAttributeNode('href') ?? link.getAttributeNodeNS(NS.XLINK, 'href')
-    const target = copies.get(getLocalHrefId(href?.value))
-    if (!target) continue
-    href.value = '#' + target.id
-    if (link.localName === 'use') {
-      dataStorage.put(link, 'ref', target)
-      if (target.localName === 'symbol' || target.localName === 'svg') {
-        dataStorage.put(link, 'symbol', target)
-      }
+    const href = link.getAttributeNode('href')
+    const current = reconnect(href)
+    const legacy = reconnect(link.getAttributeNodeNS(NS.XLINK, 'href'))
+    // Both spellings survive a save, but href takes precedence for editing.
+    const target = href ? current : legacy
+    if (!target || link.localName !== 'use') continue
+    dataStorage.put(link, 'ref', target)
+    if (target.localName === 'symbol' || target.localName === 'svg') {
+      dataStorage.put(link, 'symbol', target)
+    } else {
+      dataStorage.remove(link, 'symbol')
     }
   }
-  return copy
+  return result
 }
 
 const copyTree = (el, getNextId, copies, links) => {
