@@ -225,7 +225,7 @@ export const changeSelectedAttributeNoUndoMethod = (attr, newValue, elems, svgCa
       const oldCenter = getCenterIfRotated(elem, [attr])
       if (attr === '#text') {
         // const oldW = utilsGetBBox(elem).width;
-        const isTyping = svgCanvas === activeCanvas && svgCanvas.getCurrentMode() === 'textedit'
+        const isTyping = svgCanvas.textActions.isEditing()
         setTextValue(elem, newValue, isTyping ? svgCanvas.textActions.getCaret() : undefined)
 
         // FF bug occurs on on rotated elements
@@ -252,7 +252,7 @@ export const changeSelectedAttributeNoUndoMethod = (attr, newValue, elems, svgCa
       // NOTE: Important that this happens AFTER elem.setAttribute() or else attributes like
       // font-size can get reset to their old value, ultimately by svgEditor.updateContextPanel(),
       // after calling textActions.toSelectMode() below
-      if (svgCanvas === activeCanvas && svgCanvas.getCurrentMode() === 'textedit' && attr !== '#text' && elem.textContent.length) {
+      if (svgCanvas.textActions.isEditing() && attr !== '#text' && elem.textContent.length) {
         svgCanvas.textActions.toSelectMode(elem)
       }
 
@@ -287,14 +287,9 @@ export const changeSelectedAttributeNoUndoMethod = (attr, newValue, elems, svgCa
 }
 
 /**
-* Change the given/selected element and add the original value to the history stack.
-* If you want to change all `selectedElements`, ignore the `elems` argument.
-* If you want to change only a subset of `selectedElements`, then send the
-* subset to this function in the `elems` argument.
-* @function module:svgcanvas.SvgCanvas#changeSelectedAttribute
-* @param {string} attr - String with the attribute name
-* @param {string|Float} val - String or number with the new attribute value
-* @param {Element[]} elems - The DOM elements to apply the change to
+* @param {string} attr
+* @param {string|Float} val
+* @param {Element[]} [elems]
 * @param {module:svgcanvas.SvgCanvas} [svgCanvas] - Canvas that owns the edit
 * @returns {void}
 */

@@ -707,3 +707,65 @@ test('attribute changes and local references stay on the requested canvas', asyn
   const edited = [['renamed', 'blue', '#renamed', 1], other]
   expect(result).toEqual({ edited, undone: [['box', 'blue', '#box', 0], other], redone: edited })
 })
+
+test('text formatting only updates the requested canvas and its history', async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const make = id => {
+      const canvas = window.makeCanvas(id, [160, 80])
+      canvas.setSvgString('<svg xmlns="http://www.w3.org/2000/svg"><text x="10" y="20" font-size="12">abc</text></svg>')
+      canvas.selectOnly([canvas.getSvgContent().querySelector('text')])
+      canvas.undoMgr.resetUndoStack()
+      return canvas
+    }
+    const a = make('a')
+    const b = make('b')
+    const read = canvas => {
+      const label = canvas.getSvgContent().querySelector('text')
+      return [label.getAttribute('font-size'), canvas.getBold(), canvas.hasTextDecoration('underline'), canvas.undoMgr.getUndoStackSize()]
+    }
+    const initialSizeB = b.getFontSize()
+    a.setFontSize(24)
+    a.setBold(true)
+    a.addTextDecoration('underline')
+    const styled = [read(a), read(b)]
+    const sizes = [a.getFontSize(), b.getFontSize() === initialSizeB]
+    for (let i = 0; i < 3; i++) a.undoMgr.undo()
+    return { styled, sizes, restored: [a, b].map(canvas => canvas.getSvgContent().querySelector('text').getAttribute('font-size')) }
+  })
+  expect(result).toEqual({
+    styled: [['24', true, true, 3], ['12', false, false, 0]],
+    sizes: [24, true],
+    restored: ['12', '12']
+  })
+})
+
+test('creating another canvas mid-edit keeps the cursor and typing history in the first one', async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const a = window.makeCanvas('a', [160, 80])
+    a.setSvgString('<svg xmlns="http://www.w3.org/2000/svg"><text x="10" y="20">a</text></svg>')
+    const label = a.getSvgContent().querySelector('text')
+    a.selectOnly([label])
+    a.undoMgr.resetUndoStack()
+    const input = document.createElement('textarea')
+    document.body.append(input)
+    input.value = 'a'
+    a.textActions.setInputElem(input)
+    a.textActions.select(label, 10, 20)
+    const b = window.makeCanvas('b', [160, 80])
+    b.textActions.setInputElem(document.createElement('textarea'))
+    const history = () => [a.undoMgr.getUndoStackSize(), b.undoMgr.getUndoStackSize()]
+    const cursor = canvas => canvas.getSvgRoot().querySelector('#text_cursor')
+    const x = cursor(a).getAttribute('x1')
+    for (const value of ['ab', 'abc']) {
+      input.value = value
+      a.setTextContent(value)
+    }
+    const typing = [a.getText(), a.getCurrentMode(), ...history()]
+    const moved = cursor(a).getAttribute('x1') !== x && !cursor(b)
+    a.textActions.toSelectMode()
+    const done = [a.getCurrentMode(), ...history()]
+    a.undoMgr.undo()
+    return { typing, moved, done, undone: label.textContent }
+  })
+  expect(result).toEqual({ typing: ['abc', 'textedit', 0, 0], moved: true, done: ['select', 1, 0], undone: 'a' })
+})
