@@ -115,7 +115,10 @@ describe('reorient path', function () {
     svgCanvas.pathActions.reorient()
 
     expect(path.hasAttribute('transform')).toBe(false)
-    expect(svgCanvas.getRefElem(path.getAttribute('fill')).innerHTML).toBe(stops)
+    const turned = svgCanvas.getRefElem(path.getAttribute('fill'))
+    expect(turned.getAttribute('href')).toBe('#gradient')
+    expect(turned.childElementCount).toBe(0)
+    expect(svgCanvas.getElement('gradient').innerHTML).toBe(stops)
     points.forEach((point, i) => expect(colorAt(path, point)).toBeCloseTo(before[i], 3))
   })
 
@@ -199,14 +202,16 @@ describe('reorient path', function () {
     const expected = reorientWith(`<linearGradient id="gradient" x1="1" y1="0" x2="1" y2="1">${stop}</linearGradient>`)
     expect(expected[0]).toBe(null)
 
+    // Both copies inherit the old transform, so each needs an identity override.
+    const reset = ['translate(0 0)', ...expected.slice(1)]
     expect(reorientWith(
       `<linearGradient id="gradient" gradientTransform="rotate(90 .5 .5)">${stop}</linearGradient>`
-    )).toEqual(expected)
+    )).toEqual(reset)
 
     // The gradient that it refers to must not add its transform again
     expect(reorientWith(
       `<linearGradient id="base" x1="0" x2="1" gradientTransform="rotate(90 .5 .5)">${stop}</linearGradient>
       <linearGradient id="gradient" href="#base"/>`
-    )).toEqual(['translate(0 0)', ...expected.slice(1)])
+    )).toEqual(reset)
   })
 })

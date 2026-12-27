@@ -133,6 +133,28 @@ test.describe('move, flip and resize a shape with a gradient', () => {
     })
   }
 
+  test('reopening a reoriented path keeps the colors of its inherited linear gradient', async ({ page }) => {
+    const source = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="280">
+      <defs><linearGradient id="paint" gradientTransform="rotate(30 .5 .5)">
+        <stop id="cold"/><stop id="hot" offset="1"/>
+      </linearGradient></defs>
+      <style>#cold {stop-color:red} #hot {stop-color:blue}</style>
+      <g fill="url(#paint)"><path id="shape" transform="rotate(90 160 135)" d="M90 95h140v80h-140Z"/></g>
+    </svg>`
+    await setSvgSource(page, source)
+    await page.evaluate(() => {
+      const { svgCanvas } = window.svgEditor
+      svgCanvas.selectOnly([document.getElementById('shape')], true)
+      svgCanvas.pathActions.reorient()
+    })
+    await page.locator('#tool_undo').click()
+    await page.locator('#tool_redo').click()
+    const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+    await setSvgSource(page, saved)
+    await expect(page.locator('#shape')).not.toHaveAttribute('transform')
+    expect(await difference(page, source)).toBeLessThan(40)
+  })
+
   test('reorienting twice reuses the original radial stops', async ({ page }) => {
     await setSvgSource(page, drawing(`<defs><radialGradient id="paint" cx=".3">${stops}</radialGradient></defs>
       <path id="shape" d="M100 100h180v80h-180z" fill="url(#paint)"/>`))

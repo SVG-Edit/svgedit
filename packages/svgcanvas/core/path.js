@@ -597,7 +597,10 @@ export const reorientGrads = (elem, m, oldBox = utilsGetBBox(elem)) => {
     // A gradient in fractions doesn't paint on a shape without an area
     if (!from.width || !from.height || !to.width || !to.height) continue
 
-    const newgrad = grad.cloneNode(!radial)
+    // Share the stops so their IDs stay unique and style rules still match.
+    // A copy without children already links to the original stops.
+    const newgrad = grad.cloneNode(false)
+    if (grad.childElementCount) setHref(newgrad, `#${grad.id}`)
     newgrad.setAttribute('gradientTransform', read('gradientTransform') ?? '')
     const gradMatrix = transformListToTransform(getTransformList(newgrad)).matrix
 
@@ -615,8 +618,6 @@ export const reorientGrads = (elem, m, oldBox = utilsGetBBox(elem)) => {
       const y = remap(0, 1)
       const matrix = [x.x - origin.x, x.y - origin.y, y.x - origin.x, y.y - origin.y, origin.x, origin.y]
       newgrad.setAttribute('gradientTransform', `matrix(${matrix.join(' ')})`)
-      // Keep an existing link on later turns, so the chain does not grow.
-      if (grad.childElementCount) setHref(newgrad, `#${grad.id}`)
     } else {
       const coord = (name, fallback) => {
         const value = read(name)?.trim() || fallback
