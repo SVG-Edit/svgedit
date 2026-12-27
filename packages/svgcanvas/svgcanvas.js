@@ -897,7 +897,7 @@ class SvgCanvas {
         : this.curShape
     this.currentMode = name
     // Panning comes back to the path tool, which goes on with the sub-path
-    if (name !== 'path' && name !== 'ext-panning') this.pathActions.leaveSubPath()
+    if (name !== 'path' && name !== 'ext-panning') this.pathActions.leaveSubPath(this)
 
     // fires modeChange event for the editor
     if (this.modeEvent) {
@@ -913,7 +913,8 @@ class SvgCanvas {
    */
   clear () {
     this.call('beforeClear')
-    this.pathActions.clear()
+    this.pathActions.clear(true)
+    this.pathActions.leaveSubPath(this)
     if (this.getCurrentGroup()) this.leaveContext()
     this.clearSelection()
     // clear the svgcontent node

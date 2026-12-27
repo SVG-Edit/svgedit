@@ -886,16 +886,17 @@ class PathActions {
 
   /**
     * Goes back from adding a sub-path to the chosen tool, or to the select tool.
+    * @param {module:svgcanvas.SvgCanvas} canvas The path tool is shared, so other canvases don't end it
     * @returns {void}
     */
-  leaveSubPath () {
-    if (!this.#subpath) { return }
+  leaveSubPath (canvas) {
+    if (!this.#subpath || canvas !== svgCanvas) { return }
     this.#subpath = false
-    if (svgCanvas.getCurrentMode() === 'path') { svgCanvas.setCurrentMode('select') }
+    if (canvas.getCurrentMode() === 'path') { canvas.setMode('select') }
     path.setPathContext()
     // This also updates the panel with the button
-    svgCanvas.clearSelection()
-    if (path.matrix) { svgCanvas.recalcRotatedPath() }
+    canvas.clearSelection()
+    if (path.matrix) { canvas.recalcRotatedPath() }
   }
 
   /**
@@ -925,7 +926,7 @@ class PathActions {
     if (path && svgCanvas.getSvgRoot().contains(path.elem)) {
       path.init().show(false)
     }
-    if (!keepSubPath) { this.leaveSubPath() }
+    if (!keepSubPath) { this.leaveSubPath(svgCanvas) }
   }
 
   /**

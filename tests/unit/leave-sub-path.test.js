@@ -3,28 +3,32 @@ import SvgCanvas from '../../packages/svgcanvas/svgcanvas.js'
 
 describe('leave the add sub-path tool', () => {
   let canvas
+  let other
   let d
+
+  const makeCanvas = (id) => new SvgCanvas(document.getElementById(id), {
+    canvas_expansion: 3,
+    dimensions: [640, 480],
+    initFill: { color: 'FF0000', opacity: 1 },
+    initStroke: { width: 5, color: '000000', opacity: 1 },
+    initOpacity: 1,
+    imgPath: '../editor/images',
+    langPath: 'locale/',
+    extPath: 'extensions/',
+    extensions: [],
+    initTool: 'select',
+    wireframe: false
+  })
 
   beforeEach(() => {
     document.body.innerHTML = `
       <div id="svg_editor">
-        <div id="workarea"><div id="svgcanvas"></div></div>
+        <div id="workarea"><div id="svgcanvas"></div><div id="other"></div></div>
         <div id="tools_left"></div>
       </div>
     `
-    canvas = new SvgCanvas(document.getElementById('svgcanvas'), {
-      canvas_expansion: 3,
-      dimensions: [640, 480],
-      initFill: { color: 'FF0000', opacity: 1 },
-      initStroke: { width: 5, color: '000000', opacity: 1 },
-      initOpacity: 1,
-      imgPath: '../editor/images',
-      langPath: 'locale/',
-      extPath: 'extensions/',
-      extensions: [],
-      initTool: 'select',
-      wireframe: false
-    })
+    other = makeCanvas('other')
+    canvas = makeCanvas('svgcanvas')
     canvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
       <g class="layer"><title>Layer 1</title><path id="shape" d="M100 100L300 100L300 250L100 250z"/></g>
     </svg>`)
@@ -93,14 +97,38 @@ describe('leave the add sub-path tool', () => {
     expect(shape().getAttribute('d')).not.toBe(d)
   })
 
+  it.each([
+    ['changes its tool', () => other.setMode('rect')],
+    ['is cleared', () => other.clear()]
+  ])('goes on with the sub-path when another canvas %s', (_, change) => {
+    change()
+    expect(canvas.getMode()).toBe('path')
+    drawTriangle()
+    expect(paths()).toHaveLength(1)
+    expect(shape().getAttribute('d')).not.toBe(d)
+  })
+
   it('goes back to the select tool when undoing', () => {
+    const modes = []
+    const listener = (evt) => modes.push(evt.detail.getMode())
+    document.addEventListener('modeChange', listener)
     canvas.undoMgr.undo()
+    document.removeEventListener('modeChange', listener)
+    expect(modes).toEqual(['select'])
     expect(canvas.getMode()).toBe('select')
     canvas.undoMgr.redo()
     canvas.setMode('path')
     drawTriangle()
     expect(shape().getAttribute('d')).toBe(d)
     expect(paths()).toHaveLength(2)
+  })
+
+  it('draws a new path after clearing the drawing', () => {
+    canvas.clear()
+    expect(canvas.getMode()).toBe('select')
+    canvas.setMode('path')
+    drawTriangle()
+    expect(paths()).toHaveLength(1)
   })
 
   it('goes back to the select tool when opening another drawing', () => {
