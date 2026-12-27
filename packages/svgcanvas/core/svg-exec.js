@@ -16,7 +16,7 @@ import {
   getHref,
   getUrlFromAttr,
   getLocalHrefId,
-  getElement,
+  resolveHrefId,
   preventClickDefault,
   toXml,
   walkTree,
@@ -1301,20 +1301,6 @@ const renameIdsInStyleSheet = (css, newIds) => {
       ? text.replace(/"[^"]*"|'[^']*'|(#)((?:[\w-]|[^\0-\x7f]|\\.)+)/g, rename) + brace
       : match
   ).replace(/(url\(\s*["']?#)([^"')]+)/gi, rename)
-}
-
-const resolveHrefId = (href, root) => {
-  const local = getLocalHrefId(href)
-  if (local !== null) return local
-  // Browsers differ on non-ASCII escapes. Prefer an exact ID when both
-  // spellings exist, otherwise try the UTF-8 target before renaming it.
-  const raw = href.slice(1)
-  if (!/%[89a-f][0-9a-f]/i.test(raw) || getElement(raw, root)) return raw
-  try {
-    return decodeURIComponent(raw)
-  } catch {
-    return raw
-  }
 }
 
 /**

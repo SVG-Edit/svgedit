@@ -3,7 +3,7 @@ const documentIds = new WeakMap()
 let documentSequence = 0
 
 const hrefAttributeNames = new Set(['href', 'xlink:href'])
-const urlAttributes = new Set([
+export const urlAttributes = new Set([
   'style', 'fill', 'stroke', 'filter', 'mask', 'clip-path', 'cursor', 'color-profile',
   'marker', 'marker-start', 'marker-mid', 'marker-end', 'offset-path', 'shape-inside', 'shape-subtract'
 ])
@@ -221,10 +221,10 @@ export const getJsonNodesById = (roots) => {
 /**
  * Replaces local references in one attribute or CSS value.
  * @param {string} value
- * @param {Map<string, string>} idMap
+ * @param {{get: (id: string) => string|undefined}} idMap
  * @returns {string}
  */
-const remapUrlReferences = (value, idMap) => {
+export const remapUrlReferences = (value, idMap) => {
   localUrlReference.lastIndex = 0
   return value.replace(localUrlReference, (match, doubleQuoted, singleQuoted, bare) => {
     const id = doubleQuoted ?? singleQuoted ?? bare
