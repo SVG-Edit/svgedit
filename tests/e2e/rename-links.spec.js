@@ -54,3 +54,21 @@ test('renaming handles UTF-8 fragments and preserves the XLink namespace on undo
   await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.redo())
   expect(await state()).toEqual(['#shop', '#shop', '#shop'])
 })
+
+test('a literal destination keeps an ambiguous ASCII fragment unchanged', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">
+    <circle id="stop" cx="20" cy="20" r="10"/>
+    <path id="%73top" d="M60 20H90"/>
+    <a href="#%73top"><rect width="20" height="20"/></a>
+  </svg>`)
+  const saved = await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    canvas.changeSelectedAttribute('id', 'station', [document.getElementById('stop')])
+    return canvas.getSvgString()
+  })
+  await setSvgSource(page, saved)
+  await expect(page.locator('#svgcontent circle')).toHaveAttribute('id', 'station')
+  await expect(page.locator('#svgcontent path')).toHaveAttribute('id', '%73top')
+  await expect(page.locator('#svgcontent a')).toHaveAttribute('href', '#%73top')
+})

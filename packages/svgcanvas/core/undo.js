@@ -157,13 +157,14 @@ const renameElement = (svgCanvas, elem, newId, recordHistory) => {
     // Unicode IDs literal for the browsers that do not decode their escapes.
     const newHref = `#${elem.id.replace(/[% \t\r\n]/g, encodeURIComponent)}`
     const matchesTarget = (ref, href) => {
+      if (ref.localName !== 'a' || !href?.startsWith('#')) return getLocalHrefId(href) === oldId
+      const fragment = href.slice(1)
+      // Browsers can follow the literal ID instead of the decoded one,
+      // even for ASCII escapes. Avoid redirecting an ambiguous link.
+      if (fragment !== oldId && content.getElementById(fragment)) return false
       const id = getLocalHrefId(href)
       if (id !== null) return id === oldId
-      // A navigation fragment may use UTF-8 escapes. Keep ambiguous
-      // references unchanged if a literal destination also exists.
-      if (ref.localName !== 'a' || !href?.startsWith('#') || !/%[89a-f][0-9a-f]/i.test(href)) return false
-      const fragment = href.slice(1)
-      if (fragment === oldId || content.getElementById(fragment)) return false
+      if (fragment === oldId || !/%[89a-f][0-9a-f]/i.test(fragment)) return false
       try {
         return decodeURIComponent(fragment) === oldId
       } catch {
