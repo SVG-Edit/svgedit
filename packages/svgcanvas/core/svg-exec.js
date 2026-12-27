@@ -33,6 +33,7 @@ import { isGecko, isChrome, isWebkit } from '../common/browser.js'
 import * as pathModule from './path.js'
 import { NS } from './namespaces.js'
 import * as draw from './draw.js'
+import { ungroupIntoBatch } from './selected-elem.js'
 import { syncFormControlState } from './sanitize.js'
 import { getClosest } from '../common/util.js'
 
@@ -58,6 +59,18 @@ export const init = canvas => {
   svgCanvas = canvas
   canvas.setSvgString = createSetSvgString(canvas)
   canvas.importSvgString = createImportSvgString(canvas)
+  const importShapes = createImportSvgString(canvas, true)
+  /**
+   * Import and unlink the outer SVG in one edit, preserving nested groups.
+   * @function module:svgcanvas.SvgCanvas#importSvgAsShapes
+   * @param {string} xml
+   * @param {PlainObject} [options]
+   * @param {boolean} [options.preserveDimension=false]
+   * @param {boolean} [options.centerOnPage=false]
+   * @returns {Element[]|null} The editable items, or null if none were imported.
+   */
+  canvas.importSvgAsShapes = (xml, { preserveDimension = false, centerOnPage = false } = {}) =>
+    importShapes(xml, preserveDimension, false, centerOnPage)
   canvas.uniquifyElems = createUniquifyElems(canvas)
   canvas.setUseData = createSetUseData(canvas)
   canvas.convertGradients = createConvertGradients(canvas)
@@ -867,17 +880,18 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
  * arbitrary transform lists, but makes some assumptions about how the transform list
  * was obtained
  */
-const createImportSvgString = svgCanvas => (xmlString, preserveDimension, doNotUseExisting, centerOnPage = false) => {
+const createImportSvgString = (svgCanvas, asShapes = false) => (xmlString, preserveDimension, doNotUseExisting, centerOnPage = false) => {
   const { findDefs } = svgCanvas
   const dataStorage = svgCanvas.getDataStorage()
   let j
   let ts
-  let useEl
+  const batchCmd = new BatchCommand(asShapes ? 'Import SVG as shapes' : 'Import Image')
+  const previous = asShapes ? [...svgCanvas.getSelectedElements()] : null
+  let imported
   try {
     const content = svgCanvas.getSvgContent()
     const cachedImport = doNotUseExisting ? undefined : svgCanvas.getImportIds(xmlString)
 
-    const batchCmd = new BatchCommand('Import Image')
     let symbol
     if (cachedImport && content.contains(cachedImport.symbol)) {
       symbol = cachedImport.symbol
@@ -952,7 +966,7 @@ const createImportSvgString = svgCanvas => (xmlString, preserveDimension, doNotU
       batchCmd.addSubCommand(new InsertElementCommand(symbol))
     }
 
-    useEl = svgCanvas.getDOMDocument().createElementNS(NS.SVG, 'use')
+    const useEl = svgCanvas.getDOMDocument().createElementNS(NS.SVG, 'use')
     useEl.id = svgCanvas.getNextId()
     svgCanvas.setHref(useEl, '#' + symbol.id)
     ;(
@@ -986,15 +1000,25 @@ const createImportSvgString = svgCanvas => (xmlString, preserveDimension, doNotU
     // if (vb[0] !== 0 || vb[1] !== 0) {
     //   ts = 'translate(' + (-vb[0]) + ',' + (-vb[1]) + ') ' + ts;
     // }
-    svgCanvas.addCommandToHistory(batchCmd)
-    svgCanvas.call('changed', [svgCanvas.getSvgContent()])
+    // Unlink only the outer instance. Keep groups within the artwork intact.
+    imported = asShapes ? ungroupIntoBatch(svgCanvas, useEl, batchCmd) : useEl
+    if (asShapes && !imported?.length) {
+      batchCmd.unapply()
+      svgCanvas.selectOnly(previous)
+      return null
+    }
   } catch (e) {
+    if (asShapes && !batchCmd.isEmpty()) {
+      batchCmd.unapply()
+      svgCanvas.selectOnly(previous)
+    }
     error('Error importing SVG string', e, 'svg-exec')
     return null
   }
-
-  // we want to return the element so we can automatically select it
-  return useEl
+  svgCanvas.addCommandToHistory(batchCmd)
+  svgCanvas.call('changed', [svgCanvas.getSvgContent()])
+  if (asShapes) svgCanvas.selectOnly(imported)
+  return imported
 }
 /**
  * Function to run when image data is found.

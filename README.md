@@ -33,6 +33,11 @@ Thanks to **Netlify**, you can access the following builds from your favorite br
 - [Try SVGEdit V7 (master branch on github)](https://svgedit.netlify.app/index.html)
 - [Try SVGEdit V7 (latest published version on npm)](https://unpkg.com/svgedit@latest/dist/editor/index.html)
 
+Choose **Import SVG as shapes** in the main menu to edit individual shapes from
+an SVG file. Nested groups stay grouped. Hold Shift when choosing the command to
+keep the original size. A single Undo removes the import. Use the regular import
+command for a linked copy or a bitmap.
+
 ### Prior to V7:
 
 We recommend using the V7 version but for older browsers or some abandoned features, you may need to access older versions of SVGEdit.
