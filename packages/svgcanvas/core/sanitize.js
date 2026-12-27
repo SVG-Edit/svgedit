@@ -23,6 +23,9 @@ const RENDERING_ATTRIBUTES = ['image-rendering', 'paint-order', 'shape-rendering
 const TRANSFORM_PROPERTIES = ['transform-origin', 'transform-box']
 // How a drawn element blends with what is behind it. These exist in CSS only, so they stay in the style.
 const BLENDING_PROPERTIES = ['isolation', 'mix-blend-mode']
+// Whether text keeps its spaces and line breaks. This stays in the style too, because Chrome ignores it
+// as an attribute, and `xml:space` turns line breaks into spaces.
+const WHITE_SPACE_PROPERTY = 'white-space'
 // Attributes that every filter primitive accepts
 const FILTER_PRIMITIVE_ATTRIBUTES = ['color-interpolation-filters', 'height', 'result', 'width', 'x', 'y']
 const PAINT_ATTRIBUTES = [
@@ -475,6 +478,10 @@ const sanitizeNode = (node, context) => {
             return
           }
           if (TRANSFORM_PROPERTIES.includes(name) && allowedAttrs.includes('transform-origin')) {
+            node.style.setProperty(name, value, important ? 'important' : '')
+            return
+          }
+          if (name === WHITE_SPACE_PROPERTY && allowedAttrs.includes('letter-spacing') && valid) {
             node.style.setProperty(name, value, important ? 'important' : '')
             return
           }
