@@ -1052,42 +1052,43 @@ const setImageURLMethod = (canvas, val) => {
   const curHref = getHref(elem)
   const hrefChanged = curHref !== val
 
-  // Do nothing if no URL change or size change
-  if (!hrefChanged && !setsize) {
-    return
-  }
+  // A repeated selection callback can ask for the same missing size.
+  if (!hrefChanged && (!setsize || imageRequests.has(elem))) return
+  imageRequests.get(elem)?.()
 
   const batchCmd = new BatchCommand('Change Image URL')
-
   if (hrefChanged) {
     setHref(elem, val)
-    batchCmd.addSubCommand(new ChangeElementCommand(elem, {
-      '#href': curHref
-    }))
+    batchCmd.addSubCommand(new ChangeElementCommand(elem, { '#href': curHref }))
   }
+  const finish = canvas.undoMgr.beginPendingBatch(batchCmd)
 
-  // Record URL edits in the user's order, even if a request fails or finishes last.
-  const request = Symbol('image URL')
-  imageRequests.set(elem, request)
-  if (hrefChanged) {
-    canvas.addCommandToHistory(batchCmd)
-    canvas.call('changed', [elem])
+  // A resize followed by a resize back still takes precedence over the load.
+  const cancel = () => complete()
+  const observer = new MutationObserver(cancel)
+  const complete = (change) => {
+    if (imageRequests.get(elem) !== cancel) return false
+    imageRequests.delete(elem)
+    observer.disconnect()
+    return finish(change)
   }
+  imageRequests.set(elem, cancel)
+  observer.observe(elem, { attributeFilter: ['width', 'height'] })
+  if (hrefChanged) canvas.call('changed', [elem])
 
   const img = new Image()
+  img.onerror = cancel
   img.onload = () => {
-    // A newer URL, Undo, a different drawing or a manual resize wins.
-    if (imageRequests.get(elem) !== request || !canvas.getSvgContent().contains(elem) ||
-      getHref(elem) !== val || elem.getAttribute('width') !== attrs.width ||
-      elem.getAttribute('height') !== attrs.height) return
+    if (observer.takeRecords().length) return cancel()
 
-    elem.setAttribute('width', img.width)
-    elem.setAttribute('height', img.height)
+    // If the edit was undone, keep the dimensions for Redo without changing the drawing.
+    const size = new ChangeElementCommand(elem, attrs)
+    size.newValues = { width: String(img.width), height: String(img.height) }
+    if (!complete(size) || !canvas.getSvgContent().contains(elem) || getHref(elem) !== val) return
+    size.apply(null)
     if (canvas.getSelectedElements().includes(elem)) {
       canvas.selectorManager.requestSelector(elem)?.resize()
     }
-    batchCmd.addSubCommand(new ChangeElementCommand(elem, attrs))
-    if (!hrefChanged) canvas.addCommandToHistory(batchCmd)
     canvas.call('changed', [elem])
   }
   img.src = val
