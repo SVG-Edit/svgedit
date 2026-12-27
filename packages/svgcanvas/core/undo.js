@@ -174,6 +174,27 @@ const renameElement = (svgCanvas, elem, newId, recordHistory) => {
         batch.notifySubcommands = false
       }
     }
+    // ARIA references are lists of plain IDs, including on the outer SVG.
+    // A new ID containing a separator cannot be expressed as a single token.
+    if (!/[\t\n\f\r ]/.test(elem.id)) {
+      const labels = content.querySelectorAll('[aria-labelledby], [aria-describedby]')
+      for (const ref of [content, ...labels]) {
+        if (ref.namespaceURI !== NS.SVG) continue
+        const previous = {}
+        for (const name of ['aria-labelledby', 'aria-describedby']) {
+          const value = ref.getAttribute(name)
+          if (!value) continue
+          const updated = value.replace(/[^\t\n\f\r ]+/g, id => id === oldId ? elem.id : id)
+          if (value === updated) continue
+          previous[name] = value
+          ref.setAttribute(name, updated)
+        }
+        if (batch && Object.keys(previous).length) {
+          batch.addSubCommand(new hstry.ChangeElementCommand(ref, previous))
+          batch.notifySubcommands = false
+        }
+      }
+    }
     if (changedUse) {
       svgCanvas.setUseData(content)
       if (batch) batch.refreshUseData = true
