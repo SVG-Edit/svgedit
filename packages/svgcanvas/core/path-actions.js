@@ -473,13 +473,18 @@ class PathActions {
             const changes = { d: elem.getAttribute('d'), transform: elem.getAttribute('transform') }
             elem.setAttribute('d', changes.d + newD)
             newpath.parentNode.removeChild(newpath)
-            if (path.matrix) {
-              svgCanvas.recalcRotatedPath()
+            this.#subpath = false
+            try {
+              if (path.matrix) {
+                svgCanvas.recalcRotatedPath()
+              }
+              pathActionsMethod.toEditMode(elem)
+              path.selectPt()
+            } finally {
+              // Snapshot the resulting geometry even if refreshing the path fails.
+              const cmd = new ChangeElementCommand(elem, changes, 'Add sub-path')
+              svgCanvas.endChanges({ cmd, elem })
             }
-            pathActionsMethod.toEditMode(elem)
-            path.selectPt()
-            const cmd = new ChangeElementCommand(elem, changes, 'Add sub-path')
-            svgCanvas.endChanges({ cmd, elem })
             return false
           }
           // else, create a new point, update path element

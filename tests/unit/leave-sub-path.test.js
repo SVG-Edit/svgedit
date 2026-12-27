@@ -74,6 +74,31 @@ describe('leave the add sub-path tool', () => {
     expect(paths()).toHaveLength(1)
   })
 
+  it.each(['recalcRotatedPath', 'toEditMode'])('keeps the sub-path undoable if %s throws', (method) => {
+    const steps = canvas.undoMgr.getUndoStackSize()
+    const target = method === 'toEditMode' ? canvas.pathActions : canvas
+    if (method === 'recalcRotatedPath') {
+      canvas.getPath_(shape()).matrix = canvas.getSvgRoot().createSVGMatrix()
+    }
+    const fail = vi.spyOn(target, method).mockImplementationOnce(() => {
+      throw new Error('Cannot finish editing')
+    })
+    try {
+      expect(drawTriangle).toThrow('Cannot finish editing')
+    } finally {
+      fail.mockRestore()
+    }
+    const added = shape().getAttribute('d')
+    expect(added).not.toBe(d)
+    expect(paths()).toHaveLength(1)
+    expect(canvas.undoMgr.getUndoStackSize()).toBe(steps + 1)
+    canvas.undoMgr.undo()
+    expect(shape().getAttribute('d')).toBe(d)
+    expect(shape().getAttribute('stroke-width')).toBe('3')
+    canvas.undoMgr.redo()
+    expect(shape().getAttribute('d')).toBe(added)
+  })
+
   it('draws a new path after choosing another tool', () => {
     const selected = vi.fn()
     canvas.bind('selected', selected)
