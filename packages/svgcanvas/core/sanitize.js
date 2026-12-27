@@ -13,16 +13,19 @@ import { warn } from '../common/logger.js'
 const REVERSE_NS = getReverseNS()
 const FONT_ATTRIBUTES = ['font-family', 'font-size', 'font-stretch', 'font-style', 'font-variant', 'font-weight']
 // How text is laid out. Like the font, text inherits most of these from the elements around it.
-const TEXT_LAYOUT_ATTRIBUTES = ['direction', 'letter-spacing', 'text-decoration', 'word-spacing', 'writing-mode']
+const TEXT_LAYOUT_ATTRIBUTES = ['direction', 'dominant-baseline', 'letter-spacing', 'text-decoration', 'word-spacing', 'writing-mode']
 // An imported SVG becomes a symbol when saved.
 const ACCESSIBILITY_ATTRIBUTES = ['aria-describedby', 'aria-hidden', 'aria-label', 'aria-labelledby', 'role']
 const MARKER_ATTRIBUTES = ['marker-end', 'marker-mid', 'marker-start']
 // How any drawn element is rendered
-const RENDERING_ATTRIBUTES = ['paint-order', 'shape-rendering', 'vector-effect', 'visibility']
+const RENDERING_ATTRIBUTES = ['image-rendering', 'paint-order', 'shape-rendering', 'text-rendering', 'vector-effect', 'visibility']
 // Opening a drawing writes these into the transform
 const TRANSFORM_PROPERTIES = ['transform-origin', 'transform-box']
 // How a drawn element blends with what is behind it. These exist in CSS only, so they stay in the style.
 const BLENDING_PROPERTIES = ['isolation', 'mix-blend-mode']
+// Whether text keeps its spaces and line breaks. This stays in the style too, because Chrome ignores it
+// as an attribute, and `xml:space` turns line breaks into spaces.
+const WHITE_SPACE_PROPERTY = 'white-space'
 // Attributes that every filter primitive accepts
 const FILTER_PRIMITIVE_ATTRIBUTES = ['color-interpolation-filters', 'height', 'result', 'width', 'x', 'y']
 const PAINT_ATTRIBUTES = [
@@ -56,7 +59,7 @@ const svgWhiteList_ = {
   feMorphology: [...FILTER_PRIMITIVE_ATTRIBUTES, 'in', 'operator', 'radius'],
   feOffset: [...FILTER_PRIMITIVE_ATTRIBUTES, 'dx', 'in', 'dy'],
   filter: ['color-interpolation-filters', 'filterRes', 'filterUnits', 'height', 'href', 'primitiveUnits', 'requiredFeatures', 'width', 'x', 'xlink:href', 'y'],
-  foreignObject: ['font-size', 'height', 'opacity', 'requiredFeatures', 'width', 'x', 'y'],
+  foreignObject: ['clip-path', 'filter', 'height', 'mask', 'opacity', 'requiredFeatures', 'width', 'x', 'y'],
   g: [...FONT_ATTRIBUTES, 'clip-path', 'clip-rule', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'mask', 'opacity', 'requiredFeatures', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'text-anchor'],
   image: [
     'clip-path', 'clip-rule', 'filter', 'height', 'mask', 'opacity',
@@ -83,7 +86,7 @@ const svgWhiteList_ = {
   textPath: ['clip-path', 'dominant-baseline', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'href', 'lengthAdjust', 'mask', 'method', 'opacity', 'requiredFeatures', 'spacing', 'startOffset', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'textLength', 'xlink:href'],
   title: [],
   tspan: [...FONT_ATTRIBUTES, 'clip-path', 'clip-rule', 'dx', 'dy', 'alignment-baseline', 'baseline-shift', 'dominant-baseline', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'mask', 'opacity', 'requiredFeatures', 'rotate', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'text-anchor', 'textLength', 'lengthAdjust', 'x', 'xml:space', 'y'],
-  use: ['clip-path', 'clip-rule', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'height', 'href', 'mask', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'width', 'x', 'xlink:href', 'y', 'overflow'],
+  use: ['clip-path', 'clip-rule', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'height', 'href', 'mask', 'opacity', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'width', 'x', 'xlink:href', 'y', 'overflow'],
   // Filter Primitives
   feComponentTransfer: [...FILTER_PRIMITIVE_ATTRIBUTES, 'in'],
   feFuncR: ['type', 'tableValues', 'slope', 'intercept', 'amplitude', 'exponent', 'offset'],
@@ -180,19 +183,17 @@ const addAttributes = (elements, attrs) => {
 }
 const containers = ['a', 'g', 'svg', 'switch', 'symbol', 'use']
 const textElements = ['text', 'textPath', 'tspan']
-addAttributes([
-  ...containers, ...textElements,
-  'circle', 'ellipse', 'foreignObject', 'image', 'line', 'path', 'polygon', 'polyline', 'rect'
-], RENDERING_ATTRIBUTES)
-addAttributes([
-  'a', 'g', 'svg', 'switch', 'use', ...textElements,
-  'circle', 'ellipse', 'foreignObject', 'image', 'line', 'path', 'polygon', 'polyline', 'rect'
-], ['transform-origin'])
+const shapes = ['circle', 'ellipse', 'line', 'path', 'polygon', 'polyline', 'rect']
+const graphics = [...shapes, 'foreignObject', 'image']
+addAttributes([...containers, ...textElements, ...graphics], RENDERING_ATTRIBUTES)
+addAttributes(['a', 'g', 'svg', 'switch', 'use', ...textElements, ...graphics], ['transform-origin'])
 addAttributes([...containers, ...textElements], [...FONT_ATTRIBUTES, ...TEXT_LAYOUT_ATTRIBUTES, 'text-anchor'])
+// Lengths such as 2em or 3ex depend on the element's own font.
+addAttributes(graphics, FONT_ATTRIBUTES)
 // SVG 2 allows markers on every shape, even though not every browser draws them
 addAttributes([...containers, 'circle', 'ellipse', 'rect'], MARKER_ATTRIBUTES)
 // Dashes and text on a path are measured in it
-addAttributes(['circle', 'ellipse', 'line', 'path', 'polygon', 'polyline', 'rect'], ['pathLength'])
+addAttributes(shapes, ['pathLength'])
 // The shapes in these inherit from them, like the shapes in a group
 addAttributes(['clipPath', 'marker', 'mask', 'pattern'], [
   ...PAINT_ATTRIBUTES, ...RENDERING_ATTRIBUTES, ...FONT_ATTRIBUTES, ...TEXT_LAYOUT_ATTRIBUTES, 'text-anchor'
@@ -304,6 +305,31 @@ const parseStyleDeclarations = (style) => {
   return declarations
 }
 
+const SVG_TRANSFORM = /^(?:(?:matrix|translate|scale|rotate|skewX|skewY)\([\d.,eE+\s-]+\)[\s,]*)+$/
+
+/**
+ * CSS transforms need units and have functions that the `transform` attribute does not know.
+ * @param {string} value - The value of the CSS property
+ * @returns {string|null} The value for the attribute, `null` if there is no such value
+ */
+const toTransformAttribute = (value) => {
+  if (/^(?:none|initial|unset|revert|revert-layer)$/i.test(value)) return ''
+  // Keep the functions where possible, so that the editor still shows the angle of a rotation
+  const plain = value.replace(/(\d)(?:px|deg)\b/gi, '$1')
+  if (SVG_TRANSFORM.test(plain)) return plain
+  if (!globalThis.DOMMatrix) return null
+  try {
+    // Not `is2D`, because Firefox says that `rotateZ()` and `translate3d(x, y, 0)` are not flat
+    const { a, b, c, d, e, f, m13, m14, m23, m24, m31, m32, m33, m34, m43, m44 } = new DOMMatrix(value)
+    if ([m13, m14, m23, m24, m31, m32, m34, m43].some(Boolean) || m33 !== 1 || m44 !== 1) return null
+    // Not rounded, because a small scale can belong to a large shape
+    return `matrix(${[a, b, c, d, e, f].join(' ')})`
+  } catch {
+    // The size of the element decides what a percentage means
+    return null
+  }
+}
+
 // An SVG being opened has no active stylesheets yet. Parse their transform
 // selectors once, only if the drawing contains an important inline matrix.
 const transformMatcher = root => {
@@ -381,7 +407,7 @@ const sanitizeNode = (node, context) => {
   if (node.nodeType === 3) { // 3 === TEXT_NODE
     // Spaces between spans matter in both SVG text and embedded HTML.
     const parent = node.parentElement
-    if (parent?.namespaceURI !== NS.HTML && !parent?.closest('text')) {
+    if (parent?.namespaceURI !== NS.HTML && parent?.localName !== 'foreignObject' && !parent?.closest('text')) {
       node.nodeValue = node.nodeValue.trim()
     }
     // Remove if empty
@@ -415,6 +441,8 @@ const sanitizeNode = (node, context) => {
     while (i--) {
       // if the attribute is not in our whitelist, then remove it
       const attr = node.attributes.item(i)
+      // A style that says `transform: none` also removes the attribute
+      if (!attr) continue
       const attrName = attr.nodeName
       const attrLocalName = attr.localName
       const attrNsURI = attr.namespaceURI
@@ -453,8 +481,13 @@ const sanitizeNode = (node, context) => {
             node.style.setProperty(name, value, important ? 'important' : '')
             return
           }
+          const embeddedHtml = node.namespaceURI === NS.HTML && node.closest('foreignObject')
+          if (name === WHITE_SPACE_PROPERTY && valid &&
+            (allowedAttrs.includes('letter-spacing') || elementName === 'foreignObject' || embeddedHtml)) {
+            node.style.setProperty(name, value, important ? 'important' : '')
+            return
+          }
           if (BLENDING_PROPERTIES.includes(name)) {
-            const embeddedHtml = node.namespaceURI === NS.HTML && node.closest('foreignObject')
             if (valid && (allowedAttrs.includes('visibility') || embeddedHtml)) {
               node.style.setProperty(name, value, important ? 'important' : '')
             }
@@ -463,6 +496,12 @@ const sanitizeNode = (node, context) => {
           // Now check that this attribute is supported, and do not let a value the
           // browser would ignore replace an existing attribute
           if (allowedAttrs.includes(name) && (valid || !node.hasAttribute(name))) {
+            // CSS turns the root around its center, but the attribute turns it around 0,0,
+            // which can move the whole drawing off the page
+            if (name === 'transform' && node === context.root && node.localName === 'svg') {
+              warn(`transform ${value} of the drawing itself is not supported and is removed`, null, 'sanitize')
+              return
+            }
             // Keep the inline override only where a stylesheet would win on reopen.
             // Otherwise the editor needs an editable SVG transform attribute.
             if (name === 'transform' && important && valid && /^matrix\([\d.,eE+\s-]+\)$/.test(value)) {
@@ -471,6 +510,17 @@ const sanitizeNode = (node, context) => {
                 node.style.setProperty(name, value, 'important')
                 return
               }
+            }
+            if (name === 'transform' && valid) {
+              const transform = toTransformAttribute(value)
+              if (transform === null) {
+                warn(`transform ${value} in element ${node.nodeName} is not supported and is removed`, null, 'sanitize')
+              } else if (transform) {
+                node.setAttribute(name, transform)
+              } else {
+                node.removeAttribute(name)
+              }
+              return
             }
             node.setAttribute(name, value)
           }

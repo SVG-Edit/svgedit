@@ -18,10 +18,12 @@ describe('elem-get-set', () => {
   let svgContent
 
   beforeEach(() => {
-    historyStack = []
+    const undoMgr = new history.UndoManager()
+    historyStack = undoMgr.undoStack
     svgContent = /** @type {SVGSVGElement} */ (createSvgElement('svg'))
     canvas = {
       history,
+      undoMgr,
       zoom: 1,
       contentW: 100,
       contentH: 100,
@@ -51,7 +53,7 @@ describe('elem-get-set', () => {
         }
       },
       addCommandToHistory (cmd) {
-        historyStack.push(cmd)
+        undoMgr.addCommandToHistory(cmd)
       },
       setCurText () {},
       textActions: {
@@ -192,6 +194,134 @@ describe('elem-get-set', () => {
     } finally {
       globalThis.Image = originalImage
     }
+  })
+
+  describe('pending image URLs', () => {
+    let image, requests
+    const state = () => ['href', 'width', 'height'].map(name => image.getAttribute(name))
+    const load = (index, width, height) => Object.assign(requests[index], { width, height }).onload()
+
+    beforeEach(() => {
+      requests = []
+      vi.stubGlobal('Image', class {
+        constructor () { requests.push(this) }
+      })
+      image = createSvgElement('image')
+      image.setAttribute('href', 'original.png')
+      image.setAttribute('width', '60')
+      image.setAttribute('height', '40')
+      svgContent.append(image)
+      canvas.selectedElements = [image]
+    })
+
+    afterEach(() => vi.unstubAllGlobals())
+
+    it('undo follows edit order even when the first image loads last', () => {
+      canvas.setImageURL('slow.png')
+      canvas.setImageURL('fast.png')
+      canvas.selectedElements = []
+      const selector = vi.spyOn(canvas.selectorManager, 'requestSelector')
+      load(1, 90, 70)
+      load(0, 10, 20)
+      expect(state()).toEqual(['fast.png', '90', '70'])
+      expect(selector).not.toHaveBeenCalled()
+      expect(historyStack).toHaveLength(2)
+      canvas.undoMgr.undo()
+      expect(state()).toEqual(['slow.png', '60', '40'])
+      canvas.undoMgr.undo()
+      expect(state()).toEqual(['original.png', '60', '40'])
+      canvas.undoMgr.redo()
+      canvas.undoMgr.redo()
+      expect(state()).toEqual(['fast.png', '90', '70'])
+    })
+
+    it('only the newest request can size an image when a URL is reused', () => {
+      canvas.setImageURL('slow.png')
+      canvas.setImageURL('other.png')
+      canvas.setImageURL('slow.png')
+      load(0, 10, 20)
+      expect(state()).toEqual(['slow.png', '60', '40'])
+      load(2, 90, 70)
+      expect(state()).toEqual(['slow.png', '90', '70'])
+    })
+
+    it('respects a resize back to the original dimensions', async () => {
+      canvas.setImageURL('slow.png')
+      image.setAttribute('width', '75')
+      await Promise.resolve()
+      image.setAttribute('width', '60')
+      load(0, 10, 20)
+      expect(state()).toEqual(['slow.png', '60', '40'])
+    })
+
+    it('remembers a load that finishes while the URL edit is undone', () => {
+      canvas.setImageURL('slow.png')
+      canvas.undoMgr.undo()
+      load(0, 10, 20)
+      expect(state()).toEqual(['original.png', '60', '40'])
+      canvas.undoMgr.redo()
+      expect(state()).toEqual(['slow.png', '10', '20'])
+      canvas.undoMgr.undo()
+      expect(state()).toEqual(['original.png', '60', '40'])
+    })
+
+    it('does not add a resize to Redo when the image loads after deletion', () => {
+      canvas.setImageURL('slow.png')
+      image.remove()
+      canvas.addCommandToHistory(new history.RemoveElementCommand(image, null, svgContent))
+      load(0, 100, 70)
+
+      canvas.undoMgr.undo()
+      expect(svgContent.contains(image)).toBe(true)
+      expect(state()).toEqual(['slow.png', '60', '40'])
+      canvas.undoMgr.undo()
+      expect(state()).toEqual(['original.png', '60', '40'])
+      canvas.undoMgr.redo()
+      expect(state()).toEqual(['slow.png', '60', '40'])
+    })
+
+    it('fills missing dimensions before a later edit in the undo history', () => {
+      image.removeAttribute('height')
+      canvas.setImageURL('original.png')
+      image.setAttribute('x', '25')
+      canvas.addCommandToHistory(new history.ChangeElementCommand(image, { x: null }))
+      load(0, 10, 20)
+      expect(state()).toEqual(['original.png', '10', '20'])
+      canvas.undoMgr.undo()
+      expect(image.hasAttribute('x')).toBe(false)
+      expect(state()).toEqual(['original.png', '10', '20'])
+      canvas.undoMgr.undo()
+      expect(state()).toEqual(['original.png', '60', null])
+    })
+
+    it.each([true, false])('only a successful size-only edit replaces redo (loaded: %s)', loaded => {
+      image.removeAttribute('height')
+      image.setAttribute('x', '25')
+      canvas.addCommandToHistory(new history.ChangeElementCommand(image, { x: null }))
+      canvas.undoMgr.undo()
+      canvas.setImageURL('original.png')
+      if (loaded) load(0, 10, 20)
+      else requests[0].onerror()
+      expect(canvas.undoMgr.getUndoStackSize()).toBe(loaded ? 1 : 0)
+      expect(canvas.undoMgr.getRedoStackSize()).toBe(loaded ? 0 : 1)
+      canvas.undoMgr.redo()
+      expect(image.getAttribute('x')).toBe(loaded ? null : '25')
+    })
+
+    it.each([
+      ['undo', () => canvas.undoMgr.undo()],
+      ['a manual resize', () => image.setAttribute('width', '75')],
+      ['removal', () => image.remove()]
+    ])('a late load leaves the image alone after %s', (name, edit) => {
+      canvas.setImageURL('slow.png')
+      edit()
+      const before = state()
+      canvas.call.mockClear()
+      load(0, 10, 20)
+      expect(state()).toEqual(before)
+      expect(canvas.call).not.toHaveBeenCalled()
+      expect(historyStack).toHaveLength(1)
+    })
   })
 
   it('setRectRadius() preserves attribute absence on undo', () => {

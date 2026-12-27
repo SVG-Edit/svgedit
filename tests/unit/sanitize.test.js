@@ -395,7 +395,7 @@ describe('sanitize', function () {
     const kept = {
       circle: { 'marker-start': 'url(#dot)', pathLength: '100' },
       ellipse: { 'marker-mid': 'url(#dot)', pathLength: '100' },
-      line: { pathLength: '100' },
+      line: { 'font-size': '24', pathLength: '100' },
       clipPath: { 'clip-path': 'url(#clip)', 'clip-rule': 'evenodd' },
       marker: { fill: 'red', overflow: 'visible', stroke: 'none' },
       mask: { fill: 'white', 'mask-type': 'alpha', stroke: 'black' },
@@ -404,12 +404,12 @@ describe('sanitize', function () {
       polygon: { pathLength: '100' },
       polyline: { pathLength: '100' },
       rect: { 'marker-end': 'url(#dot)', pathLength: '100', 'paint-order': 'stroke', 'shape-rendering': 'crispEdges', visibility: 'hidden' },
-      image: { visibility: 'hidden' },
-      foreignObject: { visibility: 'hidden' },
-      use: { 'marker-mid': 'url(#dot)', 'paint-order': 'stroke', visibility: 'hidden' },
-      g: { direction: 'rtl', 'font-variant': 'small-caps', 'letter-spacing': '6', 'marker-start': 'url(#dot)', visibility: 'hidden' },
+      image: { 'font-size': '20', 'image-rendering': 'pixelated', visibility: 'hidden' },
+      foreignObject: { 'clip-path': 'url(#clip)', filter: 'url(#blur)', 'font-family': 'monospace', mask: 'url(#mask)', visibility: 'hidden' },
+      use: { 'marker-mid': 'url(#dot)', opacity: '0.5', 'paint-order': 'stroke', visibility: 'hidden' },
+      g: { direction: 'rtl', 'dominant-baseline': 'hanging', 'font-variant': 'small-caps', 'image-rendering': 'pixelated', 'letter-spacing': '6', 'marker-start': 'url(#dot)', visibility: 'hidden' },
       a: { 'font-size': '20', 'text-anchor': 'middle', 'text-decoration': 'underline' },
-      text: { dx: '20', dy: '10', 'font-variant': 'small-caps', rotate: '30', 'writing-mode': 'vertical-rl' },
+      text: { dx: '20', dy: '10', 'font-variant': 'small-caps', rotate: '30', 'text-rendering': 'geometricPrecision', 'writing-mode': 'vertical-rl' },
       tspan: { 'baseline-shift': 'super', 'letter-spacing': '6', 'paint-order': 'stroke', 'text-decoration': 'underline', 'word-spacing': '4' },
       textPath: { 'clip-path': 'url(#clip)', fill: 'red', filter: 'url(#blur)', mask: 'url(#mask)', opacity: '0.5', 'font-size': '20', 'font-weight': 'bold', 'letter-spacing': '6', stroke: 'blue', 'text-anchor': 'end', textLength: '60' }
     }
@@ -434,6 +434,17 @@ describe('sanitize', function () {
     assert.equal(tspan.getAttribute('letter-spacing'), '6px')
     assert.equal(tspan.getAttribute('visibility'), 'hidden')
     assert.equal(tspan.hasAttribute('style'), false)
+  })
+
+  it.each(['url( #ink )', 'url( "#ink" ) red', "URL(\n'#ink' )"])('keeps local paint %s with space inside url()', function (paint) {
+    const rect = svg.appendChild(createSvgElement('rect'))
+    rect.setAttribute('fill', paint)
+    rect.setAttribute('stroke', 'url( "other.svg#ink" )')
+
+    sanitize.sanitizeSvg(rect)
+
+    assert.equal(rect.getAttribute('fill'), paint)
+    assert.isFalse(rect.hasAttribute('stroke'))
   })
 
   it('sanitizeSvg() removes a marker of another file from a group', function () {

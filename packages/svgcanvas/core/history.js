@@ -712,6 +712,38 @@ export class UndoManager {
   }
 
   /**
+   * Reserve one undo step for a batch that will finish asynchronously.
+   * An empty reservation must not discard Redo if the request fails.
+   * @param {BatchCommand} batch
+   * @returns {Function} Supply the final change, or nothing on cancellation.
+   * Returns true only if the change should also be applied to the live drawing.
+   */
+  beginPendingBatch (batch) {
+    const next = this.undoStack[this.undoStackPointer]
+    if (batch.isEmpty()) {
+      this.undoStack.splice(this.undoStackPointer++, 0, batch)
+    } else {
+      this.addCommandToHistory(batch)
+    }
+    return (change) => {
+      const index = this.undoStack.indexOf(batch)
+      if (index < 0) return false
+      const applied = index < this.undoStackPointer
+      if (change) {
+        batch.addSubCommand(change)
+        // Only a successful edit replaces the pre-existing redo branch.
+        const redo = next ? this.undoStack.indexOf(next) : -1
+        if (redo >= this.undoStackPointer) this.undoStack.length = redo
+      }
+      if (!batch.isEmpty()) return applied
+
+      this.undoStack.splice(index, 1)
+      if (applied) this.undoStackPointer--
+      return false
+    }
+  }
+
+  /**
   * Lets the history follow an element that was replaced by a copy, and the
   * elements inside it: coloring a group also changes the lines of its texts.
   * @param {Element} oldElem

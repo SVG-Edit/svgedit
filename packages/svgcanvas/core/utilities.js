@@ -358,25 +358,15 @@ export const walkTreePost = (elem, cbFn) => {
  * @returns {string|null} String with just the URL, like "someFile.svg#foo"
  */
 export const getUrlFromAttr = (attrVal) => {
-  attrVal = attrVal?.trim()
-  // CSS function names are case-insensitive
-  const head = attrVal?.slice(0, 5).toLowerCase()
-  if (!head?.startsWith('url(')) return null
+  attrVal = attrVal?.replace(/^[\t\n\f\r ]+/, '')
+  if (attrVal?.slice(0, 4).toLowerCase() !== 'url(') return null
 
-  const patterns = [
-    { start: 'url("', end: '"', offset: 5 },
-    { start: "url('", end: "'", offset: 5 },
-    { start: 'url(', end: ')', offset: 4 }
-  ]
-
-  for (const { start, end, offset } of patterns) {
-    if (head.startsWith(start)) {
-      const endIndex = attrVal.indexOf(end, offset + 1)
-      return endIndex > 0 ? attrVal.substring(offset, endIndex) : null
-    }
-  }
-
-  return null
+  // CSS permits whitespace around the URL, including before its opening quote.
+  const value = attrVal.slice(4).replace(/^[\t\n\f\r ]+/, '')
+  const quote = value[0] === '"' || value[0] === "'" ? value[0] : ''
+  const end = value.indexOf(quote || ')', quote.length)
+  if (end < 0) return null
+  return quote ? value.slice(1, end) : value.slice(0, end).replace(/[\t\n\f\r ]+$/, '')
 }
 
 /**
@@ -409,6 +399,26 @@ export const getLocalHrefId = (href) => {
   if (!href?.startsWith('#') || /%[89a-f][0-9a-f]/i.test(href)) return null
   if (/[\t\r\n]/.test(href) || href.charCodeAt(href.length - 1) <= 0x20) return null
   return href.slice(1).replace(/%([0-7][0-9a-f])/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+}
+
+/**
+ * Resolve a local href before assigning new IDs to a tree.
+ * @param {string} href - Local fragment including the leading #
+ * @param {Element} root - Original tree to check for a literal ID
+ * @returns {string}
+ */
+export const resolveHrefId = (href, root) => {
+  const local = getLocalHrefId(href)
+  if (local !== null) return local
+  // Browsers differ on non-ASCII escapes. Prefer an exact ID when both
+  // spellings exist, otherwise try the UTF-8 target before renaming it.
+  const raw = href.slice(1)
+  if (!/%[89a-f][0-9a-f]/i.test(raw) || getElement(raw, root)) return raw
+  try {
+    return decodeURIComponent(raw)
+  } catch {
+    return raw
+  }
 }
 
 /**

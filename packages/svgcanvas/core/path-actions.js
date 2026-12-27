@@ -398,7 +398,7 @@ class PathActions {
           'stroke-width': '0.5',
           fill: 'none'
         })
-        getElement('selectorParentGroup').append(stretchy)
+        svgCanvas.selectorManager.selectorParentGroup.append(stretchy)
       }
       stretchy.setAttribute('display', 'inline')
 
@@ -904,10 +904,25 @@ class PathActions {
   }
 
   /**
-    * @param {boolean} remove Not in use
+    * Goes back from adding a sub-path to the chosen tool, or to the select tool.
+    * @param {module:svgcanvas.SvgCanvas} canvas The path tool is shared, so other canvases don't end it
     * @returns {void}
     */
-  clear () {
+  leaveSubPath (canvas) {
+    if (!this.#subpath || canvas !== svgCanvas) { return }
+    this.#subpath = false
+    if (canvas.getCurrentMode() === 'path') { canvas.setMode('select') }
+    path.setPathContext()
+    // This also updates the panel with the button
+    canvas.clearSelection()
+    if (path.matrix) { canvas.recalcRotatedPath() }
+  }
+
+  /**
+    * @param {boolean} [keepSubPath] Whether the next path is still added to the edited one
+    * @returns {void}
+    */
+  clear (keepSubPath) {
     const drawnPath = svgCanvas.getDrawnPath()
     this.#currentPath = null
     if (drawnPath) {
@@ -930,6 +945,7 @@ class PathActions {
     if (path && svgCanvas.getSvgRoot().contains(path.elem)) {
       path.init().show(false)
     }
+    if (!keepSubPath) { this.leaveSubPath(svgCanvas) }
   }
 
   /**
