@@ -127,6 +127,7 @@ export default {
     connector_no_arrow: 'لا يوجد سهم',
     fitToContent: 'لائقا للمحتوى',
     fit_to_all: 'يصلح لجميع المحتويات',
+    fit_to_width: 'ملاءمة عرض الصفحة',
     fit_to_canvas: 'يصلح لوحة زيتية على قماش',
     fit_to_layer_content: 'يصلح لطبقة المحتوى',
     fit_to_sel: 'يصلح لاختيار',

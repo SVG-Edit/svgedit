@@ -8,6 +8,7 @@ import {
 import editorTemplate from './templates/editorTemplate.html'
 import SvgCanvas from '@svgedit/svgcanvas'
 import Rulers from './Rulers.js'
+import { selectMatching } from './selectMatching.js'
 
 /**
    * @fires module:svgcanvas.SvgCanvas#event:svgEditorReady
@@ -531,6 +532,11 @@ class EditorStartup {
           break
         case 'paste':
           this.svgCanvas.pasteElements()
+          break
+        case 'same_fill':
+        case 'same_stroke':
+        case 'same_type':
+          selectMatching(this.svgCanvas, action.slice('same_'.length))
           break
         case 'paste_in_place':
           this.svgCanvas.pasteElements('in_place')
