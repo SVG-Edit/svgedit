@@ -546,7 +546,10 @@ test('rotation reads and updates only the requested selection and its grips', as
     const events = []
     a.bind('changed', () => events.push('a'))
     b.bind('changed', () => events.push('b'))
+    const topCursor = canvas => canvas.getSvgRoot().querySelector('#selectorGrip_resize_n').style.cursor
+    const cursors = [topCursor(a), topCursor(b)]
     a.setRotationAngle(90)
+    cursors.push(topCursor(a), topCursor(b))
     const angles = [a.getRotationAngle(), a.getRotationAngle(first), b.getRotationAngle()]
     const radians = a.getRotationAngle(undefined, true)
     const history = [a.undoMgr.getUndoStackSize(), b.undoMgr.getUndoStackSize()]
@@ -554,10 +557,11 @@ test('rotation reads and updates only the requested selection and its grips', as
     const undone = a.getRotationAngle(first)
     a.undoMgr.redo()
     const unchanged = b.getSvgRoot().outerHTML === before
-    return { empty, angles, radians, history, unchanged, events, undone, redone: a.getRotationAngle(first) }
+    return { empty, angles, cursors, radians, history, unchanged, events, undone, redone: a.getRotationAngle(first) }
   })
   expect(result.empty).toBe(0)
   expect(result.angles).toEqual([90, 90, 30])
+  expect(result.cursors).toEqual(['n-resize', 'ne-resize', 'e-resize', 'ne-resize'])
   expect(result.radians).toBeCloseTo(Math.PI / 2)
   expect(result.history).toEqual([1, 0])
   expect(result.unchanged).toBe(true)
