@@ -1,13 +1,14 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
-- Fix: cloning a linked shape keeps its destination and the paint it inherits from the link.
+- Fix: select and hide layers with identical titles independently, keeping their original titles when saving.
 - Fix: opening a drawing keeps CSS transforms with units, such as `style="transform: rotate(45deg)"`.
 - Fix: copies of a nested SVG keep their position and size when its group is removed.
 - Fix: aligning a shape and its selection frame use the outline it takes from its group, and no outline when it has none.
 - Fix: opening a drawing keeps copies linked to a nested SVG and the shapes inside it.
 - Fix: moving or resizing a shape keeps sizes in `rem`, `vw`, `Q`, `calc()` and other units that the editor doesn't know, instead of writing `NaN`.
 - Fix: moving a shape keeps dimensions in `em` and `ex` relative to its own font, even in hidden groups.
+- Fix: opening a drawing keeps the spaces and line breaks of text with a `white-space` style, such as text from Inkscape.
 - Fix: record text and link changes made through the canvas undo manager.
 - Fix: changing text or attributes on one SVG canvas no longer edits another canvas or adds to its undo history.
 - Fix: ungrouping a selection changes only its own drawing and undo history when a page has multiple SVG canvases.
@@ -15,7 +16,10 @@
 - Fix: renaming a path keeps the text laid out along it, including after undo and redo.
 - Fix: preserve spaces and line breaks in embedded HTML when opening and saving drawings.
 - Fix: opening a drawing keeps form and inline formatting HTML elements inside a `foreignObject`, instead of keeping only their text (#187).
+- Fix: box selection no longer removes artwork that shares an ID with a selection outline. Selecting large drawings is faster and linked shapes stay selected as the box moves.
 - Fix: keep the role, accessible name and description of SVG drawings and preserve `aria-hidden` on decorative icons.
+- Fix: cloning linked and unlinked shapes together keeps them in the same stacking order.
+- Fix: cloning a linked shape keeps its destination and the paint it inherits from the link.
 - Fix: keep undo and redo attached to the replacement when cloning a parent element.
 - Fix: undo the color and opacity together after using the fill or stroke picker.
 - Fix: resizing a plain rectangle that was already scaled keeps its outline thickness while dragging and after release (#404).

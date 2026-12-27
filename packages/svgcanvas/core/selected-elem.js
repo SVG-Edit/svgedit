@@ -377,60 +377,27 @@ const finishMove = (canvas, selectedElements, batchCmd, undoable) => {
  * @returns {void}
  */
 const cloneSelectedElements = (svgCanvas, x, y) => {
+  const batchCmd = new BatchCommand('Clone Elements')
+  // A shape inside a link can be selected alongside a sibling of the link.
+  // Their positions within their own parents don't tell us which paints first.
   const currentGroup = svgCanvas.getCurrentGroup()
-  // Selection exposes the single child of a link. Copy its wrapper too,
-  // unless we are already editing inside the link.
-  const selectedElements = svgCanvas.getSelectedElements().map(element => {
-    const parent = element?.parentNode
+  const originals = svgCanvas.getSelectedElements().filter(Boolean).map(element => {
+    const parent = element.parentNode
     return parent?.localName === 'a' && parent !== currentGroup && parent.children.length === 1
       ? parent
       : element
   })
-  let i
-  let elem
-  const batchCmd = new BatchCommand('Clone Elements')
-  // find all the elements selected (stop at first null)
-  const len = selectedElements.length
-
-  const index = el => {
-    if (!el) return -1
-    let i = 0
-    let current = el
-    do {
-      i++
-      current = current.previousElementSibling
-    } while (current)
-    return i
-  }
-
-  /**
-   * Sorts an array numerically and ascending.
-   * @param {Element} a
-   * @param {Element} b
-   * @returns {Integer}
-   */
-  const sortfunction = (a, b) => {
-    return index(b) - index(a)
-  }
-  selectedElements.sort(sortfunction)
-  for (i = 0; i < len; ++i) {
-    elem = selectedElements[i]
-    if (!elem) {
-      break
-    }
-  }
-  // use slice to quickly get the subset of elements we need
-  const copiedElements = selectedElements.slice(0, i)
+  originals.sort((a, b) => {
+    if (a === b) return 0
+    return a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1
+  })
   svgCanvas.clearSelection(true)
-  // note that we loop in the reverse way because of the way elements are added
-  // to the selectedElements array (top-first)
+
   const drawing = svgCanvas.getDrawing()
-  i = copiedElements.length
-  while (i--) {
-    // clone each element and replace it within copiedElements
-    const original = copiedElements[i]
-    elem = copiedElements[i] = drawing.copyElem(original)
-    ;(currentGroup || drawing.getCurrentLayer()).append(elem)
+  const parent = currentGroup || drawing.getCurrentLayer()
+  const copies = originals.map(original => {
+    const copy = drawing.copyElem(original)
+    parent.append(copy)
     if (original.localName === 'a' && original.id) {
       // A fresh ID can stop a stylesheet rule from matching the link.
       // Only carry over paint that the copy would otherwise lose.
@@ -438,22 +405,22 @@ const cloneSelectedElements = (svgCanvas, x, y) => {
       try {
         wireframe?.classList.remove('wireframe')
         const before = getComputedStyle(original)
-        const after = getComputedStyle(elem)
+        const after = getComputedStyle(copy)
         for (const prop of ['color', 'fill', 'stroke', 'fill-opacity', 'stroke-opacity', 'stroke-width']) {
-          if (before[prop] !== after[prop]) elem.style.setProperty(prop, before[prop])
+          if (before[prop] !== after[prop]) copy.style.setProperty(prop, before[prop])
         }
       } finally {
         wireframe?.classList.add('wireframe')
       }
     }
-    batchCmd.addSubCommand(new InsertElementCommand(elem))
-  }
+    batchCmd.addSubCommand(new InsertElementCommand(copy))
+    return copy
+  })
 
   if (!batchCmd.isEmpty()) {
-    svgCanvas.addToSelection(copiedElements.reverse()) // Need to reverse for correct selection-adding
-    // Selection exposes the child of a link. Move the copies themselves so
-    // a transform on a link does not scale or rotate the displacement.
-    moveOnCanvas(svgCanvas, x, y, false, copiedElements)
+    svgCanvas.addToSelection(copies)
+    // Move the link itself even when selection exposes its child.
+    moveOnCanvas(svgCanvas, x, y, false, copies)
     svgCanvas.addCommandToHistory(batchCmd)
   }
 }

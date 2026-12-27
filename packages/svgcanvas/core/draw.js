@@ -134,7 +134,8 @@ export class Drawing {
      *
      * @type {PlainObject<string, Layer>}
      */
-    this.layer_map = {}
+    this.layer_map = Object.create(null)
+    this.layerLabels = new WeakMap()
 
     /**
      * The current layer being used.
@@ -352,6 +353,7 @@ export class Drawing {
       if (finalName) {
         delete this.layer_map[oldName]
         this.layer_map[finalName] = this.current_layer
+        this.layerLabels.set(this.current_layer.getGroup(), { title: finalName, name: finalName })
       }
     }
     return finalName
@@ -507,11 +509,31 @@ export class Drawing {
    */
   identifyLayers () {
     this.all_layers = []
-    this.layer_map = {}
+    this.layer_map = Object.create(null)
     const numchildren = this.svgElem_.childNodes.length
     // loop through all children of SVG element
     const orphans = []
-    const layernames = []
+    // Reserve the file's own titles first. A generated label for a repeated
+    // title must not take the name of a later group (e.g. "Art (2)").
+    const titles = new Map()
+    for (const child of this.svgElem_.children) {
+      if (child.tagName === 'g' && isLayerElement(child)) {
+        titles.set(child, findLayerNameInGroup(child))
+      }
+    }
+    const reserved = new Set(titles.values())
+    // Reordering rebuilds the Layer objects but keeps their SVG groups.
+    // Reserve a surviving group's label before assigning any new ones.
+    const labels = new Map()
+    const claimed = new Set()
+    for (const [group, title] of titles) {
+      const prior = this.layerLabels.get(group)
+      if (prior?.title !== title || claimed.has(prior.name)) continue
+      if (prior.name !== title && reserved.has(prior.name)) continue
+      labels.set(group, prior.name)
+      claimed.add(prior.name)
+    }
+    const nextSuffix = new Map()
     let layer = null
     let childgroups = false
     for (let i = 0; i < numchildren; ++i) {
@@ -520,9 +542,19 @@ export class Drawing {
       if (child?.nodeType === 1) {
         if (child.tagName === 'g') {
           childgroups = true
-          if (isLayerElement(child)) {
-            const name = findLayerNameInGroup(child)
-            layernames.push(name)
+          if (titles.has(child)) {
+            const title = titles.get(child)
+            let name = labels.get(child) ?? title
+            if (!labels.has(child) && claimed.has(name)) {
+              let suffix = nextSuffix.get(title) || 2
+              do {
+                name = `${title} (${suffix++})`
+              } while (reserved.has(name) || claimed.has(name))
+              nextSuffix.set(title, suffix)
+            }
+            claimed.add(name)
+            this.layerLabels.set(child, { title, name })
+            // Layer names are lookup keys. Leave the original SVG titles intact.
             layer = new Layer(name, child)
             this.all_layers.push(layer)
             this.layer_map[name] = layer
@@ -539,7 +571,7 @@ export class Drawing {
 
     // If orphans or no layers found, create a new layer and add all the orphans to it
     if (orphans.length > 0 || !childgroups) {
-      const name = getNewLayerName(layernames)
+      const name = getNewLayerName(Object.keys(this.layer_map))
       layer = new Layer(name, null, this.svgElem_)
       layer.appendChildren(orphans)
       this.all_layers.push(layer)

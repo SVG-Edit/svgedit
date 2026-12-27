@@ -1053,14 +1053,14 @@ class SvgCanvas {
       return
     }
 
-    // find every element and remove it from our array copy
+    const removed = new Set(elemsToRemove)
     const newSelectedItems = []
     const len = this.selectedElements.length
     for (let i = 0; i < len; ++i) {
       const elem = this.selectedElements[i]
       if (elem) {
         // keep the item
-        if (!elemsToRemove.includes(elem)) {
+        if (!removed.has(elem)) {
           newSelectedItems.push(elem)
         } else {
           // remove the item and its selector
