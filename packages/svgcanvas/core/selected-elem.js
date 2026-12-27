@@ -1169,6 +1169,18 @@ const getClip = (elem, name) => {
   return value && value !== 'none' ? value : null
 }
 
+// Keep a property outside a child's own coordinate system.
+const wrapChild = (elem, batchCmd) => {
+  const wrapper = svgCanvas.getDOMDocument().createElementNS(NS.SVG, 'g')
+  wrapper.id = svgCanvas.getNextId()
+  const { nextSibling, parentNode } = elem
+  elem.before(wrapper)
+  batchCmd.addSubCommand(new InsertElementCommand(wrapper))
+  wrapper.append(elem)
+  batchCmd.addSubCommand(new MoveElementCommand(elem, nextSibling, parentNode))
+  return wrapper
+}
+
 /**
  * Gives the children of a group that is about to be removed its clip path or
  * mask. One in units of the group is left out, as it has another size on a child.
@@ -1196,13 +1208,7 @@ const pushClip = (g, name, batchCmd) => {
     // The clip of the group is in the coordinates of the group. A child with its own
     // coordinates or clip gets a group around it, so that it keeps both.
     if (elem.hasAttribute('transform') || hasOwnClip || isOverridden || elem.localName === 'svg') {
-      target = svgCanvas.getDOMDocument().createElementNS(NS.SVG, 'g')
-      target.id = svgCanvas.getNextId()
-      const { nextSibling } = elem
-      elem.before(target)
-      batchCmd.addSubCommand(new InsertElementCommand(target))
-      target.append(elem)
-      batchCmd.addSubCommand(new MoveElementCommand(elem, nextSibling, g))
+      target = wrapChild(elem, batchCmd)
     }
     const oldValue = target.getAttribute(name)
     target.setAttribute(name, `url(#${ref.id})`)
@@ -1255,31 +1261,79 @@ const pushInheritedStyle = (g, batchCmd) => {
 }
 
 /**
+ * An SVG can have a different transform origin in a use than it has on the
+ * canvas. Align it with the group before prepending the group transform.
+ * Changing the pivot of an existing transform only translates the artwork.
+ * Measure that translation in each use's local coordinates, before scaling.
+ * @param {Element} group
+ * @param {DOMMatrix|SVGMatrix} matrix
+ * @param {BatchCommand} batchCmd
+ */
+const alignLinkedViewports = (group, matrix, batchCmd) => {
+  const offsets = new Map()
+  const wrap = new Set()
+  const nested = new Map([...group.children]
+    .filter(elem => elem.localName === 'svg' && elem.id)
+    .map(elem => [elem.id, elem]))
+  if (!nested.size) return { offsets, wrap }
+
+  const invertible = determinant(matrix) !== 0
+  const linked = new Set()
+  const boxes = new Map()
+  for (const use of svgCanvas.getSvgContent().getElementsByTagNameNS(NS.SVG, 'use')) {
+    const elem = nested.get(getLocalHrefId(getHref(use)))
+    if (!elem) continue
+    // A collapsed group has no inverse. And an instance inside a definition
+    // can have no measurable box, even when it is used elsewhere.
+    if (!invertible || (elem.hasAttribute('transform') && use.closest('defs, symbol'))) {
+      wrap.add(elem)
+      continue
+    }
+    linked.add(elem)
+    if (elem.hasAttribute('transform')) boxes.set(use, use.getBBox())
+  }
+  for (const elem of linked) {
+    if (wrap.has(elem)) continue
+    const previous = { 'transform-origin': elem.getAttribute('transform-origin') }
+    elem.setAttribute('transform-origin', '0 0')
+    // A style can override the attribute or measure from the shape's box.
+    const { transformOrigin, transformBox } = getComputedStyle(elem)
+    if (transformOrigin !== '0px 0px' || transformBox !== 'view-box') {
+      previous.style = elem.getAttribute('style')
+      elem.style.setProperty('transform-origin', '0 0', 'important')
+      elem.style.setProperty('transform-box', 'view-box', 'important')
+    }
+    batchCmd.addSubCommand(new ChangeElementCommand(elem, previous))
+  }
+  for (const [use, before] of boxes) {
+    const after = use.getBBox()
+    offsets.set(use, { x: before.x - after.x, y: before.y - after.y })
+  }
+  return { offsets, wrap }
+}
+
+/**
  * A child that gets the transform of its group shows it in every `<use>` of the
  * child as well. This takes it out again, so the instances stay in place.
  * @param {Element[]} targets - The children that got the transform
+ * @param {Map<SVGUseElement, {x: number, y: number}>} offsets
  * @param {DOMMatrix|SVGMatrix} matrix - The transform of the group
  * @param {BatchCommand} batchCmd
  * @returns {void}
  */
-const keepInstancesInPlace = (targets, matrix, batchCmd) => {
-  const byId = new Map(targets.filter(elem => elem.id).map(elem => [elem.id, elem]))
-  if (!byId.size || !determinant(matrix)) return
+const keepInstancesInPlace = (targets, offsets, matrix, batchCmd) => {
+  const ids = new Set(targets.filter(({ id }) => id).map(({ id }) => id))
+  if (!ids.size || !determinant(matrix)) return
 
   for (const use of svgCanvas.getSvgContent().getElementsByTagNameNS(NS.SVG, 'use')) {
-    const target = byId.get(getLocalHrefId(getHref(use)))
-    if (!target) continue
-    // In a <use>, a nested SVG can scale around the center of its viewport.
-    // The transform it got from the group is relative to the origin instead.
-    if (target.localName === 'svg' && !target.hasAttribute('transform-origin')) {
-      target.setAttribute('transform-origin', '0 0')
-      batchCmd.addSubCommand(new ChangeElementCommand(target, { 'transform-origin': null }))
-    }
+    if (!ids.has(getLocalHrefId(getHref(use)))) continue
     const transform = use.getAttribute('transform')
     const [x, y] = ['x', 'y'].map(name => use.getAttribute(name))
     const [left, top] = ['x', 'y'].map(name => use[name]?.baseVal.value ?? (Number(use.getAttribute(name)) || 0))
     const position = svgCanvas.getSvgRoot().createSVGMatrix().translate(left, top)
-    const placed = matrixMultiply(transformListToTransform(getTransformList(use)).matrix, position, matrix.inverse())
+    const offset = offsets.get(use)
+    const source = offset ? position.translate(offset.x, offset.y) : position
+    const placed = matrixMultiply(transformListToTransform(getTransformList(use)).matrix, source, matrix.inverse())
     const isMoved = [placed.a - 1, placed.b, placed.c, placed.d - 1].every(value => Math.abs(value) < 1e-6)
     // A place in other units, such as a percentage, stays as it is
     if (isMoved && !isNaN(x) && !isNaN(y)) {
@@ -1322,6 +1376,7 @@ const pushGroupProperty = (g, undoable) => {
     pushClip(g, 'clip-path', batchCmd)
   }
 
+  const { offsets, wrap } = xform ? alignLinkedViewports(g, matrix, batchCmd) : { offsets: new Map() }
   for (let i = 0; i < len; i++) {
     const elem = children[i]
 
@@ -1332,6 +1387,10 @@ const pushGroupProperty = (g, undoable) => {
     // Preserve the nested SVG viewport instead of flattening its transform
     // into geometry. Its x/y offsets remain relative to the parent transform.
     if (elem.localName === 'svg' && xform) {
+      if (wrap.has(elem)) {
+        wrapChild(elem, batchCmd).setAttribute('transform', xform)
+        continue
+      }
       const transform = elem.getAttribute('transform')
       elem.setAttribute('transform', transform ? xform + ' ' + transform : xform)
       if (undoable) batchCmd.addSubCommand(new ChangeElementCommand(elem, { transform }))
@@ -1364,7 +1423,7 @@ const pushGroupProperty = (g, undoable) => {
     }
   }
 
-  keepInstancesInPlace(moved, matrix, batchCmd)
+  keepInstancesInPlace(moved, offsets, matrix, batchCmd)
 
   // remove transform and make it undo-able
   if (xform) {

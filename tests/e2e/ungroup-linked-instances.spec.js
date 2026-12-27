@@ -61,31 +61,45 @@ test.describe('instances of a shape in a group', () => {
     })
   }
 
-  test('a copy of a nested SVG stays put when its group is removed', async ({ page }) => {
-    await load(page, layer('<g id="target" transform="translate(40 30) scale(2)">' +
-      '<svg id="icon" x="4" y="6" width="36" height="36" viewBox="0 0 36 36">' +
-      '<circle cx="18" cy="18" r="6"/></svg></g>' +
-      '<use href="#icon" x="120" y="10" width="36" height="36"/>' +
-      '<use href="#icon" x="220" y="10" width="72" height="72"/>'))
-    const before = await getBoxes(page)
-    expect(before).toHaveLength(2)
-    expect(before[0][2]).toBeGreaterThan(0)
-    expect(before[1][2]).toBeGreaterThan(before[0][2])
-    await ungroup(page)
-    await expect(page.locator('#target')).toHaveCount(0)
-    await expectBoxes(page, before)
-    await page.locator('#tool_undo').click()
-    await expect(page.locator('#target')).toHaveCount(1)
-    await expect(page.locator('#target > svg#icon')).not.toHaveAttribute('transform-origin')
-    await expectBoxes(page, before)
-    await page.locator('#tool_redo').click()
-    await expect(page.locator('#target')).toHaveCount(0)
-    await expectBoxes(page, before)
+  for (const [name, transform, style, scale = 2] of [
+    ['a scaled group', '', ''],
+    ['a collapsed group', '', '', 0],
+    ['an already scaled SVG', ' transform="scale(0.8)"', ''],
+    ['an SVG with a styled origin', '', '<style>#nestedIcon { transform-origin: 12px 15px !important }</style>']
+  ]) {
+    test(`copies of a nested SVG stay put when ungrouping ${name}`, async ({ page }) => {
+      await load(page, layer(style + `<g id="target" transform="translate(40 30) scale(${scale})">` +
+        `<svg id="nestedIcon" x="4" y="6" width="36" height="36" viewBox="0 0 36 36"${transform}>` +
+        '<circle cx="18" cy="18" r="6"/></svg></g>' +
+        '<use href="#nestedIcon" x="120" y="10" width="36" height="36"/>' +
+        '<use href="#nestedIcon" x="220" y="10" width="72" height="72"/>'))
+      const original = page.locator('#target > svg#nestedIcon')
+      const origin = () => original.evaluate(elem => [
+        elem.getAttribute('transform-origin'), elem.style.transformOrigin, elem.style.transformBox
+      ])
+      const beforeOrigin = await origin()
+      const before = await getBoxes(page)
+      expect(before).toHaveLength(2)
+      expect(before[0][2]).toBeGreaterThan(0)
+      expect(before[1][2]).toBeGreaterThan(before[0][2])
+      await ungroup(page)
+      await expect(page.locator('#target')).toHaveCount(0)
+      await expectBoxes(page, before)
+      await expect(page.locator('#svgcontent svg#nestedIcon')).toHaveCount(1)
+      await page.locator('#tool_undo').click()
+      await expect(page.locator('#target')).toHaveCount(1)
+      await expect(original).toHaveCount(1)
+      expect(await origin()).toEqual(beforeOrigin)
+      await expectBoxes(page, before)
+      await page.locator('#tool_redo').click()
+      await expect(page.locator('#target')).toHaveCount(0)
+      await expectBoxes(page, before)
 
-    const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
-    await setSvgSource(page, saved)
-    await expectBoxes(page, before)
-  })
+      const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+      await setSvgSource(page, saved)
+      await expectBoxes(page, before)
+    })
+  }
 
   test('stay in place when unlinking a symbol', async ({ page }) => {
     // The symbol is shown three times as large, and the square is where its instance goes
