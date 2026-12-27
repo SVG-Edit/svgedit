@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.js'
-import { setSvgSource, visitAndApproveStorage } from './helpers.js'
+import { clickDrawing, setSvgSource, visitAndApproveStorage } from './helpers.js'
 
 test('a cloned group keeps its own instances after the original is deleted', async ({ page }) => {
   await visitAndApproveStorage(page)
@@ -41,6 +41,38 @@ test('a cloned group keeps its own instances after the original is deleted', asy
   await setSvgSource(page, saved)
   await expect(page.locator('#original')).toHaveCount(0)
   await check()
+})
+
+test('the copy still paints just the clipped part of a gradient after reopening', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="120">
+    <g class="layer"><title>Layer 1</title>
+      <g id="original">
+        <clipPath id="c"><rect x="20" y="20" width="20" height="60"/></clipPath>
+        <rect x="20" y="20" width="80" height="60" fill="url(#paint)" clip-path="url(#c)"/>
+        <defs><linearGradient id="paint"><stop stop-color="red"/><stop offset="1" stop-color="blue"/></linearGradient></defs>
+      </g>
+    </g>
+  </svg>`)
+  await clickDrawing(page, 30, 50)
+  await page.locator('#tool_clone').click()
+  const saved = await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    canvas.selectOnly([canvas.getElement('original')], true)
+    canvas.deleteSelectedElements()
+    return canvas.getSvgString()
+  })
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, saved)
+  const width = await page.evaluate(async () => {
+    const image = new Image()
+    image.src = 'data:image/svg+xml,' + encodeURIComponent(window.svgEditor.svgCanvas.getSvgString())
+    await image.decode()
+    const ctx = new OffscreenCanvas(200, 120).getContext('2d')
+    ctx.drawImage(image, 0, 0)
+    return ctx.getImageData(0, 60, 200, 1).data.filter((v, i) => i % 4 === 3 && v > 127).length
+  })
+  expect(width).toBe(20)
 })
 
 test('a copied layer still renders links to its other children after reopening', async ({ page }) => {

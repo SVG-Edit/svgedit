@@ -1,6 +1,9 @@
 import { preventClickDefault, resolveHrefId } from './utilities.js'
+import { remapUrlReferences, urlAttributes } from './clipboard.js'
 import dataStorage from './dataStorage.js'
 import { NS } from './namespaces.js'
+
+const hrefElements = new Set(['use', 'textPath', 'linearGradient', 'radialGradient', 'pattern', 'filter'])
 
 /**
  * Create a clone of an element, updating its ID and its children's IDs when needed.
@@ -20,19 +23,25 @@ export const copyElem = (el, getNextId) => copyNodes([el], getNextId, el.ownerSV
  */
 export const copyNodes = (nodes, getNextId, root) => {
   const copies = new Map()
-  const links = []
+  const links = { hrefs: [], urls: [] }
   const result = nodes.map(node => node.nodeType === 1
     ? copyTree(node, getNextId, copies, links)
     : node.cloneNode(true))
 
-  // A use or textPath can precede its target. Leave links outside the copy alone.
+  // A reference can precede its target. Leave links outside the copy alone.
+  const copiedTarget = href => copies.get(resolveHrefId(href, root))
+  const copiedIds = { get: id => copiedTarget('#' + id)?.id }
+  for (const attr of links.urls) {
+    const value = remapUrlReferences(attr.value, copiedIds)
+    if (value !== attr.value) attr.value = value
+  }
   const reconnect = attr => {
     if (!attr?.value.startsWith('#')) return
-    const target = copies.get(resolveHrefId(attr.value, root))
+    const target = copiedTarget(attr.value)
     if (target) attr.value = '#' + target.id
     return target
   }
-  for (const link of links) {
+  for (const link of links.hrefs) {
     const href = link.getAttributeNode('href')
     const current = reconnect(href)
     const legacy = reconnect(link.getAttributeNodeNS(NS.XLINK, 'href'))
@@ -58,14 +67,17 @@ const copyTree = (el, getNextId, copies, links) => {
       newEl.setAttributeNS(attr.namespaceURI, attr.name, attr.value)
     } else {
       newEl.setAttribute(attr.name, attr.value)
+      if (el.namespaceURI === NS.SVG && urlAttributes.has(attr.name) && attr.value.includes('#')) {
+        links.urls.push(newEl.getAttributeNode(attr.name))
+      }
     }
   })
   // set the copied element's new id
   newEl.removeAttribute('id')
   newEl.id = getNextId()
   if (el.id) copies.set(el.id, newEl)
-  if (el.namespaceURI === NS.SVG && (el.localName === 'use' || el.localName === 'textPath')) {
-    links.push(newEl)
+  if (el.namespaceURI === NS.SVG && hrefElements.has(el.localName)) {
+    links.hrefs.push(newEl)
   }
 
   // now create copies of all children

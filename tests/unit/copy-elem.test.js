@@ -131,6 +131,29 @@ describe('copyElem', () => {
     expect(both.querySelector('textPath').getAttribute('href')).toBe('#' + both.lastElementChild.id)
   })
 
+  it('reconnects local paint and effects without rewriting labels or shared URLs', () => {
+    const group = document.createElementNS(NS_SVG, 'g')
+    group.innerHTML = `<path fill="url( '#ink(1)' ) red" clip-path="url(#shared)"
+        marker-start="url(#tip)" marker-end="url(#tip)" aria-label="url(#tip)"/>
+      <defs><linearGradient id="ink(1)" href="#base"/><linearGradient id="base"/>
+        <filter id="blur"/><mask id="fade"/><marker id="tip"/></defs>`
+    const style = 'filter: url("#blur"); mask: url(#fade); stroke: url(other.svg#tip); /* url(#tip) */'
+    group.querySelector('path').setAttribute('style', style)
+
+    const copy = copyElem(group, buildIdGenerator())
+    const path = copy.querySelector('path')
+    const [paint, base] = copy.querySelectorAll('linearGradient')
+    expect(path.getAttribute('fill')).toBe(`url( '#${paint.id}' ) red`)
+    expect(paint.getAttribute('href')).toBe('#' + base.id)
+    for (const attr of ['marker-start', 'marker-end']) {
+      expect(path.getAttribute(attr)).toBe(`url(#${copy.querySelector('marker').id})`)
+    }
+    expect(path.getAttribute('style')).toBe(style.replace('blur', copy.querySelector('filter').id).replace('fade', copy.querySelector('mask').id))
+    expect(path.getAttribute('clip-path')).toBe('url(#shared)')
+    expect(path.getAttribute('aria-label')).toBe('url(#tip)')
+    expect(group.querySelector('path').getAttribute('style')).toBe(style)
+  })
+
   it('prevents default click behaviour on cloned images', () => {
     const getNextId = buildIdGenerator()
     const image = document.createElementNS(NS_SVG, 'image')
