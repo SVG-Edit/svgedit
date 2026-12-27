@@ -79,6 +79,7 @@ if (editor.svgCanvas) {
   editor.svgCanvas.getNextId('prefix')
 
   const canvas = editor.svgCanvas
+  canvas.setDocumentDescription(canvas.getDocumentDescription())
   const textElement = canvas.addSVGElementsFromJson({
     element: 'text',
     attr: { x: 20, fill: 'blue' },

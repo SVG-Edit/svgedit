@@ -220,6 +220,7 @@ export default {
   },
   config: {
     image_props: 'Image Properties',
+    doc_description: '描述',
     doc_title: 'Title',
     doc_dims: 'Canvas Dimensions',
     included_images: 'Included Images',
