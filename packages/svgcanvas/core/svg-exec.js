@@ -33,6 +33,7 @@ import { isGecko, isChrome, isWebkit } from '../common/browser.js'
 import * as pathModule from './path.js'
 import { NS } from './namespaces.js'
 import * as draw from './draw.js'
+import { getElementReferences } from './clipboard.js'
 import { syncFormControlState } from './sanitize.js'
 import { getClosest } from '../common/util.js'
 
@@ -62,6 +63,7 @@ export const init = canvas => {
   canvas.setUseData = createSetUseData(canvas)
   canvas.convertGradients = createConvertGradients(canvas)
   canvas.removeUnusedDefElems = () => removeUnusedDefElems(canvas, canvas.getSvgContent())
+  canvas.getSvgFragment = elements => getSvgFragment(canvas, elements)
   canvas.svgCanvasToString = createSvgCanvasToString(canvas)
   canvas.svgToString = createSvgToString(canvas)
   canvas.embedImage = createEmbedImage(canvas)
@@ -94,6 +96,73 @@ const copyForSave = canvas => {
   const draft = canvas.getDrawnPath()
   if (draft && content.contains(draft)) copy.getElementById(draft.id)?.remove()
   return copy
+}
+
+/**
+ * Serialize part of a drawing at its original page coordinates. Keep ancestor
+ * transforms, styles and paint order without leaving the live edit context.
+ * @param {object} canvas Owning canvas
+ * @param {Element[]} elements Artwork to export
+ * @returns {string} Empty for a missing or detached selection
+ */
+const getSvgFragment = (canvas, elements) => {
+  const source = canvas.getSvgContent()
+  const selected = new Set(elements.filter(el => el && el !== source && source.contains(el)))
+  if (!selected.size) return ''
+  const copy = copyWithoutDimming(canvas)
+  const keep = new Set()
+  const copies = copy.querySelectorAll('*')
+  const byId = new Map()
+  const originals = source.querySelectorAll('*')
+  originals.forEach((el, i) => {
+    const node = copies[i]
+    if (node.id && !byId.has(node.id)) byId.set(node.id, node)
+    if (selected.has(el)) {
+      keep.add(node)
+      if (canvas.isLayer(el)) node.removeAttribute('display')
+    }
+  })
+  const parents = new Set()
+  for (const node of keep) {
+    for (let parent = node.parentElement; parent && parent !== copy; parent = parent.parentElement) {
+      parents.add(parent)
+    }
+  }
+  const styles = [...copy.querySelectorAll('style')]
+  const trim = parent => {
+    for (const child of [...parent.children]) {
+      if (keep.has(child) || ['title', 'desc', 'style'].includes(child.localName)) continue
+      if (parents.has(child)) trim(child)
+      else child.remove()
+    }
+  }
+  trim(copy)
+  for (const style of styles) {
+    if (!copy.contains(style)) copy.prepend(style)
+  }
+
+  // A use, text path or paint server can depend on artwork in another
+  // layer. Keep only reachable targets, in defs so they do not paint twice.
+  const defs = source.ownerDocument.createElementNS(NS.SVG, 'defs')
+  const pending = [copy]
+  while (pending.length) {
+    const node = pending.pop()
+    const ids = new Set(getElementReferences(node, false).keys())
+    for (const el of [node, ...node.querySelectorAll('[aria-labelledby], [aria-describedby]')]) {
+      for (const attr of ['aria-labelledby', 'aria-describedby']) {
+        for (const id of el.getAttribute(attr)?.match(/\S+/g) || []) ids.add(id)
+      }
+    }
+    for (const id of ids) {
+      const target = byId.get(id) || byId.get(resolveHrefId('#' + id, source))
+      if (!target || copy.contains(target) || defs.contains(target)) continue
+      defs.append(target)
+      pending.push(target)
+    }
+  }
+  if (defs.childElementCount) copy.prepend(defs)
+  syncFormControlState(copy)
+  return canvas.svgToString(copy, 0)
 }
 
 /**

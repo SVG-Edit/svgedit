@@ -15,6 +15,7 @@
    * @listens module:svgcanvas.SvgCanvas#event:saved
    * @returns {void}
    */
+import { openPartExport } from './export-parts.js'
 import { fileOpen, fileSave } from 'browser-fs-access'
 
 const name = 'opensave'
@@ -270,6 +271,10 @@ export default {
         svgCanvas.insertChildAtIndex($id('main_button'), saveAsButtonTemplate, 3)
         const importButtonTemplate = '<se-menu-item id="tool_import" label="tools.import_doc" src="importImg.svg"></se-menu-item>'
         svgCanvas.insertChildAtIndex($id('main_button'), importButtonTemplate, 4)
+
+        const exportParts = '<se-menu-item id="tool_export_parts" label="opensave.parts" src="export.svg"></se-menu-item>'
+        $id('tool_export').after(document.createRange().createContextualFragment(exportParts))
+        $id('tool_export_parts').addEventListener('click', () => openPartExport(svgEditor))
 
         // handler
         $click($id('tool_clear'), clickClear.bind(this))

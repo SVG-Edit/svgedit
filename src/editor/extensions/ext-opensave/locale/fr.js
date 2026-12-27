@@ -1,5 +1,12 @@
 export default {
   opensave: {
+    parts: 'Exporter la sélection ou les calques',
+    selection: 'Sélection',
+    archive: 'Calques visibles (ZIP)',
+    size: 'Le format de page et les positions sont conservés.',
+    export: 'Exporter',
+    cancel: 'Annuler',
+    error: 'Échec de l’exportation',
     new_doc: 'Nouvelle image',
     open_image_doc: 'Ouvrir le SVG',
     save_doc: 'Enregistrer l\'image',

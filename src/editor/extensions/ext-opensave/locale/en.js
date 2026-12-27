@@ -1,5 +1,12 @@
 export default {
   opensave: {
+    parts: 'Export selection or layers',
+    selection: 'Selection',
+    archive: 'Visible layers (ZIP)',
+    size: 'Page size and positions are preserved.',
+    export: 'Export',
+    cancel: 'Cancel',
+    error: 'Export failed',
     new_doc: 'New Image',
     open_image_doc: 'Open SVG',
     save_doc: 'Save SVG',

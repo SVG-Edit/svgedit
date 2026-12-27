@@ -1,0 +1,108 @@
+import { readFile } from 'node:fs/promises'
+import { unzipSync, strFromU8 } from 'fflate'
+import { test, expect } from './fixtures.js'
+import { openMainMenu, setSvgSource, visitAndApproveStorage } from './helpers.js'
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    delete window.showOpenFilePicker
+    delete window.showSaveFilePicker
+    delete HTMLInputElement.prototype.showPicker
+  })
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120">
+    <defs>
+      <linearGradient id="ink"><stop stop-color="red"/><stop offset="1" stop-color="red"/></linearGradient>
+      <linearGradient id="unused"><stop stop-color="black"/></linearGradient>
+    </defs>
+    <g class="layer" id="back"><title>../Art</title>
+      <rect id="tile" width="20" height="20" fill="url(#ink)"/>
+      <text id="outside" y="90">Other artwork</text>
+    </g>
+    <g class="layer" id="middle" display="none"><title>Notes</title><text y="20">Hidden notes</text></g>
+    <g class="layer" id="front"><title>../Art</title>
+      <g transform="translate(50 10)" id="group"><use id="instance" href="#tile"/><circle id="extra" r="6"/></g>
+    </g>
+  </svg>`)
+})
+
+const openExport = async page => {
+  await openMainMenu(page)
+  await page.locator('#tool_export_parts').click()
+  return page.getByRole('dialog', { name: 'Export selection or layers' })
+}
+const download = async (page, dialog) => {
+  const pending = page.waitForEvent('download')
+  await dialog.getByRole('button', { name: 'Export', exact: true }).click()
+  const file = await pending
+  return { name: file.suggestedFilename(), data: await readFile(await file.path()) }
+}
+
+test('exports just the selected instance with its transform, target and gradient', async ({ page }) => {
+  const before = await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    canvas.setContext('group')
+    canvas.selectOnly([document.getElementById('instance')])
+    return canvas.undoMgr.getUndoStackSize()
+  })
+  const dialog = await openExport(page)
+  await expect(dialog.locator('select')).toHaveValue('selection')
+  const { name, data } = await download(page, dialog)
+  expect(name).toBe('selection.svg')
+  const svg = data.toString()
+  expect(svg).not.toMatch(/outside|Hidden notes|unused|extra/)
+  const state = await page.evaluate(async svg => {
+    const canvas = window.svgEditor.svgCanvas
+    const image = new Image()
+    image.src = 'data:image/svg+xml,' + encodeURIComponent(svg)
+    await image.decode()
+    const ctx = document.createElement('canvas').getContext('2d')
+    ctx.drawImage(image, 0, 0)
+    return [canvas.getCurrentGroup()?.id, canvas.getSelectedElements()[0]?.id, canvas.undoMgr.getUndoStackSize(),
+      [...ctx.getImageData(55, 15, 1, 1).data], ctx.getImageData(5, 5, 1, 1).data[3]]
+  }, svg)
+  expect(state).toEqual(['group', 'instance', before, [255, 0, 0, 255], 0])
+})
+
+test('exports a hidden layer without changing its visibility or the document title', async ({ page }) => {
+  const title = await page.locator('#title_panel > p').textContent()
+  const dialog = await openExport(page)
+  await expect(dialog.locator('option[value=selection]')).toBeDisabled()
+  await dialog.locator('select').selectOption({ label: 'Notes' })
+  const { name, data } = await download(page, dialog)
+  expect(name).toBe('02-Notes.svg')
+  expect(data.toString()).toContain('Hidden notes')
+  expect(data.toString()).not.toMatch(/display="none"|Other artwork/)
+  await expect(page.locator('#middle')).toHaveCSS('display', 'none')
+  await expect(page.locator('#title_panel > p')).toHaveText(title)
+})
+
+test('ZIP includes one standalone file per visible layer with safe names', async ({ page }) => {
+  const dialog = await openExport(page)
+  await dialog.locator('select').selectOption('zip')
+  const { name, data } = await download(page, dialog)
+  expect(name).toBe('layers.zip')
+  const files = Object.entries(unzipSync(data))
+  expect(files).toHaveLength(2)
+  for (const [name, bytes] of files) {
+    expect(name).not.toMatch(/[/\\]/)
+    expect(strFromU8(bytes)).not.toContain('Hidden notes')
+    expect(strFromU8(bytes)).toContain('id="ink"')
+  }
+  expect(strFromU8(files[0][1])).toContain('Other artwork')
+  expect(strFromU8(files[1][1])).not.toContain('Other artwork')
+})
+
+test('a navigation link does not include unrelated artwork in the export', async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    const link = document.createElementNS('http://www.w3.org/2000/svg', 'a')
+    link.setAttribute('href', '#outside')
+    document.getElementById('front').append(link)
+    link.append(document.getElementById('extra'))
+    return [canvas.getSvgFragment([link]), canvas.getSvgFragment([])]
+  })
+  expect(result[0]).toContain('href="#outside"')
+  expect(result[0]).not.toContain('Other artwork')
+  expect(result[1]).toBe('')
+})

@@ -131,14 +131,16 @@ const addReference = (references, id, kind) => {
 /**
  * Collects local ID references from one DOM subtree.
  * @param {Element} root
+ * @param {boolean} [includeNavigation] Include hyperlink destinations
  * @returns {Map<string, 'use'|'visual'>}
  */
-export const getElementReferences = (root) => {
+export const getElementReferences = (root, includeNavigation = true) => {
   const references = new Map()
   const elements = [root, ...root.querySelectorAll('*')]
 
   elements.forEach((element) => {
     Array.from(element.attributes || []).forEach((attr) => {
+      if (!includeNavigation && element.localName === 'a' && hrefAttributeNames.has(attr.name)) return
       const value = attr.value
       if (hrefAttributeNames.has(attr.name) && value?.startsWith('#')) {
         addReference(

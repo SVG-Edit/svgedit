@@ -1,5 +1,12 @@
 export default {
   opensave: {
+    parts: 'تصدير التحديد أو الطبقات',
+    selection: 'التحديد',
+    archive: 'الطبقات المرئية (ZIP)',
+    size: 'يتم الاحتفاظ بحجم الصفحة والمواضع.',
+    export: 'تصدير',
+    cancel: 'إلغاء',
+    error: 'تعذر التصدير',
     new_doc: 'صورة جديدة',
     open_image_doc: 'فتح SVG',
     save_doc: 'حفظ SVG',

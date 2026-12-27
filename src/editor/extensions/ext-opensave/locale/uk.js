@@ -1,5 +1,12 @@
 export default {
   opensave: {
+    parts: 'Експортувати виділення або шари',
+    selection: 'Виділення',
+    archive: 'Видимі шари (ZIP)',
+    size: 'Розмір сторінки та позиції зберігаються.',
+    export: 'Експортувати',
+    cancel: 'Скасувати',
+    error: 'Не вдалося експортувати',
     new_doc: 'Нове Зображення',
     open_image_doc: 'Відкрити SVG',
     save_doc: 'Зберегти SVG',

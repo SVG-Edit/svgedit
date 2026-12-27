@@ -1,5 +1,12 @@
 export default {
   opensave: {
+    parts: 'Seçimi veya katmanları dışa aktar',
+    selection: 'Seçim',
+    archive: 'Görünür katmanlar (ZIP)',
+    size: 'Sayfa boyutu ve konumlar korunur.',
+    export: 'Dışa aktar',
+    cancel: 'İptal',
+    error: 'Dışa aktarma başarısız oldu',
     new_doc: 'Yeni Resim',
     open_image_doc: 'SVG Aç',
     save_doc: 'SVG Kaydet',

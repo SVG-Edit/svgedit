@@ -1,5 +1,12 @@
 export default {
   opensave: {
+    parts: '匯出選取範圍或圖層',
+    selection: '選取範圍',
+    archive: '可見圖層 (ZIP)',
+    size: '保留頁面大小和位置。',
+    export: '匯出',
+    cancel: '取消',
+    error: '匯出失敗',
     new_doc: '新圖片',
     open_image_doc: '開啟 SVG',
     save_doc: '儲存 SVG',

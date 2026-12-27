@@ -12,6 +12,15 @@ the current layer. Enter a group first to select within that group. Fill and
 stroke compare the paint, including inherited colors, independently of opacity
 and stroke width.
 
+**How can I export just the selection or one file per layer?**
+
+Open **Export selection or layers**. Choose **Selection** or a named layer for a
+single SVG. Choose **Visible layers (ZIP)** for one SVG per visible layer.
+Files keep their positions on the original page so they can be overlaid.
+Numbered filenames keep duplicate layer names distinct. Exporting a hidden
+layer individually makes it visible in its file. The drawing and its Save
+destination stay unchanged. Linked images still need their original sources.
+
 **Q: How can I make SVG-edit save files on my server?**
 
 A: As of SVG-edit 2.5.1, an extension is available that overrides the

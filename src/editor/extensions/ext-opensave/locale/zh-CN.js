@@ -1,5 +1,12 @@
 export default {
   opensave: {
+    parts: '导出选区或图层',
+    selection: '选区',
+    archive: '可见图层 (ZIP)',
+    size: '保留页面尺寸和位置。',
+    export: '导出',
+    cancel: '取消',
+    error: '导出失败',
     new_doc: '新图片',
     open_image_doc: '打开 SVG',
     save_doc: '保存图像',
