@@ -177,8 +177,11 @@ class LeftPanel {
    * @returns {void}
    */
   clickPath () {
+    // Leaving a sub-path can select the arrow. Do it before pressing Path.
+    const { svgCanvas } = this.editor
+    svgCanvas.pathActions.leaveSubPath(svgCanvas)
     if (this.updateLeftPanel('tool_path')) {
-      this.editor.svgCanvas.setMode('path')
+      svgCanvas.setMode('path')
     }
   }
 
