@@ -8,7 +8,7 @@ import Paint from './paint.js'
 import { NS } from './namespaces.js'
 import {
   getVisibleElements, getStrokedBBoxDefaultVisible, findDefs,
-  walkTree, getHref, setHref
+  walkTree, getHref, getLocalHrefId, setHref
 } from './utilities.js'
 import {
   convertToNum
@@ -232,7 +232,7 @@ const createSetDocumentText = (canvas, tag) => value => {
 * @param {Float} y - Number with the height of the new dimensions in user units.
 * @fires module:elem-get-set.SvgCanvas#event:changed
 * @returns {boolean} Indicates if resolution change was successful.
-* It will fail on "fit to content" option with no content to fit to.
+* Fitting fails if there is no content or it would move locked artwork.
 */
 const createSetResolution = canvas => (x, y) => {
   const { ChangeElementCommand, BatchCommand } = canvas.history
@@ -248,10 +248,48 @@ const createSetResolution = canvas => (x, y) => {
     const dx = origin.x - bbox.x
     const dy = origin.y - bbox.y
     if (dx || dy) {
+      // Selection skips locked objects. Moving only the rest would misalign
+      // the drawing and could crop the reference out of the resized page.
+      const drawing = canvas.getCurrentDrawing?.()
+      if (elements.some(element => drawing?.isInLockedLayer?.(element))) return false
       canvas.selectOnly(elements)
-      // moveSelectedElements takes scalar distances in screen pixels.
-      const cmd = canvas.moveSelectedElements(dx * zoom, dy * zoom, false)
+      // A use follows its source when both are moved. Subtract the part
+      // supplied by that source, in the instance's coordinate system.
+      // Array distances are in drawing units, scalar distances in pixels.
+      const selected = canvas.getSelectedElements()
+      const moving = new Set(selected.filter(Boolean))
+      const xs = selected.map(() => dx)
+      const ys = selected.map(() => dy)
+      const root = canvas.getSvgContent()
+      const followsSource = use => {
+        const id = getLocalHrefId(getHref(use))
+        return id && moving.has(root.getElementById(id))
+      }
+      let shared = false
+      selected.forEach((el, i) => {
+        if (el?.localName !== 'use' || !followsSource(el)) return
+        shared = true
+        const transform = getComputedStyle(el).transform
+        const matrix = transform && transform !== 'none' ? new DOMMatrix(transform) : new DOMMatrix()
+        xs[i] -= matrix.a * dx + matrix.c * dy
+        ys[i] -= matrix.b * dx + matrix.d * dy
+      })
+      const cmd = shared
+        ? canvas.moveSelectedElements(xs, ys, false)
+        : canvas.moveSelectedElements(dx * zoom, dy * zoom, false)
       if (cmd) batchCmd.addSubCommand(cmd)
+      // A nested instance already moved with its group. Cancel the extra
+      // shift from its source before the instance's own scale or rotation.
+      for (const group of moving) {
+        if (!group.matches('g, a, switch')) continue
+        for (const use of group.getElementsByTagNameNS(NS.SVG, 'use')) {
+          if (!followsSource(use) || use.closest('defs, symbol, clipPath, mask, marker, pattern')) continue
+          const transform = use.getAttribute('transform')
+          const correction = `translate(${-dx} ${-dy})`
+          use.setAttribute('transform', transform ? `${transform} ${correction}` : correction)
+          batchCmd.addSubCommand(new ChangeElementCommand(use, { transform }))
+        }
+      }
     }
     canvas.clearSelection()
     x = Math.round(bbox.width)

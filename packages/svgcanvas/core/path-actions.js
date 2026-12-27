@@ -1122,7 +1122,7 @@ class PathActions {
     * @returns {void}
     */
   deletePathNode () {
-    if (!pathActionsMethod.canDeleteNodes) { return }
+    if (!pathActionsMethod.canDeleteNodes || !path.selected_pts.length) { return }
     path.storeD()
 
     // Go from the last node to the first, so that the others keep their numbers.
@@ -1153,13 +1153,9 @@ class PathActions {
       while (len--) {
         const item = segList.getItem(len)
         if (item.pathSegType === 1) {
-          const prev = segList.getItem(len - 1)
-          const nprev = segList.getItem(len - 2)
-          if (prev.pathSegType === 2) {
-            remItems(len - 1, 2)
-            cleanup()
-            break
-          } else if (nprev.pathSegType === 2) {
+          // A point (M ... Z) has no selectable node, so it wasn't deleted.
+          if (segList.getItem(len - 1).pathSegType === 2) continue
+          if (segList.getItem(len - 2).pathSegType === 2) {
             remItems(len - 2, 3)
             cleanup()
             break
