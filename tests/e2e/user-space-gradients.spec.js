@@ -109,13 +109,22 @@ test.describe('gradients in user space', () => {
     })
   }
 
-  test('a gradient in a hidden layer still fills a shape in another layer', async ({ page }) => {
-    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">
-      <g class="layer" display="none"><title>Hidden</title>${gradients.linear}</g>
-      <g class="layer"><title>Layer 1</title>${shapes['one shape']}</g>
-    </svg>`)
-    expect(await countChanged(page, `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">
-      <defs>${gradients.linear}</defs>${shapes['one shape']}
-    </svg>`)).toBeLessThan(limit)
-  })
+  const hidden = {
+    'a hidden layer': gradients.linear,
+    'a nested SVG in a hidden layer': `<svg>${gradients.linear}</svg>`,
+    'a symbol in a hidden layer': `<symbol>${gradients.linear}</symbol>`,
+    'a nested SVG in a hidden layer, with a template,': `<svg><linearGradient id="template">${stops}</linearGradient>
+      ${gradients.linear.replace(stops, '').replace('<linearGradient', '<linearGradient href="#template"')}</svg>`
+  }
+  for (const [name, content] of Object.entries(hidden)) {
+    test(`a gradient in ${name} still fills a shape in another layer`, async ({ page }) => {
+      await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">
+        <g class="layer" display="none"><title>Hidden</title>${content}</g>
+        <g class="layer"><title>Layer 1</title>${shapes['one shape']}</g>
+      </svg>`)
+      expect(await countChanged(page, `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">
+        <defs>${gradients.linear}</defs>${shapes['one shape']}
+      </svg>`)).toBeLessThan(limit)
+    })
+  }
 })

@@ -693,18 +693,8 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
       }
     })
 
-    // For Firefox: Put all paint elems in defs, because it doesn't use the ones
-    // in a hidden layer. Percentages depend on the nearest svg or symbol, so
-    // paint inside of those stays there.
-    if (isGecko()) {
-      const svgDefs = canvas.findDefs()
-      const findElems = content.querySelectorAll(
-        'linearGradient, radialGradient, pattern'
-      )
-      Array.prototype.forEach.call(findElems, ele => {
-        if (ele.parentNode.closest('svg, symbol') === content) svgDefs.appendChild(ele)
-      })
-    }
+    // For Firefox: Put paint elems in defs
+    if (isGecko()) movePaintToDefs(canvas.findDefs(), content)
 
     // Set ref element for <use> elements
 
@@ -1566,6 +1556,37 @@ const indexPaintUsers = (content) => {
     }
   }
   return users
+}
+
+// Firefox doesn't use paint in a hidden layer for shapes in other layers.
+// Percentages depend on the nearest svg or symbol, so paint inside of those
+// only moves if something outside refers to it.
+const movePaintToDefs = (defs, content) => {
+  const users = new Map()
+  for (const user of [content, ...content.querySelectorAll('*')]) {
+    const refs = new Map()
+    const href = getHref(user)
+    if (href?.startsWith('#')) refs.set(href.slice(1))
+    for (const { value } of user.attributes) addUrlReferences(value, refs)
+    if (user.localName === 'style') addUrlReferences(user.textContent, refs)
+    for (const id of refs.keys()) {
+      if (!users.has(id)) users.set(id, [])
+      users.get(id).push(user)
+    }
+  }
+  const move = paint => {
+    const viewport = paint.parentNode.closest('svg, symbol')
+    if (viewport !== content && !users.get(paint.id)?.some(user => !viewport.contains(user))) return
+    defs.append(paint)
+    return true
+  }
+  // A moved gradient can use a template that has to follow it
+  let paints = [...content.querySelectorAll('linearGradient, radialGradient, pattern')]
+  let count
+  do {
+    count = paints.length
+    paints = paints.filter(paint => !move(paint))
+  } while (paints.length < count)
 }
 
 // A shared gradient needs a separate bounding-box transform for each distinct
