@@ -127,6 +127,7 @@ export default {
     connector_no_arrow: 'No arrow',
     fitToContent: 'Ajustar ao conteúdo',
     fit_to_all: 'Ajustar a todo o conteúdo',
+    fit_to_width: 'Ajustar à largura da página',
     fit_to_canvas: 'Ajustar à tela',
     fit_to_layer_content: 'Ajustar o conteúdo da camada de',
     fit_to_sel: 'Ajustar à selecção',
@@ -219,6 +220,7 @@ export default {
   },
   config: {
     image_props: 'Image Properties',
+    doc_description: 'Descrição',
     doc_title: 'Title',
     doc_dims: 'Canvas Dimensions',
     included_images: 'Included Images',

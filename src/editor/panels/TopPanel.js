@@ -1,6 +1,7 @@
 /* eslint-disable max-len */
 /* globals seAlert */
 
+import { canMatch } from '../selectMatching.js'
 import SvgCanvas from '@svgedit/svgcanvas'
 import topPanelHTML from './TopPanel.html'
 
@@ -19,6 +20,7 @@ class TopPanel {
   constructor (editor) {
     this.editor = editor
     this.toolElements = new Map()
+    this.imageEmbeds = new WeakMap()
   }
 
   getToolElements (className) {
@@ -207,7 +209,11 @@ class TopPanel {
       curhref
     )
     if (url) {
-      this.setImageURL(url)
+      // The canvas records the new image after the selection callback returns.
+      const image = this.editor.selectedElement
+      queueMicrotask(() => {
+        if (this.editor.selectedElement === image) this.setImageURL(url)
+      })
     } else if (cancelDeletes) {
       this.editor.svgCanvas.deleteSelectedElements()
     }
@@ -234,6 +240,11 @@ class TopPanel {
 
     const isNode = currentMode === 'pathedit'
     const menuItems = document.getElementById('se-cmenu_canvas')
+    menuItems.setAttribute(
+      elem && !isNode && !this.multiselected && canMatch(elem) ? 'enablemenuitems' : 'disablemenuitems',
+      '#same_fill,#same_stroke,#same_type'
+    )
+
     this.hideTool('selected_panel')
     this.hideTool('multiselected_panel')
     this.hideTool('g_panel')
@@ -799,7 +810,7 @@ class TopPanel {
    */
   addSubPath () {
     const button = $id('tool_add_subpath')
-    const sp = !button.classList.contains('pressed')
+    const sp = !button.pressed
     button.pressed = sp
     // button.toggleClass('push_button_pressed tool_button');
     this.path.addSubPath(sp)
@@ -939,38 +950,31 @@ class TopPanel {
    */
   setImageURL (url) {
     const { editor } = this
-    if (!url) {
-      url = editor.defaultImageURL
-    }
-    editor.svgCanvas.setImageURL(url)
+    const { svgCanvas } = editor
+    const image = svgCanvas.getSelectedElements()[0]
+    if (image?.localName !== 'image') return
+    if (!url) url = editor.defaultImageURL
+    const request = Symbol('image embed')
+    this.imageEmbeds.set(image, request)
+    svgCanvas.setImageURL(url)
     $id('image_url').value = url
 
     if (url.startsWith('data:')) {
-      // data URI found
       this.hideTool('image_url')
-    } else {
-      // regular URL
-      const promised = editor.svgCanvas.embedImage(url)
-      // eslint-disable-next-line promise/catch-or-return
-      promised
-        // eslint-disable-next-line promise/always-return
-        .then(
-          () => {
-            // switch into "select" mode if we've clicked on an element
-            editor.svgCanvas.setMode('select')
-            editor.svgCanvas.selectOnly(
-              editor.svgCanvas.getSelectedElements(),
-              true
-            )
-          },
-          error => {
-            console.error('error =', error)
-            seAlert(editor.i18next.t('tools.no_embed'))
-            editor.svgCanvas.deleteSelectedElements()
-          }
-        )
-      this.displayTool('image_url')
+      return
     }
+
+    this.displayTool('image_url')
+    const current = () => this.imageEmbeds.get(image) === request &&
+      svgCanvas.getSvgContent().contains(image) && svgCanvas.getHref(image) === url
+    svgCanvas.embedImage(url).then(() => {
+      if (!current() || editor.selectedElement !== image || svgCanvas.getMode() !== 'image') return
+      svgCanvas.setMode('select')
+      svgCanvas.selectOnly([image], true)
+    }, () => {
+      // The selection may now be another shape. Leave the URL edit undoable.
+      if (current()) seAlert(editor.i18next.t('tools.no_embed'))
+    })
   }
 
   /**

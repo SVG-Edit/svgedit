@@ -1,5 +1,6 @@
 /* globals seAlert */
 import SvgCanvas from '@svgedit/svgcanvas'
+import { showFindText } from './dialogs/findText.js'
 
 const { $id, $click, convertUnit, isValidUnit } = SvgCanvas
 const homePage = 'https://github.com/SVG-Edit/svgedit'
@@ -45,10 +46,7 @@ class MainMenu {
    * @returns {boolean} Whether there were problems saving the document properties
    */
   saveDocProperties (e) {
-    // set title
-    const { title, w, h, save } = e.detail
-    // set document title
-    this.editor.svgCanvas.setDocumentTitle(title)
+    const { title, description, w, h, save } = e.detail
 
     if (w !== 'fit' && !isValidUnit('width', w)) {
       seAlert(this.editor.i18next.t('notification.invalidAttrValGiven'))
@@ -59,9 +57,14 @@ class MainMenu {
       return false
     }
     if (!this.editor.svgCanvas.setResolution(w, h)) {
-      seAlert(this.editor.i18next.t('notification.noContentToFitTo'))
+      const canvas = this.editor.svgCanvas
+      const drawing = canvas.getCurrentDrawing?.()
+      const locked = w === 'fit' && canvas.getVisibleElements().some(element => drawing?.isInLockedLayer?.(element))
+      seAlert(this.editor.i18next.t(locked ? 'notification.unlockToFit' : 'notification.noContentToFitTo'))
       return false
     }
+    this.editor.svgCanvas.setDocumentTitle(title)
+    if (description !== undefined) this.editor.svgCanvas.setDocumentDescription(description)
     // Set image save option
     this.editor.configObj.pref('img_save', save)
     this.editor.updateCanvas()
@@ -98,8 +101,12 @@ class MainMenu {
     // set grid setting
     this.editor.configObj.curConfig.gridSnapping = gridsnappingon
     this.editor.configObj.curConfig.snappingStep = gridsnappingstep
-    this.editor.configObj.curConfig.gridColor = gridcolor
+    // The grid can't be drawn with a color that the browser doesn't know
+    if (globalThis.CSS?.supports?.('color', gridcolor) ?? true) {
+      this.editor.configObj.curConfig.gridColor = gridcolor
+    }
     this.editor.configObj.curConfig.showRulers = showrulers
+    this.editor.rulers.display(showrulers)
     if (this.editor.configObj.curConfig.showRulers) {
       this.editor.rulers.updateRulers()
     }
@@ -172,6 +179,7 @@ class MainMenu {
     $imgDialog.setAttribute('width', resolution.w)
     $imgDialog.setAttribute('height', resolution.h)
     $imgDialog.setAttribute('title', this.editor.svgCanvas.getDocumentTitle())
+    $imgDialog.setAttribute('description', this.editor.svgCanvas.getDocumentDescription())
     $imgDialog.setAttribute('dialog', 'open')
   }
 
@@ -188,9 +196,8 @@ class MainMenu {
     // Update background color with current one
     const canvasBg = this.editor.configObj.curPrefs.bkgd_color
     const url = this.editor.configObj.pref('bkgd_url')
-    if (url) {
-      $editDialog.setAttribute('bgurl', url)
-    }
+    $editDialog.setAttribute('bgurl', url || '')
+    $editDialog.setAttribute('lang', this.editor.configObj.pref('lang'))
     $editDialog.setAttribute(
       'gridsnappingon',
       this.editor.configObj.curConfig.gridSnapping
@@ -202,6 +209,14 @@ class MainMenu {
     $editDialog.setAttribute(
       'gridcolor',
       this.editor.configObj.curConfig.gridColor
+    )
+    $editDialog.setAttribute(
+      'showrulers',
+      this.editor.configObj.curConfig.showRulers
+    )
+    $editDialog.setAttribute(
+      'baseunit',
+      this.editor.configObj.curConfig.baseUnit
     )
     $editDialog.setAttribute('canvasbg', canvasBg)
     $editDialog.setAttribute('dialog', 'open')
@@ -225,6 +240,7 @@ class MainMenu {
     <se-menu id="main_button" label="SVG-Edit" src="logo.svg" alt="logo">
         <se-menu-item id="tool_export" label="tools.export_img" src="export.svg"></se-menu-item>
         <se-menu-item id="tool_docprops" label="tools.docprops" shortcut="shift+D" src="docprop.svg"></se-menu-item>
+        <se-menu-item id="tool_find_text" label="findText.name" src="text.svg"></se-menu-item>
         <se-menu-item id="tool_editor_prefs" label="config.editor_prefs" src="editPref.svg"></se-menu-item>
         <se-menu-item id="tool_editor_homepage" label="tools.editor_homepage" src="logo.svg"></se-menu-item>
     </se-menu>`
@@ -234,6 +250,7 @@ class MainMenu {
     /**
      * Associate all button actions as well as non-button keyboard shortcuts.
      */
+    $id('tool_find_text').addEventListener('click', () => showFindText(this.editor))
     $click($id('tool_export'), function () {
       document
         .getElementById('se-export-dialog')

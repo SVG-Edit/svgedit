@@ -135,5 +135,35 @@ describe('locale loader', () => {
     expect(t('config.jgraduate_linear_gradient')).toBe('Gradiente linear')
     expect(t('notification.clipboardKeepBoth')).toBe('Manter ambas')
     expect(i18next.t('notification.clipboardDefsConflict', { ids: 'grad1, grad2' })).toContain('IDs em conflito: grad1, grad2.')
+  test('provides zh-TW and zh-HK locales for all default extensions', async () => {
+    const defaultExtensions = [
+      'ext-connector',
+      'ext-eyedropper',
+      'ext-grid',
+      'ext-layer_view',
+      'ext-markers',
+      'ext-opensave',
+      'ext-panning',
+      'ext-polystar',
+      'ext-shapes',
+      'ext-storage'
+    ]
+    const keyPaths = (value, prefix = '') => Object.entries(value).flatMap(([key, val]) => {
+      const path = prefix ? `${prefix}.${key}` : key
+      return val && typeof val === 'object' ? keyPaths(val, path) : [path]
+    })
+    for (const ext of defaultExtensions) {
+      const { default: en } = await import(`../src/editor/extensions/${ext}/locale/en.js`)
+      for (const lang of ['zh-TW', 'zh-HK']) {
+        const { default: loc } = await import(`../src/editor/extensions/${ext}/locale/${lang}.js`)
+        expect(keyPaths(loc).sort()).toEqual(keyPaths(en).sort())
+      }
+    }
+    const { default: opensaveTw } = await import('../src/editor/extensions/ext-opensave/locale/zh-TW.js')
+    const { default: opensaveHk } = await import('../src/editor/extensions/ext-opensave/locale/zh-HK.js')
+    expect(opensaveTw.opensave.open_image_doc).toBe('開啟 SVG')
+    expect(opensaveHk.opensave.save_doc).toBe('儲存 SVG')
+    const { default: layerTw } = await import('../src/editor/extensions/ext-layer_view/locale/zh-TW.js')
+    expect(layerTw.buttons[0].key).toBe('Ctrl+Shift+L')
   })
 })
