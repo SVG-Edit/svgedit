@@ -126,6 +126,34 @@ describe('elem-get-set', () => {
     expect(g.querySelector('title')).toBeNull()
   })
 
+  it('edits only the document description and preserves its ID and position through history', () => {
+    const shape = createSvgElement('rect')
+    const nested = createSvgElement('desc')
+    nested.textContent = 'Entrance'
+    shape.append(nested)
+    svgContent.append(shape)
+    expect(canvas.getDocumentDescription()).toBe('')
+    canvas.setDocumentTitle('Park')
+    canvas.setDocumentDescription('Walking map')
+    const description = svgContent.children[1]
+    expect(description.localName).toBe('desc')
+    description.id = 'map-summary'
+    canvas.setDocumentDescription('Walking map')
+    expect(historyStack).toHaveLength(2)
+    canvas.setDocumentDescription('Bike map')
+    expect(canvas.getDocumentDescription()).toBe('Bike map')
+    historyStack[2].unapply(null)
+    expect(canvas.getDocumentDescription()).toBe('Walking map')
+    historyStack[2].apply(null)
+    canvas.setDocumentDescription('')
+    expect(canvas.getDocumentDescription()).toBe('')
+    historyStack[3].unapply(null)
+    expect(svgContent.children[1]).toBe(description)
+    expect(description.id).toBe('map-summary')
+    expect(canvas.getDocumentDescription()).toBe('Bike map')
+    expect(nested.textContent).toBe('Entrance')
+  })
+
   it('setDocumentTitle() inserts and removes title with undo/redo', () => {
     canvas.setDocumentTitle('Doc')
     const docTitle = svgContent.querySelector(':scope > title')

@@ -219,6 +219,7 @@ export default {
   },
   config: {
     image_props: 'छवि के गुण',
+    doc_description: 'विवरण',
     doc_title: 'शीर्षक',
     doc_dims: 'कैनवास आयाम',
     included_images: 'शामिल छवियाँ',

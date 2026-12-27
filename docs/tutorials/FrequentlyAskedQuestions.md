@@ -16,6 +16,13 @@ For other server-saving behavior you may wish to modify
 `ext-server_opensave.js` or the `filesave.php` file, both available
 under `editor/extensions/`.
 
+**How can I describe a drawing for screen reader users?**
+
+Open **Document Properties** and enter a short title and a description.
+For a chart, describe the trend or takeaway. SVG-Edit saves this text in the
+drawing's own `<title>` and `<desc>` elements. Descriptions on individual
+shapes stay separate.
+
 **Q: How can I serve SVG graphic editor from my own server?**
 
 A: You need to download the latest version to your server and unzip.

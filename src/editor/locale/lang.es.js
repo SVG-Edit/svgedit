@@ -219,6 +219,7 @@ export default {
   },
   config: {
     image_props: 'Propiedades de la Imagen',
+    doc_description: 'Descripción',
     doc_title: 'Título',
     doc_dims: 'Tamaño del lienzo',
     included_images: 'Imágenes integradas',

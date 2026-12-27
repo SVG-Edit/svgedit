@@ -219,6 +219,7 @@ export default {
   },
   config: {
     image_props: 'イメージの設定',
+    doc_description: '説明',
     doc_title: 'タイトル',
     doc_dims: 'キャンバスの大きさ',
     included_images: '挿入された画像の扱い',

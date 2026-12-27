@@ -221,6 +221,7 @@ export default {
   },
   config: {
     image_props: "Propriétés de l'image",
+    doc_description: 'Description',
     doc_title: 'Titre',
     doc_dims: 'Dimensions du canevas',
     included_images: 'Images insérées',
