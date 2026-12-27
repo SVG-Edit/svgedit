@@ -401,7 +401,7 @@ for (const [first, markup] of [
 
     await mergeDown(page, 'Top')
     await expect(page.locator('#layerlist td.layername')).toHaveText(['Bottom'])
-    await expect(page.locator('#svgcontent > g > rect')).toHaveCount(2)
+    await expect(page.locator('#svgcontent > g > #low + #high')).toBeVisible()
     await page.locator('#tool_undo').click()
     await expect(page.locator('#layerlist td.layername')).toHaveText(['Top', 'Bottom'])
     expect(errors).toEqual([])
