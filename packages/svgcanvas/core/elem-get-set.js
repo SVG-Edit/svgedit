@@ -48,7 +48,7 @@ export const init = (canvas) => {
   svgCanvas.setImageURL = setImageURLMethod // Sets the new image URL for the selected image element
   svgCanvas.setLinkURL = setLinkURLMethod // Sets the new link URL for the selected anchor element.
   svgCanvas.setRectRadius = setRectRadiusMethod // Sets the `rx` and `ry` values to the selected `rect` element
-  svgCanvas.makeHyperlink = makeHyperlinkMethod // Wraps the selected element(s) in an anchor element or converts group to one.
+  canvas.makeHyperlink = makeHyperlinkMethod.bind(null, canvas) // Wraps the selected element(s) in an anchor element or converts group to one.
   svgCanvas.removeHyperlink = removeHyperlinkMethod
   svgCanvas.setSegType = setSegTypeMethod // Sets the new segment type to the selected segment(s).
   svgCanvas.setStrokeWidth = setStrokeWidthMethod // Sets the stroke width for the current selected elements.
@@ -310,6 +310,7 @@ const setBBoxZoomMethod = (val, editorW, editorH) => {
   const zoom = svgCanvas.getZoom()
   const selectedElements = svgCanvas.getSelectedElements()
   let spacer = 0.85
+  let elements
   let bb
   const calcZoom = (bb) => {
     if (!bb) { return undefined }
@@ -321,10 +322,27 @@ const setBBoxZoomMethod = (val, editorW, editorH) => {
     }
     const wZoom = Math.round((editorW / bb.width) * 100 * spacer) / 100
     const hZoom = Math.round((editorH / bb.height) * 100 * spacer) / 100
-    const zoom = Math.min(wZoom, hZoom)
-    if (!Number.isFinite(zoom) || zoom <= 0) {
-      return undefined
+    let zoom = Math.min(wZoom, hZoom)
+    // Fixed outlines occupy the same pixels at every zoom. Find the largest
+    // fitting zoom in hundredths without changing the live view on each step.
+    const fixed = node => getComputedStyle(node).vectorEffect === 'non-scaling-stroke'
+    if (elements?.some(el => fixed(el) || Array.from(el.querySelectorAll('*')).some(fixed))) {
+      const measure = level => getStrokedBBoxDefaultVisible(elements, svgCanvas, level)
+      const geometry = measure(Infinity)
+      let max = Math.floor(Math.min(editorW / geometry.width, editorH / geometry.height) * 100 * spacer)
+      if (!Number.isSafeInteger(max)) return undefined
+      let min = 0
+      while (min < max) {
+        const step = min + Math.ceil((max - min) / 2)
+        const bounds = measure(step / 100)
+        if (bounds.width * step <= editorW * spacer * 100 && bounds.height * step <= editorH * spacer * 100) min = step
+        else max = step - 1
+      }
+      if (!min) return undefined
+      zoom = min / 100
+      bb = measure(zoom)
     }
+    if (!Number.isFinite(zoom) || zoom <= 0) return undefined
     svgCanvas.setZoom(zoom)
     return { zoom, bbox: bb }
   }
@@ -349,8 +367,7 @@ const setBBoxZoomMethod = (val, editorW, editorH) => {
   switch (val) {
     case 'selection': {
       if (!selectedElements[0]) { return undefined }
-      const selectedElems = selectedElements.filter(Boolean)
-      bb = getStrokedBBoxDefaultVisible(selectedElems)
+      elements = selectedElements.filter(Boolean)
       break
     } case 'canvas': {
       const res = svgCanvas.getResolution()
@@ -358,15 +375,15 @@ const setBBoxZoomMethod = (val, editorW, editorH) => {
       bb = { width: res.w, height: res.h, ...svgCanvas.getPageOrigin() }
       break
     } case 'content':
-      bb = getStrokedBBoxDefaultVisible()
+      elements = getVisibleElements()
       break
     case 'layer':
-      bb = getStrokedBBoxDefaultVisible(getVisibleElements(svgCanvas.getCurrentDrawing().getCurrentLayer()))
+      elements = getVisibleElements(svgCanvas.getCurrentDrawing().getCurrentLayer())
       break
     default:
       return undefined
   }
-  return calcZoom(bb)
+  return calcZoom(elements ? getStrokedBBoxDefaultVisible(elements) : bb)
 }
 
 /**
@@ -489,6 +506,40 @@ const applyGradient = (type, opacity) => {
   applyColor(type, `url(#${grad.id})`, false, opacity)
 }
 
+const gradientDefaults = {
+  linearGradient: { x1: '0%', y1: '0%', x2: '100%', y2: '0%' },
+  radialGradient: { r: '50%', cx: '50%', cy: '50%', fx: 'cx', fy: 'cy', fr: '0%' }
+}
+
+/**
+* The coordinates a gradient paints with, so that `0.5`, `.5`, `50%` and a missing `cx` compare as equal.
+* @function module:svgcanvas~getGradientCoordinates
+* @param {SVGGradientElement} grad
+* @returns {Array<number|string|null>} `null` for a coordinate that comes from the linked gradient
+*/
+const getGradientCoordinates = (grad) => {
+  const defaults = gradientDefaults[grad.tagName]
+  const units = grad.getAttribute('gradientUnits')
+  // A linked gradient can bring its own units
+  const inBox = units ? units !== 'userSpaceOnUse' : !getHref(grad)
+  const getCoordinate = (attr) => {
+    let value = grad.getAttribute(attr)?.trim()
+    if (!value) {
+      if (getHref(grad)) return null
+      // The focal point defaults to the center
+      if (defaults[attr] in defaults) return getCoordinate(defaults[attr])
+      value = defaults[attr]
+    }
+    const percentage = value.endsWith('%')
+    const number = Number(percentage ? value.slice(0, -1) : value)
+    if (Number.isNaN(number)) return value
+    if (!percentage) return number
+    // In user space, a percentage depends on the size of the drawing
+    return inBox ? Number((number / 100).toFixed(10)) : `${number}%`
+  }
+  return Object.keys(defaults).map(getCoordinate)
+}
+
 /**
 * Check if exact gradient already exists.
 * @function module:svgcanvas~findDuplicateGradient
@@ -505,42 +556,15 @@ const findDuplicateGradient = (grad) => {
   const defs = findDefs()
   const existingGrads = defs.querySelectorAll('linearGradient, radialGradient')
   let i = existingGrads.length
-  const radAttrs = ['r', 'cx', 'cy', 'fx', 'fy']
+  const coordinates = getGradientCoordinates(grad)
   while (i--) {
     const og = existingGrads[i]
     if (og.tagName !== grad.tagName) {
       continue
     }
-    if (grad.tagName === 'linearGradient') {
-      if (grad.getAttribute('x1') !== og.getAttribute('x1') ||
-        grad.getAttribute('y1') !== og.getAttribute('y1') ||
-        grad.getAttribute('x2') !== og.getAttribute('x2') ||
-        grad.getAttribute('y2') !== og.getAttribute('y2')
-      ) {
-        continue
-      }
-    } else {
-      const gradAttrs = {
-        r: Number(grad.getAttribute('r')),
-        cx: Number(grad.getAttribute('cx')),
-        cy: Number(grad.getAttribute('cy')),
-        fx: Number(grad.getAttribute('fx')),
-        fy: Number(grad.getAttribute('fy'))
-      }
-      const ogAttrs = {
-        r: Number(og.getAttribute('r')),
-        cx: Number(og.getAttribute('cx')),
-        cy: Number(og.getAttribute('cy')),
-        fx: Number(og.getAttribute('fx')),
-        fy: Number(og.getAttribute('fy'))
-      }
-
-      let diff = false
-      radAttrs.forEach((attr) => {
-        if (gradAttrs[attr] !== ogAttrs[attr]) { diff = true }
-      })
-
-      if (diff) { continue }
+    const ogCoordinates = getGradientCoordinates(og)
+    if (coordinates.some((value, k) => value !== ogCoordinates[k])) {
+      continue
     }
 
     // The same coordinates paint differently under another transform, unit or spread
@@ -994,7 +1018,12 @@ const getTextMethod = () => {
 * @returns {void}
 */
 const setTextContentMethod = (val) => {
-  svgCanvas.changeSelectedAttribute('#text', val)
+  // TextActions records the whole edit (or the insertion) as one undo step.
+  if (svgCanvas.getCurrentMode() === 'textedit') {
+    svgCanvas.changeSelectedAttributeNoUndo('#text', val)
+  } else {
+    svgCanvas.changeSelectedAttribute('#text', val)
+  }
   svgCanvas.textActions.init(val)
   svgCanvas.textActions.setCursor()
 }
@@ -1139,11 +1168,12 @@ const setRectRadiusMethod = (val) => {
 /**
 * Wraps the selected element(s) in an anchor element or converts group to one.
 * @function module:svgcanvas.SvgCanvas#makeHyperlink
+* @param {module:svgcanvas.SvgCanvas} canvas
 * @param {string} url
 * @returns {void}
 */
-const makeHyperlinkMethod = (url) => {
-  svgCanvas.groupSelectedElements('a', url)
+const makeHyperlinkMethod = (canvas, url) => {
+  canvas.groupSelectedElements('a', url)
 }
 
 /**

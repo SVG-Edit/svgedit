@@ -27,10 +27,26 @@
  *
 */
 
+const name = 'markers'
+
+const loadExtensionTranslation = async function (svgEditor) {
+  let translationModule
+  // The preferred language can be one the editor does not have; it then runs in English
+  const lang = svgEditor.i18next.language
+  try {
+    translationModule = await import(`./locale/${lang}.js`)
+  } catch (_error) {
+    console.warn(`Missing translation (${lang}) for ${name} - using 'en'`)
+    translationModule = await import('./locale/en.js')
+  }
+  svgEditor.i18next.addResourceBundle(lang, name, translationModule.default)
+}
+
 export default {
-  name: 'markers',
+  name,
   async init () {
     const svgEditor = this
+    await loadExtensionTranslation(svgEditor)
     const { svgCanvas } = svgEditor
     const { BatchCommand, RemoveElementCommand, InsertElementCommand } = svgCanvas.history
     const { $id, addSVGElementsFromJson: addElem } = svgCanvas
@@ -293,10 +309,11 @@ export default {
         const panelTemplate = document.createElement('template')
         // create the marker panel
         let innerHTML = '<div id="marker_panel">'
-        mtypes.forEach((pos) => {
-          innerHTML += `<se-list id="${pos}_marker_list_opts" title="tools.${pos}_marker_list_opts" label="" width="22px" height="22px">`
+        const markerIds = svgEditor.i18next.t(`${name}:langList`, { returnObjects: true }).map(({ id }) => id)
+        mtypes.forEach((pos, index) => {
+          innerHTML += `<se-list id="${pos}_marker_list_opts" title="${name}:contextTools.${index * 2 + 1}.title" label="" width="22px" height="22px">`
           Object.entries(markerTypes).forEach(([marker, _mkr]) => {
-            innerHTML += `<se-list-item id="mkr_${pos}_${marker}" value="${marker}" title="tools.mkr_${marker}" src="${marker}.svg" img-height="22px"></se-list-item>`
+            innerHTML += `<se-list-item id="mkr_${pos}_${marker}" value="${marker}" title="${name}:langList.${markerIds.indexOf(marker)}.title" src="${marker}.svg" img-height="22px"></se-list-item>`
           })
           innerHTML += '</se-list>'
         })

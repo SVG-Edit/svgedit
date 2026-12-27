@@ -459,6 +459,7 @@ describe('PathActions', () => {
     it('should delete selected path nodes', () => {
       pathActionsMethod.toEditMode(pathElement)
       mockPath.selected_pts = [1]
+      mockPath.segs = [{ index: 0 }, { index: 1, prev: {} }]
 
       // Mock canDeleteNodes property
       Object.defineProperty(pathActionsMethod, 'canDeleteNodes', {

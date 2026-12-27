@@ -14,6 +14,7 @@ import {
   setHref,
   getElement,
   getHref,
+  getLocalHrefId,
   getVisibleElements,
   findDefs,
   getRefElem,
@@ -22,13 +23,14 @@ import {
   assignAttributes,
   getFeGaussianBlur
 } from './utilities.js'
+import { convertToNum } from './units.js'
 import {
   matrixMultiply,
   transformListToTransform,
   getTransformList,
   getRotationCenterFromRotateTransform
 } from './math.js'
-import { recalculateDimensions, withStartTransform } from './recalculate.js'
+import { determinant, keepsLengths, recalculateDimensions, withGradientsInPlace, withStartTransform } from './recalculate.js'
 import { getParents } from '../common/util.js'
 import { copySelectionStyle } from './selection.js'
 import { createClipboardPayload } from './clipboard.js'
@@ -51,18 +53,18 @@ let svgCanvas = null
 export const init = canvas => {
   svgCanvas = canvas
   canvas.copySelectedElements = () => copySelectedElements(canvas)
-  svgCanvas.groupSelectedElements = groupSelectedElements // Wraps all the selected elements in a group (`g`) element.
+  canvas.groupSelectedElements = groupSelectedElements.bind(null, canvas) // Wraps all the selected elements in a group (`g`) element.
   svgCanvas.pushGroupProperties = pushGroupProperty // Pushes all appropriate parent group properties down to its children
   svgCanvas.ungroupSelectedElement = ungroupSelectedElement // Unwraps all the elements in a selected group (`g`) element
-  svgCanvas.moveToTopSelectedElement = moveToTopSelectedElem // Repositions the selected element to the bottom in the DOM to appear on top
-  svgCanvas.moveToBottomSelectedElement = moveToBottomSelectedElem // Repositions the selected element to the top in the DOM to appear under other elements
-  svgCanvas.moveUpDownSelected = moveUpDownSelected // Moves the select element up or down the stack, based on the visibly
+  canvas.moveToTopSelectedElement = moveToTopSelectedElem.bind(null, canvas) // Repositions the selected element to the bottom in the DOM to appear on top
+  canvas.moveToBottomSelectedElement = moveToBottomSelectedElem.bind(null, canvas) // Repositions the selected element to the top in the DOM to appear under other elements
+  canvas.moveUpDownSelected = moveUpDownSelected.bind(null, canvas) // Moves the select element up or down the stack, based on the visibly
   canvas.moveSelectedElements = moveOnCanvas.bind(null, canvas) // Moves selected elements on the X/Y axis.
   canvas.moveSelectedElementsInDocument = (dx, dy, undoable = true) => moveInDocument(canvas, dx, dy, undoable)
   canvas.cloneSelectedElements = cloneSelectedElements.bind(null, canvas) // Create deep DOM copies (clones) of all selected elements and move them slightly
   canvas.alignSelectedElements = alignSelectedElements.bind(null, canvas) // Aligns selected elements.
   canvas.updateCanvas = createUpdateCanvas(canvas)
-  svgCanvas.cycleElement = cycleElement // Select the next/previous element within the current layer.
+  canvas.cycleElement = cycleElement.bind(null, canvas) // Select the next/previous element within the current layer.
   canvas.deleteSelectedElements = () => deleteSelectedElements(canvas) // Removes all selected elements from the DOM and adds the change to the history
   svgCanvas.getElementSize = getElementSize // Gets the width and height of an element, without its stroke
   canvas.setSelectedElementSize = setSelectedElementSize.bind(null, canvas) // Sets the width and height of the selected element
@@ -73,10 +75,11 @@ export const init = canvas => {
  * Repositions the selected element to the bottom in the DOM to appear on top of
  * other elements.
  * @function module:selected-elem.SvgCanvas#moveToTopSelectedElem
+ * @param {module:svgcanvas.SvgCanvas} svgCanvas
  * @fires module:selected-elem.SvgCanvas#event:changed
  * @returns {void}
  */
-const moveToTopSelectedElem = () => {
+const moveToTopSelectedElem = svgCanvas => {
   const [selected] = svgCanvas.getSelectedElements()
   if (selected) {
     const t = selected
@@ -98,10 +101,11 @@ const moveToTopSelectedElem = () => {
  * Repositions the selected element to the top in the DOM to appear under
  * other elements.
  * @function module:selected-elem.SvgCanvas#moveToBottomSelectedElement
+ * @param {module:svgcanvas.SvgCanvas} svgCanvas
  * @fires module:selected-elem.SvgCanvas#event:changed
  * @returns {void}
  */
-const moveToBottomSelectedElem = () => {
+const moveToBottomSelectedElem = svgCanvas => {
   const [selected] = svgCanvas.getSelectedElements()
   if (selected) {
     let t = selected
@@ -135,11 +139,12 @@ const moveToBottomSelectedElem = () => {
  * Moves the select element up or down the stack, based on the visibly
  * intersecting elements.
  * @function module:selected-elem.SvgCanvas#moveUpDownSelected
+ * @param {module:svgcanvas.SvgCanvas} svgCanvas
  * @param {"Up"|"Down"} dir - String that's either 'Up' or 'Down'
  * @fires module:selected-elem.SvgCanvas#event:changed
  * @returns {void}
  */
-const moveUpDownSelected = dir => {
+const moveUpDownSelected = (svgCanvas, dir) => {
   const selectedElements = svgCanvas.getSelectedElements()
   const selected = selectedElements[0]
   if (!selected) {
@@ -151,7 +156,7 @@ const moveUpDownSelected = dir => {
   let foundCur
   // jQuery sorts this list
   const list = svgCanvas.getIntersectionList(
-    getStrokedBBoxDefaultVisible([selected])
+    getStrokedBBoxDefaultVisible([selected], svgCanvas), selected
   )
   if (dir === 'Down') {
     list.reverse()
@@ -903,11 +908,12 @@ const copySelectedElements = (svgCanvas) => {
 /**
  * Wraps all the selected elements in a group (`g`) element.
  * @function module:selected-elem.SvgCanvas#groupSelectedElements
+ * @param {module:svgcanvas.SvgCanvas} svgCanvas
  * @param {"a"|"g"} [type="g"] - type of element to group into, defaults to `<g>`
  * @param {string} [urlArg]
  * @returns {void}
  */
-const groupSelectedElements = (type, urlArg) => {
+const groupSelectedElements = (svgCanvas, type, urlArg) => {
   const selectedElements = svgCanvas.getSelectedElements()
   if (!type) {
     type = 'g'
@@ -973,6 +979,26 @@ const groupSelectedElements = (type, urlArg) => {
 }
 
 /**
+ * Whether a shape would look different if its scale or skew became part of its
+ * position and size. An outline, dashes, markers, rounded corners, a pattern and
+ * a filter would not scale with it, and a circle would not become an ellipse.
+ * @param {Element} elem
+ * @returns {boolean}
+ */
+const needsScale = elem => {
+  if (!elem.matches('circle, ellipse, line, path, polygon, polyline, rect')) return false
+  const matrix = transformListToTransform(getTransformList(elem)).matrix
+  // Nothing is left to see of a shape that is scaled to zero
+  if (keepsLengths(matrix) || !determinant(matrix)) return false
+  if (elem.localName === 'circle' && Math.abs(Math.abs(matrix.a) - Math.abs(matrix.d)) > 1e-4) return true
+  const style = getComputedStyle(elem)
+  if (elem.localName === 'rect' && [style.rx, style.ry].some(radius => Number.parseFloat(radius) > 0)) return true
+  if ([style.filter, style.markerStart, style.markerMid, style.markerEnd].some(value => value && value !== 'none')) return true
+  if ([style.fill, style.stroke].some(paint => getRefElem(paint)?.localName === 'pattern')) return true
+  return style.stroke !== 'none' && Number.parseFloat(style.strokeWidth) > 0
+}
+
+/**
  * Normalizes a child after a parent group's transform has been pushed onto it.
  * @param {Element} elem
  * @param {string|null} oldTransform
@@ -982,13 +1008,15 @@ const groupSelectedElements = (type, urlArg) => {
  */
 const normalizePushedGroupChild = (elem, oldTransform, batchCmd, undoable) => {
   const oldTransformValue = oldTransform || ''
+  // Starting from the current transform makes this a change that keeps the scale
+  const keepScale = needsScale(elem)
   let cmd = withStartTransform(
     svgCanvas,
-    oldTransformValue,
+    keepScale ? elem.getAttribute('transform') : oldTransformValue,
     () => recalculateDimensions(elem)
   )
 
-  if (!cmd && (elem.getAttribute('transform') || '') !== oldTransformValue) {
+  if ((!cmd || keepScale) && (elem.getAttribute('transform') || '') !== oldTransformValue) {
     cmd = new ChangeElementCommand(elem, { transform: oldTransformValue })
   }
 
@@ -1024,6 +1052,10 @@ const inheritedAttributes = [
 const isInherited = value => !value || /^(inherit|unset)$/i.test(value)
 
 const isNotDrawn = elem => /^(title|desc|metadata|defs)$/.test(elem.localName)
+
+// Elements that are only drawn where something refers to them, in the coordinates of that element.
+// They can be next to the shapes, and their content inherits the style of the group.
+const isDefinition = elem => /^(clipPath|filter|linearGradient|marker|mask|pattern|radialGradient|symbol)$/.test(elem.localName)
 
 // An inline style wins over the attribute
 const getPresentation = (elem, name) => elem.style?.getPropertyValue(name) || elem.getAttribute(name)?.trim()
@@ -1081,7 +1113,7 @@ const pushOpacityAndFilter = (g, batchCmd) => {
   }
 
   for (const elem of g.children) {
-    if (isNotDrawn(elem)) continue
+    if (isNotDrawn(elem) || isDefinition(elem)) continue
 
     if (opacity !== 1) {
       setPresentation(elem, 'opacity', Math.round(getOpacityValue(elem) * opacity * 100) / 100)
@@ -1153,7 +1185,7 @@ const pushClip = (g, name, batchCmd) => {
   if (name === 'mask') ref = getMaskWithGroupArea(ref, g, batchCmd)
 
   for (const elem of [...g.children]) {
-    if (isNotDrawn(elem)) continue
+    if (isNotDrawn(elem) || isDefinition(elem)) continue
     const ownValue = elem.getAttribute(name)
     const hasOwnClip = getClip(elem, 'clip-path') || getClip(elem, 'mask')
     elem.setAttribute(name, `url(#${ref.id})`)
@@ -1223,6 +1255,40 @@ const pushInheritedStyle = (g, batchCmd) => {
 }
 
 /**
+ * A child that gets the transform of its group shows it in every `<use>` of the
+ * child as well. This takes it out again, so the instances stay in place.
+ * @param {Element[]} targets - The children that got the transform
+ * @param {DOMMatrix|SVGMatrix} matrix - The transform of the group
+ * @param {BatchCommand} batchCmd
+ * @returns {void}
+ */
+const keepInstancesInPlace = (targets, matrix, batchCmd) => {
+  const ids = new Set(targets.filter(({ id }) => id).map(({ id }) => id))
+  if (!ids.size || !determinant(matrix)) return
+
+  for (const use of svgCanvas.getSvgContent().getElementsByTagNameNS(NS.SVG, 'use')) {
+    if (!ids.has(getLocalHrefId(getHref(use)))) continue
+    const transform = use.getAttribute('transform')
+    const [x, y] = ['x', 'y'].map(name => use.getAttribute(name))
+    const [left, top] = ['x', 'y'].map(name => use[name]?.baseVal.value ?? (Number(use.getAttribute(name)) || 0))
+    const position = svgCanvas.getSvgRoot().createSVGMatrix().translate(left, top)
+    const placed = matrixMultiply(transformListToTransform(getTransformList(use)).matrix, position, matrix.inverse())
+    const isMoved = [placed.a - 1, placed.b, placed.c, placed.d - 1].every(value => Math.abs(value) < 1e-6)
+    // A place in other units, such as a percentage, stays as it is
+    if (isMoved && !isNaN(x) && !isNaN(y)) {
+      use.removeAttribute('transform')
+      use.setAttribute('x', placed.e)
+      use.setAttribute('y', placed.f)
+    } else {
+      const { a, b, c, d, e, f } = matrixMultiply(placed, position.inverse())
+      if (isMoved && !e && !f) use.removeAttribute('transform')
+      else use.setAttribute('transform', `matrix(${[a, b, c, d, e, f].join(' ')})`)
+    }
+    batchCmd.addSubCommand(new ChangeElementCommand(use, { transform, x, y }))
+  }
+}
+
+/**
  * Pushes the transform of a group down to its children, then removes it from
  * the group. For an undoable change, when the group itself is about to be
  * removed, its opacity and filter are pushed as well.
@@ -1239,6 +1305,8 @@ const pushGroupProperty = (g, undoable) => {
   const glist = getTransformList(g)
 
   const batchCmd = new BatchCommand('Push group properties')
+  const matrix = transformListToTransform(glist).matrix
+  const moved = []
 
   // A group that is only being entered stays in place and keeps its own opacity, filter and clip
   if (undoable) {
@@ -1250,7 +1318,7 @@ const pushGroupProperty = (g, undoable) => {
   for (let i = 0; i < len; i++) {
     const elem = children[i]
 
-    if (elem.nodeType !== 1) {
+    if (elem.nodeType !== 1 || isDefinition(elem)) {
       continue
     }
 
@@ -1263,12 +1331,7 @@ const pushGroupProperty = (g, undoable) => {
       continue
     }
 
-    let chtlist = getTransformList(elem)
-
-    // Don't process gradient transforms
-    if (elem.tagName.includes('Gradient')) {
-      chtlist = null
-    }
+    const chtlist = getTransformList(elem)
 
     // Hopefully not a problem to add this. Necessary for elements like <desc/>
     if (!chtlist) {
@@ -1289,8 +1352,11 @@ const pushGroupProperty = (g, undoable) => {
         chtlist.insertItemBefore(clonePushedGroupTransform(glist.getItem(j)), 0)
       }
       normalizePushedGroupChild(elem, oldxform, batchCmd, undoable)
+      moved.push(elem)
     }
   }
+
+  keepInstancesInPlace(moved, matrix, batchCmd)
 
   // remove transform and make it undo-able
   if (xform) {
@@ -1331,8 +1397,10 @@ const linkedPaint = (element) => {
 /**
  * @param {Element} use
  * @param {Element} symbol The element it refers to
- * @returns {string} The transform from the artwork of the symbol to the place
- * where the instance shows it, with the `transform` of the instance left out
+ * @returns {{transform: string, viewport: {width: Float, height: Float}}} The
+ * transform from the artwork of the symbol to the place where the instance shows
+ * it, with the `transform` of the instance left out, and the size of the
+ * viewport that percentages in the artwork refer to
  */
 const getUseTransform = (use, symbol) => {
   // The browser reads units and percentages of a <use>, but not of a <symbol>
@@ -1348,7 +1416,7 @@ const getUseTransform = (use, symbol) => {
 
   const [minX, minY, vbWidth, vbHeight] = (symbol.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number)
   if (![vbWidth, vbHeight, width, height].every(length => length > 0)) {
-    return `translate(${x - (minX || 0)},${y - (minY || 0)})`
+    return { transform: `translate(${x - (minX || 0)},${y - (minY || 0)})`, viewport: { width, height } }
   }
 
   let scaleX = width / vbWidth
@@ -1362,7 +1430,50 @@ const getUseTransform = (use, symbol) => {
   const left = x + offset('x', width - vbWidth * scaleX) - minX * scaleX
   const top = y + offset('Y', height - vbHeight * scaleY) - minY * scaleY
   const scale = scaleX === 1 && scaleY === 1 ? '' : ` scale(${scaleX},${scaleY})`
-  return `translate(${left},${top})${scale}`
+  return { transform: `translate(${left},${top})${scale}`, viewport: { width: vbWidth, height: vbHeight } }
+}
+
+const lengthAttributes = [
+  'x', 'y', 'width', 'height', 'cx', 'cy', 'r', 'rx', 'ry', 'x1', 'y1', 'x2', 'y2', 'dx', 'dy',
+  'stroke-width', 'stroke-dasharray', 'stroke-dashoffset'
+]
+
+// A percentage in these refers to a bounding box or to a viewport of their own
+const ownPercentages = [
+  'svg *', 'symbol', 'symbol *', 'marker', 'marker *', 'pattern', 'pattern *', 'filter', 'filter *',
+  'mask:not([maskUnits="userSpaceOnUse"])', '[maskContentUnits="objectBoundingBox"] *', '[clipPathUnits="objectBoundingBox"] *',
+  'linearGradient', 'radialGradient', 'stop'
+].join()
+
+/**
+ * Artwork that leaves its symbol also leaves the viewport that its percentages
+ * refer to, so this replaces them with numbers.
+ * @param {Element} root The group with the copied artwork, not in the drawing yet
+ * @param {{width: Float, height: Float}} viewport
+ * @returns {void}
+ */
+const resolvePercentages = (root, { width, height }) => {
+  const container = { getWidth: () => width, getHeight: () => height }
+  for (const elem of [root, ...root.querySelectorAll('*')]) {
+    if (elem.matches(ownPercentages)) continue
+    // Without a size, a nested viewport is as large as the one around it
+    const target = elem.localName === 'use' ? svgCanvas.getSvgContent().getElementById(getHref(elem)?.slice(1)) : elem
+    if (['svg', 'symbol'].includes(target?.localName)) {
+      for (const name of ['width', 'height']) {
+        const size = [elem, target].map(source => source.getAttribute(name)).find(Boolean)
+        const isAuto = !size || (size === 'auto' && elem.localName === 'svg')
+        if (isAuto || size.includes('%')) elem.setAttribute(name, isAuto ? '100%' : size)
+      }
+    }
+    for (const name of lengthAttributes) {
+      const value = elem.getAttribute(name)
+      if (!value?.includes('%')) continue
+      const axis = name.replace(/^d(?=[xy]$)/, '')
+      // In a function such as calc(), only a length with a unit can replace a percentage
+      const unit = value.includes('(') ? 'px' : ''
+      elem.setAttribute(name, value.replace(/[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?%/gi, length => convertToNum(axis, length, container) + unit))
+    }
+  }
 }
 
 /**
@@ -1390,7 +1501,8 @@ const convertToGroup = (elem, batchCmd) => {
     const artwork = isContainer ? elem.childNodes : [elem]
 
     ts = $elem.getAttribute('transform') || ''
-    ts += ` ${getUseTransform($elem, elem)}`
+    const { transform, viewport } = getUseTransform($elem, elem)
+    ts += ` ${transform}`
 
     const useParent = $elem.parentNode
     const useNextSibling = $elem.nextSibling
@@ -1467,6 +1579,7 @@ const convertToGroup = (elem, batchCmd) => {
       const value = !paint.has(name) && styleOf(name)
       if (value) g.setAttribute(name, value)
     }
+    if (isContainer) resolvePercentages(g, viewport)
     const opacity = styled.reduce((product, source) => product * getOpacityValue(source), 1)
     if (opacity !== 1) g.setAttribute('opacity', opacity)
     const filter = styleOf('filter')
@@ -1503,15 +1616,19 @@ const convertToGroup = (elem, batchCmd) => {
 
     // recalculate dimensions on the top-level children so that unnecessary transforms
     // are removed
-    walkTreePost(g, n => {
+    withGradientsInPlace(() => walkTreePost(g, n => {
       // The transform of a gradient is paint, not a redundant transform on the geometry
       if (/^(linear|radial)Gradient$/.test(n.localName)) return
       try {
-        recalculateDimensions(n)
+        withStartTransform(
+          svgCanvas,
+          needsScale(n) ? n.getAttribute('transform') : svgCanvas.getStartTransform(),
+          () => recalculateDimensions(n)
+        )
       } catch (e) {
         error('Error recalculating dimensions', e, 'selected-elem')
       }
-    })
+    }))
 
     // Give ID for any visible element missing one
     const visElems = g.querySelectorAll(svgCanvas.getVisElems())
@@ -1523,7 +1640,7 @@ const convertToGroup = (elem, batchCmd) => {
 
     svgCanvas.selectOnly([g])
 
-    const cm = pushGroupProperty(g, true)
+    const cm = withGradientsInPlace(() => pushGroupProperty(g, true))
     if (cm) {
       batchCmd.addSubCommand(cm)
     }
@@ -1608,7 +1725,7 @@ const ungroupSelectedElement = (g = svgCanvas.getSelectedElements()[0]) => {
       }
 
       parent.insertBefore(elem, anchor)
-      if (elem.localName !== 'defs') children.push(elem)
+      if (elem.localName !== 'defs' && !isDefinition(elem)) children.push(elem)
       batchCmd.addSubCommand(
         new MoveElementCommand(elem, oldNextSibling, oldParent)
       )
@@ -1713,14 +1830,14 @@ const createUpdateCanvas = canvas => (w, h) => {
  * @fires module:svgcanvas.SvgCanvas#event:selected
  * @returns {void}
  */
-const cycleElement = next => {
-  const selectedElements = svgCanvas.getSelectedElements()
-  const currentGroup = svgCanvas.getCurrentGroup()
+const cycleElement = (canvas, next) => {
+  const selectedElements = canvas.getSelectedElements()
+  const currentGroup = canvas.getCurrentGroup()
   let num
   const curElem = selectedElements[0]
   let elem = false
   const allElems = getVisibleElements(
-    currentGroup || svgCanvas.getCurrentDrawing().getCurrentLayer()
+    currentGroup || canvas.getCurrentDrawing().getCurrentLayer(), canvas
   )
   if (!allElems.length) {
     return
@@ -1744,7 +1861,7 @@ const cycleElement = next => {
     }
   }
   if (!elem) return
-  copySelectionStyle(svgCanvas, elem)
-  svgCanvas.selectOnly([elem], true)
-  svgCanvas.call('selected', selectedElements)
+  copySelectionStyle(canvas, elem)
+  canvas.selectOnly([elem], true)
+  canvas.call('selected', selectedElements)
 }

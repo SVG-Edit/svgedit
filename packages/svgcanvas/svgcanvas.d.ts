@@ -12,6 +12,18 @@ export interface SVGElementJSON {
   namespace?: string
 }
 
+export interface SVGElementInput extends Omit<SVGElementJSON, 'attr' | 'children'> {
+  attr?: Record<string, string | number | undefined>
+  children?: Array<SVGElementInput | string>
+}
+
+/** DOM attributes are read back as strings. Text nodes keep their position among the children. */
+export interface SVGElementSnapshot {
+  element: string
+  attr: Record<string, string>
+  children: Array<SVGElementSnapshot | string>
+}
+
 export interface Config {
   canvasName?: string
   canvas_expansion?: number
@@ -65,7 +77,7 @@ export interface BBox {
 
 export interface EditorContext {
   getSvgContent(): SVGSVGElement
-  addSVGElementsFromJson(data: SVGElementJSON): Element
+  addSVGElementsFromJson: SvgCanvas['addSVGElementsFromJson']
   getSelectedElements(): Element[]
   getDOMDocument(): HTMLDocument
   getDOMContainer(): HTMLElement
@@ -83,6 +95,7 @@ export interface PaintOptions {
 
 // History command types
 export interface HistoryCommand {
+  getText(): string
   apply(handler: HistoryEventHandler): void | true
   unapply(handler: HistoryEventHandler): void | true
   elements(): Element[]
@@ -152,6 +165,13 @@ export default class SvgCanvas {
   setSvgOption(key: 'apply', value: boolean): void
   getSvgContent(): SVGSVGElement
   getSvgRoot(): SVGSVGElement
+  addSVGElementsFromJson(data: SVGElementInput): Element
+  addSVGElementsFromJson(data: string): Text
+  addSVGElementsFromJson(data: SVGElementInput | string): Element | Text
+  getJsonFromSvgElements(node: Element): SVGElementSnapshot
+  getJsonFromSvgElements(node: Text): string
+  getJsonFromSvgElements(node: Comment | null): null
+  getJsonFromSvgElements(node: Node | null): SVGElementSnapshot | string | null
   getId(): string
   getNextId(): string
   getSvgString(): string
@@ -186,7 +206,16 @@ export default class SvgCanvas {
   
   // Element manipulation
   /** Move by a zoom-adjusted offset along the parent axes. */
-  moveSelectedElements(dx: number, dy: number, undoable?: boolean): void
+  moveSelectedElements(dx: number, dy: number, undoable?: boolean): HistoryCommand | undefined
+  /** Pass false to apply the move without recording it in the undo stack. */
+  alignSelectedElements(
+    type: 'l' | 'left' | 'c' | 'center' | 'r' | 'right' | 't' | 'top' | 'm' | 'middle' | 'b' | 'bottom'
+      | 'dh' | 'distrib_horiz' | 'dv' | 'distrib_verti',
+    relativeTo: 'selected' | 'largest' | 'smallest' | 'page',
+    undoable?: boolean
+  ): HistoryCommand | undefined
+  /** Use (-1, 1) for a horizontal flip or (1, -1) for a vertical flip. */
+  flipSelectedElements(scaleX: number, scaleY: number): void
   /** Move through SVG group transforms in document units, ignoring zoom and snapping. A nested SVG viewport or singular parent cancels the move. */
   moveSelectedElementsInDocument(dx: number, dy: number, undoable?: boolean): HistoryCommand | undefined
   /** Width and height along the element's own axes, without its stroke. */
