@@ -39,6 +39,7 @@
 - Fix: applying a linear or radial gradient keeps colors inherited from the other gradient type.
 - Fix: saving a drawing preserves numeric-looking custom data attribute values.
 - Fix: opening and accepting the fill or stroke picker keeps the look of a gradient (#1227).
+- Fix: opening or importing a drawing keeps the size of shapes, images and embedded HTML that use their own font for lengths like `2em` and `3ex`.
 - Fix: opening a drawing keeps the font of text that sets it with the `font` shorthand, like `style="font: bold 40px serif"`.
 - Fix: a clip path or mask moves together with its shape.
 - Fix: ungrouping works when a clip path, mask, marker or pattern is directly in the group.
