@@ -930,6 +930,7 @@ export const createLayer = (name, hrService, canvas = svgCanvas) => {
     .getCurrentDrawing()
     .createLayer(name, historyRecordingService(hrService, canvas))
   canvas.clearSelection(false, canvas)
+  leaveContext(canvas)
   canvas.call('changed', [newLayer])
 }
 
@@ -997,11 +998,16 @@ export const deleteCurrentLayer = (canvas = svgCanvas) => {
  * @returns {boolean} true if the current layer was switched, otherwise false
  */
 export const setCurrentLayer = (name, canvas = svgCanvas) => {
-  const result = canvas.getCurrentDrawing().setCurrentLayer(name)
-  if (result) {
+  const drawing = canvas.getCurrentDrawing()
+  if (!drawing.setCurrentLayer(name)) return false
+
+  const group = canvas.getCurrentGroup()
+  if (group && !drawing.getCurrentLayer().contains(group)) {
+    leaveContext(canvas)
+  } else {
     canvas.clearSelection(false, canvas)
   }
-  return result
+  return true
 }
 
 /**
@@ -1180,16 +1186,19 @@ export const leaveContext = (canvas = svgCanvas) => {
       } else {
         elem.setAttribute('opacity', orig)
       }
-      elem.style.setProperty('pointer-events', 'inherit')
+      // Layer activation controls which layer takes pointer events.
+      if (!Layer.isLayer(elem) || elem.parentNode !== canvas.getSvgContent()) {
+        elem.style.setProperty('pointer-events', 'inherit')
+      }
       dataStorage.remove(elem, 'orig_opac')
     }
     disabledByCanvas.delete(canvas)
   }
   if (len || canvas.getCurrentGroup()) {
     canvas.clearSelection(true, canvas)
+    canvas.setCurrentGroup(null)
     canvas.call('contextset', null)
   }
-  canvas.setCurrentGroup(null)
 }
 
 /**

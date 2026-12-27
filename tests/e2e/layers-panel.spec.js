@@ -233,6 +233,46 @@ async function openObjectList (page, shapes) {
   return page.locator('#objectlist')
 }
 
+for (const action of ['select', 'create', 'isolate']) {
+  test(`leaves group editing when you ${action} another layer`, async ({ page }) => {
+    const target = action === 'create' ? 'Draft' : 'Paper'
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
+      <g class="layer" id="paper"><title>Paper</title></g>
+      <g class="layer" id="ink"><title>Ink</title>
+        <g id="symbol"><circle id="dot" cx="195" cy="170" r="32"/></g>
+      </g>
+    </svg>`)
+    await page.locator('div#sidepanel_handle').first().click()
+    await page.locator('#dot').dblclick()
+    await expect(page.locator('#objectlist option')).toHaveText(['circle #dot'])
+    if (action === 'create') {
+      page.once('dialog', dialog => dialog.accept(target))
+      await page.locator('#layer_new').click()
+    } else if (action === 'isolate') {
+      const row = page.locator('#layerlist tr.layer').filter({ hasText: target })
+      await row.locator('.layervis').click({ button: 'right' })
+      await page.locator('#se-cmenu-layers-list').getByText('Show Only This Layer').click()
+    } else {
+      await page.locator('#layerlist .layername').getByText(target, { exact: true }).click()
+    }
+    await page.locator('#tools_rect').click()
+    await dragOnCanvas(page, { x: 760, y: 600 }, { x: 840, y: 660 })
+
+    const rect = page.locator('#svgcontent > g.layer', { hasText: target }).locator(':scope > rect')
+    await expect(rect).toHaveCount(1)
+    await page.locator('#tool_undo').click()
+    await expect(rect).toHaveCount(0)
+    await page.locator('#tool_redo').click()
+    await expect(rect).toHaveCount(1)
+    const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+    await setSvgSource(page, saved)
+    await expect(rect).toBeVisible()
+    await expect(page.locator('#symbol > #dot')).toHaveCount(1)
+    if (action === 'isolate') await expect(page.locator('#ink')).toHaveAttribute('display', 'none')
+  })
+}
+
 for (const editingGroup of [false, true]) {
   test(`drawing after undoing a new layer${editingGroup ? ' while editing a group' : ''}`, async ({ page }) => {
     const errors = []
