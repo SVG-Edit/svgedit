@@ -268,6 +268,10 @@ export const remapJsonReferences = (roots, idMap) => {
           if (replacement) node.attr[attrName] = `#${replacement}`
         }
 
+        // These are lists of IDs. Labels outside the copied subtree stay shared.
+        if (attrName === 'aria-labelledby' || attrName === 'aria-describedby') {
+          node.attr[attrName] = attrValue.replace(/\S+/g, id => idMap.get(id) ?? id)
+        }
         if (urlAttributes.has(attrName)) node.attr[attrName] = remapUrlReferences(attrValue, idMap)
       })
 
