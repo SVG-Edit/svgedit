@@ -73,14 +73,17 @@ test('opening and saving keep form and inline HTML elements in a foreignObject',
   await expect(reopened.locator('button')).toHaveAttribute('type', 'button')
 })
 
-test('a button keeps its accessible name and description when a drawing is reopened', async ({ page }) => {
+test('embedded controls keep explicit and referenced names when a drawing is reopened', async ({ page }) => {
   await visitAndApproveStorage(page)
   await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="120">
     <text id="report" y="20">Sales</text>
     <text id="period" y="40">Q1</text>
     <text id="help" y="60">Show details for</text>
     <foreignObject x="160" width="140" height="80">
-      <button xmlns="http://www.w3.org/1999/xhtml" aria-labelledby="report period" aria-describedby="help period">Go</button>
+      <div xmlns="http://www.w3.org/1999/xhtml">
+        <input type="text" aria-label="Email"/>
+        <button aria-labelledby="report period" aria-describedby="help period">Go</button>
+      </div>
     </foreignObject>
   </svg>`)
   const saved = await page.evaluate(() => {
@@ -90,7 +93,9 @@ test('a button keeps its accessible name and description when a drawing is reope
   })
   await page.reload()
   await setSvgSource(page, saved)
-  const button = page.locator('#svgcontent foreignObject button')
+  const controls = page.locator('#svgcontent foreignObject')
+  await expect(controls.locator('input')).toHaveAccessibleName('Email')
+  const button = controls.locator('button')
   await expect(button).toHaveAccessibleName('Sales Q1')
   await expect(button).toHaveAccessibleDescription('Show details for Q1')
 })
