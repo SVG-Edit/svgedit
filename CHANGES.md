@@ -73,6 +73,7 @@
 - Fix: keep the first letters when typing right after adding a text.
 - Fix: undo and redo text edits, one step for each time a text is edited.
 - Fix: warn about unsaved changes after a text was edited.
+- Fix: opening a drawing keeps the opacity of a `use` (for example an imported SVG), pictures with sharp pixels (`image-rendering`), the `dominant-baseline` of a group and the clip path of embedded HTML.
 - Fix: undo and redo changes to rotated text in Firefox.
 - Fix: ask before opening another file while a changed text is still being edited.
 - Fix: redo brings back an underline, overline or line-through that was added or removed.
