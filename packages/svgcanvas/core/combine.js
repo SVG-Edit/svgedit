@@ -14,8 +14,7 @@ import {
   pathToCommands
 } from 'path-bool'
 import { NS } from './namespaces.js'
-import { warn } from '../common/logger.js'
-import { getPathDFromElement } from './utilities.js'
+import { findDefs, getHref, getLocalHrefId, getPathDFromElement } from './utilities.js'
 
 const operations = {
   union: PathBooleanOperation.Union,
@@ -28,8 +27,15 @@ const shapes = ['circle', 'ellipse', 'path', 'polygon', 'polyline', 'rect']
 
 // They describe the outline of the shape, which changes. The last ones are from stars and polygons.
 const outlineAttributes = [
-  'cx', 'cy', 'd', 'height', 'pathLength', 'points', 'r', 'rx', 'ry', 'width', 'x', 'y',
+  'cx', 'cy', 'd', 'height', 'points', 'r', 'rx', 'ry', 'width', 'x', 'y',
   'edge', 'orient', 'point', 'r2', 'radialshift', 'shape', 'sides', 'starRadiusMultiplier', 'strokeWidth'
+]
+
+// What a style sheet can give to a shape by the name of its element, like `rect { fill: red }`
+const styleProperties = [
+  'clip-path', 'color', 'display', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'marker-end', 'marker-mid', 'marker-start',
+  'mix-blend-mode', 'opacity', 'paint-order', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap',
+  'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'transform', 'vector-effect', 'visibility'
 ]
 
 /**
@@ -118,6 +124,50 @@ const getPathData = path => {
 }
 
 /**
+ * @param {SVGGeometryElement} elem
+ * @returns {DOMMatrix|SVGMatrix} The matrix from the coordinates of the shape to the screen
+ * @throws {Error} When the shape is scaled to 0. Firefox gives the identity matrix for it.
+ */
+const getScreenMatrix = elem => {
+  for (let node = elem; node?.namespaceURI === NS.SVG; node = node.parentNode) {
+    const { transform } = getComputedStyle(node)
+    if (!transform || transform === 'none') continue
+    const { a, b, c, d } = new DOMMatrix(transform)
+    if (a * d === b * c) throw new Error(`The element ${node.id} is scaled to 0`)
+  }
+  return elem.getScreenCTM()
+}
+
+/**
+ * Give a path the look of the shape that it replaces. Both are in the drawing.
+ * @param {SVGPathElement} path
+ * @param {SVGGeometryElement} elem
+ * @returns {void}
+ */
+const copyLook = (path, elem) => {
+  const [from, to] = [getComputedStyle(elem), getComputedStyle(path)]
+  for (const name of styleProperties) {
+    const value = from.getPropertyValue(name)
+    if (value !== to.getPropertyValue(name)) path.style.setProperty(name, value)
+  }
+
+  // Dashes are measured in it, so it changes along with the length of the outline
+  const pathLength = Number(elem.getAttribute('pathLength'))
+  if (pathLength > 0) {
+    const scale = path.getTotalLength() / elem.getTotalLength()
+    if (Number.isFinite(scale)) path.setAttribute('pathLength', toText(pathLength * scale))
+  }
+}
+
+/**
+ * @param {module:svgcanvas.SvgCanvas} canvas
+ * @returns {Set<string>} The IDs that links in the drawing refer to, for example of the shapes that a `use` shows
+ */
+const getLinkedIds = canvas => new Set(
+  [...canvas.getSvgContent().querySelectorAll('*')].map(elem => getLocalHrefId(getHref(elem))).filter(Boolean)
+)
+
+/**
  * Replace the selected shapes by one path. It has the place, the transform, the
  * ID and the look of the shape at the bottom.
  * @function module:combine.SvgCanvas#combineSelectedElements
@@ -125,7 +175,8 @@ const getPathData = path => {
  * @param {"union"|"subtract"|"intersect"|"exclude"} operation - `subtract` removes the other shapes from the one at the
  *   bottom, and `exclude` removes the areas where an even number of shapes overlap
  * @fires module:svgcanvas.SvgCanvas#event:changed
- * @returns {SVGPathElement|null} The new path, or `null` when the shapes can't be combined or nothing would be left.
+ * @throws {Error} When the outline of a shape can't be read. The drawing is not changed then.
+ * @returns {SVGPathElement|null} The new path, or `null` when other elements are selected or nothing would be left.
  *   The drawing is not changed then.
  */
 const combineSelectedElements = (canvas, operation) => {
@@ -136,26 +187,19 @@ const combineSelectedElements = (canvas, operation) => {
   )
   const [bottom] = elems
 
-  let d
-  try {
-    // Calculate in the coordinates of the bottom shape, so that its transform and paint can stay
-    const toBottom = bottom.getScreenCTM().inverse()
-    const paths = elems.map(elem => {
-      const segments = getClosedSegments(getPathDFromElement(elem) ?? '')
-      return {
-        path: elem === bottom ? segments : transformSegments(segments, toBottom.multiply(elem.getScreenCTM())),
-        fillRule: getComputedStyle(elem).fillRule === 'evenodd' ? FillRule.EvenOdd : FillRule.NonZero
-      }
-    })
-    d = new PathBoolean(paths).get(operations[operation]).map(getPathData).join('')
-  } catch (error) {
-    // For example, a path with invalid data or a shape that is scaled to 0
-    warn('Could not combine the selected shapes', error, 'combine')
-    return null
-  }
+  // Calculate in the coordinates of the bottom shape, so that its transform can stay
+  const toBottom = getScreenMatrix(bottom).inverse()
+  const paths = elems.map(elem => {
+    const segments = getClosedSegments(getPathDFromElement(elem) ?? '')
+    return {
+      path: elem === bottom ? segments : transformSegments(segments, toBottom.multiply(getScreenMatrix(elem))),
+      fillRule: getComputedStyle(elem).fillRule === 'evenodd' ? FillRule.EvenOdd : FillRule.NonZero
+    }
+  })
+  const d = new PathBoolean(paths).get(operations[operation]).map(getPathData).join('')
   if (!d) return null
 
-  const { BatchCommand, InsertElementCommand, RemoveElementCommand } = canvas.history
+  const { BatchCommand, InsertElementCommand, MoveElementCommand, RemoveElementCommand } = canvas.history
   const batchCmd = new BatchCommand('Combine Elements')
 
   const path = document.createElementNS(NS.SVG, 'path')
@@ -167,15 +211,31 @@ const combineSelectedElements = (canvas, operation) => {
 
   canvas.clearSelection()
   bottom.before(path)
+  copyLook(path, bottom)
   batchCmd.addSubCommand(new InsertElementCommand(path))
+
+  const remove = elem => {
+    const { nextSibling, parentNode } = elem
+    elem.remove()
+    batchCmd.addSubCommand(new RemoveElementCommand(elem, nextSibling, parentNode))
+  }
+  const linkedIds = getLinkedIds(canvas)
   for (const elem of elems) {
     canvas.removePath_(elem.id)
+    const { nextSibling, parentNode } = elem
+    if (elem !== bottom && linkedIds.has(elem.id)) {
+      // A linked copy of the shape still needs it
+      const content = canvas.getSvgContent()
+      const isNew = !content.getElementsByTagNameNS(NS.SVG, 'defs').length
+      const defs = findDefs(content)
+      if (isNew) batchCmd.addSubCommand(new InsertElementCommand(defs))
+      defs.append(elem)
+      batchCmd.addSubCommand(new MoveElementCommand(elem, nextSibling, parentNode))
+    } else {
+      remove(elem)
+    }
     // Don't leave an empty link behind
-    const { parentNode } = elem
-    const target = parentNode.localName === 'a' && parentNode.childNodes.length === 1 ? parentNode : elem
-    const { nextSibling, parentNode: parent } = target
-    target.remove()
-    batchCmd.addSubCommand(new RemoveElementCommand(target, nextSibling, parent))
+    if (parentNode.localName === 'a' && !parentNode.childNodes.length) remove(parentNode)
   }
 
   canvas.addCommandToHistory(batchCmd)

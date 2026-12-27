@@ -231,7 +231,7 @@ export default class SvgCanvas {
   ungroupSelectedElement(g?: Element): void
   /** Whether several elements are selected and all of them are shapes with an area. */
   canCombineSelectedElements(): boolean
-  /** Replace the selected shapes by one path with the look of the shape at the bottom. Returns null, without a change, when nothing would be left. */
+  /** Replace the selected shapes by one path with the look of the shape at the bottom. Returns null, without a change, when nothing would be left. Throws when the outline of a shape can't be read. */
   combineSelectedElements(operation: 'union' | 'subtract' | 'intersect' | 'exclude'): SVGPathElement | null
   moveToTopSelectedElement(): void
   moveToBottomSelectedElement(): void

@@ -616,8 +616,14 @@ class TopPanel {
    * @returns {void}
    */
   clickCombine (operation) {
-    if (!this.editor.svgCanvas.combineSelectedElements(operation)) {
-      seAlert(this.editor.i18next.t('notification.combineNothingLeft'))
+    try {
+      if (!this.editor.svgCanvas.combineSelectedElements(operation)) {
+        seAlert(this.editor.i18next.t('notification.combineNothingLeft'))
+      }
+    } catch (error) {
+      // For example, a path with invalid data or a shape that is scaled to 0
+      console.error(error)
+      seAlert(this.editor.i18next.t('notification.combineFailed'))
     }
   }
 

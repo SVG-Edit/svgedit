@@ -110,6 +110,52 @@ test.describe('Combine shapes', () => {
     await expect(page.locator('#a')).toHaveAttribute('width', '100')
   })
 
+  test('says when the outline of a shape cannot be read', async ({ page }) => {
+    await open(page, squares.replace('id="a"', 'id="a" transform="scale(0)"'))
+    await select(page, ['a', 'b'])
+    await combine(page, 'union')
+    await expect(page.locator('se-elix-alert-dialog')).toContainText('could not be read')
+    expect(await ids(page)).toEqual(['a', 'other', 'b'])
+  })
+
+  test('keeps linked copies of the shapes', async ({ page }) => {
+    await open(page, squares.replace(/(<rect id="b".*)$/, '<a href="https://example.com">$1</a>') +
+      '<use id="copy" href="#b" x="100"/>')
+    const copy = () => page.evaluate(() => {
+      const { x, y, width, height } = window.svgEditor.svgCanvas.getElement('copy').getBBox()
+      return [x, y, width, height]
+    })
+    const countDefs = () => page.evaluate(() => window.svgEditor.svgCanvas.getSvgContent().querySelectorAll('defs').length)
+    // Firefox already has one here
+    const defsBefore = await countDefs()
+    await select(page, ['a', 'b'])
+    await combine(page, 'subtract')
+    expect(await ids(page)).toEqual(['a', 'other', 'copy'])
+    expect(await copy()).toEqual([250, 150, 100, 100])
+    await page.locator('#tool_undo').click()
+    expect(await page.locator('#b').evaluate(({ parentNode }) => parentNode.localName)).toBe('a')
+    expect(await countDefs()).toBe(defsBefore)
+    await page.locator('#tool_redo').click()
+    expect(await copy()).toEqual([250, 150, 100, 100])
+
+    const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+    await setSvgSource(page, saved)
+    expect(await copy()).toEqual([250, 150, 100, 100])
+  })
+
+  test('keeps the look from a style sheet and the size of dashes', async ({ page }) => {
+    await open(page, '<style>rect { fill: rgb(1, 2, 3); stroke-width: 7px }</style>' +
+      '<rect id="a" x="100" y="100" width="100" height="100" stroke="#000" stroke-dasharray="10" pathLength="100"/>' +
+      '<path id="b" d="M200 100h100v100h-100z"/>')
+    await select(page, ['a', 'b'])
+    await combine(page, 'union')
+    const path = page.locator('#a')
+    await expect(path).toHaveCSS('fill', 'rgb(1, 2, 3)')
+    await expect(path).toHaveCSS('stroke-width', '7px')
+    // The outline is 600 long instead of 400
+    await expect(path).toHaveAttribute('pathLength', '150')
+  })
+
   test('is only offered for several shapes', async ({ page }) => {
     await open(page, squares + '<text id="t" x="20" y="40">Text</text><line id="l" x1="0" y1="0" x2="9" y2="9" stroke="#000"/>')
     for (const [selection, visible] of [[['a'], false], [['a', 'b'], true], [['a', 'b', 't'], false], [['a', 'l'], false]]) {
