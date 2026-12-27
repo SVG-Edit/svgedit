@@ -100,6 +100,110 @@ test('two canvases keep their own size, background and update callbacks', async 
   })
 })
 
+test('editing titles and percentage dimensions uses the requested drawing and history', async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const make = (id, width, height) => {
+      const canvas = window.makeCanvas(id, [width, height])
+      canvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">
+        <title>${id}</title><g id="group"><title>Group ${id}</title><rect width="20" height="10"/></g>
+      </svg>`)
+      canvas.undoMgr.resetUndoStack()
+      canvas.selectOnly([canvas.getSvgContent().querySelector('#group')])
+      return canvas
+    }
+    const a = make('a', 160, 100)
+    const b = make('b', 90, 60)
+    const read = canvas => {
+      const { w, h } = canvas.getResolution()
+      const group = canvas.getSvgContent().querySelector('#group')
+      return [canvas.getDocumentTitle(), canvas.getTitle(group), w, h, canvas.undoMgr.getUndoStackSize()]
+    }
+    const selected = a.getTitle()
+    a.setGroupTitle('New group')
+    a.setDocumentTitle('New title')
+    a.setResolution('50%', '50%')
+    const edited = read(a)
+    for (let i = 0; i < 3; i++) a.undoMgr.undo()
+    const undone = read(a)
+    for (let i = 0; i < 3; i++) a.undoMgr.redo()
+    return { selected, edited, undone, redone: read(a), other: read(b) }
+  })
+  expect(result.selected).toBe('Group a')
+  expect(result.edited).toEqual(['New title', 'New group', 80, 50, 3])
+  expect(result.undone).toEqual(['a', 'Group a', 160, 100, 0])
+  expect(result.redone).toEqual(result.edited)
+  expect(result.other).toEqual(['b', 'Group b', 90, 60, 0])
+})
+
+test('fitting an empty drawing leaves the other drawing and selection alone', async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const a = window.makeCanvas('a', [160, 100])
+    const b = window.makeCanvas('b', [90, 60])
+    b.setSvgString('<svg xmlns="http://www.w3.org/2000/svg" width="90" height="60"><rect x="8" width="40" height="20"/></svg>')
+    const rect = b.getSvgContent().querySelector('rect')
+    b.selectOnly([rect])
+    b.undoMgr.resetUndoStack()
+    const ok = a.setResolution('fit')
+    return [ok, a.undoMgr.getUndoStackSize(), b.undoMgr.getUndoStackSize(), b.getSelectedElements()[0] === rect]
+  })
+  expect(result).toEqual([false, 0, 0, true])
+})
+
+test('fitting at a different zoom keeps the drawing size through undo and redo', async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const a = window.makeCanvas('a', [160, 100])
+    a.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100" viewBox="-30 -50 160 100">
+      <rect x="15" y="20" width="40" height="20"/>
+    </svg>`)
+    a.undoMgr.resetUndoStack()
+    const b = window.makeCanvas('b', [90, 60])
+    const read = () => {
+      const { w, h } = a.getResolution()
+      const root = a.getSvgContent()
+      const rect = root.querySelector('rect')
+      return [w, h, root.getAttribute('viewBox'), rect.getAttribute('x'), rect.getAttribute('y')]
+    }
+    a.setZoom(2)
+    a.updateCanvas(480, 300)
+    a.setResolution('fit')
+    const fitted = read()
+    a.setZoom(0.5)
+    a.updateCanvas(480, 300)
+    a.undoMgr.undo()
+    const undone = read()
+    a.undoMgr.redo()
+    return { fitted, undone, redone: read(), other: b.undoMgr.getUndoStackSize() }
+  })
+  expect(result.fitted).toEqual([40, 20, '-30 -50 40 20', '-30', '-50'])
+  expect(result.undone).toEqual([160, 100, '-30 -50 160 100', '15', '20'])
+  expect(result.redone).toEqual(result.fitted)
+  expect(result.other).toBe(0)
+})
+
+test('fit to content is undoable even if only the position changes', async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const canvas = window.makeCanvas('a', [160, 100])
+    canvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100">
+      <rect x="15" y="20" width="160" height="100"/>
+    </svg>`)
+    canvas.undoMgr.resetUndoStack()
+    const rect = canvas.getSvgContent().querySelector('rect')
+    const read = () => [rect.getAttribute('x'), rect.getAttribute('y'), canvas.undoMgr.getUndoStackSize()]
+    canvas.setResolution('fit')
+    const fitted = read()
+    canvas.setResolution('fit')
+    const repeated = read()
+    canvas.undoMgr.undo()
+    const undone = read()
+    canvas.undoMgr.redo()
+    return { fitted, repeated, undone, redone: read() }
+  })
+  expect(result.fitted).toEqual(['0', '0', 1])
+  expect(result.repeated).toEqual(result.fitted)
+  expect(result.undone).toEqual(['15', '20', 0])
+  expect(result.redone).toEqual(result.fitted)
+})
+
 test('saving one canvas uses its drawing and precision without ending a path edit on the other', async ({ page }) => {
   const result = await page.evaluate(() => {
     const make = (id, width, digits, unit) => {
@@ -529,6 +633,73 @@ test('an offset paste moves the pattern in the destination drawing only', async 
   expect(result).toEqual([3, 2, 3, true])
 })
 
+test('rotation reads and updates only the requested selection and its grips', async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const a = window.makeCanvas('a', [160, 100])
+    const b = window.makeCanvas('b', [160, 100])
+    const shape = canvas => canvas.addSVGElementsFromJson({
+      element: 'rect', attr: { id: 'tile', x: 10, y: 10, width: 20, height: 10 }
+    })
+    const first = shape(a)
+    const other = shape(b)
+    other.setAttribute('transform', 'rotate(30 20 15)')
+    b.selectOnly([other], true)
+    const empty = a.getRotationAngle()
+    a.selectOnly([first], true)
+    const before = b.getSvgRoot().outerHTML
+    const events = []
+    a.bind('changed', () => events.push('a'))
+    b.bind('changed', () => events.push('b'))
+    const topCursor = canvas => canvas.getSvgRoot().querySelector('#selectorGrip_resize_n').style.cursor
+    const cursors = [topCursor(a), topCursor(b)]
+    a.setRotationAngle(90)
+    cursors.push(topCursor(a), topCursor(b))
+    const angles = [a.getRotationAngle(), a.getRotationAngle(first), b.getRotationAngle()]
+    const radians = a.getRotationAngle(undefined, true)
+    const history = [a.undoMgr.getUndoStackSize(), b.undoMgr.getUndoStackSize()]
+    a.undoMgr.undo()
+    const undone = a.getRotationAngle(first)
+    a.undoMgr.redo()
+    const unchanged = b.getSvgRoot().outerHTML === before
+    return { empty, angles, cursors, radians, history, unchanged, events, undone, redone: a.getRotationAngle(first) }
+  })
+  expect(result.empty).toBe(0)
+  expect(result.angles).toEqual([90, 90, 30])
+  expect(result.cursors).toEqual(['n-resize', 'ne-resize', 'e-resize', 'ne-resize'])
+  expect(result.radians).toBeCloseTo(Math.PI / 2)
+  expect(result.history).toEqual([1, 0])
+  expect(result.unchanged).toBe(true)
+  expect(result.events).toEqual(['a', 'a', 'a'])
+  expect([result.undone, result.redone]).toEqual([0, 90])
+})
+
+test('recalculating a selection writes the geometry and undo step to its own canvas', async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const a = window.makeCanvas('a', [160, 100])
+    const b = window.makeCanvas('b', [160, 100])
+    const start = canvas => {
+      const rect = canvas.addSVGElementsFromJson({
+        element: 'rect', attr: { id: 'tile', x: 10, y: 10, width: 20, height: 10 }
+      })
+      canvas.selectOnly([rect], true)
+      rect.setAttribute('transform', 'translate(15,0)')
+      return rect
+    }
+    const first = start(a)
+    start(b)
+    const before = b.getSvgRoot().outerHTML
+    const x = () => first.getAttribute('x')
+    a.recalculateAllSelectedDimensions()
+    const moved = x()
+    const history = [a.undoMgr.getUndoStackSize(), b.undoMgr.getUndoStackSize()]
+    a.undoMgr.undo()
+    const undone = x()
+    a.undoMgr.redo()
+    return [moved, undone, x(), history, b.getSvgRoot().outerHTML === before]
+  })
+  expect(result).toEqual(['25', '10', '25', [1, 0], true])
+})
+
 test('flip, resize and path editing follow the drawing even with identical IDs', async ({ page }) => {
   const state = await page.evaluate(() => {
     const a = window.makeCanvas('a', [160, 100])
@@ -640,4 +811,132 @@ test('stacking finds shapes crossing a line even with zero width or height', asy
     expect(raised).toEqual(['inside', 'line', 'outside'])
     expect(lowered).toEqual(['line', 'inside', 'outside'])
   }
+})
+
+test('reading and editing a label only changes its own drawing and history', async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const make = (id) => {
+      const canvas = window.makeCanvas(id, [160, 80])
+      canvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="160" height="80">
+        <text id="label" x="10" y="20">${id}</text>
+      </svg>`)
+      canvas.selectOnly([canvas.getSvgContent().querySelector('#label')])
+      canvas.undoMgr.resetUndoStack()
+      return canvas
+    }
+    const a = make('a')
+    const b = make('b')
+    const before = [a.getText(), b.getText()]
+    a.setTextContent('New\nlabel')
+    const edited = [a.getText(), b.getText(), a.undoMgr.getUndoStackSize(), b.undoMgr.getUndoStackSize()]
+    a.undoMgr.undo()
+    const undone = a.getSvgContent().querySelector('#label').textContent
+    a.undoMgr.redo()
+    const reopened = [a, b].map(canvas => {
+      canvas.setSvgString(canvas.getSvgString(), { resetDocument: true })
+      canvas.selectOnly([canvas.getSvgContent().querySelector('#label')])
+      return canvas.getText()
+    })
+    return { before, edited, undone, reopened }
+  })
+  expect(result).toEqual({
+    before: ['a', 'b'],
+    edited: ['New\nlabel', 'b', 1, 0],
+    undone: 'a',
+    reopened: ['New\nlabel', 'b']
+  })
+})
+
+test('attribute changes and local references stay on the requested canvas', async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const make = (id) => {
+      const canvas = window.makeCanvas(id, [160, 80])
+      canvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="160" height="80">
+        <rect id="box" width="20" height="20" fill="red"/>
+        <use href="#box" x="40"/>
+      </svg>`)
+      canvas.selectOnly([canvas.getSvgContent().querySelector('rect')])
+      canvas.undoMgr.resetUndoStack()
+      return canvas
+    }
+    const a = make('a')
+    const b = make('b')
+    const read = canvas => {
+      const content = canvas.getSvgContent()
+      const box = content.querySelector('rect')
+      return [box.id, box.getAttribute('fill'), canvas.getHref(content.querySelector('use')), canvas.undoMgr.getUndoStackSize()]
+    }
+    a.changeSelectedAttributeNoUndo('fill', 'blue')
+    a.changeSelectedAttribute('id', 'renamed')
+    const edited = [read(a), read(b)]
+    a.undoMgr.undo()
+    const undone = [read(a), read(b)]
+    a.undoMgr.redo()
+    return { edited, undone, redone: [read(a), read(b)] }
+  })
+  const other = ['box', 'red', '#box', 0]
+  const edited = [['renamed', 'blue', '#renamed', 1], other]
+  expect(result).toEqual({ edited, undone: [['box', 'blue', '#box', 0], other], redone: edited })
+})
+
+test('text formatting only updates the requested canvas and its history', async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const make = id => {
+      const canvas = window.makeCanvas(id, [160, 80])
+      canvas.setSvgString('<svg xmlns="http://www.w3.org/2000/svg"><text x="10" y="20" font-size="12">abc</text></svg>')
+      canvas.selectOnly([canvas.getSvgContent().querySelector('text')])
+      canvas.undoMgr.resetUndoStack()
+      return canvas
+    }
+    const a = make('a')
+    const b = make('b')
+    const read = canvas => {
+      const label = canvas.getSvgContent().querySelector('text')
+      return [label.getAttribute('font-size'), canvas.getBold(), canvas.hasTextDecoration('underline'), canvas.undoMgr.getUndoStackSize()]
+    }
+    const initialSizeB = b.getFontSize()
+    a.setFontSize(24)
+    a.setBold(true)
+    a.addTextDecoration('underline')
+    const styled = [read(a), read(b)]
+    const sizes = [a.getFontSize(), b.getFontSize() === initialSizeB]
+    for (let i = 0; i < 3; i++) a.undoMgr.undo()
+    return { styled, sizes, restored: [a, b].map(canvas => canvas.getSvgContent().querySelector('text').getAttribute('font-size')) }
+  })
+  expect(result).toEqual({
+    styled: [['24', true, true, 3], ['12', false, false, 0]],
+    sizes: [24, true],
+    restored: ['12', '12']
+  })
+})
+
+test('creating another canvas mid-edit keeps the cursor and typing history in the first one', async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const a = window.makeCanvas('a', [160, 80])
+    a.setSvgString('<svg xmlns="http://www.w3.org/2000/svg"><text x="10" y="20">a</text></svg>')
+    const label = a.getSvgContent().querySelector('text')
+    a.selectOnly([label])
+    a.undoMgr.resetUndoStack()
+    const input = document.createElement('textarea')
+    document.body.append(input)
+    input.value = 'a'
+    a.textActions.setInputElem(input)
+    a.textActions.select(label, 10, 20)
+    const b = window.makeCanvas('b', [160, 80])
+    b.textActions.setInputElem(document.createElement('textarea'))
+    const history = () => [a.undoMgr.getUndoStackSize(), b.undoMgr.getUndoStackSize()]
+    const cursor = canvas => canvas.getSvgRoot().querySelector('#text_cursor')
+    const x = cursor(a).getAttribute('x1')
+    for (const value of ['ab', 'abc']) {
+      input.value = value
+      a.setTextContent(value)
+    }
+    const typing = [a.getText(), a.getCurrentMode(), ...history()]
+    const moved = cursor(a).getAttribute('x1') !== x && !cursor(b)
+    a.textActions.toSelectMode()
+    const done = [a.getCurrentMode(), ...history()]
+    a.undoMgr.undo()
+    return { typing, moved, done, undone: label.textContent }
+  })
+  expect(result).toEqual({ typing: ['abc', 'textedit', 0, 0], moved: true, done: ['select', 1, 0], undone: 'a' })
 })

@@ -2,8 +2,11 @@
 
 ## Unreleased
 - Fix: aligning a shape and its selection frame use the outline it takes from its group, and no outline when it has none.
+- Fix: opening a drawing keeps copies linked to a nested SVG and the shapes inside it.
 - Fix: moving or resizing a shape keeps sizes in `rem`, `vw`, `Q`, `calc()` and other units that the editor doesn't know, instead of writing `NaN`.
+- Fix: moving a shape keeps dimensions in `em` and `ex` relative to its own font, even in hidden groups.
 - Fix: record text and link changes made through the canvas undo manager.
+- Fix: changing text or attributes on one SVG canvas no longer edits another canvas or adds to its undo history.
 - Fix: renaming a shape keeps local `use` instances linked to it, including after undo and redo.
 - Fix: renaming a path keeps the text laid out along it, including after undo and redo.
 - Fix: preserve spaces and line breaks in embedded HTML when opening and saving drawings.
@@ -18,6 +21,7 @@
 - Fix: opening a drawing keeps the fill, outline and text style of masks, clip paths, markers and patterns, which their shapes inherit, and markers that show what is outside of them (`overflow`).
 - Fix: opening or importing a drawing keeps shapes with a `transform-origin` in place.
 - Fix: opening a drawing keeps the blend modes of shapes, groups and layers (`mix-blend-mode`, `isolation`).
+- Fix: editing titles or fitting the page to a drawing only affects its own canvas. Undoing a fit also works when the page size stays the same.
 - Fix: keep icons on the page when their viewBox starts away from 0,0.
 - Fix: show the translated heading and missing warning descriptions in the image export notice.
 - Fix: the document properties keep the choice between embedded pictures and file references, forget cancelled changes, and mark the height when it is not valid.
@@ -27,6 +31,7 @@
 - Fix: deleting or adding several nodes of a path at once changes the selected nodes and not others.
 - Fix: preserve the current drawing when loading an SVG URL returns an HTTP error.
 - Fix: changing the grid color or hiding the rulers in the editor preferences works, and cancelled changes are forgotten.
+- Fix: saving a drawing keeps embedded HTML visible when it is in a `<body>` or another unsupported element.
 - Fix: the eyedropper copies the paint a shape takes from its group or layer, and removes a stroke the source does not have.
 - Fix: applying a radial gradient keeps a zero center distinct from the default, and reuses a gradient whose coordinates are equal but written differently.
 - Fix: saving a drawing keeps the positions of gradient stops even when coordinates are rounded.
@@ -34,6 +39,7 @@
 - Fix: applying a linear or radial gradient keeps colors inherited from the other gradient type.
 - Fix: saving a drawing preserves numeric-looking custom data attribute values.
 - Fix: opening and accepting the fill or stroke picker keeps the look of a gradient (#1227).
+- Fix: opening or importing a drawing keeps the size of shapes, images and embedded HTML that use their own font for lengths like `2em` and `3ex`.
 - Fix: opening a drawing keeps the font of text that sets it with the `font` shorthand, like `style="font: bold 40px serif"`.
 - Fix: a clip path or mask moves together with its shape.
 - Fix: ungrouping works when a clip path, mask, marker or pattern is directly in the group.
@@ -49,8 +55,10 @@
 - Fix: ungrouping or unlinking keeps every `use` of a shape in the group in place, instead of moving or scaling it twice.
 - Fix: ungrouping or unlinking a scaled shape keeps its outline width, dashes and rounded corners.
 - Fix: rotating a scaled shape keeps its outline width, dashes and rounded corners, and no longer turns an ellipse into a circle.
+- Fix: rotating shapes or applying a pending transform to a selection leaves other canvases and their undo histories alone.
 - Fix: undo and redo restore the document size and the layer list in the built editor.
 - Fix: a second click on the add sub-path button switches the tool off again.
+- Fix: choosing another tool also leaves the add sub-path tool, so the next path is a new one and not added to the last.
 - Fix: cut preview detects shared edges when CSS rotates a shape around its fill or stroke box.
 - Fix: flipping a circle, ellipse or rectangle with a dashed outline also flips its dashes.
 - Fix: typing a new position for a mirrored image moves it the right way.

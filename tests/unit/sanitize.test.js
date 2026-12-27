@@ -395,7 +395,7 @@ describe('sanitize', function () {
     const kept = {
       circle: { 'marker-start': 'url(#dot)', pathLength: '100' },
       ellipse: { 'marker-mid': 'url(#dot)', pathLength: '100' },
-      line: { pathLength: '100' },
+      line: { 'font-size': '24', pathLength: '100' },
       clipPath: { 'clip-path': 'url(#clip)', 'clip-rule': 'evenodd' },
       marker: { fill: 'red', overflow: 'visible', stroke: 'none' },
       mask: { fill: 'white', 'mask-type': 'alpha', stroke: 'black' },
@@ -404,8 +404,8 @@ describe('sanitize', function () {
       polygon: { pathLength: '100' },
       polyline: { pathLength: '100' },
       rect: { 'marker-end': 'url(#dot)', pathLength: '100', 'paint-order': 'stroke', 'shape-rendering': 'crispEdges', visibility: 'hidden' },
-      image: { visibility: 'hidden' },
-      foreignObject: { visibility: 'hidden' },
+      image: { 'font-size': '20', visibility: 'hidden' },
+      foreignObject: { 'font-family': 'monospace', visibility: 'hidden' },
       use: { 'marker-mid': 'url(#dot)', 'paint-order': 'stroke', visibility: 'hidden' },
       g: { direction: 'rtl', 'font-variant': 'small-caps', 'letter-spacing': '6', 'marker-start': 'url(#dot)', visibility: 'hidden' },
       a: { 'font-size': '20', 'text-anchor': 'middle', 'text-decoration': 'underline' },
@@ -434,6 +434,17 @@ describe('sanitize', function () {
     assert.equal(tspan.getAttribute('letter-spacing'), '6px')
     assert.equal(tspan.getAttribute('visibility'), 'hidden')
     assert.equal(tspan.hasAttribute('style'), false)
+  })
+
+  it.each(['url( #ink )', 'url( "#ink" ) red', "URL(\n'#ink' )"])('keeps local paint %s with space inside url()', function (paint) {
+    const rect = svg.appendChild(createSvgElement('rect'))
+    rect.setAttribute('fill', paint)
+    rect.setAttribute('stroke', 'url( "other.svg#ink" )')
+
+    sanitize.sanitizeSvg(rect)
+
+    assert.equal(rect.getAttribute('fill'), paint)
+    assert.isFalse(rect.hasAttribute('stroke'))
   })
 
   it('sanitizeSvg() removes a marker of another file from a group', function () {
