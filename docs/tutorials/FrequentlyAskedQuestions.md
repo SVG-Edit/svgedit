@@ -21,6 +21,12 @@ under `editor/extensions/`.
 A: You need to download the latest version to your server and unzip.
 The exact commands/instructions are here: {@link https://visihow.com/Improve_your_user's_experience_by_adding_svg_graphic_editor_to_your_website_in_less_than_2_minutes}
 
+**How do I read a tall drawing from top to bottom?**
+
+Open the zoom menu at the bottom of the editor and choose **Fit to page width**.
+The top of a tall page stays in view so you can scroll down to read it.
+Choose **Fit to canvas** to see the whole page again.
+
 **Q: How can I help?**
 
 A: See [Testing](../Testing.md) and [ReleaseInstructions](../ReleaseInstructions.md).

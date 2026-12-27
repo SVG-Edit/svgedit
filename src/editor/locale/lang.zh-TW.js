@@ -127,6 +127,7 @@ export default {
     connector_no_arrow: 'No arrow',
     fitToContent: '適合內容',
     fit_to_all: '適合所有的內容',
+    fit_to_width: '符合頁面寬度',
     fit_to_canvas: '適合畫布',
     fit_to_layer_content: '適合圖層內容',
     fit_to_sel: '適合選取的物件',

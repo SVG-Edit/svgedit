@@ -52,6 +52,24 @@ class BottomPanel {
    */
   changeZoom (value) {
     switch (value) {
+      case 'width': {
+        const { svgCanvas, workarea } = this.editor
+        const { w, h } = svgCanvas.getResolution()
+        const origin = svgCanvas.getPageOrigin()
+        // Leave the same margin as Fit to canvas. Round down to the precision
+        // of the percentage field so updating it cannot change the fit.
+        const fraction = 0.95
+        const zoom = Math.floor(workarea.clientWidth * fraction * 1000 / w) / 1000
+        if (!Number.isFinite(zoom) || zoom <= 0.001) return
+        this.editor.zoomChanged(window, {
+          x: origin.x + w / 2,
+          y: origin.y + Math.min(h / 2, workarea.clientHeight * fraction / (2 * zoom)),
+          width: 0,
+          height: 0,
+          zoom
+        })
+        break
+      }
       case 'canvas':
       case 'selection':
       case 'layer':

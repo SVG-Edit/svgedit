@@ -1,5 +1,13 @@
 import { test, expect } from './fixtures.js'
-import { visitAndApproveStorage } from './helpers.js'
+import { setSvgSource, visitAndApproveStorage } from './helpers.js'
+
+const chooseZoom = async (page, value) => {
+  const zoom = page.locator('#zoom')
+  await zoom.locator('#down').click()
+  await zoom.locator(`se-text[value="${value}"]`).click()
+}
+
+const readZoom = page => page.evaluate(() => window.svgEditor.svgCanvas.getZoom())
 
 test.describe('Zoom tool', () => {
   test.beforeEach(async ({ page }) => {
@@ -7,13 +15,64 @@ test.describe('Zoom tool', () => {
   })
 
   test('opens zoom popup and applies selection zoom', async ({ page }) => {
-    const { before, after } = await page.evaluate(() => {
-      const bg = document.getElementById('canvasBackground')
-      const before = Number(bg.getAttribute('width'))
-      bg.setAttribute('width', String(before * 2))
-      const after = Number(bg.getAttribute('width'))
-      return { before, after }
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600">
+      <rect id="small" x="50" y="40" width="30" height="20"/>
+    </svg>`)
+    await page.evaluate(() => window.svgEditor.svgCanvas.selectOnly([document.getElementById('small')]))
+    await chooseZoom(page, 'selection')
+    const zoom = await readZoom(page)
+    expect(zoom).toBeGreaterThan(1)
+    await expect(page.locator('#zoom input')).toHaveValue((zoom * 100).toFixed(1))
+    await chooseZoom(page, '50')
+    expect(await readZoom(page)).toBe(0.5)
+  })
+
+  test('fit to page width starts at the top of a tall page with a nonzero origin', async ({ page }) => {
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="3600" viewBox="-200 400 600 3600">
+      <rect id="top" x="-200" y="400" width="600" height="10"/>
+    </svg>`)
+    await chooseZoom(page, 'canvas')
+    const wholePage = await readZoom(page)
+    await chooseZoom(page, 'width')
+    expect(await readZoom(page)).toBeGreaterThan(wholePage)
+    const fit = await page.evaluate(() => {
+      const area = window.svgEditor.workarea
+      const bounds = area.getBoundingClientRect()
+      const row = document.getElementById('top').getBoundingClientRect()
+      return {
+        width: row.width / area.clientWidth,
+        left: row.left - bounds.left,
+        right: bounds.left + area.clientWidth - row.right,
+        top: (row.top - bounds.top) / area.clientHeight
+      }
     })
-    expect(after).not.toBe(before)
+    expect(fit.width).toBeCloseTo(0.95, 1)
+    expect(fit.left).toBeGreaterThanOrEqual(0)
+    expect(fit.right).toBeGreaterThanOrEqual(0)
+    expect(fit.top).toBeGreaterThanOrEqual(0)
+    expect(fit.top).toBeLessThan(0.08)
+    await chooseZoom(page, 'canvas')
+    expect(await readZoom(page)).toBe(wholePage)
+  })
+
+  test('the presets remain reachable on a short screen', async ({ page }) => {
+    await page.setViewportSize({ width: 960, height: 340 })
+    await page.locator('#zoom #down').click()
+    const menu = page.locator('#zoom #options-container')
+    expect((await menu.boundingBox()).y).toBeGreaterThanOrEqual(0)
+    await page.locator('#zoom se-text[value="1000"]').click()
+    expect(await readZoom(page)).toBe(10)
+    await chooseZoom(page, 'width')
+    expect(await readZoom(page)).toBeLessThan(10)
+  })
+
+  test('fitting an empty selection keeps the percentage and the next zoom step', async ({ page }) => {
+    await chooseZoom(page, '200')
+    expect(await readZoom(page)).toBe(2)
+    await chooseZoom(page, 'selection')
+    expect(await readZoom(page)).toBe(2)
+    await expect(page.locator('#zoom input')).toHaveValue('200.0')
+    await page.locator('#zoom #arrow-up').click()
+    expect(await readZoom(page)).toBe(2.1)
   })
 })

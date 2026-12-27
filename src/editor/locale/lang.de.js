@@ -127,6 +127,7 @@ export default {
     connector_no_arrow: 'Kein Pfeil',
     fitToContent: 'An den Inhalt anpassen',
     fit_to_all: 'An gesamten Inhalt anpassen',
+    fit_to_width: 'An Seitenbreite anpassen',
     fit_to_canvas: 'An die Zeichenfläche anpassen',
     fit_to_layer_content: 'An Inhalt der Ebene anpassen',
     fit_to_sel: 'An die Auswahl anpassen',
