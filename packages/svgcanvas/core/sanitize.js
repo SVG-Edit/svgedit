@@ -185,7 +185,7 @@ const containers = ['a', 'g', 'svg', 'switch', 'symbol', 'use']
 const textElements = ['text', 'textPath', 'tspan']
 const shapes = ['circle', 'ellipse', 'line', 'path', 'polygon', 'polyline', 'rect']
 const graphics = [...shapes, 'foreignObject', 'image']
-addAttributes([...containers, ...textElements, ...graphics], RENDERING_ATTRIBUTES)
+addAttributes([...containers, ...textElements, ...graphics], [...RENDERING_ATTRIBUTES, ...ACCESSIBILITY_ATTRIBUTES])
 addAttributes(['a', 'g', 'svg', 'switch', 'use', ...textElements, ...graphics], ['transform-origin'])
 addAttributes([...containers, ...textElements], [...FONT_ATTRIBUTES, ...TEXT_LAYOUT_ATTRIBUTES, 'text-anchor'])
 // Lengths such as 2em or 3ex depend on the element's own font.
@@ -198,6 +198,8 @@ addAttributes(shapes, ['pathLength'])
 addAttributes(['clipPath', 'marker', 'mask', 'pattern'], [
   ...PAINT_ATTRIBUTES, ...RENDERING_ATTRIBUTES, ...FONT_ATTRIBUTES, ...TEXT_LAYOUT_ATTRIBUTES, 'text-anchor'
 ])
+
+addAttributes(['button', 'input', 'select', 'textarea'], ['aria-label', 'aria-labelledby', 'aria-describedby'])
 
 // add generic attributes to all elements of the whitelist
 for (const [element, attrs] of Object.entries(svgWhiteList_)) {

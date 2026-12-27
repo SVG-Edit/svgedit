@@ -468,14 +468,23 @@ class PathActions {
             }
 
             const newD = newpath.getAttribute('d')
-            const origD = path.elem.getAttribute('d')
-            path.elem.setAttribute('d', origD + newD)
+            const { elem } = path
+            // Adding a sub-path can also move the center of rotation.
+            const changes = { d: elem.getAttribute('d'), transform: elem.getAttribute('transform') }
+            elem.setAttribute('d', changes.d + newD)
             newpath.parentNode.removeChild(newpath)
-            if (path.matrix) {
-              svgCanvas.recalcRotatedPath()
+            this.#subpath = false
+            try {
+              if (path.matrix) {
+                svgCanvas.recalcRotatedPath()
+              }
+              pathActionsMethod.toEditMode(elem)
+              path.selectPt()
+            } finally {
+              // Snapshot the resulting geometry even if refreshing the path fails.
+              const cmd = new ChangeElementCommand(elem, changes, 'Add sub-path')
+              svgCanvas.endChanges({ cmd, elem })
             }
-            pathActionsMethod.toEditMode(path.elem)
-            path.selectPt()
             return false
           }
           // else, create a new point, update path element
@@ -860,6 +869,7 @@ class PathActions {
     const changes = {
       d: elem.getAttribute('d'),
       transform: elem.getAttribute('transform'),
+      style: elem.getAttribute('style'),
       fill: elem.getAttribute('fill'),
       stroke: elem.getAttribute('stroke')
     }
@@ -931,9 +941,10 @@ class PathActions {
 
   /**
     * @param {?(Element|SVGPathElement)} pth
+    * @param {boolean} [updatePaint] Skip paint copies for temporary measurement paths.
     * @returns {false|void}
     */
-  resetOrientation (pth) {
+  resetOrientation (pth, updatePaint = true) {
     if (pth?.nodeName !== 'path') { return false }
     const tlist = getTransformList(pth)
     const m = transformListToTransform(tlist).matrix
@@ -978,7 +989,7 @@ class PathActions {
       svgCanvas.replacePathSeg(type, i, pts, pth)
     }
 
-    svgCanvas.reorientGrads(pth, m, oldBox)
+    if (updatePaint) svgCanvas.reorientGrads(pth, m, oldBox)
     return undefined
   }
 
@@ -1122,7 +1133,7 @@ class PathActions {
     * @returns {void}
     */
   deletePathNode () {
-    if (!pathActionsMethod.canDeleteNodes) { return }
+    if (!pathActionsMethod.canDeleteNodes || !path.selected_pts.length) { return }
     path.storeD()
 
     // Go from the last node to the first, so that the others keep their numbers.
@@ -1153,13 +1164,9 @@ class PathActions {
       while (len--) {
         const item = segList.getItem(len)
         if (item.pathSegType === 1) {
-          const prev = segList.getItem(len - 1)
-          const nprev = segList.getItem(len - 2)
-          if (prev.pathSegType === 2) {
-            remItems(len - 1, 2)
-            cleanup()
-            break
-          } else if (nprev.pathSegType === 2) {
+          // A point (M ... Z) has no selectable node, so it wasn't deleted.
+          if (segList.getItem(len - 1).pathSegType === 2) continue
+          if (segList.getItem(len - 2).pathSegType === 2) {
             remItems(len - 2, 3)
             cleanup()
             break

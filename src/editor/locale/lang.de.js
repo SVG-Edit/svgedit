@@ -220,6 +220,7 @@ export default {
   },
   config: {
     image_props: 'Bildeigenschaften',
+    doc_description: 'Beschreibung',
     doc_title: 'Titel',
     doc_dims: 'Dimension der Zeichenfläche',
     included_images: 'Eingefügte Bilder',

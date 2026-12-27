@@ -690,6 +690,17 @@ const _getNormalDistances = (type, selectedElements, bboxes, minx, maxx, miny, m
   return [dx, dy]
 }
 
+// Selection exposes the shape inside a single-object hyperlink. Copy and
+// Cut must agree on the object, including formatted links and edit context.
+const linkedObject = (canvas, element) => {
+  const parent = element.parentNode
+  if (parent?.localName !== 'a' || parent === canvas.getCurrentGroup()) return element
+  const single = Array.from(parent.children).every(child =>
+    child === element || child.matches('title,desc,metadata')
+  )
+  return single ? parent : element
+}
+
 /**
  * Removes all selected elements from the DOM and adds the change to the
  * history stack.
@@ -704,20 +715,13 @@ const deleteSelectedElements = (svgCanvas) => {
 
   selectedElements.forEach(selected => {
     if (selected) {
-      let parent = selected.parentNode
-      let t = selected
       // this will unselect the element and remove the selectedOutline
-      svgCanvas.gettingSelectorManager().releaseSelector(t)
+      svgCanvas.gettingSelectorManager().releaseSelector(selected)
       // Remove the path if present.
-      svgCanvas.removePath_(t.id)
-      // Get the parent if it's a single-child anchor
-      if (parent.tagName === 'a' && parent.childNodes.length === 1) {
-        t = parent
-        parent = parent.parentNode
-      }
-      const { nextSibling } = t
-      t.remove()
-      const elem = t
+      svgCanvas.removePath_(selected.id)
+      const elem = linkedObject(svgCanvas, selected)
+      const { nextSibling, parentNode: parent } = elem
+      elem.remove()
       selectedCopy.push(selected) // for the copy
       batchCmd.addSubCommand(new RemoveElementCommand(elem, nextSibling, parent))
     }
@@ -865,6 +869,52 @@ const setSelectedElementSize = (svgCanvas, width, height) => {
   return true
 }
 
+// Copy just the selected branches of a link. Keep one wrapper even when
+// several of its descendants are selected, but never nest a link when
+// editing inside that same anchor.
+const linkedClipboardRoots = (canvas, selection) => {
+  const context = canvas.getCurrentGroup()
+  const links = new Map()
+  const roots = new Set()
+  for (const element of selection) {
+    const link = element.closest('a')
+    if (!link || (context && link.contains(context))) {
+      roots.add(element)
+      continue
+    }
+    roots.add(link)
+    if (!links.has(link)) links.set(link, new Set())
+    links.get(link).add(element)
+  }
+  return Array.from(roots, root => {
+    const selected = links.get(root)
+    if (!selected) return root
+    const branch = element => {
+      if (selected.has(element) || element.matches('title, desc, metadata, style')) return element.cloneNode(true)
+      const copy = element.cloneNode(false)
+      for (const child of element.children) {
+        if (child.matches('title, desc, metadata, style') || [...selected].some(item => child.contains(item))) {
+          copy.append(branch(child))
+        }
+      }
+      return copy
+    }
+    const copy = branch(root)
+    // A paste outside the original group no longer inherits its paint.
+    for (const name of ['fill', 'stroke', 'stroke-width', 'fill-opacity', 'stroke-opacity', 'color']) {
+      if (!isInherited(getPresentation(root, name))) continue
+      for (let parent = root.parentElement; parent && parent !== canvas.getSvgContent(); parent = parent.parentElement) {
+        const value = getPresentation(parent, name)
+        if (!isInherited(value)) {
+          copy.setAttribute(name, value)
+          break
+        }
+      }
+    }
+    return copy
+  })
+}
+
 /**
  * Remembers the current selected elements on the clipboard.
  * @function module:selected-elem.SvgCanvas#copySelectedElements
@@ -872,7 +922,8 @@ const setSelectedElementSize = (svgCanvas, width, height) => {
  */
 const copySelectedElements = (svgCanvas) => {
   const selectedElements = svgCanvas.getSelectedElements().filter(Boolean)
-  const data = JSON.stringify(createClipboardPayload(svgCanvas, selectedElements))
+  const roots = linkedClipboardRoots(svgCanvas, selectedElements)
+  const data = JSON.stringify(createClipboardPayload(svgCanvas, roots))
   svgCanvas.setClipboardData(data)
   svgCanvas.call('clipboardChanged')
   svgCanvas.flashStorage()

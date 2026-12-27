@@ -458,6 +458,29 @@ describe('sanitize', function () {
     assert.equal(g.hasAttribute('marker-start'), false)
   })
 
+  it('keeps explicit accessible names on embedded controls', function () {
+    const panel = parseForeignObject(
+      '<input aria-label="Email"/><textarea aria-label="Notes"/><select aria-label="Country"/><button aria-label="Send"/>'
+    )
+    sanitize.sanitizeSvg(panel)
+    const controls = panel.firstElementChild.children
+    assert.deepEqual(Array.from(controls, (control) => control.getAttribute('aria-label')), ['Email', 'Notes', 'Country', 'Send'])
+  })
+
+  it('keeps label and description references on embedded controls', function () {
+    const refs = 'aria-labelledby="label period" aria-describedby="help"'
+    const panel = parseForeignObject(
+      `<input ${refs}/><textarea ${refs}/><select ${refs}/><button ${refs}>Go</button>`
+    )
+    sanitize.sanitizeSvg(panel)
+    const controls = panel.firstElementChild.children
+    assert.equal(controls.length, 4)
+    for (const control of controls) {
+      assert.equal(control.getAttribute('aria-labelledby'), 'label period')
+      assert.equal(control.getAttribute('aria-describedby'), 'help')
+    }
+  })
+
   it('sanitizeSvg() keeps inline formatting and form elements in a foreignObject', function () {
     const foreignObject = parseForeignObject(
       '<p>Order <b>one</b> <strong>two</strong> <em>three</em> <i>four</i> <u>five</u> ' +

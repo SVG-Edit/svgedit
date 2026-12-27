@@ -1,6 +1,18 @@
 import { getElementReferences, getJsonReferences, remapJsonReferences } from '../../packages/svgcanvas/core/clipboard.js'
 
 describe('local clipboard references', () => {
+  it('remaps each copied accessibility ID once and keeps external labels and whitespace', () => {
+    const attr = {
+      'aria-labelledby': 'first  second shared',
+      'aria-describedby': 'shared\tfirst',
+      'aria-label': 'first second'
+    }
+    remapJsonReferences([{ element: 'g', attr }], new Map([['first', 'second'], ['second', 'third']]))
+    expect(attr['aria-labelledby']).toBe('second  third shared')
+    expect(attr['aria-describedby']).toBe('shared\tsecond')
+    expect(attr['aria-label']).toBe('first second')
+  })
+
   it('collects and remaps each quoted ID without dropping parentheses or fallback paint', () => {
     const root = {
       element: 'path',

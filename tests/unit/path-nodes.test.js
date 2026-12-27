@@ -31,10 +31,42 @@ describe('path nodes', function () {
     </svg>`)
     const path = svgCanvas.getElement('shape')
     svgCanvas.pathActions.toEditMode(path)
-    svgCanvas.getPathObj().clearSelection()
-    svgCanvas.getPathObj().addPtsToSelection(selected)
+    if (selected) {
+      svgCanvas.getPathObj().clearSelection()
+      svgCanvas.getPathObj().addPtsToSelection(selected)
+    }
     return () => Array.from({ length: path.pathSegList.numberOfItems }, (_, i) => path.pathSegList.getItem(i).x)
   }
+
+  const dot = 'M -50.5 50 z'
+  const line = 'M 0 0 L 10 0 L 20 10 L 30 0'
+  const shorter = 'M 0 0 L 20 10 L 30 0'
+  it.each([
+    ['before', `${dot} ${line}`, 3, `${dot} ${shorter}`],
+    ['after', `${line} ${dot}`, 1, `${shorter} ${dot}`]
+  ])('keeps a point %s the edited sub-path through delete, undo and redo', function (_, d, node, expected) {
+    editPath(d)
+    const path = svgCanvas.getPathObj()
+    expect(path.selected_pts).toHaveLength(1)
+    expect(path.segs[path.selected_pts[0]].ptgrip).toBeTruthy()
+    path.selectPt(node)
+    const commands = () => path.elem.getAttribute('d').match(/[a-z]|-?[\d.]+/gi).join(' ')
+    svgCanvas.pathActions.deletePathNode()
+    expect(commands()).toBe(expected)
+    svgCanvas.undoMgr.undo()
+    expect(commands()).toBe(d)
+    svgCanvas.undoMgr.redo()
+    expect(commands()).toBe(expected)
+  })
+
+  it('leaves a point alone when there are no nodes to select or delete', function () {
+    editPath(dot)
+    expect(svgCanvas.getPathObj().selected_pts).toEqual([])
+    const steps = svgCanvas.undoMgr.getUndoStackSize()
+    svgCanvas.pathActions.deletePathNode()
+    expect(svgCanvas.getElement('shape')).not.toBeNull()
+    expect(svgCanvas.undoMgr.getUndoStackSize()).toBe(steps)
+  })
 
   // Nodes at x = 0, 10, 20 and so on
   const thirteenNodes = `M${Array.from({ length: 13 }, (_, i) => `${i * 10} ${(i % 2) * 10}`).join(' L')}`

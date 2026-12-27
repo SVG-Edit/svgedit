@@ -121,6 +121,15 @@ export default {
     class_label: 'कक्षा',
     label: 'लेबल'
   },
+  findText: {
+    name: 'टेक्स्ट खोजें और बदलें',
+    find: 'खोजें',
+    with: 'इससे बदलें',
+    exact: 'बड़े और छोटे अक्षर मिलाएँ',
+    limit: 'पूर्वावलोकन बहुत बड़ा है। खोज को सीमित करें या छोटा बदलाव लिखें।',
+    matches: 'मिलते हुए अंश',
+    replace: 'चुने हुए अंश बदलें'
+  },
   tools: {
     main_menu: 'मुख्य मेन्यू',
     bkgnd_color_opac: 'पृष्ठभूमि का रंग बदल / अस्पष्टता',
@@ -208,6 +217,8 @@ export default {
     layer: 'परत',
     layers: 'Layers',
     del: 'परत हटाएँ',
+    lock: 'परत लॉक करें',
+    unlock: 'परत अनलॉक करें',
     move_down: 'परत नीचे ले जाएँ',
     new: 'नई परत',
     rename: 'परत का नाम बदलें',
@@ -215,11 +226,14 @@ export default {
     dupe: 'Duplicate Layer',
     merge_down: 'Merge Down',
     merge_all: 'Merge All',
+    show_only: 'केवल यह परत दिखाएँ',
+    show_all: 'सभी परतें दिखाएँ',
     move_elems_to: 'अंश को ले जाएँ:',
     move_selected: 'चयनित अंश को दूसरी परत पर  ले जाएँ'
   },
   config: {
     image_props: 'छवि के गुण',
+    doc_description: 'विवरण',
     doc_title: 'शीर्षक',
     doc_dims: 'कैनवास आयाम',
     included_images: 'शामिल छवियाँ',
@@ -294,6 +308,7 @@ export default {
   },
   notification: {
     invalidAttrValGiven: 'अमान्य मूल्य',
+    unlockToFit: 'पेज को चित्र के अनुसार फ़िट करने से पहले संबंधित परतें अनलॉक करें।',
     noContentToFitTo: 'कोई सामग्री फिट करने के लिए उपलब्ध नहीं',
     dupeLayerName: 'इस नाम कि परत पहले से मौजूद है !',
     enterUniqueLayerName: 'कृपया परत का एक अद्वितीय नाम डालें',

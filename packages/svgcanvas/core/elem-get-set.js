@@ -8,7 +8,7 @@ import Paint from './paint.js'
 import { NS } from './namespaces.js'
 import {
   getVisibleElements, getStrokedBBoxDefaultVisible, findDefs,
-  walkTree, getHref, setHref
+  walkTree, getHref, getLocalHrefId, setHref
 } from './utilities.js'
 import {
   convertToNum
@@ -57,7 +57,9 @@ export const init = (canvas) => {
   canvas.setGroupTitle = createSetGroupTitle(canvas) // Sets the group/SVG's title content.
   svgCanvas.setStrokeAttr = setStrokeAttrMethod // Set the given stroke-related attribute the given value for selected elements.
   canvas.setBackground = createSetBackground(canvas)
-  canvas.setDocumentTitle = createSetDocumentTitle(canvas) // Adds/updates a title element for the document with the given name.
+  canvas.setDocumentTitle = createSetDocumentText(canvas, 'title')
+  canvas.getDocumentDescription = () => canvas.getSvgContent().querySelector(':scope > desc')?.textContent ?? ''
+  canvas.setDocumentDescription = createSetDocumentText(canvas, 'desc')
   svgCanvas.getEditorNS = getEditorNSMethod // Returns the editor's namespace URL, optionally adding it to the root element.
   canvas.setResolution = createSetResolution(canvas) // Changes the document's dimensions to the given size.
   svgCanvas.setBBoxZoom = setBBoxZoomMethod // Sets the zoom level on the canvas-side based on the given value.
@@ -167,51 +169,59 @@ const createSetGroupTitle = canvas => (val) => {
 }
 
 /**
-* Adds/updates a title element for the document with the given name.
-* This is an undoable action.
-* @function module:elem-get-set.SvgCanvas#setDocumentTitle
-* @param {string} newTitle - String with the new title
-* @returns {void}
-*/
-const createSetDocumentTitle = canvas => (newTitle) => {
+ * Edit the document's own title or description, leaving shape metadata alone.
+ * @param {module:svgcanvas.SvgCanvas} canvas
+ * @param {'title'|'desc'} tag
+ * @returns {(value: string) => void}
+ */
+const createSetDocumentText = (canvas, tag) => value => {
   const {
     InsertElementCommand, RemoveElementCommand,
     ChangeElementCommand, BatchCommand
   } = canvas.history
-  const svgContent = canvas.getSvgContent()
+  const content = canvas.getSvgContent()
+  const node = content.querySelector(`:scope > ${tag}`)
+  const previous = node?.textContent ?? ''
+  if (previous === value && (!node || value || node.firstElementChild)) return
 
-  const batchCmd = new BatchCommand('Change Image Title')
-
-  /** @type {Element|null} */
-  let docTitle = null
-  for (const child of svgContent.childNodes) {
-    if (child.nodeName === 'title') {
-      docTitle = child
-      break
+  const batch = new BatchCommand(tag === 'title' ? 'Change Image Title' : 'Change Image Description')
+  if (!node) {
+    const created = canvas.getDOMDocument().createElementNS(NS.SVG, tag)
+    created.textContent = value
+    const title = tag === 'desc' && content.querySelector(':scope > title')
+    content.insertBefore(created, title ? title.nextSibling : content.firstChild)
+    batch.addSubCommand(new InsertElementCommand(created))
+  } else if (value && !node.firstElementChild) {
+    node.textContent = value
+    batch.addSubCommand(new ChangeElementCommand(node, { '#text': previous }))
+  } else {
+    const { nextSibling } = node
+    node.remove()
+    batch.addSubCommand(new RemoveElementCommand(node, nextSibling, content))
+    if (value) {
+      // Keep the original subtree for undo when replacing formatted metadata.
+      const replacement = node.cloneNode(false)
+      replacement.textContent = value
+      content.insertBefore(replacement, nextSibling)
+      batch.addSubCommand(new InsertElementCommand(replacement))
+    } else if (node.id && !content.getElementById(node.id)) {
+      const labels = content.querySelectorAll('[aria-labelledby], [aria-describedby]')
+      for (const ref of [content, ...labels]) {
+        const changed = {}
+        for (const name of ['aria-labelledby', 'aria-describedby']) {
+          const old = ref.getAttribute(name)
+          const ids = old?.match(/[^\t\n\r\f ]+/g)
+          if (!ids?.includes(node.id)) continue
+          changed[name] = old
+          const remaining = ids.filter(id => id !== node.id)
+          if (remaining.length) ref.setAttribute(name, remaining.join(' '))
+          else ref.removeAttribute(name)
+        }
+        if (Object.keys(changed).length) batch.addSubCommand(new ChangeElementCommand(ref, changed))
+      }
     }
   }
-
-  if (!docTitle) {
-    if (!newTitle.length) { return }
-    docTitle = canvas.getDOMDocument().createElementNS(NS.SVG, 'title')
-    docTitle.textContent = newTitle
-    svgContent.insertBefore(docTitle, svgContent.firstChild)
-    batchCmd.addSubCommand(new InsertElementCommand(docTitle))
-  } else if (newTitle.length) {
-    const oldTitle = docTitle.textContent
-    if (oldTitle === newTitle) { return }
-    docTitle.textContent = newTitle
-    batchCmd.addSubCommand(new ChangeElementCommand(docTitle, { '#text': oldTitle }))
-  } else {
-    // No title given, so element is not necessary
-    const { nextSibling } = docTitle
-    docTitle.remove()
-    batchCmd.addSubCommand(new RemoveElementCommand(docTitle, nextSibling, svgContent))
-  }
-
-  if (!batchCmd.isEmpty()) {
-    canvas.addCommandToHistory(batchCmd)
-  }
+  canvas.addCommandToHistory(batch)
 }
 
 /**
@@ -222,7 +232,7 @@ const createSetDocumentTitle = canvas => (newTitle) => {
 * @param {Float} y - Number with the height of the new dimensions in user units.
 * @fires module:elem-get-set.SvgCanvas#event:changed
 * @returns {boolean} Indicates if resolution change was successful.
-* It will fail on "fit to content" option with no content to fit to.
+* Fitting fails if there is no content or it would move locked artwork.
 */
 const createSetResolution = canvas => (x, y) => {
   const { ChangeElementCommand, BatchCommand } = canvas.history
@@ -238,10 +248,48 @@ const createSetResolution = canvas => (x, y) => {
     const dx = origin.x - bbox.x
     const dy = origin.y - bbox.y
     if (dx || dy) {
+      // Selection skips locked objects. Moving only the rest would misalign
+      // the drawing and could crop the reference out of the resized page.
+      const drawing = canvas.getCurrentDrawing?.()
+      if (elements.some(element => drawing?.isInLockedLayer?.(element))) return false
       canvas.selectOnly(elements)
-      // moveSelectedElements takes scalar distances in screen pixels.
-      const cmd = canvas.moveSelectedElements(dx * zoom, dy * zoom, false)
+      // A use follows its source when both are moved. Subtract the part
+      // supplied by that source, in the instance's coordinate system.
+      // Array distances are in drawing units, scalar distances in pixels.
+      const selected = canvas.getSelectedElements()
+      const moving = new Set(selected.filter(Boolean))
+      const xs = selected.map(() => dx)
+      const ys = selected.map(() => dy)
+      const root = canvas.getSvgContent()
+      const followsSource = use => {
+        const id = getLocalHrefId(getHref(use))
+        return id && moving.has(root.getElementById(id))
+      }
+      let shared = false
+      selected.forEach((el, i) => {
+        if (el?.localName !== 'use' || !followsSource(el)) return
+        shared = true
+        const transform = getComputedStyle(el).transform
+        const matrix = transform && transform !== 'none' ? new DOMMatrix(transform) : new DOMMatrix()
+        xs[i] -= matrix.a * dx + matrix.c * dy
+        ys[i] -= matrix.b * dx + matrix.d * dy
+      })
+      const cmd = shared
+        ? canvas.moveSelectedElements(xs, ys, false)
+        : canvas.moveSelectedElements(dx * zoom, dy * zoom, false)
       if (cmd) batchCmd.addSubCommand(cmd)
+      // A nested instance already moved with its group. Cancel the extra
+      // shift from its source before the instance's own scale or rotation.
+      for (const group of moving) {
+        if (!group.matches('g, a, switch')) continue
+        for (const use of group.getElementsByTagNameNS(NS.SVG, 'use')) {
+          if (!followsSource(use) || use.closest('defs, symbol, clipPath, mask, marker, pattern')) continue
+          const transform = use.getAttribute('transform')
+          const correction = `translate(${-dx} ${-dy})`
+          use.setAttribute('transform', transform ? `${transform} ${correction}` : correction)
+          batchCmd.addSubCommand(new ChangeElementCommand(use, { transform }))
+        }
+      }
     }
     canvas.clearSelection()
     x = Math.round(bbox.width)
