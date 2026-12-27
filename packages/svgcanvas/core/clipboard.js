@@ -195,7 +195,8 @@ export const getJsonReferences = (root) => {
     })
 
     if (node.element === 'style') {
-      node.children?.forEach((child) => addUrlReferences(child, references))
+      const css = node.children?.filter(child => typeof child === 'string').join('')
+      addUrlReferences(css, references)
     }
   })
 
@@ -236,18 +237,33 @@ const remapUrlReferences = (value, idMap) => {
 
 // Only rewrite hashes in rule selectors. The same token in a declaration
 // can be a color, and braces inside strings or comments are literal text.
-const selectorTokens = new RegExp([cssLiteral.source, /\\.|[{};]|#((?:[\w-]|[^\0-\x7f]|\\.)+)/.source].join('|'), 'g')
+const cssEscape = /\\(?:[0-9a-f]{1,6}(?:\r\n|[ \t\r\n\f])?|[^\r\n\f])/gi
+const hashToken = '#((?:[\\w-]|[^\\0-\\x7f]|' + cssEscape.source + ')+)'
+const selectorTokens = new RegExp([cssLiteral.source, cssEscape.source, '[{};]', hashToken].join('|'), 'gi')
+const decodeEscape = escape => {
+  const value = escape.slice(1)
+  if (!/^[0-9a-f]/i.test(value)) return value
+  const code = parseInt(value, 16)
+  if (!code || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) return '\uFFFD'
+  return String.fromCodePoint(code)
+}
+
+const isSelector = prelude => {
+  const rule = prelude.replace(/\/\*[\s\S]*?\*\//g, '').trimStart()
+  return !rule.startsWith('@') || /^@scope\b/i.test(rule)
+}
+
 const remapStyleSelectors = (css, idMap) => {
   let result = ''
   let start = 0
   let pending = []
   for (const { 0: token, 1: id, index } of css.matchAll(selectorTokens)) {
     if (id) {
-      const original = id.replace(/\\(.)/g, '$1')
+      const original = id.replace(cssEscape, decodeEscape)
       const replacement = idMap.get(original)
       if (replacement && replacement !== original) pending.push({ index, token, replacement })
     } else if (token === '{' || token === '}' || token === ';') {
-      if (token === '{' && pending.length && !css.slice(start, index).trimStart().startsWith('@')) {
+      if (token === '{' && pending.length && isSelector(css.slice(start, index))) {
         for (const hash of pending) {
           result += css.slice(start, hash.index) + '#' + hash.replacement
           start = hash.index + hash.token.length
@@ -299,9 +315,11 @@ export const remapJsonReferences = (roots, idMap) => {
       })
 
       if (node.element === 'style' && Array.isArray(node.children)) {
-        node.children = node.children.map((child) => (
-          typeof child === 'string' ? remapStyleSelectors(remapUrlReferences(child, idMap), idMap) : child
-        ))
+        // Text and CDATA can split a single selector across multiple nodes.
+        if (!node.children.every(child => typeof child === 'string')) return
+        const css = node.children.join('')
+        const updated = remapStyleSelectors(remapUrlReferences(css, idMap), idMap)
+        if (updated !== css) node.children = [updated]
       }
     })
   })

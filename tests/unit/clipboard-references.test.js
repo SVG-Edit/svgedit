@@ -1,13 +1,6 @@
 import { getElementReferences, getJsonReferences, remapJsonReferences } from '../../packages/svgcanvas/core/clipboard.js'
 
 describe('local clipboard references', () => {
-  it('remaps stylesheet selectors without touching colors, comments, attributes or quoted braces', () => {
-    const css = '@media screen { /* #fff { } */ #logo > #fff, #a\\.b[data-name="#fff"] { fill: #fff; content: "{ #logo }"; stroke: url(#ink) } }'
-    const sheet = { element: 'style', children: [css] }
-    remapJsonReferences([sheet], new Map([['logo', 'copy'], ['fff', 'rect'], ['a.b', 'dot'], ['ink', 'paint']]))
-    expect(sheet.children[0]).toBe(css.replace('#logo > #fff, #a\\.b', '#copy > #rect, #dot').replace('#ink', '#paint'))
-  })
-
   it('collects and remaps each quoted ID without dropping parentheses or fallback paint', () => {
     const root = {
       element: 'path',
@@ -46,5 +39,21 @@ describe('local clipboard references', () => {
     expect(root.attr['data-note']).toBe(label)
     expect(root.attr.style).toBe(css.replace('#ink', '#copy'))
     expect(sheet.children[0]).toBe(`rect { ${css.replace('#ink', '#copy')} }`)
+  })
+
+  it('remaps stylesheet selectors without touching colors, comments, attributes or quoted braces', () => {
+    const css = '@media screen { /* #fff { } */ #logo > #fff, #a\\.b[data-name="#fff"] { fill: #fff; content: "{ #logo }"; stroke: url(#ink) } }'
+    const sheet = { element: 'style', children: [css] }
+    remapJsonReferences([sheet], new Map([['logo', 'copy'], ['fff', 'rect'], ['a.b', 'dot'], ['ink', 'paint']]))
+    expect(sheet.children[0]).toBe(css.replace('#logo > #fff, #a\\.b', '#copy > #rect, #dot').replace('#ink', '#paint'))
+  })
+
+  it('handles split escaped selectors and scope roots while keeping at-rule colors', () => {
+    const sheet = {
+      element: 'style',
+      children: ['/* color */ @supports (color: #fff) { @scope (#root) { #\\3', '1 23, #caf\\e9  { fill: #fff } } }']
+    }
+    remapJsonReferences([sheet], new Map([['root', 'copy'], ['fff', 'rect'], ['123', 'digits'], ['café', 'label']]))
+    expect(sheet.children.join('')).toBe('/* color */ @supports (color: #fff) { @scope (#copy) { #digits, #label { fill: #fff } } }')
   })
 })

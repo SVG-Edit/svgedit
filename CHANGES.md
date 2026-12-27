@@ -1,7 +1,6 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
-- Fix: pasted groups keep their colors when a style sheet inside the group selects shapes by ID.
 - Fix: opening a drawing keeps CSS transforms with units, such as `style="transform: rotate(45deg)"`.
 - Fix: copies of a nested SVG keep their position and size when its group is removed.
 - Fix: aligning a shape and its selection frame use the outline it takes from its group, and no outline when it has none.
@@ -131,6 +130,7 @@
 - Fix: changing the size or position of a shape that is rotated around another point, such as a clock hand, no longer makes it jump, and undo restores it.
 - Fix: importing distinct SVG files keeps each drawing's own shapes and styles.
 - Fix (opensave): preserve the canvas's configured coordinate precision when saving an SVG.
+- Fix: pasted groups keep their colors when a style sheet inside the group selects shapes by ID.
 - Fix: importing an SVG keeps the gradients and filters that its style sheet refers to.
 - Fix: restore the original dash pattern when undoing a solid stroke applied with the Eyedropper.
 - Fix: save the visible drawing and page size after undoing or redoing an SVG source edit.
