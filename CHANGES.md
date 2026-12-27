@@ -54,6 +54,7 @@
 - Fix: cut preview detects shared edges when CSS rotates a shape around its fill or stroke box.
 - Fix: flipping a circle, ellipse or rectangle with a dashed outline also flips its dashes.
 - Fix: typing a new position for a mirrored image moves it the right way.
+- Fix: a failed image URL no longer deletes the selected shape, and a slow response no longer overwrites a newer image size.
 - Fix: flipping an image works again, and a mirrored image stays mirrored when it is moved.
 - Fix: converting a shape to a path keeps its opacity, class, title and other styles, and the rounded corners of a rectangle.
 - Fix: converting a dashed circle, ellipse or rounded rectangle to a path keeps its dashes in place.
