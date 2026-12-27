@@ -141,6 +141,7 @@
 - Fix: changing the size or position of a shape that is rotated around another point, such as a clock hand, no longer makes it jump, and undo restores it.
 - Fix: importing distinct SVG files keeps each drawing's own shapes and styles.
 - Fix (opensave): preserve the canvas's configured coordinate precision when saving an SVG.
+- Fix: pasted groups keep their colors when a style sheet inside the group selects shapes by ID.
 - Fix: importing an SVG keeps the gradients and filters that its style sheet refers to.
 - Fix: keep accessible names and descriptions connected when the ID of a label changes.
 - Fix: restore the original dash pattern when undoing a solid stroke applied with the Eyedropper.
