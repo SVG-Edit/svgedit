@@ -139,9 +139,13 @@ const getSvgFragment = (canvas, elements) => {
     // Removing a sibling can change the paint matched by a CSS combinator.
     if (siblingRules && el instanceof SVGGraphicsElement && el !== source) {
       const style = getComputedStyle(el)
-      for (const key of ['fill', 'stroke', 'stroke-width', 'fill-opacity', 'stroke-opacity', 'color']) {
+      for (const key of ['fill', 'stroke', 'stroke-width', 'fill-opacity', 'stroke-opacity', 'color', 'clip-path']) {
         const value = style.getPropertyValue(key)
-        if (value && !value.includes('url(')) node.style.setProperty(key, value, 'important')
+        // Keep local paint servers and clipping paths. Do not embed
+        // computed URLs to other documents in the exported SVG.
+        if (value && (!value.includes('url(') || /^url\(["']?#/.test(value))) {
+          node.style.setProperty(key, value, 'important')
+        }
       }
     }
     for (const child of el.childNodes) {

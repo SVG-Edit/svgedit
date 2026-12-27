@@ -170,3 +170,31 @@ test('a use keeps its source geometry without inheriting the source layer transf
   })
   expect(pixels).toEqual([255, 0, false])
 })
+
+for (const [part, value] of [['selection', 'selection'], ['layer', '1'], ['ZIP', 'zip']]) {
+  test(`${part} preserves paint and clipping supplied by a sibling selector`, async ({ page }) => {
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="60">
+      <defs>
+        <linearGradient id="ink"><stop stop-color="red"/><stop offset="1" stop-color="red"/></linearGradient>
+        <clipPath id="cut"><rect width="30" height="40"/></clipPath>
+      </defs>
+      <style>#back + #front #bar { fill: url(#ink); clip-path: url(#cut) }</style>
+      <g class="layer" id="back"><title>Background</title></g>
+      <g class="layer" id="front"><title>Artwork</title><rect id="bar" width="100" height="40"/></g>
+    </svg>`)
+    await page.evaluate(() => window.svgEditor.svgCanvas.selectOnly([document.getElementById('bar')]))
+    const dialog = await openExport(page)
+    await dialog.locator('select').selectOption(value)
+    const { data } = await download(page, dialog)
+    const svg = value === 'zip' ? strFromU8(unzipSync(data)['02-Artwork.svg']) : data.toString()
+    const pixels = await page.evaluate(async source => {
+      const image = new Image()
+      image.src = 'data:image/svg+xml,' + encodeURIComponent(source)
+      await image.decode()
+      const ctx = document.createElement('canvas').getContext('2d')
+      ctx.drawImage(image, 0, 0)
+      return [[...ctx.getImageData(15, 10, 1, 1).data], ctx.getImageData(45, 10, 1, 1).data[3]]
+    }, svg)
+    expect(pixels).toEqual([[255, 0, 0, 255], 0])
+  })
+}
