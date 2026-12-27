@@ -42,6 +42,8 @@ const {
   BatchCommand
 } = history
 
+// Rounding an ID like "001" to "1" can point a <use> at a different shape.
+const nameAttributes = new Set(['id', 'class', 'href', 'in', 'in2', 'result'])
 const opacityAttributes = new Set(['opacity', 'fill-opacity', 'stroke-opacity', 'stop-opacity', 'flood-opacity'])
 
 let svgCanvas = null
@@ -316,6 +318,7 @@ const createSvgToString = canvas => (elem, indent) => {
           }
           // Coordinate rounding can make a shape transparent or collapse adjacent gradient stops.
           const preserveValue = isDataAttr || elem.namespaceURI === NS.HTML ||
+            nameAttributes.has(attr.localName) || attr.localName.startsWith('aria-') ||
             opacityAttributes.has(attr.localName) ||
             (elem.localName === 'stop' && attr.localName === 'offset')
           if (!preserveValue && !isNaN(attrVal) && !isNaN(parseFloat(attrVal))) {
