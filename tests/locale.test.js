@@ -141,11 +141,15 @@ describe('locale loader', () => {
       'ext-shapes',
       'ext-storage'
     ]
+    const keyPaths = (value, prefix = '') => Object.entries(value).flatMap(([key, val]) => {
+      const path = prefix ? `${prefix}.${key}` : key
+      return val && typeof val === 'object' ? keyPaths(val, path) : [path]
+    })
     for (const ext of defaultExtensions) {
       const { default: en } = await import(`../src/editor/extensions/${ext}/locale/en.js`)
       for (const lang of ['zh-TW', 'zh-HK']) {
         const { default: loc } = await import(`../src/editor/extensions/${ext}/locale/${lang}.js`)
-        expect(Object.keys(loc).sort()).toEqual(Object.keys(en).sort())
+        expect(keyPaths(loc).sort()).toEqual(keyPaths(en).sort())
       }
     }
     const { default: opensaveTw } = await import('../src/editor/extensions/ext-opensave/locale/zh-TW.js')
