@@ -124,6 +124,8 @@ test('removing an arrowhead keeps it on the other shapes that use it', async ({ 
   </svg>`)
   await select(page, 'shape')
   await setMarker(page, 'end', 'nomarker')
+  await expect(page.locator('#shape')).not.toHaveAttribute('marker-end')
+  await expect(page.locator('#other')).toHaveAttribute('marker-end', 'url(#arrow)')
   const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
   expect(saved).toContain('<marker')
   await expect(page.locator('#svgcontent #arrow')).toHaveCount(1)
