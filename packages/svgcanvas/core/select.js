@@ -19,7 +19,7 @@ const createOverlay = (canvas, name, attrs) => {
   const doc = root.ownerDocument
   const element = doc.createElementNS(NS.SVG, name)
   assignAttributes(element, attrs)
-  if (root.getElementById(attrs.id)) element.removeAttribute('id')
+  if (attrs.id && root.getElementById(attrs.id)) element.removeAttribute('id')
   return element
 }
 
@@ -359,14 +359,8 @@ export class SelectorManager {
     }
 
     // create parent selector group and add it to svgroot
-    this.selectorParentGroup = svgCanvas.createSVGElement({
-      element: 'g',
-      attr: { id: 'selectorParentGroup' }
-    })
-    this.selectorGripsGroup = svgCanvas.createSVGElement({
-      element: 'g',
-      attr: { display: 'none' }
-    })
+    this.selectorParentGroup = createOverlay(svgCanvas, 'g', { id: 'selectorParentGroup' })
+    this.selectorGripsGroup = createOverlay(svgCanvas, 'g', { display: 'none' })
     this.selectorParentGroup.append(this.selectorGripsGroup)
     svgCanvas.getSvgRoot().append(this.selectorParentGroup)
 
@@ -377,20 +371,17 @@ export class SelectorManager {
 
     // add the corner grips
     Object.keys(this.selectorGrips).forEach((dir) => {
-      const grip = svgCanvas.createSVGElement({
-        element: 'circle',
-        attr: {
-          id: `selectorGrip_resize_${dir}`,
-          fill: '#22C',
-          r: gripRadius,
-          style: `cursor:${dir}-resize`,
-          // This expands the mouse-able area of the grips making them
-          // easier to grab with the mouse.
-          // This works in Opera and WebKit, but does not work in Firefox
-          // see https://bugzilla.mozilla.org/show_bug.cgi?id=500174
-          'stroke-width': 2,
-          'pointer-events': 'all'
-        }
+      const grip = createOverlay(svgCanvas, 'circle', {
+        id: `selectorGrip_resize_${dir}`,
+        fill: '#22C',
+        r: gripRadius,
+        style: `cursor:${dir}-resize`,
+        // This expands the mouse-able area of the grips making them
+        // easier to grab with the mouse.
+        // This works in Opera and WebKit, but does not work in Firefox
+        // see https://bugzilla.mozilla.org/show_bug.cgi?id=500174
+        'stroke-width': 2,
+        'pointer-events': 'all'
       })
 
       dataStorage.put(grip, 'dir', dir)
@@ -401,31 +392,25 @@ export class SelectorManager {
 
     // add rotator elems
     this.rotateGripConnector =
-      svgCanvas.createSVGElement({
-        element: 'line',
-        attr: {
-          id: ('selectorGrip_rotateconnector'),
-          // The line ends at the center of the north resize grip.
-          'pointer-events': 'none',
-          stroke: '#22C',
-          'stroke-width': '1'
-        }
+      createOverlay(svgCanvas, 'line', {
+        id: ('selectorGrip_rotateconnector'),
+        // The line ends at the center of the north resize grip.
+        'pointer-events': 'none',
+        stroke: '#22C',
+        'stroke-width': '1'
       })
     this.selectorGripsGroup.append(this.rotateGripConnector)
 
     this.rotateGrip =
-      svgCanvas.createSVGElement({
-        element: 'circle',
-        attr: {
-          id: 'selectorGrip_rotate',
-          fill: 'lime',
-          r: gripRadius,
-          stroke: '#22C',
-          'stroke-width': 2,
-          style: svgCanvas.curConfig.imgPath === undefined
-            ? 'cursor:crosshair'
-            : `cursor:url(${svgCanvas.curConfig.imgPath}/rotate.svg) 12 12, auto;`
-        }
+      createOverlay(svgCanvas, 'circle', {
+        id: 'selectorGrip_rotate',
+        fill: 'lime',
+        r: gripRadius,
+        stroke: '#22C',
+        'stroke-width': 2,
+        style: svgCanvas.curConfig.imgPath === undefined
+          ? 'cursor:crosshair'
+          : `cursor:url(${svgCanvas.curConfig.imgPath}/rotate.svg) 12 12, auto;`
       })
     this.selectorGripsGroup.append(this.rotateGrip)
     dataStorage.put(this.rotateGrip, 'type', 'rotate')
@@ -433,31 +418,25 @@ export class SelectorManager {
     if (svgCanvas.getSvgRoot().querySelector(':scope > #canvasBackground')) { return }
 
     const [width, height] = svgCanvas.curConfig.dimensions
-    const canvasbg = svgCanvas.createSVGElement({
-      element: 'svg',
-      attr: {
-        id: 'canvasBackground',
-        width,
-        height,
-        x: 0,
-        y: 0,
-        overflow: (isWebkit() ? 'none' : 'visible'), // Chrome 7 has a problem with this when zooming out
-        style: 'pointer-events:none'
-      }
+    const canvasbg = createOverlay(svgCanvas, 'svg', {
+      id: 'canvasBackground',
+      width,
+      height,
+      x: 0,
+      y: 0,
+      overflow: (isWebkit() ? 'none' : 'visible'), // Chrome 7 has a problem with this when zooming out
+      style: 'pointer-events:none'
     })
 
-    const rect = svgCanvas.createSVGElement({
-      element: 'rect',
-      attr: {
-        width: '100%',
-        height: '100%',
-        x: 0,
-        y: 0,
-        'stroke-width': 1,
-        stroke: '#000',
-        fill: '#FFF',
-        style: 'pointer-events:none'
-      }
+    const rect = createOverlay(svgCanvas, 'rect', {
+      width: '100%',
+      height: '100%',
+      x: 0,
+      y: 0,
+      'stroke-width': 1,
+      stroke: '#000',
+      fill: '#FFF',
+      style: 'pointer-events:none'
     })
     canvasbg.append(rect)
     svgCanvas.getSvgRoot().insertBefore(canvasbg, svgCanvas.getSvgContent())

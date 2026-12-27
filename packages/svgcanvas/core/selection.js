@@ -25,7 +25,6 @@ import {
 } from './math.js'
 import { withStartTransform } from './recalculate.js'
 import * as hstry from './history.js'
-import { getClosest } from '../common/util.js'
 
 const { BatchCommand, ChangeElementCommand } = hstry
 const TRANSFORM_GEOMETRY_ATTRS = [
@@ -119,7 +118,7 @@ export const copySelectionStyle = (canvas, selected) => {
 
 // A link around a single shape selects the shape, not the wrapper.
 export const getSelectionTarget = elem =>
-  elem.tagName === 'a' && elem.childNodes.length === 1 ? elem.firstChild : elem
+  elem?.tagName === 'a' && elem.childNodes.length === 1 ? elem.firstChild : elem
 
 /**
  * Adds a list of elements to the selection. The 'selected' handler is then called.
@@ -137,9 +136,8 @@ const addToSelectionMethod = (canvas, elemsToAdd, showGrips) => {
   const selected = new Set(selectedElements)
   const additions = new Map()
   for (let i = elemsToAdd.length - 1; i >= 0; i--) {
-    const item = elemsToAdd[i]
-    if (!item?.getBBox) continue
-    const elem = getSelectionTarget(item)
+    const elem = getSelectionTarget(elemsToAdd[i])
+    if (!elem?.getBBox) continue
     if (!selected.has(elem) && !additions.has(elem)) {
       additions.set(elem, elemsToAdd.length > 1 ? getBBox(elem) : undefined)
     }
@@ -240,11 +238,8 @@ const getMouseTargetMethod = (canvas, evt) => {
   }
 
   // If it's a selection grip, return the grip parent
-  if (getClosest(mouseTarget.parentNode, '#selectorParentGroup')) {
-    // While we could instead have just returned mouseTarget,
-    // this makes it easier to indentify as being a selector grip
-    return canvas.selectorManager.selectorParentGroup
-  }
+  const overlay = canvas.selectorManager.selectorParentGroup
+  if (overlay.contains(mouseTarget)) return overlay
 
   while (
     !mouseTarget?.parentNode?.isSameNode(

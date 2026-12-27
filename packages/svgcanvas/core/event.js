@@ -365,7 +365,8 @@ const mouseMoveEvent = (evt) => {
       const remaining = new Set(selectedElements)
       const elemsToAdd = []
       for (const elem of svgCanvas.getIntersectionList()) {
-        if (!remaining.delete(getSelectionTarget(elem))) {
+        const target = getSelectionTarget(elem)
+        if (target?.getBBox && !remaining.delete(target)) {
           elemsToAdd.push(elem)
         }
       }
@@ -1093,7 +1094,7 @@ const mouseUpEvent = (evt) => {
     // WebKit returns <div> when the canvas is clicked, Firefox/Opera return <svg>
     if ((svgCanvas.getCurrentMode() !== 'path' || !svgCanvas.getDrawnPath()) &&
       t &&
-      t.parentNode?.id !== 'selectorParentGroup' &&
+      t.parentNode !== svgCanvas.selectorManager.selectorParentGroup &&
       t.id !== 'svgcanvas' && t.id !== 'svgroot'
     ) {
       // switch into "select" mode if we've clicked on an element
@@ -1235,6 +1236,7 @@ const mouseDownEvent = (evt) => {
   let x = mouseX / zoom
   let y = mouseY / zoom
   let mouseTarget = getSelectionTarget(svgCanvas.getMouseTarget(evt))
+  if (!mouseTarget?.getAttribute) return
 
   // realX/y ignores grid-snap value
   const realX = x
