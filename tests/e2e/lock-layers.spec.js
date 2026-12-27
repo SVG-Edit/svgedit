@@ -71,6 +71,36 @@ test('locked artwork resists merging and moving until unlocked', async ({ page }
   await expect(page.locator('#back > #guide')).toHaveCount(1)
 })
 
+test('Delete Layer from the eye icon targets that row and keeps the active artwork', async ({ page }) => {
+  const art = page.locator('#layerlist tr.layer').filter({ hasText: 'Art' })
+  await art.locator('.layervis').click({ button: 'right' })
+  expect(await layer(page)).toBe('Guide')
+  await page.locator('#se-cmenu-layers-list').getByText('Delete Layer', { exact: true }).click()
+  await expect(page.locator('#front #tile')).toBeVisible()
+  await expect(page.locator('#back')).toHaveCount(0)
+
+  await page.locator('#tool_undo').click()
+  await expect(page.locator('#back #dot')).toBeVisible()
+  await page.locator('#tool_redo').click()
+  const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+  await setSvgSource(page, saved)
+  await expect(page.locator('#front #tile')).toBeVisible()
+  await expect(page.locator('#back')).toHaveCount(0)
+})
+
+test('locking a layer while its menu is open cancels the delete', async ({ page }) => {
+  // Keep two layers editable so the last-layer safeguard cannot mask a wrong delete.
+  page.once('dialog', dialog => dialog.accept('Sketch'))
+  await page.locator('#layer_new').click()
+  expect(await layer(page)).toBe('Sketch')
+  const art = page.locator('#layerlist tr.layer').filter({ hasText: 'Art' })
+  await art.locator('.layervis').click({ button: 'right' })
+  await page.evaluate(() => window.svgEditor.svgCanvas.getCurrentDrawing().setLayerLocked('Art', true))
+  await page.locator('#se-cmenu-layers-list').getByText('Delete Layer', { exact: true }).click()
+  expect(await layer(page)).toBe('Sketch')
+  await expect(page.locator('#svgcontent > g.layer > title')).toHaveText(['Art', 'Guide', 'Sketch'])
+})
+
 test('right-clicking a locked row or its padlock cannot delete the active layer', async ({ page }) => {
   await page.getByRole('button', { name: 'Lock layer Art', exact: true }).click()
   const menu = page.locator('#se-cmenu-layers-list #se-layer-delete')
