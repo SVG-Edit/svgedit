@@ -1711,9 +1711,11 @@ const ungroupSelectedElement = (svgCanvas, g = svgCanvas.getSelectedElements()[0
  * @param {module:svgcanvas.SvgCanvas} svgCanvas
  * @param {Element} g
  * @param {BatchCommand} batchCmd
+ * @param {boolean} [importing=false] Keep enclosing links intact during editable import.
  * @returns {Element[]|undefined} Children to select after committing the batch
  */
-export const ungroupIntoBatch = (svgCanvas, g, batchCmd) => {
+export const ungroupIntoBatch = (svgCanvas, g, batchCmd, importing = false) => {
+  const viewportClip = importing && g.getAttribute('clip-path')
   const dataStorage = svgCanvas.getDataStorage()
   // Nested SVG wrappers are already groups. Moving their children below
   // keeps the SVG viewport intact and lets Undo restore the original wrapper.
@@ -1737,7 +1739,8 @@ export const ungroupIntoBatch = (svgCanvas, g, batchCmd) => {
     g = convertToGroup(svgCanvas, g, batchCmd)
     if (!g) { return }
   }
-  const parentsA = getParents(g.parentNode, 'a')
+  if (viewportClip) g.setAttribute('clip-path', viewportClip)
+  const parentsA = !importing && getParents(g.parentNode, 'a')
   if (parentsA?.length) {
     g = parentsA[0]
   }
@@ -1771,7 +1774,7 @@ export const ungroupIntoBatch = (svgCanvas, g, batchCmd) => {
       }
 
       parent.insertBefore(elem, anchor)
-      if (elem.localName !== 'defs' && !isDefinition(elem)) children.push(elem)
+      if (elem.nodeType === 1 && elem.matches(svgCanvas.getVisElems() + ',switch')) children.push(elem)
       batchCmd.addSubCommand(
         new MoveElementCommand(elem, oldNextSibling, oldParent)
       )

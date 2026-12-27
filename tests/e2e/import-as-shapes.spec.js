@@ -13,7 +13,7 @@ test('import as shapes selects independent artwork and undoes the entire import'
   await page.locator('#tool_import_shapes').click({ modifiers: ['Shift'] })
   await (await chooser).setFiles({
     name: 'shapes.svg',
-    mimeType: 'image/svg+xml',
+    mimeType: 'application/octet-stream',
     buffer: Buffer.from(artwork)
   })
   const rect = page.locator('#svgcontent .layer > rect')
@@ -66,7 +66,9 @@ test('edited gradient artwork survives save and reopen', async ({ page }) => {
     </svg>`
     const [rect] = canvas.importSvgAsShapes(svg, { preserveDimension: true })
     rect.setAttribute('x', '10')
-    canvas.setSvgString(canvas.getSvgString())
+    const saved = canvas.getSvgString()
+    canvas.clear()
+    if (!canvas.setSvgString(saved)) throw new Error('Cannot reopen the saved artwork')
     const image = new Image()
     image.src = 'data:image/svg+xml,' + encodeURIComponent(canvas.getSvgString())
     await image.decode()
@@ -89,4 +91,81 @@ test('empty import adds no artwork or undo step', async ({ page }) => {
   })
   expect(result).toEqual({ shapes: null, delta: 0 })
   await expect(page.locator('#svgcontent symbol, #svgcontent use')).toHaveCount(0)
+})
+
+test('importing inside a link preserves the link and its existing children', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  const result = await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    canvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120">
+      <a id="link" href="drawing.svg"><rect id="old" width="40" height="40"/><circle id="dot" cx="65" cy="20" r="10"/></a>
+    </svg>`)
+    canvas.setContext('link')
+    const link = canvas.getCurrentGroup()
+    const shapes = canvas.importSvgAsShapes('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="red"/></svg>')
+    const selected = canvas.getSelectedElements()
+    const onlyNew = selected.length === 1 && shapes.length === 1 && selected[0] === shapes[0] && !['old', 'dot'].includes(selected[0].id)
+    const snapshot = () => [link.isConnected, link.querySelectorAll(':scope > #old, :scope > #dot').length, shapes[0].parentNode === link]
+    const added = snapshot()
+    canvas.undoMgr.undo()
+    const undone = snapshot()
+    canvas.undoMgr.redo()
+    return { onlyNew, added, undone, redone: snapshot() }
+  })
+  expect(result).toEqual({ onlyNew: true, added: [true, 2, true], undone: [true, 2, false], redone: [true, 2, true] })
+})
+
+test('skips resources and metadata and keeps unrelated symbols out of the import', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  const result = await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    const wrap = body => `<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80">${body}</svg>`
+    const linked = canvas.importSvgString(wrap('<circle r="7"/>'))
+    const before = canvas.undoMgr.getUndoStackSize()
+    const empty = canvas.importSvgAsShapes(wrap('<style>.art{fill:red}</style><metadata>Info</metadata><defs><rect id="box" width="20" height="20"/></defs>'))
+    const delta = canvas.undoMgr.getUndoStackSize() - before
+    const shapes = canvas.importSvgAsShapes(wrap('<desc>Info</desc><style>.piece{fill:red}</style><rect class="piece" width="20" height="20"/>'))
+    return {
+      empty,
+      delta,
+      names: shapes.map(shape => shape.localName),
+      linked: linked.isConnected,
+      symbols: canvas.getSvgContent().querySelectorAll('symbol').length
+    }
+  })
+  expect(result).toEqual({ empty: null, delta: 0, names: ['rect'], linked: true, symbols: 1 })
+})
+
+test('keeps the root transform and the scope of style selectors after save', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  const pixels = await page.evaluate(async () => {
+    const canvas = window.svgEditor.svgCanvas
+    canvas.importSvgAsShapes(`<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" id="logo" class="graphic" transform="translate(40 0)">
+      <style>#logo.graphic .accent {fill:red}</style><rect class="accent" width="20" height="20"/>
+    </svg>`, { preserveDimension: true })
+    const image = new Image()
+    image.src = 'data:image/svg+xml,' + encodeURIComponent(canvas.getSvgString())
+    await image.decode()
+    const ctx = document.createElement('canvas').getContext('2d')
+    ctx.drawImage(image, 0, 0)
+    return [10, 50].map(x => [...ctx.getImageData(x, 10, 1, 1).data])
+  })
+  expect(pixels).toEqual([[0, 0, 0, 0], [255, 0, 0, 255]])
+})
+
+test('keeps artwork clipped to its original viewport when imported as shapes', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  const pixels = await page.evaluate(async () => {
+    const canvas = window.svgEditor.svgCanvas
+    canvas.importSvgAsShapes(`<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40" viewBox="10 0 40 20">
+      <rect x="10" width="60" height="20" fill="red"/>
+    </svg>`, { preserveDimension: true })
+    const image = new Image()
+    image.src = 'data:image/svg+xml,' + encodeURIComponent(canvas.getSvgString())
+    await image.decode()
+    const ctx = document.createElement('canvas').getContext('2d')
+    ctx.drawImage(image, 0, 0)
+    return [10, 70, 90].map(x => ctx.getImageData(x, 10, 1, 1).data[3])
+  })
+  expect(pixels).toEqual([255, 255, 0])
 })

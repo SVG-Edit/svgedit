@@ -54,7 +54,10 @@ export default {
       // Keep the File but allow the same selection to trigger another change.
       if (input) input.value = ''
       const asShapes = input === shapesImport
-      if (!file?.type.includes('image') || (asShapes && !file.type.includes('svg'))) return
+      if (!file) return
+      // Some file pickers supply an empty MIME type or application/octet-stream.
+      const isSvg = file.type === 'image/svg+xml' || /\.svg$/i.test(file.name)
+      if (!isSvg && (asShapes || !file.type.startsWith('image/'))) return
       const preserveDimension = Boolean(input?.shiftKey)
 
       // Elix removes a closed dialog from the page. Give each import its own
@@ -68,7 +71,7 @@ export default {
       const reader = new FileReader()
       reader.onerror = finishImport
       reader.onabort = finishImport
-      if (file.type.includes('svg')) {
+      if (isSvg) {
         reader.onload = (ev) => {
           if (!prompt.dialog.opened) return
           if (asShapes) {

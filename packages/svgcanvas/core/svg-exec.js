@@ -70,7 +70,7 @@ export const init = canvas => {
    * @returns {Element[]|null} The editable items, or null if none were imported.
    */
   canvas.importSvgAsShapes = (xml, { preserveDimension = false, centerOnPage = false } = {}) =>
-    importShapes(xml, preserveDimension, false, centerOnPage)
+    importShapes(xml, preserveDimension, true, centerOnPage)
   canvas.uniquifyElems = createUniquifyElems(canvas)
   canvas.setUseData = createSetUseData(canvas)
   canvas.convertGradients = createConvertGradients(canvas)
@@ -861,6 +861,36 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
   return true
 }
 
+// Unlinking removes the symbol viewport. Keep a clip in the same coordinates
+// as the instance when artwork crosses its edges.
+const preserveImportViewport = (canvas, instance, symbol, batch) => {
+  if (symbol.getAttribute('overflow') === 'visible') return
+  const size = instance.cloneNode()
+  for (const attr of ['width', 'height']) {
+    const value = symbol.getAttribute(attr)
+    size.setAttribute(attr, value && value !== 'auto' ? value : '100%')
+  }
+  instance.before(size)
+  const width = size.width.baseVal.value
+  const height = size.height.baseVal.value
+  size.remove()
+  const box = instance.getBBox()
+  if (box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height) return
+
+  const doc = instance.ownerDocument
+  const clip = doc.createElementNS(NS.SVG, 'clipPath')
+  clip.id = canvas.getNextId()
+  const rect = doc.createElementNS(NS.SVG, 'rect')
+  rect.setAttribute('width', width)
+  rect.setAttribute('height', height)
+  const transform = instance.getAttribute('transform')
+  if (transform) rect.setAttribute('transform', transform)
+  clip.append(rect)
+  canvas.findDefs().append(clip)
+  batch.addSubCommand(new InsertElementCommand(clip))
+  instance.setAttribute('clip-path', `url(#${clip.id})`)
+}
+
 /**
  * This function imports the input SVG XML as a `<symbol>` in the `<defs>`, then adds a
  * `<use>` to the current layer.
@@ -872,7 +902,7 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
  * the same undoable step. This keeps the whole import (insert + centering) as a single
  * history command so a single undo fully reverses it.
  * @fires module:svgcanvas.SvgCanvas#event:changed
- * @returns {null|Element} This function returns null if the import was unsuccessful, or the element otherwise.
+ * @returns {null|Element|Element[]} The linked instance or the editable shapes, or null on failure.
  * @todo
  * - properly handle if namespace is introduced by imported content (must add to svgcontent
  * and update all prefixes in the imported node)
@@ -893,6 +923,7 @@ const createImportSvgString = (svgCanvas, asShapes = false) => (xmlString, prese
     const cachedImport = doNotUseExisting ? undefined : svgCanvas.getImportIds(xmlString)
 
     let symbol
+    let rootTransform
     if (cachedImport && content.contains(cachedImport.symbol)) {
       symbol = cachedImport.symbol
       ts = cachedImport.xform
@@ -910,6 +941,24 @@ const createImportSvgString = (svgCanvas, asShapes = false) => (xmlString, prese
         ? svgCanvas.getDOMDocument().adoptNode(newContent)
         : svgCanvas.getDOMDocument().importNode(newContent, true)
 
+      if (asShapes) {
+        const artwork = svgCanvas.getVisElems() + ',switch'
+        if (![...svg.children].some(child => child.matches(artwork))) return null
+        // A root transform acts outside the viewBox, before the viewport mapping.
+        rootTransform = svg.getAttribute('transform')
+        svg.removeAttribute('transform')
+        // Keep the scope of selectors such as #logo .accent when the outer
+        // symbol is removed. Remap the wrapper id together with its stylesheet.
+        if ((svg.id || svg.hasAttribute('class')) && svg.querySelector('style')) {
+          const scope = svg.ownerDocument.createElementNS(NS.SVG, 'g')
+          for (const attr of ['id', 'class']) {
+            if (svg.hasAttribute(attr)) scope.setAttribute(attr, svg.getAttribute(attr))
+            svg.removeAttribute(attr)
+          }
+          while (svg.firstChild) scope.append(svg.firstChild)
+          svg.append(scope)
+        }
+      }
       svgCanvas.uniquifyElems(svg)
 
       const innerw = convertToNum('width', svg.getAttribute('width'), svgCanvas)
@@ -956,11 +1005,8 @@ const createImportSvgString = (svgCanvas, asShapes = false) => (xmlString, prese
       }
       symbol.id = svgCanvas.getNextId()
 
-      // Store data
-      svgCanvas.setImportIds(xmlString, {
-        symbol,
-        xform: ts
-      })
+      // A transient symbol must not replace a cached linked import.
+      if (!asShapes) svgCanvas.setImportIds(xmlString, { symbol, xform: ts })
 
       findDefs().append(symbol)
       batchCmd.addSubCommand(new InsertElementCommand(symbol))
@@ -979,6 +1025,9 @@ const createImportSvgString = (svgCanvas, asShapes = false) => (xmlString, prese
     if (!preserveDimension) {
       useEl.setAttribute('transform', ts)
       svgCanvas.recalculateDimensions(useEl)
+    }
+    if (rootTransform) {
+      useEl.setAttribute('transform', `${useEl.getAttribute('transform') || ''} ${rootTransform}`.trim())
     }
     dataStorage.put(useEl, 'symbol', symbol)
     dataStorage.put(useEl, 'ref', symbol)
@@ -1001,7 +1050,14 @@ const createImportSvgString = (svgCanvas, asShapes = false) => (xmlString, prese
     //   ts = 'translate(' + (-vb[0]) + ',' + (-vb[1]) + ') ' + ts;
     // }
     // Unlink only the outer instance. Keep groups within the artwork intact.
-    imported = asShapes ? ungroupIntoBatch(svgCanvas, useEl, batchCmd) : useEl
+    if (asShapes) preserveImportViewport(svgCanvas, useEl, symbol, batchCmd)
+    imported = asShapes ? ungroupIntoBatch(svgCanvas, useEl, batchCmd, true) : useEl
+    // The temporary symbol is private to this import. Normal unlinking can
+    // leave it behind if the drawing also contains unrelated instances.
+    if (asShapes && symbol.parentNode) {
+      batchCmd.addSubCommand(new RemoveElementCommand(symbol, symbol.nextSibling, symbol.parentNode))
+      symbol.remove()
+    }
     if (asShapes && !imported?.length) {
       batchCmd.unapply()
       svgCanvas.selectOnly(previous)
