@@ -38,7 +38,7 @@ describe('path nodes', function () {
     return () => Array.from({ length: path.pathSegList.numberOfItems }, (_, i) => path.pathSegList.getItem(i).x)
   }
 
-  const dot = 'M 50 50 z'
+  const dot = 'M -50.5 50 z'
   const line = 'M 0 0 L 10 0 L 20 10 L 30 0'
   const shorter = 'M 0 0 L 20 10 L 30 0'
   it.each([
@@ -50,7 +50,7 @@ describe('path nodes', function () {
     expect(path.selected_pts).toHaveLength(1)
     expect(path.segs[path.selected_pts[0]].ptgrip).toBeTruthy()
     path.selectPt(node)
-    const commands = () => path.elem.getAttribute('d').match(/[a-z]|\d+/gi).join(' ')
+    const commands = () => path.elem.getAttribute('d').match(/[a-z]|-?[\d.]+/gi).join(' ')
     svgCanvas.pathActions.deletePathNode()
     expect(commands()).toBe(expected)
     svgCanvas.undoMgr.undo()

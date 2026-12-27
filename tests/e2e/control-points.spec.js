@@ -24,7 +24,7 @@ test.describe('Control points', () => {
         stroke="black" stroke-width="12" stroke-linecap="round"/>
     </svg>`)
     const line = page.locator('#line')
-    const commands = async () => (await line.getAttribute('d')).match(/[a-z]|\d+/gi)
+    const commands = async () => (await line.getAttribute('d')).match(/[a-z]|-?[\d.]+/gi)
     const before = await commands()
     await clickDrawing(page, 200, 100, { clickCount: 2 })
     await page.locator('#pathpointgrip_3').click()
