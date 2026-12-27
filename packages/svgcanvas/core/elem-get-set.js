@@ -247,11 +247,13 @@ const createSetResolution = canvas => (x, y) => {
       const xs = selected.map(() => dx)
       const ys = selected.map(() => dy)
       const root = canvas.getSvgContent()
+      const followsSource = use => {
+        const id = getLocalHrefId(getHref(use))
+        return id && moving.has(root.getElementById(id))
+      }
       let shared = false
       selected.forEach((el, i) => {
-        if (el?.localName !== 'use') return
-        const id = getLocalHrefId(getHref(el))
-        if (!id || !moving.has(root.getElementById(id))) return
+        if (el?.localName !== 'use' || !followsSource(el)) return
         shared = true
         const transform = getComputedStyle(el).transform
         const matrix = transform && transform !== 'none' ? new DOMMatrix(transform) : new DOMMatrix()
@@ -262,6 +264,18 @@ const createSetResolution = canvas => (x, y) => {
         ? canvas.moveSelectedElements(xs, ys, false)
         : canvas.moveSelectedElements(dx * zoom, dy * zoom, false)
       if (cmd) batchCmd.addSubCommand(cmd)
+      // A nested instance already moved with its group. Cancel the extra
+      // shift from its source before the instance's own scale or rotation.
+      for (const group of moving) {
+        if (!group.matches('g, a, switch')) continue
+        for (const use of group.getElementsByTagNameNS(NS.SVG, 'use')) {
+          if (!followsSource(use) || use.closest('defs, symbol, clipPath, mask, marker, pattern')) continue
+          const transform = use.getAttribute('transform')
+          const correction = `translate(${-dx} ${-dy})`
+          use.setAttribute('transform', transform ? `${transform} ${correction}` : correction)
+          batchCmd.addSubCommand(new ChangeElementCommand(use, { transform }))
+        }
+      }
     }
     canvas.clearSelection()
     x = Math.round(bbox.width)
