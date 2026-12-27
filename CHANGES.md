@@ -1,7 +1,6 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
-- Fix: copying or cutting a linked shape keeps its hyperlink and inherited paint when pasted.
 - Fix: opening a drawing keeps CSS transforms with units, such as `style="transform: rotate(45deg)"`.
 - Fix: copies of a nested SVG keep their position and size when its group is removed.
 - Fix: aligning a shape and its selection frame use the outline it takes from its group, and no outline when it has none.
@@ -141,6 +140,7 @@
 - Fix: prevent browser panning during pen drags on the drawing canvas.
 - Fix: keep the opacity saved on a layer when moving the pointer over the Layers panel.
 - Fix: save and undo new shapes immediately without including the editor's fade in the drawing.
+- Fix: copying or cutting a linked shape keeps its hyperlink and inherited paint when pasted.
 - Fix: saving, viewing the source and pasting keep a shape without an outline in a group with one, and the square corners of a rectangle with an `rx` or `ry` of 0.
 - Enhancement: provide TypeScript declarations for embedding the editor from the svgedit package.
 - Localization: translate size controls and image loading, saving and export prompts into Hindi.
