@@ -1,7 +1,6 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
-- Feature: press `Shift+A` to invert the selection in the current layer or group.
 - Fix: opening a drawing keeps CSS transforms with units, such as `style="transform: rotate(45deg)"`.
 - Fix: copies of a nested SVG keep their position and size when its group is removed.
 - Fix: aligning a shape and its selection frame use the outline it takes from its group, and no outline when it has none.
@@ -117,6 +116,7 @@
 - Fix: keep linear gradients in place when reorienting a path, and undo and redo the whole change.
 - Feature: move selected objects in SVG document units independently of zoom and grid snapping.
 - Feature: move objects forward or backward one row in the Layers panel.
+- Feature: press `Shift+A` to invert the selection in the current layer or group.
 - Feature: set the width and height of groups, paths, polygons and polylines in the top panel, with a button to keep proportions (#836).
 - Fix: drag-select the shapes inside the selection box when editing a transformed group.
 - Fix: make resize grips follow the pointer for untransformed shapes inside axis-aligned, positively scaled groups.
