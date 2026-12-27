@@ -693,14 +693,16 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
       }
     })
 
-    // For Firefox: Put all paint elems in defs
+    // For Firefox: Put all paint elems in defs, because it doesn't use the ones
+    // in a hidden layer. Percentages depend on the nearest svg or symbol, so
+    // paint inside of those stays there.
     if (isGecko()) {
       const svgDefs = canvas.findDefs()
       const findElems = content.querySelectorAll(
         'linearGradient, radialGradient, pattern'
       )
       Array.prototype.forEach.call(findElems, ele => {
-        svgDefs.appendChild(ele)
+        if (ele.parentNode.closest('svg, symbol') === content) svgDefs.appendChild(ele)
       })
     }
 

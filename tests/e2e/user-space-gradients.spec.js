@@ -91,4 +91,31 @@ test.describe('gradients in user space', () => {
     // The setting ends at -100, so the picker shows the same ellipse as a larger circle made 70% narrower
     await expect(page.locator('#fill_color input[id$="_jGraduate_EllipInput"]')).toHaveValue('-70')
   })
+
+  // Firefox moves paint to the <defs> of the drawing, because it doesn't use the ones in a hidden layer
+  const placed = {
+    'a nested SVG': paint => `<svg x="20" y="20" width="120" height="80"><defs>${paint}</defs><rect width="120" height="80" fill="url(#paint)"/></svg>`,
+    'a symbol': paint => `<symbol id="symbol" viewBox="0 0 120 80">${paint}<rect width="120" height="80" fill="url(#paint)"/></symbol><use href="#symbol" width="120" height="80"/>`
+  }
+  for (const [name, place] of Object.entries(placed)) {
+    test(`percentages in ${name} stay the same after opening`, async ({ page }) => {
+      const pattern = '<pattern id="paint" patternUnits="userSpaceOnUse" width="50%" height="50%"><rect width="25%" height="25%" fill="red"/></pattern>'
+      const drawing = `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">
+        <defs>${box}</defs>
+        <g class="layer"><title>Layer 1</title>${place(pattern)}</g>
+      </svg>`
+      await setSvgSource(page, drawing)
+      expect(await countChanged(page, drawing)).toBeLessThan(limit)
+    })
+  }
+
+  test('a gradient in a hidden layer still fills a shape in another layer', async ({ page }) => {
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">
+      <g class="layer" display="none"><title>Hidden</title>${gradients.linear}</g>
+      <g class="layer"><title>Layer 1</title>${shapes['one shape']}</g>
+    </svg>`)
+    expect(await countChanged(page, `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">
+      <defs>${gradients.linear}</defs>${shapes['one shape']}
+    </svg>`)).toBeLessThan(limit)
+  })
 })
