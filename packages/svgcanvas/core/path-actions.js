@@ -468,14 +468,23 @@ class PathActions {
             }
 
             const newD = newpath.getAttribute('d')
-            const origD = path.elem.getAttribute('d')
-            path.elem.setAttribute('d', origD + newD)
+            const { elem } = path
+            // Adding a sub-path can also move the center of rotation.
+            const changes = { d: elem.getAttribute('d'), transform: elem.getAttribute('transform') }
+            elem.setAttribute('d', changes.d + newD)
             newpath.parentNode.removeChild(newpath)
-            if (path.matrix) {
-              svgCanvas.recalcRotatedPath()
+            this.#subpath = false
+            try {
+              if (path.matrix) {
+                svgCanvas.recalcRotatedPath()
+              }
+              pathActionsMethod.toEditMode(elem)
+              path.selectPt()
+            } finally {
+              // Snapshot the resulting geometry even if refreshing the path fails.
+              const cmd = new ChangeElementCommand(elem, changes, 'Add sub-path')
+              svgCanvas.endChanges({ cmd, elem })
             }
-            pathActionsMethod.toEditMode(path.elem)
-            path.selectPt()
             return false
           }
           // else, create a new point, update path element
