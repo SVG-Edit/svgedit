@@ -144,7 +144,10 @@ const renameElement = (svgCanvas, elem, newId, recordHistory) => {
   const oldId = elem.id
   if (oldId === newId) return
   const content = svgCanvas.getSvgContent()
-  const relink = oldId && newId && content.getElementById(oldId) === elem && !content.getElementById(newId)
+  // API clients can bypass the editor's ID field validation. Refuse an
+  // ambiguous destination before changing selection, history or references.
+  if (newId && content.getElementById(newId)) return
+  const relink = oldId && newId && content.getElementById(oldId) === elem
   const batch = recordHistory ? new hstry.BatchCommand('Change id') : null
   svgCanvas.clearSelection()
   elem.id = newId
@@ -172,6 +175,27 @@ const renameElement = (svgCanvas, elem, newId, recordHistory) => {
         batch.addSubCommand(new hstry.ChangeElementCommand(ref, previous))
         // Listeners should see the new ID and all its references together.
         batch.notifySubcommands = false
+      }
+    }
+    // ARIA references are lists of plain IDs, including on the outer SVG.
+    // A new ID containing a separator cannot be expressed as a single token.
+    if (!/[\t\n\f\r ]/.test(elem.id)) {
+      const labels = content.querySelectorAll('[aria-labelledby], [aria-describedby]')
+      for (const ref of [content, ...labels]) {
+        if (ref.namespaceURI !== NS.SVG && ref.namespaceURI !== NS.HTML) continue
+        const previous = {}
+        for (const name of ['aria-labelledby', 'aria-describedby']) {
+          const value = ref.getAttribute(name)
+          if (!value) continue
+          const updated = value.replace(/[^\t\n\f\r ]+/g, id => id === oldId ? elem.id : id)
+          if (value === updated) continue
+          previous[name] = value
+          ref.setAttribute(name, updated)
+        }
+        if (batch && Object.keys(previous).length) {
+          batch.addSubCommand(new hstry.ChangeElementCommand(ref, previous))
+          batch.notifySubcommands = false
+        }
       }
     }
     if (changedUse) {
