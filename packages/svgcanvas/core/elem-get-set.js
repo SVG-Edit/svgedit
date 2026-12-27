@@ -182,7 +182,7 @@ const createSetDocumentText = (canvas, tag) => value => {
   const content = canvas.getSvgContent()
   const node = content.querySelector(`:scope > ${tag}`)
   const previous = node?.textContent ?? ''
-  if (previous === value) return
+  if (previous === value && (!node || value || node.firstElementChild)) return
 
   const batch = new BatchCommand(tag === 'title' ? 'Change Image Title' : 'Change Image Description')
   if (!node) {
@@ -191,13 +191,35 @@ const createSetDocumentText = (canvas, tag) => value => {
     const title = tag === 'desc' && content.querySelector(':scope > title')
     content.insertBefore(created, title ? title.nextSibling : content.firstChild)
     batch.addSubCommand(new InsertElementCommand(created))
-  } else if (value) {
+  } else if (value && !node.firstElementChild) {
     node.textContent = value
     batch.addSubCommand(new ChangeElementCommand(node, { '#text': previous }))
   } else {
     const { nextSibling } = node
     node.remove()
     batch.addSubCommand(new RemoveElementCommand(node, nextSibling, content))
+    if (value) {
+      // Keep the original subtree for undo when replacing formatted metadata.
+      const replacement = node.cloneNode(false)
+      replacement.textContent = value
+      content.insertBefore(replacement, nextSibling)
+      batch.addSubCommand(new InsertElementCommand(replacement))
+    } else if (node.id && !content.getElementById(node.id)) {
+      const labels = content.querySelectorAll('[aria-labelledby], [aria-describedby]')
+      for (const ref of [content, ...labels]) {
+        const changed = {}
+        for (const name of ['aria-labelledby', 'aria-describedby']) {
+          const old = ref.getAttribute(name)
+          const ids = old?.match(/[^\t\n\r\f ]+/g)
+          if (!ids?.includes(node.id)) continue
+          changed[name] = old
+          const remaining = ids.filter(id => id !== node.id)
+          if (remaining.length) ref.setAttribute(name, remaining.join(' '))
+          else ref.removeAttribute(name)
+        }
+        if (Object.keys(changed).length) batch.addSubCommand(new ChangeElementCommand(ref, changed))
+      }
+    }
   }
   canvas.addCommandToHistory(batch)
 }

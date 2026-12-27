@@ -154,6 +154,41 @@ describe('elem-get-set', () => {
     expect(nested.textContent).toBe('Entrance')
   })
 
+  it('restores formatted descriptions and their label references on undo', () => {
+    const desc = createSvgElement('desc')
+    desc.id = 'summary'
+    const span = createSvgElement('tspan')
+    span.id = 'detail'
+    span.textContent = 'Hills'
+    desc.append(span)
+    svgContent.append(desc)
+    svgContent.setAttribute('aria-describedby', 'summary  summary2')
+    svgContent.setAttribute('aria-labelledby', 'summary')
+    canvas.setDocumentDescription('Forest')
+    expect(canvas.getDocumentDescription()).toBe('Forest')
+    historyStack[0].unapply(null)
+    expect(svgContent.querySelector('#detail')).toBe(span)
+    historyStack[0].apply(null)
+    canvas.setDocumentDescription('')
+    expect(svgContent.hasAttribute('aria-labelledby')).toBe(false)
+    expect(svgContent.getAttribute('aria-describedby')).toBe('summary2')
+    historyStack[1].unapply(null)
+    expect(canvas.getDocumentDescription()).toBe('Forest')
+    expect(svgContent.getAttribute('aria-labelledby')).toBe('summary')
+    expect(svgContent.getAttribute('aria-describedby')).toBe('summary  summary2')
+    historyStack[1].apply(null)
+    expect(svgContent.hasAttribute('aria-labelledby')).toBe(false)
+  })
+
+  it('removes an existing empty description without adding one to an empty document', () => {
+    canvas.setDocumentDescription('')
+    expect(historyStack).toHaveLength(0)
+    svgContent.append(createSvgElement('desc'))
+    canvas.setDocumentDescription('')
+    expect(svgContent.querySelector('desc')).toBeNull()
+    expect(historyStack).toHaveLength(1)
+  })
+
   it('setDocumentTitle() inserts and removes title with undo/redo', () => {
     canvas.setDocumentTitle('Doc')
     const docTitle = svgContent.querySelector(':scope > title')
