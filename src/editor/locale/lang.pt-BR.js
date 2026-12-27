@@ -220,6 +220,7 @@ export default {
   },
   config: {
     image_props: 'Propriedades',
+    doc_description: 'Descrição',
     doc_title: 'Título',
     doc_dims: 'Dimensões',
     included_images: 'Imagens',

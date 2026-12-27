@@ -135,9 +135,10 @@ const addToSelectionMethod = (canvas, elemsToAdd, showGrips) => {
   // duplicate entries (including a link and its child) out of the selection.
   const selected = new Set(selectedElements)
   const additions = new Map()
+  const drawing = canvas.getCurrentDrawing?.()
   for (let i = elemsToAdd.length - 1; i >= 0; i--) {
     const elem = getSelectionTarget(elemsToAdd[i])
-    if (!elem?.getBBox) continue
+    if (!elem?.getBBox || drawing?.isInLockedLayer?.(elem)) continue
     if (!selected.has(elem) && !additions.has(elem)) {
       additions.set(elem, elemsToAdd.length > 1 ? getBBox(elem) : undefined)
     }

@@ -220,6 +220,7 @@ export default {
   },
   config: {
     image_props: '圖片屬性',
+    doc_description: '說明',
     doc_title: '標題',
     doc_dims: '畫布大小',
     included_images: '包含圖像',

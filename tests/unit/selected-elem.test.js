@@ -54,6 +54,19 @@ describe('selected-elem', () => {
     localStorage.clear()
   })
 
+  it('quotes a renamed local link inside both kinds of CSS strings', () => {
+    const shape = svgCanvas.addSVGElementsFromJson({ element: 'rect', attr: { id: 'stop', width: 40, height: 40 } })
+    const link = document.createElementNS(NS.SVG, 'a')
+    link.setAttribute('href', '#stop')
+    const style = document.createElementNS(NS.SVG, 'style')
+    style.textContent = 'a[href="#stop"], a[href=\'#stop\'] { fill: red }'
+    shape.parentNode.append(link, style)
+    svgCanvas.changeSelectedAttribute('id', 'a"\'\\b', [shape])
+    expect(style.textContent).toBe(String.raw`a[href="#a\22 \27 \5c b"], a[href='#a\22 \27 \5c b'] { fill: red }`)
+    svgCanvas.undoMgr.undo()
+    expect(style.textContent).toBe('a[href="#stop"], a[href=\'#stop\'] { fill: red }')
+  })
+
   it('only relinks effective local use references and restores an absent href on undo', () => {
     const shape = svgCanvas.addSVGElementsFromJson({ element: 'rect', attr: { id: 'original', width: 40, height: 40 } })
     const use = (href, legacy) => {

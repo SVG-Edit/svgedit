@@ -79,9 +79,11 @@ export class Drawing {
    *     encapsulates.  If the svgElem has a se:nonce attribute on it, then
    *     IDs will use the nonce as they are generated.
    * @param {string} [optIdPrefix=svg_] - The ID prefix to use.
+   * @param {object} [canvas] Owner of the selection and group editing context
    * @throws {Error} If not initialized with an SVG element
    */
-  constructor (svgElem, optIdPrefix) {
+  constructor (svgElem, optIdPrefix, canvas) {
+    this.canvas = canvas
     if (
       !svgElem ||
       !svgElem.tagName ||
@@ -136,6 +138,9 @@ export class Drawing {
      */
     this.layer_map = Object.create(null)
     this.layerLabels = new WeakMap()
+    // Layer wrappers are rebuilt after undo. Keep locks on the actual groups
+    // for the lifetime of this drawing, without writing them into the SVG.
+    this.lockedLayers = new WeakSet()
 
     /**
      * The current layer being used.
@@ -405,8 +410,9 @@ export class Drawing {
    */
   mergeLayer (hrService) {
     const currentGroup = this.current_layer.getGroup()
-    const prevGroup = currentGroup.previousElementSibling
-    if (!prevGroup) {
+    // A defs or style element can sit between consecutive layers.
+    const prevGroup = this.all_layers[this.indexCurrentLayer() - 1]?.getGroup()
+    if (!prevGroup || this.lockedLayers.has(prevGroup)) {
       return
     }
 
@@ -446,6 +452,7 @@ export class Drawing {
    * @returns {void}
    */
   mergeAllLayers (hrService) {
+    if (this.all_layers.some(item => this.lockedLayers.has(item.getGroup()))) return
     // Set the current layer to the last layer.
     this.current_layer = this.all_layers[this.all_layers.length - 1]
 
@@ -454,6 +461,41 @@ export class Drawing {
       this.mergeLayer(hrService)
     }
     hrService.endBatchCommand()
+  }
+
+  isLayerLocked (name) {
+    return this.lockedLayers.has(this.getLayerByName(name))
+  }
+
+  isInLockedLayer (element) {
+    for (let node = element; node && node !== this.svgElem_; node = node.parentElement) {
+      if (this.lockedLayers.has(node)) return true
+    }
+    return false
+  }
+
+  setLayerLocked (name, locked) {
+    const layer = this.layer_map[name]
+    if (!layer) return false
+    if (!locked) return this.lockedLayers.delete(layer.getGroup())
+    if (layer === this.current_layer) {
+      const others = this.all_layers.filter(item =>
+        item !== layer && !this.lockedLayers.has(item.getGroup()))
+      const next = others.find(item => item.isVisible()) || others[0]
+      if (!next || !this.setCurrentLayer(next.getName())) return false
+    }
+    const canvas = this.canvas
+    const group = layer.getGroup()
+    if (canvas) {
+      const editing = canvas.getCurrentGroup()
+      const selected = canvas.getSelectedElements().some(el => el && group.contains(el))
+      if (selected && canvas.getMode() === 'textedit') canvas.textActions.clear()
+      if (editing && group.contains(editing)) canvas.leaveContext()
+      if (selected) canvas.clearSelection()
+    }
+    layer.deactivate()
+    this.lockedLayers.add(group)
+    return true
   }
 
   /**
@@ -465,7 +507,7 @@ export class Drawing {
    */
   setCurrentLayer (name) {
     const layer = this.layer_map[name]
-    if (layer) {
+    if (layer && !this.isLayerLocked(name)) {
       if (this.current_layer) {
         this.current_layer.deactivate()
       }
@@ -494,7 +536,8 @@ export class Drawing {
    * @returns {SVGGElement} The SVGGElement of the layer removed or null.
    */
   deleteCurrentLayer () {
-    if (this.current_layer && this.getNumLayers() > 1) {
+    if (this.current_layer && this.all_layers.some(item =>
+      item !== this.current_layer && !this.lockedLayers.has(item.getGroup()))) {
       const oldLayerGroup = this.current_layer.removeGroup()
       this.identifyLayers()
       return oldLayerGroup
@@ -577,6 +620,12 @@ export class Drawing {
       this.all_layers.push(layer)
       this.layer_map[name] = layer
     } else {
+      if (this.lockedLayers.has(layer.getGroup())) {
+        // Undo can remove the only unlocked layer. Always leave one editable.
+        const editable = this.all_layers.slice().reverse().find(item => !this.lockedLayers.has(item.getGroup()))
+        if (editable) layer = editable
+        else this.lockedLayers.delete(layer.getGroup())
+      }
       layer.activate()
     }
     this.current_layer = layer
@@ -881,6 +930,7 @@ export const createLayer = (name, hrService, canvas = svgCanvas) => {
     .getCurrentDrawing()
     .createLayer(name, historyRecordingService(hrService, canvas))
   canvas.clearSelection(false, canvas)
+  leaveContext(canvas)
   canvas.call('changed', [newLayer])
 }
 
@@ -948,11 +998,16 @@ export const deleteCurrentLayer = (canvas = svgCanvas) => {
  * @returns {boolean} true if the current layer was switched, otherwise false
  */
 export const setCurrentLayer = (name, canvas = svgCanvas) => {
-  const result = canvas.getCurrentDrawing().setCurrentLayer(name)
-  if (result) {
+  const drawing = canvas.getCurrentDrawing()
+  if (!drawing.setCurrentLayer(name)) return false
+
+  const group = canvas.getCurrentGroup()
+  if (group && !drawing.getCurrentLayer().contains(group)) {
+    leaveContext(canvas)
+  } else {
     canvas.clearSelection(false, canvas)
   }
-  return result
+  return true
 }
 
 /**
@@ -1053,7 +1108,7 @@ export const moveSelectedToLayer = (layerName, canvas = svgCanvas) => {
   // find the layer
   const drawing = canvas.getCurrentDrawing()
   const layer = drawing.getLayerByName(layerName)
-  if (!layer) {
+  if (!layer || drawing.isLayerLocked?.(layerName)) {
     return false
   }
 
@@ -1061,6 +1116,7 @@ export const moveSelectedToLayer = (layerName, canvas = svgCanvas) => {
 
   // loop for each selected element and move it
   const selElems = canvas.getSelectedElements()
+  if (selElems.some(el => el && drawing.isInLockedLayer?.(el))) return false
   let i = selElems.length
   while (i--) {
     const elem = selElems[i]
@@ -1130,16 +1186,19 @@ export const leaveContext = (canvas = svgCanvas) => {
       } else {
         elem.setAttribute('opacity', orig)
       }
-      elem.style.setProperty('pointer-events', 'inherit')
+      // Layer activation controls which layer takes pointer events.
+      if (!Layer.isLayer(elem) || elem.parentNode !== canvas.getSvgContent()) {
+        elem.style.setProperty('pointer-events', 'inherit')
+      }
       dataStorage.remove(elem, 'orig_opac')
     }
     disabledByCanvas.delete(canvas)
   }
   if (len || canvas.getCurrentGroup()) {
     canvas.clearSelection(true, canvas)
+    canvas.setCurrentGroup(null)
     canvas.call('contextset', null)
   }
-  canvas.setCurrentGroup(null)
 }
 
 /**
@@ -1151,7 +1210,6 @@ export const leaveContext = (canvas = svgCanvas) => {
  */
 export const setContext = (elem, canvas = svgCanvas) => {
   const dataStorage = canvas.getDataStorage()
-  leaveContext(canvas)
   if (typeof elem === 'string') {
     const id = elem
     try {
@@ -1175,6 +1233,9 @@ export const setContext = (elem, canvas = svgCanvas) => {
     return
   }
 
+  if (canvas.getCurrentDrawing?.()?.isInLockedLayer?.(elem)) return
+
+  leaveContext(canvas)
   // Edit inside this group
   canvas.setCurrentGroup(elem)
 
