@@ -194,6 +194,69 @@ describe('elem-get-set', () => {
     }
   })
 
+  describe('pending image URLs', () => {
+    let image, requests
+    const state = () => ['href', 'width', 'height'].map(name => image.getAttribute(name))
+    const load = (index, width, height) => Object.assign(requests[index], { width, height }).onload()
+
+    beforeEach(() => {
+      requests = []
+      vi.stubGlobal('Image', class {
+        constructor () { requests.push(this) }
+      })
+      image = createSvgElement('image')
+      image.setAttribute('href', 'original.png')
+      image.setAttribute('width', '60')
+      image.setAttribute('height', '40')
+      svgContent.append(image)
+      canvas.selectedElements = [image]
+      canvas.setImageURL('slow.png')
+    })
+
+    afterEach(() => vi.unstubAllGlobals())
+
+    it('undo follows edit order even when the first image loads last', () => {
+      canvas.setImageURL('fast.png')
+      canvas.selectedElements = []
+      const selector = vi.spyOn(canvas.selectorManager, 'requestSelector')
+      load(1, 90, 70)
+      load(0, 10, 20)
+      expect(state()).toEqual(['fast.png', '90', '70'])
+      expect(selector).not.toHaveBeenCalled()
+      expect(historyStack).toHaveLength(2)
+      historyStack[1].unapply(null)
+      expect(state()).toEqual(['slow.png', '60', '40'])
+      historyStack[0].unapply(null)
+      expect(state()).toEqual(['original.png', '60', '40'])
+      historyStack[0].apply(null)
+      historyStack[1].apply(null)
+      expect(state()).toEqual(['fast.png', '90', '70'])
+    })
+
+    it('only the newest request can size an image when a URL is reused', () => {
+      canvas.setImageURL('other.png')
+      canvas.setImageURL('slow.png')
+      load(0, 10, 20)
+      expect(state()).toEqual(['slow.png', '60', '40'])
+      load(2, 90, 70)
+      expect(state()).toEqual(['slow.png', '90', '70'])
+    })
+
+    it.each([
+      ['undo', () => historyStack[0].unapply(null)],
+      ['a manual resize', () => image.setAttribute('width', '75')],
+      ['removal', () => image.remove()]
+    ])('a late load leaves the image alone after %s', (name, edit) => {
+      edit()
+      const before = state()
+      canvas.call.mockClear()
+      load(0, 10, 20)
+      expect(state()).toEqual(before)
+      expect(canvas.call).not.toHaveBeenCalled()
+      expect(historyStack).toHaveLength(1)
+    })
+  })
+
   it('setRectRadius() preserves attribute absence on undo', () => {
     const rect = createSvgElement('rect')
     svgContent.append(rect)
