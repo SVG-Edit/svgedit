@@ -70,8 +70,9 @@ class PaintBox {
     // update the editor's fill paint
     const opts = { alpha: opac }
     if (color.startsWith('url(#')) {
-      let refElem = svgCanvas.getRefElem(color)
-      refElem = (refElem) ? refElem.cloneNode(true) : document.querySelectorAll('#' + type + '_color defs *')[0]
+      // Paint resolves linked stops in the original drawing before cloning.
+      const refElem = svgCanvas.getRefElem(color, svgCanvas.getSvgContent()) ||
+        document.querySelector('#' + type + '_color defs *')
       if (!refElem) {
         console.error(`the color ${color} is referenced by an url that can't be identified - using 'none'`)
         opts.solidColor = 'none'
