@@ -54,6 +54,7 @@
 - Fix: rotating a scaled shape keeps its outline width, dashes and rounded corners, and no longer turns an ellipse into a circle.
 - Fix: undo and redo restore the document size and the layer list in the built editor.
 - Fix: a second click on the add sub-path button switches the tool off again.
+- Fix: choosing another tool also leaves the add sub-path tool, so the next path is a new one and not added to the last.
 - Fix: cut preview detects shared edges when CSS rotates a shape around its fill or stroke box.
 - Fix: flipping a circle, ellipse or rectangle with a dashed outline also flips its dashes.
 - Fix: typing a new position for a mirrored image moves it the right way.
