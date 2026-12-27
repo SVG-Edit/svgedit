@@ -641,3 +641,69 @@ test('stacking finds shapes crossing a line even with zero width or height', asy
     expect(lowered).toEqual(['line', 'inside', 'outside'])
   }
 })
+
+test('reading and editing a label only changes its own drawing and history', async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const make = (id) => {
+      const canvas = window.makeCanvas(id, [160, 80])
+      canvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="160" height="80">
+        <text id="label" x="10" y="20">${id}</text>
+      </svg>`)
+      canvas.selectOnly([canvas.getSvgContent().querySelector('#label')])
+      canvas.undoMgr.resetUndoStack()
+      return canvas
+    }
+    const a = make('a')
+    const b = make('b')
+    const before = [a.getText(), b.getText()]
+    a.setTextContent('New\nlabel')
+    const edited = [a.getText(), b.getText(), a.undoMgr.getUndoStackSize(), b.undoMgr.getUndoStackSize()]
+    a.undoMgr.undo()
+    const undone = a.getSvgContent().querySelector('#label').textContent
+    a.undoMgr.redo()
+    const reopened = [a, b].map(canvas => {
+      canvas.setSvgString(canvas.getSvgString(), { resetDocument: true })
+      canvas.selectOnly([canvas.getSvgContent().querySelector('#label')])
+      return canvas.getText()
+    })
+    return { before, edited, undone, reopened }
+  })
+  expect(result).toEqual({
+    before: ['a', 'b'],
+    edited: ['New\nlabel', 'b', 1, 0],
+    undone: 'a',
+    reopened: ['New\nlabel', 'b']
+  })
+})
+
+test('attribute changes and local references stay on the requested canvas', async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const make = (id) => {
+      const canvas = window.makeCanvas(id, [160, 80])
+      canvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="160" height="80">
+        <rect id="box" width="20" height="20" fill="red"/>
+        <use href="#box" x="40"/>
+      </svg>`)
+      canvas.selectOnly([canvas.getSvgContent().querySelector('rect')])
+      canvas.undoMgr.resetUndoStack()
+      return canvas
+    }
+    const a = make('a')
+    const b = make('b')
+    const read = canvas => {
+      const content = canvas.getSvgContent()
+      const box = content.querySelector('rect')
+      return [box.id, box.getAttribute('fill'), canvas.getHref(content.querySelector('use')), canvas.undoMgr.getUndoStackSize()]
+    }
+    a.changeSelectedAttributeNoUndo('fill', 'blue')
+    a.changeSelectedAttribute('id', 'renamed')
+    const edited = [read(a), read(b)]
+    a.undoMgr.undo()
+    const undone = [read(a), read(b)]
+    a.undoMgr.redo()
+    return { edited, undone, redone: [read(a), read(b)] }
+  })
+  const other = ['box', 'red', '#box', 0]
+  const edited = [['renamed', 'blue', '#renamed', 1], other]
+  expect(result).toEqual({ edited, undone: [['box', 'blue', '#box', 0], other], redone: edited })
+})

@@ -43,8 +43,8 @@ export const init = (canvas) => {
   svgCanvas.getFontColor = getFontColorMethod // The current font color
   svgCanvas.getFontSize = getFontSizeMethod // The current font size
   svgCanvas.setFontSize = setFontSizeMethod // Applies the given font size to the selected element.
-  svgCanvas.getText = getTextMethod // current text of the selected element, with line breaks
-  svgCanvas.setTextContent = setTextContentMethod // Updates the text element with the given string.
+  canvas.getText = getTextMethod.bind(null, canvas) // current text of the selected element, with line breaks
+  canvas.setTextContent = setTextContentMethod.bind(null, canvas) // Updates the text element with the given string.
   svgCanvas.setImageURL = setImageURLMethod // Sets the new image URL for the selected image element
   svgCanvas.setLinkURL = setLinkURLMethod // Sets the new link URL for the selected anchor element.
   svgCanvas.setRectRadius = setRectRadiusMethod // Sets the `rx` and `ry` values to the selected `rect` element
@@ -1003,10 +1003,11 @@ const setFontSizeMethod = (val) => {
 
 /**
 * @function module:svgcanvas.SvgCanvas#getText
+* @param {module:svgcanvas.SvgCanvas} canvas - Canvas with the selection
 * @returns {string} The current text of the selected element, with a line break between its lines
 */
-const getTextMethod = () => {
-  const selectedElements = svgCanvas.getSelectedElements()
+const getTextMethod = (canvas) => {
+  const selectedElements = canvas.getSelectedElements()
   const selected = selectedElements[0]
   return (selected) ? getTextValue(selected) : ''
 }
@@ -1014,18 +1015,20 @@ const getTextMethod = () => {
 /**
 * Updates the text element with the given string.
 * @function module:svgcanvas.SvgCanvas#setTextContent
+* @param {module:svgcanvas.SvgCanvas} canvas - Canvas with the selection
 * @param {string} val - String with the new text. A line break starts a new line
 * @returns {void}
 */
-const setTextContentMethod = (val) => {
-  // TextActions records the whole edit (or the insertion) as one undo step.
-  if (svgCanvas.getCurrentMode() === 'textedit') {
-    svgCanvas.changeSelectedAttributeNoUndo('#text', val)
+const setTextContentMethod = (canvas, val) => {
+  // Only a live text edit owns the shared input and its cursor.
+  if (canvas === svgCanvas && canvas.getCurrentMode() === 'textedit') {
+    // TextActions records the whole edit (or the insertion) as one undo step.
+    canvas.changeSelectedAttributeNoUndo('#text', val)
+    canvas.textActions.init(val)
+    canvas.textActions.setCursor()
   } else {
-    svgCanvas.changeSelectedAttribute('#text', val)
+    canvas.changeSelectedAttribute('#text', val)
   }
-  svgCanvas.textActions.init(val)
-  svgCanvas.textActions.setCursor()
 }
 
 /**

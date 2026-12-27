@@ -1389,8 +1389,8 @@ class SvgCanvas {
     this.mergeAllLayers = hrService => draw.mergeAllLayers(hrService, this)
     this.leaveContext = () => draw.leaveContext(this)
     this.setContext = elem => draw.setContext(elem, this)
-    this.changeSelectedAttributeNoUndo = changeSelectedAttributeNoUndoMethod // This function makes the changes to the elements. It does not add the change to the history stack.
-    this.changeSelectedAttribute = changeSelectedAttributeMethod // Change the given/selected element and add the original value to the history stack.
+    this.changeSelectedAttributeNoUndo = (attr, val, elems) => changeSelectedAttributeNoUndoMethod(attr, val, elems, this)
+    this.changeSelectedAttribute = (attr, val, elems) => changeSelectedAttributeMethod(attr, val, elems, this)
     this.setBlurNoUndo = setBlurNoUndo // Sets the `stdDeviation` blur value on the selected element without being undoable.
     this.setBlurOffsets = setBlurOffsets // Sets the `x`, `y`, `width`, `height` values of the filter element in order to make the blur not be clipped. Removes them if not neeeded.
     this.setBlur = setBlur // Adds/updates the blur filter to the selected element.
