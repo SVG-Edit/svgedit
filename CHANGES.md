@@ -44,6 +44,7 @@
 - Fix: drawing still works after undoing a new layer with the Layers panel open.
 - Fix: with grid snapping on, the arrow keys move by one grid step also when the unit is not px.
 - Fix: deleting or adding several nodes of a path at once changes the selected nodes and not others.
+- Fix: editing or deleting nodes in a path with a single-point sub-path keeps the point in place.
 - Fix: preserve the current drawing when loading an SVG URL returns an HTTP error.
 - Fix: changing the grid color or hiding the rulers in the editor preferences works, and cancelled changes are forgotten.
 - Fix: saving a drawing keeps embedded HTML visible when it is in a `<body>` or another unsupported element.
