@@ -1,5 +1,6 @@
-import { preventClickDefault } from './utilities.js'
+import { getLocalHrefId, preventClickDefault } from './utilities.js'
 import dataStorage from './dataStorage.js'
+import { NS } from './namespaces.js'
 
 /**
  * Create a clone of an element, updating its ID and its children's IDs when needed.
@@ -9,6 +10,28 @@ import dataStorage from './dataStorage.js'
  * @returns {Element} The cloned element
  */
 export const copyElem = (el, getNextId) => {
+  const copies = new Map()
+  const links = []
+  const copy = copyTree(el, getNextId, copies, links)
+
+  // A use or textPath can precede its target. Resolve links only after the
+  // whole subtree has been copied, leaving references outside it alone.
+  for (const link of links) {
+    const href = link.getAttributeNode('href') ?? link.getAttributeNodeNS(NS.XLINK, 'href')
+    const target = copies.get(getLocalHrefId(href?.value))
+    if (!target) continue
+    href.value = '#' + target.id
+    if (link.localName === 'use') {
+      dataStorage.put(link, 'ref', target)
+      if (target.localName === 'symbol' || target.localName === 'svg') {
+        dataStorage.put(link, 'symbol', target)
+      }
+    }
+  }
+  return copy
+}
+
+const copyTree = (el, getNextId, copies, links) => {
   const ownerDocument = el?.ownerDocument || document
   // manually create a copy of the element
   const newEl = ownerDocument.createElementNS(el.namespaceURI, el.nodeName)
@@ -22,12 +45,16 @@ export const copyElem = (el, getNextId) => {
   // set the copied element's new id
   newEl.removeAttribute('id')
   newEl.id = getNextId()
+  if (el.id) copies.set(el.id, newEl)
+  if (el.namespaceURI === NS.SVG && (el.localName === 'use' || el.localName === 'textPath')) {
+    links.push(newEl)
+  }
 
   // now create copies of all children
   el.childNodes.forEach((child) => {
     switch (child.nodeType) {
       case 1: // element node
-        newEl.append(copyElem(child, getNextId))
+        newEl.append(copyTree(child, getNextId, copies, links))
         break
       case 3: // text node
       case 4: // cdata section node

@@ -76,6 +76,28 @@ describe('copyElem', () => {
     expect(dataStorage.get(cloned, 'symbol')).toBe(symbol)
   })
 
+  it('resolves forward links and cached targets within the copy', () => {
+    const group = document.createElementNS(NS_SVG, 'g')
+    group.innerHTML = `<use/><text><textPath href="#%63urve">Hello</textPath></text>
+      <defs><symbol id="tile"/><path id="curve" d="M0 0H100"/></defs>`
+    const use = group.querySelector('use')
+    const xlink = 'http://www.w3.org/1999/xlink'
+    use.setAttributeNS(xlink, 'xlink:href', '#tile')
+    const symbol = group.querySelector('symbol')
+    dataStorage.put(use, 'ref', symbol)
+    dataStorage.put(use, 'symbol', symbol)
+
+    const copy = copyElem(group, buildIdGenerator())
+    const instance = copy.querySelector('use')
+    const target = copy.querySelector('symbol')
+    expect(instance.getAttributeNS(xlink, 'href')).toBe('#' + target.id)
+    expect(dataStorage.get(instance, 'ref')).toBe(target)
+    expect(dataStorage.get(instance, 'symbol')).toBe(target)
+    expect(copy.querySelector('textPath').getAttribute('href')).toBe('#' + copy.querySelector('path').id)
+    expect(use.getAttributeNS(xlink, 'href')).toBe('#tile')
+    expect(dataStorage.get(use, 'ref')).toBe(symbol)
+  })
+
   it('prevents default click behaviour on cloned images', () => {
     const getNextId = buildIdGenerator()
     const image = document.createElementNS(NS_SVG, 'image')
