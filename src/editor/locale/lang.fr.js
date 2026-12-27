@@ -223,6 +223,8 @@ export default {
     dupe: 'Dupliquer le calque',
     merge_down: 'Fusionner vers le bas',
     merge_all: 'Tout fusionner',
+    show_only: 'Afficher uniquement ce calque',
+    show_all: 'Afficher tous les calques',
     move_elems_to: 'Déplacer les éléments vers :',
     move_selected: 'Déplacer les éléments sélectionnés vers un autre calque'
   },

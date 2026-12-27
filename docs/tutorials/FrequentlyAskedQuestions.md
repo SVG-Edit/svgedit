@@ -4,6 +4,14 @@
 
 A: It is possible you have a popup-blocker such as AdBlock Plus installed.
 
+**How do I work on one layer without the others in the way?**
+
+Right-click the layer in the Layers panel and choose **Show Only This Layer**.
+You can also open **More Options** to isolate the current layer. Choose
+**Show All Layers** to reveal every layer, including ones you had hidden
+earlier. Use **Undo** to restore the previous visibility settings instead.
+Saving the SVG keeps the visibility you see.
+
 **How can I select objects with the same color or shape?**
 
 Right-click a single shape or text object and choose **Select same fill**,

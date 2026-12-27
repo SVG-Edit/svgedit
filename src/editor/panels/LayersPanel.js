@@ -24,6 +24,12 @@ class LayersPanel {
   lmenuFunc (e) {
     const action = e?.detail?.trigger
     switch (action) {
+      case 'show_only':
+        this.showLayers(e.detail.layerName ?? this.editor.svgCanvas.getCurrentDrawing().getCurrentLayerName())
+        break
+      case 'show_all':
+        this.showLayers()
+        break
       case 'dupe':
         this.cloneLayer()
         break
@@ -127,6 +133,46 @@ class LayersPanel {
     $id('se-cmenu-layers-list').addEventListener('change', (e) => { this.lmenuFunc(e) })
     $click($id('sidepanel_handle'), () => this.toggleSidePanel())
     this.toggleSidePanel(this.editor.configObj.curConfig.showlayers)
+  }
+
+  /**
+   * Reveal all layers, or just the named layer, in one undo step.
+   * @param {string} [only] Layer to keep visible and active
+   * @returns {void}
+   */
+  showLayers (only) {
+    const canvas = this.editor.svgCanvas
+    const drawing = canvas.getCurrentDrawing()
+    const { BatchCommand, ChangeElementCommand } = canvas.history
+    const batch = new BatchCommand('Layer Visibility')
+    batch.notifySubcommands = false
+    const switchLayer = only !== undefined && only !== drawing.getCurrentLayerName()
+    if (switchLayer && !canvas.setCurrentLayer(only)) return
+
+    for (let i = 0; i < drawing.getNumLayers(); i++) {
+      const name = drawing.getLayerName(i)
+      const visible = only === undefined || name === only
+      if (drawing.getLayerVisibility(name) === visible) continue
+      const layer = drawing.getLayerByName(name)
+      const display = layer.getAttribute('display')
+      drawing.setLayerVisibility(name, visible)
+      batch.addSubCommand(new ChangeElementCommand(layer, { display }))
+    }
+
+    // Layer View would hide the other layers again on layersChanged.
+    // Notify it of the explicit visibility choice before refreshing the list.
+    if (!batch.isEmpty()) canvas.addCommandToHistory(batch)
+    canvas.runExtensions('layerVisChanged')
+    if (switchLayer) {
+      this.populateLayers() // also sends layersChanged for the new active layer
+    } else if (!batch.isEmpty()) {
+      // Rebuilding the panel clears the user's current selection.
+      for (const row of $id('layerlist').querySelectorAll('tr.layer')) {
+        const name = row.querySelector('.layername, .lockedname').textContent
+        row.querySelector('.layervis').classList.toggle('layerinvis', !drawing.getLayerVisibility(name))
+      }
+      this.populateObjects()
+    }
   }
 
   toggleSidePanel (displayFlag) {
