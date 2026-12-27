@@ -50,6 +50,34 @@ const findChanges = (nodes, pattern, replacement) => {
   return { nodes, before, values, after: values.join('') }
 }
 
+// Imported lines may use fixed offsets instead of the editor's em spacing.
+// Empty spans no longer advance the pen. Carry their offsets only across
+// consecutive positioned lines, never past an absolute baseline.
+const collectLineOffsets = (element, replacements, offsets) => {
+  let carry = 0
+  for (const line of element.childNodes) {
+    if (line.nodeType === 3 && !line.data.trim()) continue
+    if (line.localName !== 'tspan' || !line.hasAttribute('x') || line.hasAttribute('y') ||
+      line.children.length || line.dy.baseVal.numberOfItems > 1) {
+      carry = 0
+      continue
+    }
+    if (!line.textContent) continue
+    const length = line.dy.baseVal[0]
+    if (length && ![SVGLength.SVG_LENGTHTYPE_NUMBER, SVGLength.SVG_LENGTHTYPE_PX].includes(length.unitType)) {
+      carry = 0
+      continue
+    }
+    const dy = length?.value ?? 0
+    if (Array.from(line.childNodes).every(node => !(replacements.get(node) ?? node.textContent))) {
+      carry += dy
+    } else if (carry) {
+      offsets.set(line, dy + carry)
+      carry = 0
+    }
+  }
+}
+
 export const showFindText = async editor => {
   const canvas = editor.svgCanvas
   const menu = canvas.$id('main_button').$menu
@@ -164,9 +192,13 @@ export const showFindText = async editor => {
     for (const { nodes, values } of edits) {
       nodes.forEach((node, i) => replacements.set(node, values[i]))
     }
+    const offsets = new Map()
     for (const element of elements) {
       const lines = getTextLines(element)
-      if (!lines) continue
+      if (!lines) {
+        collectLineOffsets(element, replacements, offsets)
+        continue
+      }
       const values = lines.map(line => Array.from(line.childNodes, node => {
         const value = replacements.get(node) ?? node.textContent
         replacements.delete(node)
@@ -176,6 +208,11 @@ export const showFindText = async editor => {
     }
     for (const [node, value] of replacements) node.data = value
     const batch = canvas.undoMgr.finishUndoableChange()
+    if (offsets.size) {
+      canvas.undoMgr.beginUndoableChange('dy', [...offsets.keys()])
+      for (const [line, dy] of offsets) line.setAttribute('dy', dy)
+      batch.addSubCommand(canvas.undoMgr.finishUndoableChange())
+    }
     batch.notifySubcommands = false
     canvas.addCommandToHistory(batch)
     canvas.call('changed', elements)

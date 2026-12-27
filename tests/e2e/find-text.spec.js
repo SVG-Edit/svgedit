@@ -126,3 +126,48 @@ test('clearing a whole line keeps later labels in place through undo and reopeni
   await expect(page.locator('#routes tspan').nth(1)).toHaveText('')
   expect(await y()).toBeCloseTo(before)
 })
+
+for (const [name, lines] of [
+  ['numeric spacing', '<tspan x="20" dy="24">Bus</tspan>'],
+  ['two styled lines', '<tspan x="20" dy="12px" fill="red">Bus</tspan><tspan x="20" dy="18">Bus</tspan>']
+]) {
+  test(`clearing imported text with ${name} preserves the next baseline`, async ({ page }) => {
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">
+      <text id="routes" x="20" y="30" font-size="20"><tspan x="20">North</tspan>${lines}<tspan x="20" dy="24">South</tspan></text>
+    </svg>`)
+    const routes = page.locator('#routes')
+    const south = routes.locator('tspan').last()
+    const y = () => south.evaluate(el => el.getStartPositionOfChar(0).y)
+    const before = await y()
+    const original = await routes.textContent()
+    const dialog = await open(page)
+    await dialog.getByLabel('Find', { exact: true }).fill('Bus')
+    await dialog.getByRole('button', { name: 'Replace checked' }).click()
+    await expect(routes).toHaveText('NorthSouth')
+    expect(await y()).toBeCloseTo(before)
+    await page.locator('#tool_undo').click()
+    await expect(routes).toHaveText(original)
+    await expect(south).toHaveAttribute('dy', '24')
+    expect(await y()).toBeCloseTo(before)
+    await page.locator('#tool_redo').click()
+    await expect(routes).toHaveText('NorthSouth')
+    expect(await y()).toBeCloseTo(before)
+    await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+    await expect(routes).toHaveText('NorthSouth')
+    expect(await y()).toBeCloseTo(before)
+  })
+}
+
+test('empty imported spans add no spacing and absolute baselines reset it', async ({ page }) => {
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">
+    <text id="routes" x="20" y="30"><tspan x="20">North</tspan><tspan x="20" dy="24">Bus</tspan><tspan x="20" dy="17"></tspan><tspan x="20" dy="8">West</tspan><tspan x="20" dy="24">Bus</tspan><tspan x="20" y="100">East</tspan><tspan x="20" dy="12">South</tspan></text>
+  </svg>`)
+  const positions = () => page.locator('#routes tspan').evaluateAll(lines =>
+    lines.filter(line => line.textContent && line.textContent !== 'Bus').map(line => line.getStartPositionOfChar(0).y))
+  const before = await positions()
+  const dialog = await open(page)
+  await dialog.getByLabel('Find', { exact: true }).fill('Bus')
+  await dialog.getByRole('button', { name: 'Replace checked' }).click()
+  await expect(page.locator('#routes')).toHaveText('NorthWestEastSouth')
+  expect(await positions()).toEqual(before)
+})
