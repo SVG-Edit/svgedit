@@ -43,6 +43,28 @@ const getGroupResizeScale = (canvas, target) => {
   return m.a > 0 && m.d > 0 && Math.abs(m.b) <= NEAR_ZERO * m.a && Math.abs(m.c) <= NEAR_ZERO * m.d ? m : null
 }
 
+// Equal computed and attribute values need not mean the attribute controls
+// the size. For example a rule can set the same width as the original SVG.
+const hasGeometryStyle = (rect, names) => {
+  const setsGeometry = style => names.some(name => style.getPropertyValue(name))
+  if (setsGeometry(rect.style)) return true
+  const matches = rules => {
+    for (const rule of rules) {
+      if (rule.selectorText && setsGeometry(rule.style) && rect.matches(rule.selectorText)) return true
+      if (rule.cssRules && matches(rule.cssRules)) return true
+      if (rule.styleSheet && matches(rule.styleSheet.cssRules)) return true
+    }
+    return false
+  }
+  const root = rect.getRootNode()
+  try {
+    return [...root.styleSheets, ...root.adoptedStyleSheets].some(sheet => matches(sheet.cssRules))
+  } catch {
+    // An inaccessible stylesheet or namespaced selector may control geometry.
+    return true
+  }
+}
+
 // A rectangle can change size in its own units. Keep a scale it had before
 // the drag: a single stroke-width can't reproduce two different axis scales.
 const startScaledRectResize = (canvas, rect) => {
@@ -51,8 +73,9 @@ const startScaledRectResize = (canvas, rect) => {
   if (b || c || a <= 0 || d <= 0 || (a === 1 && d === 1)) return
   const style = getComputedStyle(rect)
   if (style.stroke === 'none' || style.vectorEffect !== 'none' || style.transformOrigin !== '0px 0px') return
-  // Leave paints and effects with their own coordinate systems to the
-  // usual transform path.
+  // Let the existing transform resize corners, markers and paint servers.
+  if ([style.rx, style.ry].some(radius => parseFloat(radius) > 0)) return
+  if ([style.markerStart, style.markerMid, style.markerEnd].some(value => value && value !== 'none')) return
   if ([style.fill, style.stroke, style.filter, style.clipPath, style.maskImage].some(v => v?.includes('url('))) return
   const screen = rect.getScreenCTM()
   if (!screen) return
@@ -61,6 +84,7 @@ const startScaledRectResize = (canvas, rect) => {
 
   const bounds = rect.getBBox()
   const names = ['x', 'y', 'width', 'height']
+  if (hasGeometryStyle(rect, names)) return
   const box = Object.fromEntries(names.map(name => [name, rect[name].baseVal.value]))
   // Skip overridden geometry, allowing for Firefox rounding percentage lengths in getBBox().
   if (names.some(name => !rect[name].baseVal.unitType || Math.abs(box[name] - bounds[name]) > 1e-6 * Math.max(1, Math.abs(box[name])))) return
@@ -90,20 +114,22 @@ const startScaledRectResize = (canvas, rect) => {
         if (old[name] === null) rect.removeAttribute(name)
         else rect.setAttribute(name, old[name])
       }
-      canvas.selectorManager.requestSelector(rect).resize()
+      if (canvas.getSvgContent().contains(rect)) canvas.selectorManager.requestSelector(rect).resize()
     }
   }
   const cancel = () => {
     finish(false)
+    canvas.resizeStroke?.cancel()
     canvas.setStarted(false)
     canvas.setCurrentMode('select')
     canvas.setStartTransform(null)
     canvas.groupResizeScale = null
   }
   for (const type of ['mouseup', 'touchend', 'touchcancel', 'pointercancel', 'blur']) {
-    window.addEventListener(type, cancel, { signal: controller.signal })
+    // The touch adapter emits a mouseup while handling touchcancel at the SVG root.
+    window.addEventListener(type, cancel, { signal: controller.signal, capture: type === 'touchcancel' })
   }
-  return { rect, box, scale, update, finish }
+  return { rect, box, scale, update, finish, cancel }
 }
 
 // Keep the temporary resize transform out of the stroke without editing SVG
@@ -385,8 +411,12 @@ const mouseMoveEvent = (evt) => {
       if (svgCanvas.getCurConfig().gridSnapping) {
         dx = snapToGrid(dx)
         dy = snapToGrid(dy)
-        height = snapToGrid(height)
-        width = snapToGrid(width)
+        // Only snap the pointer delta when working in the rectangle's own
+        // units. Rounding its starting geometry would move the fixed edge.
+        if (!local) {
+          height = snapToGrid(height)
+          width = snapToGrid(width)
+        }
       }
 
       if (svgCanvas.groupResizeScale) {
@@ -433,7 +463,7 @@ const mouseMoveEvent = (evt) => {
       const scale = svgRoot.createSVGTransform()
       const translateBack = svgRoot.createSVGTransform()
 
-      if (svgCanvas.getCurConfig().gridSnapping) {
+      if (!local && svgCanvas.getCurConfig().gridSnapping) {
         left = snapToGrid(left)
         tx = snapToGrid(tx)
         top = snapToGrid(top)
