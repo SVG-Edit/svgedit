@@ -101,6 +101,41 @@ test.describe('instances of a shape in a group', () => {
     })
   }
 
+  for (const transform of ['rotate(30) scale(2)', 'skewX(20) scale(2 1.5)']) {
+    test(`the frame of a linked copy stays tight after ungrouping ${transform}`, async ({ page }) => {
+      await load(page, layer(`<g id="target" transform="translate(60 30) ${transform}">` +
+        '<svg id="badge" x="4" y="6" width="36" height="36" viewBox="0 0 36 36">' +
+        '<circle cx="18" cy="18" r="6"/></svg></g>' +
+        '<use id="copy" href="#badge" x="165" y="40" width="36" height="36"/>'))
+      const bounds = () => page.evaluate(() => {
+        const { svgCanvas } = window.svgEditor
+        const copy = svgCanvas.getElement('copy')
+        svgCanvas.selectOnly([copy], true)
+        const frame = svgCanvas.selectorManager.requestSelector(copy).selectorRect.getBoundingClientRect()
+        const box = svgCanvas.getStrokedBBox([copy])
+        svgCanvas.clearSelection()
+        return [frame, box].flatMap(({ x, y, width, height }) => [x, y, width, height])
+      })
+      const before = await bounds()
+      expect(before[2]).toBeGreaterThan(0)
+      const expectBounds = async () => {
+        const current = await bounds()
+        current.forEach((value, i) => expect(value).toBeCloseTo(before[i], 1))
+      }
+      await ungroup(page)
+      await expect(page.locator('#target')).toHaveCount(0)
+      await expectBounds()
+      await page.locator('#tool_undo').click()
+      await expect(page.locator('#target')).toHaveCount(1)
+      await expectBounds()
+      await page.locator('#tool_redo').click()
+      await expect(page.locator('#target')).toHaveCount(0)
+      await expectBounds()
+      await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+      await expectBounds()
+    })
+  }
+
   test('stay in place when unlinking a symbol', async ({ page }) => {
     // The symbol is shown three times as large, and the square is where its instance goes
     await load(page, `<defs><symbol id="icon" viewBox="0 0 40 40">${dot}<use href="#dot" x="18" y="4"/></symbol></defs>` +
