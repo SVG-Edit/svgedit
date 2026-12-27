@@ -403,6 +403,45 @@ describe('history', function () {
     assert.equal(div2.nextElementSibling, div3)
   })
 
+  it('undoes changes to text content and skips unchanged text', function () {
+    const text = document.createElementNS(NS.SVG, 'text')
+    text.textContent = 'First'
+    undoMgr.beginUndoableChange('#text', [text])
+    text.textContent = 'Second'
+    undoMgr.addCommandToHistory(undoMgr.finishUndoableChange())
+    undoMgr.undo()
+    assert.equal(text.textContent, 'First')
+    undoMgr.redo()
+    assert.equal(text.textContent, 'Second')
+
+    const span = document.createElementNS(NS.SVG, 'tspan')
+    span.setAttribute('fill', 'red')
+    span.textContent = 'Label'
+    text.replaceChildren(span)
+    undoMgr.beginUndoableChange('#text', [text])
+    assert.ok(undoMgr.finishUndoableChange().isEmpty())
+    undoMgr.beginUndoableChange('#text', [text])
+    span.textContent = 'Edited'
+    undoMgr.addCommandToHistory(undoMgr.finishUndoableChange())
+    undoMgr.undo()
+    assert.equal(span.textContent, 'Label')
+    undoMgr.redo()
+    assert.equal(span.textContent, 'Edited')
+    assert.equal(text.firstElementChild, span)
+
+    span.replaceChildren()
+    undoMgr.beginUndoableChange('#text', [text])
+    span.append('New')
+    undoMgr.addCommandToHistory(undoMgr.finishUndoableChange())
+    undoMgr.undo()
+    assert.equal(text.textContent, '')
+    assert.equal(span.childNodes.length, 0)
+    undoMgr.redo()
+    assert.equal(span.textContent, 'New')
+    assert.equal(text.firstElementChild, span)
+    assert.equal(span.getAttribute('fill'), 'red')
+  })
+
   it('Test ChangeElementCommand', function () {
     div1.setAttribute('title', 'new title')
     let change = new history.ChangeElementCommand(div1,
@@ -514,6 +553,14 @@ describe('history', function () {
     change.apply()
     assert.equal(rectHref.getAttribute('href'), '#newhref')
     assert.deepEqual(calls, ['setHref'])
+
+    undoMgr.beginUndoableChange('#href', [rectHref])
+    rectHref.setAttribute('href', '#edited')
+    undoMgr.addCommandToHistory(undoMgr.finishUndoableChange())
+    undoMgr.undo()
+    assert.equal(rectHref.getAttribute('href'), '#newhref')
+    undoMgr.redo()
+    assert.equal(rectHref.getAttribute('href'), '#edited')
 
     const line = document.createElementNS(NS.SVG, 'line')
     line.setAttribute('class', 'newClass')

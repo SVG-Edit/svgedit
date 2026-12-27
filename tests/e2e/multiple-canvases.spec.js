@@ -236,6 +236,39 @@ test('loading an earlier canvas keeps its references and history separate', asyn
   })
 })
 
+test('linked gradients inherit stops only from their own drawing', async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const a = window.makeCanvas('a', [160, 100])
+    const b = window.makeCanvas('b', [160, 100])
+    const draw = (canvas, color) => {
+      canvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100">
+        <defs>
+          <linearGradient id="base"><stop stop-color="${color}"/></linearGradient>
+          <linearGradient id="middle" href="#base"/>
+          <radialGradient id="paint" href="#middle"/>
+        </defs>
+        <rect width="100" height="50" fill="url(#paint)"/>
+      </svg>`)
+    }
+    draw(a, '#ff0000')
+    draw(b, '#0000ff')
+    const read = canvas => {
+      const radialGradient = canvas.getSvgContent().querySelector('radialGradient')
+      const paint = new canvas.constructor.Paint({ radialGradient })
+      return paint.radialGradient.querySelector('stop')?.getAttribute('stop-color') ?? null
+    }
+    const colors = [read(a), read(b)]
+    const nested = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+    nested.id = 'svgcontent'
+    b.getSvgContent().querySelector('defs').append(nested)
+    nested.append(b.getSvgContent().querySelector('radialGradient'))
+    colors.push(read(b))
+    b.getSvgContent().querySelector('#base').remove()
+    return [...colors, read(b)]
+  })
+  expect(result).toEqual(['#ff0000', '#0000ff', '#0000ff', null])
+})
+
 test('opening a new document only resets the requested canvas', async ({ page }) => {
   const result = await page.evaluate(() => {
     const drawing = id => `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="80">
@@ -334,6 +367,33 @@ for (const event of ['beforeClear', 'sourcechanged', 'afterClear']) {
   })
 }
 
+test('cycling forward and backward only changes the requested canvas', async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const a = window.makeCanvas('a', [160, 100])
+    const b = window.makeCanvas('b', [160, 100])
+    const add = (canvas, id) => canvas.addSVGElementsFromJson({
+      element: 'rect', attr: { id, width: 20, height: 10 }
+    })
+    const first = add(a, 'first')
+    const second = add(a, 'second')
+    const other = add(b, 'first')
+    add(b, 'second')
+    b.selectOnly([other], true)
+    const events = []
+    a.bind('selected', () => events.push('a'))
+    b.bind('selected', () => events.push('b'))
+    const steps = [true, true, true, false].map(next => {
+      a.cycleElement(next)
+      const selected = a.getSelectedElements()[0]
+      return [selected === first, selected === second, b.getSelectedElements()[0] === other]
+    })
+    return { steps, events }
+  })
+  expect(result.steps).toEqual([[true, false, true], [false, true, true], [true, false, true], [false, true, true]])
+  expect(result.events).toContain('a')
+  expect(result.events).not.toContain('b')
+})
+
 test('selection and cut history stay with the owner of each shape', async ({ page }) => {
   const result = await page.evaluate(() => {
     const a = window.makeCanvas('a', [160, 100])
@@ -413,32 +473,37 @@ for (const second of [false, true]) {
   })
 }
 
-test('a shared clipboard keeps conflicting gradients in the destination drawing', async ({ page }) => {
-  const result = await page.evaluate(async () => {
-    const a = window.makeCanvas('a', [160, 100])
-    const b = window.makeCanvas('b', [160, 100])
-    const drawing = color => `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100">
-      <defs><linearGradient id="paint"><stop stop-color="${color}"/></linearGradient></defs>
-      <rect id="same" width="20" height="10" fill="url(#paint)"/></svg>`
-    a.setSvgString(drawing('red'))
-    b.setSvgString(drawing('blue'))
-    a.selectOnly([a.getElement('same')], true)
-    a.copySelectedElements()
-    const source = a.getSvgRoot().outerHTML
-    await b.pasteElements('in_place')
-    const copy = b.getSelectedElements()[0]
-    const fill = copy?.getAttribute('fill')
-    const gradient = b.getElement(fill?.slice(5, -1))
-    const colors = () => [...b.getSvgContent().querySelectorAll('stop')].map(stop => stop.getAttribute('stop-color')).sort()
-    const pasted = colors()
-    b.undoMgr.undo()
-    const undone = colors()
-    b.undoMgr.redo()
-    return [pasted, undone, colors(), gradient?.querySelector('stop').getAttribute('stop-color'),
-      b.getElement('same').getAttribute('fill'), a.getSvgRoot().outerHTML === source]
+for (const id of ['paint', 'paint(1)']) {
+  test(`a shared clipboard keeps conflicting gradients in the destination drawing (${id})`, async ({ page }) => {
+    const result = await page.evaluate(async id => {
+      const a = window.makeCanvas('a', [160, 100])
+      const b = window.makeCanvas('b', [160, 100])
+      const paint = id === 'paint' ? 'url(#paint)' : 'url("#paint(1)")'
+      const drawing = color => `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100">
+        <defs><linearGradient id="${id}"><stop stop-color="${color}"/></linearGradient></defs>
+        <rect id="same" width="20" height="10" fill='${paint}'/></svg>`
+      a.setSvgString(drawing('red'))
+      b.setSvgString(drawing('blue'))
+      a.getElement('same').setAttribute('aria-label', paint)
+      a.selectOnly([a.getElement('same')], true)
+      a.copySelectedElements()
+      const source = a.getSvgRoot().outerHTML
+      await b.pasteElements('in_place')
+      const copy = b.getSelectedElements()[0]
+      const fill = copy?.getAttribute('fill')
+      const gradient = b.getElement(fill?.match(/^url\("?#([^"]+?)"?\)$/)?.[1])
+      const colors = () => [...b.getSvgContent().querySelectorAll('stop')].map(stop => stop.getAttribute('stop-color')).sort()
+      const pasted = colors()
+      b.undoMgr.undo()
+      const undone = colors()
+      b.undoMgr.redo()
+      return [pasted, undone, colors(), gradient?.querySelector('stop').getAttribute('stop-color'),
+        copy.getAttribute('aria-label') === paint, b.getElement('same').getAttribute('fill') === paint,
+        a.getSvgRoot().outerHTML === source]
+    }, id)
+    expect(result).toEqual([['blue', 'red'], ['blue'], ['blue', 'red'], 'red', true, true, true])
   })
-  expect(result).toEqual([['blue', 'red'], ['blue'], ['blue', 'red'], 'red', 'url(#paint)', true])
-})
+}
 
 test('an offset paste moves the pattern in the destination drawing only', async ({ page }) => {
   const result = await page.evaluate(async () => {
@@ -490,4 +555,89 @@ test('flip, resize and path editing follow the drawing even with identical IDs',
       b.getPath_(second) === other, a.getPath_(first) !== path, b.undoMgr.getUndoStackSize()]
   })
   expect(state).toEqual([['50', '15'], true, true, true, true, true, 0])
+})
+
+for (const type of ['g', 'a']) {
+  test(`grouping into <${type}> uses the requested canvas and its history`, async ({ page }) => {
+    const result = await page.evaluate(type => {
+      const a = window.makeCanvas('a', [160, 100])
+      const b = window.makeCanvas('b', [160, 100])
+      const shape = (canvas, id) => canvas.addSVGElementsFromJson({
+        element: 'rect', attr: { id, width: 20, height: 10 }
+      })
+      const first = shape(a, 'same')
+      const second = shape(a, 'second')
+      const other = shape(b, 'same')
+      const layer = first.parentNode
+      a.selectOnly([first, second], true)
+      b.selectOnly([other], true)
+      const before = b.getSvgRoot().outerHTML
+      if (type === 'a') a.makeHyperlink('https://example.org/')
+      else a.groupSelectedElements()
+      const group = a.getSelectedElements()[0]
+      const read = () => [first.parentNode === group && second.parentNode === group && group.parentNode === layer,
+        b.getSvgRoot().outerHTML === before, b.getSelectedElements()[0] === other,
+        a.undoMgr.getUndoStackSize(), b.undoMgr.getUndoStackSize()]
+      const grouped = read()
+      a.undoMgr.undo()
+      const undone = [first.parentNode === layer, second.parentNode === layer, ...read()]
+      a.undoMgr.redo()
+      return [group.localName, grouped, undone, read()]
+    }, type)
+    const grouped = [true, true, true, 1, 0]
+    expect(result).toEqual([type, grouped, [true, true, false, true, true, 0, 0], grouped])
+  })
+}
+
+test('stacking overlapping shapes stays in the requested drawing', async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const a = window.makeCanvas('a', [160, 100])
+    const b = window.makeCanvas('b', [160, 100])
+    const setup = canvas => {
+      const shapes = ['first', 'middle', 'last'].map(id => canvas.addSVGElementsFromJson({
+        element: 'rect', attr: { id, width: 20, height: 10 }
+      }))
+      canvas.selectOnly([shapes[1]], true)
+    }
+    setup(a)
+    setup(b)
+    const before = b.getSvgRoot().outerHTML
+    const order = () => [...a.getSvgContent().querySelectorAll('rect')].map(el => el.id)
+    a.moveUpDownSelected('Up')
+    const raised = order()
+    a.moveToBottomSelectedElement()
+    const bottom = order()
+    a.moveToTopSelectedElement()
+    const top = order()
+    a.moveUpDownSelected('Down')
+    const lowered = order()
+    const history = [a.undoMgr.getUndoStackSize(), b.undoMgr.getUndoStackSize()]
+    a.undoMgr.undo()
+    return [raised, bottom, top, lowered, history, order(), b.getSvgRoot().outerHTML === before]
+  })
+  const top = ['first', 'last', 'middle']
+  expect(result).toEqual([top, ['middle', 'first', 'last'], top, ['first', 'middle', 'last'], [4, 0], top, true])
+})
+
+test('stacking finds shapes crossing a line even with zero width or height', async ({ page }) => {
+  const orders = await page.evaluate(() => {
+    const a = window.makeCanvas('a', [160, 100])
+    window.makeCanvas('b', [160, 100])
+    return [[10, 20], [20, 10]].map(([x2, y2]) => {
+      a.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100">
+        <line id="line" x1="10" y1="10" x2="${x2}" y2="${y2}" stroke="none"/>
+        <rect id="inside" width="30" height="30"/>
+        <rect id="outside" x="40" width="30" height="30"/></svg>`)
+      const order = () => [...a.getSvgContent().querySelectorAll('line, rect')].map(el => el.id)
+      a.selectOnly([a.getElement('line')], true)
+      a.moveUpDownSelected('Up')
+      const raised = order()
+      a.moveUpDownSelected('Down')
+      return [raised, order()]
+    })
+  })
+  for (const [raised, lowered] of orders) {
+    expect(raised).toEqual(['inside', 'line', 'outside'])
+    expect(lowered).toEqual(['line', 'inside', 'outside'])
+  }
 })

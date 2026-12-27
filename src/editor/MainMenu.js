@@ -45,10 +45,7 @@ class MainMenu {
    * @returns {boolean} Whether there were problems saving the document properties
    */
   saveDocProperties (e) {
-    // set title
     const { title, w, h, save } = e.detail
-    // set document title
-    this.editor.svgCanvas.setDocumentTitle(title)
 
     if (w !== 'fit' && !isValidUnit('width', w)) {
       seAlert(this.editor.i18next.t('notification.invalidAttrValGiven'))
@@ -62,6 +59,8 @@ class MainMenu {
       seAlert(this.editor.i18next.t('notification.noContentToFitTo'))
       return false
     }
+    // set document title
+    this.editor.svgCanvas.setDocumentTitle(title)
     // Set image save option
     this.editor.configObj.pref('img_save', save)
     this.editor.updateCanvas()
@@ -98,8 +97,12 @@ class MainMenu {
     // set grid setting
     this.editor.configObj.curConfig.gridSnapping = gridsnappingon
     this.editor.configObj.curConfig.snappingStep = gridsnappingstep
-    this.editor.configObj.curConfig.gridColor = gridcolor
+    // The grid can't be drawn with a color that the browser doesn't know
+    if (globalThis.CSS?.supports?.('color', gridcolor) ?? true) {
+      this.editor.configObj.curConfig.gridColor = gridcolor
+    }
     this.editor.configObj.curConfig.showRulers = showrulers
+    this.editor.rulers.display(showrulers)
     if (this.editor.configObj.curConfig.showRulers) {
       this.editor.rulers.updateRulers()
     }
@@ -188,9 +191,8 @@ class MainMenu {
     // Update background color with current one
     const canvasBg = this.editor.configObj.curPrefs.bkgd_color
     const url = this.editor.configObj.pref('bkgd_url')
-    if (url) {
-      $editDialog.setAttribute('bgurl', url)
-    }
+    $editDialog.setAttribute('bgurl', url || '')
+    $editDialog.setAttribute('lang', this.editor.configObj.pref('lang'))
     $editDialog.setAttribute(
       'gridsnappingon',
       this.editor.configObj.curConfig.gridSnapping
@@ -202,6 +204,14 @@ class MainMenu {
     $editDialog.setAttribute(
       'gridcolor',
       this.editor.configObj.curConfig.gridColor
+    )
+    $editDialog.setAttribute(
+      'showrulers',
+      this.editor.configObj.curConfig.showRulers
+    )
+    $editDialog.setAttribute(
+      'baseunit',
+      this.editor.configObj.curConfig.baseUnit
     )
     $editDialog.setAttribute('canvasbg', canvasBg)
     $editDialog.setAttribute('dialog', 'open')
