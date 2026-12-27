@@ -276,11 +276,13 @@ export default {
     */
     const colorChanged = (elem) => {
       const color = elem.getAttribute('stroke')
+      if (!color) { return }
 
       mtypes.forEach((pos) => {
         const marker = getLinked(elem, 'marker-' + pos)
         if (!marker) { return }
         if (!marker.attributes.se_type) { return } // not created by this extension
+        if (!marker.id.endsWith('_' + elem.id)) { return } // made for another shape
         const ch = marker.lastElementChild
         if (!ch) { return }
         const curfill = ch.getAttribute('fill')
@@ -367,8 +369,8 @@ export default {
           elem.getAttribute('marker-mid') ||
           elem.getAttribute('marker-end')
         )) {
-          colorChanged(elem)
           updateReferences(elem)
+          colorChanged(elem)
         }
       }
     }

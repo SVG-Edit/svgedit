@@ -164,3 +164,40 @@ test('removing the arrowhead of a cloned shape keeps it on the other clones', as
     expect(await markerType(page, 'end', id)).toBe('rightarrow')
   }
 })
+
+for (const [paint, layerStroke, stroke] of [
+  ['its own color', '', 'stroke="#000080"'],
+  ['the color of the layer', 'stroke="#ff0000"', '']
+]) {
+  test(`undo keeps the color of an arrowhead shared with a line in ${paint}`, async ({ page }) => {
+    await setMarker(page, 'end', 'rightarrow')
+    const defs = await page.evaluate(() => document.querySelector('#svgcontent #mkr_end_shape').outerHTML)
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
+      <defs>${defs}</defs>
+      <g class="layer" ${layerStroke}>
+        <title>Layer 1</title>
+        <line id="shape" x1="100" y1="100" x2="300" y2="200" stroke="#ff0000" marker-end="url(#mkr_end_shape)"/>
+        <line id="other" x1="100" y1="200" x2="300" y2="300" ${stroke} marker-end="url(#mkr_end_shape)"/>
+      </g>
+    </svg>`)
+    const arrow = page.locator('#mkr_end_shape > path')
+    await select(page, 'other')
+    await setMarker(page, 'end', 'nomarker')
+    for (const button of ['undo', 'redo', 'undo']) {
+      await page.locator(`#tool_${button}`).click()
+      await expect(arrow).toHaveAttribute('fill', '#ff0000')
+      await expect(arrow).toHaveAttribute('stroke', '#ff0000')
+    }
+  })
+}
+
+test('an arrowhead follows the color of its line, also on undo and redo', async ({ page }) => {
+  await setMarker(page, 'end', 'rightarrow')
+  const arrow = page.locator('#mkr_end_shape > path')
+  await page.evaluate(() => window.svgEditor.svgCanvas.setColor('stroke', '#008000'))
+  await expect(arrow).toHaveAttribute('fill', '#008000')
+  await page.locator('#tool_undo').click()
+  await expect(arrow).toHaveAttribute('fill', '#ff0000')
+  await page.locator('#tool_redo').click()
+  await expect(arrow).toHaveAttribute('fill', '#008000')
+})
