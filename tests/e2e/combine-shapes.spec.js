@@ -156,6 +156,63 @@ test.describe('Combine shapes', () => {
     await expect(path).toHaveAttribute('pathLength', '150')
   })
 
+  for (const [name, source, paint] of [
+    ['linear', '<linearGradient id="g" x1="0.2" y1="0" x2="1" y2="0.7">', 'fill="url(#g)"'],
+    ['turned linear', '<linearGradient id="g" gradientTransform="rotate(30 0.5 0.5)">', 'fill="url(#g)"'],
+    ['radial', '<radialGradient id="g" cx="0.4" r="0.6">', 'fill="url(#g)"'],
+    ['turned radial', '<radialGradient id="g" gradientTransform="rotate(30) scale(1 0.5)">', 'style="fill: url(#g)"'],
+    ['user space', '<linearGradient id="g" gradientUnits="userSpaceOnUse" x1="100" x2="200">', 'fill="url(#g)"']
+  ]) {
+    test(`keeps a ${name} gradient in its place`, async ({ page }) => {
+      const end = `</${source.slice(1, 15)}>`
+      await open(page, `<defs>${source}<stop stop-color="#f00"/><stop offset="1" stop-color="#00f"/>${end}</defs>` +
+        `<rect id="a" x="100" y="100" width="100" height="60" ${paint}/>` +
+        '<rect id="b" x="150" y="130" width="150" height="150"/>')
+      // The colors in the part of the bottom shape that nothing covers
+      const colors = () => page.evaluate(async () => {
+        const image = new Image()
+        image.src = 'data:image/svg+xml,' + encodeURIComponent(window.svgEditor.svgCanvas.getSvgString())
+        await image.decode()
+        const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
+        context.drawImage(image, 0, 0)
+        return [[105, 105], [105, 155], [125, 130], [145, 155], [195, 105], [170, 120]]
+          .flatMap(([x, y]) => [...context.getImageData(x, y, 1, 1).data])
+      })
+      const expectColors = async expected => {
+        const actual = await colors()
+        expect(Math.max(...actual.map((value, i) => Math.abs(value - expected[i])))).toBeLessThan(6)
+      }
+      const before = await colors()
+      await select(page, ['a', 'b'])
+      await combine(page, 'union')
+      await expectColors(before)
+      await page.locator('#tool_undo').click()
+      await expect(page.locator('#svgcontent linearGradient, #svgcontent radialGradient')).toHaveCount(1)
+      await page.locator('#tool_redo').click()
+      await expectColors(before)
+    })
+  }
+
+  test('combines a circle that is sized by a style sheet', async ({ page }) => {
+    await open(page, '<style>#a { cx: 150px; cy: 150px; r: 50px }</style><circle id="a" r="5"/>' +
+      '<rect id="b" x="150" y="100" width="100" height="100"/>')
+    await select(page, ['a', 'b'])
+    await combine(page, 'union')
+    const box = await page.evaluate(() => {
+      const { x, y, width, height } = window.svgEditor.svgCanvas.getElement('a').getBBox()
+      return [x, y, width, height].map(Math.round)
+    })
+    expect(box).toEqual([100, 100, 150, 100])
+  })
+
+  test('is not offered for shapes without an area', async ({ page }) => {
+    await open(page, squares + '<rect id="flat" x="100" y="100" width="100" height="0"/>')
+    await select(page, ['a', 'flat'])
+    await expect(page.locator('#tool_combine_union')).toBeHidden()
+    await select(page, ['a', 'b'])
+    await expect(page.locator('#tool_combine_union')).toBeVisible()
+  })
+
   test('is only offered for several shapes', async ({ page }) => {
     await open(page, squares + '<text id="t" x="20" y="40">Text</text><line id="l" x1="0" y1="0" x2="9" y2="9" stroke="#000"/>')
     for (const [selection, visible] of [[['a'], false], [['a', 'b'], true], [['a', 'b', 't'], false], [['a', 'l'], false]]) {

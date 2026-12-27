@@ -575,10 +575,11 @@ const userSpace = { x: 0, y: 0, width: 1, height: 1 }
 * @param {SVGMatrix} m
 * @param {module:utilities.BBoxObject} [oldBox] - Bounds of the shape before the matrix was written into it.
 *   Without them, the gradients are read in the current bounds.
+* @param {Array<"fill"|"stroke">} [types] - The paints to update
 * @returns {void}
 */
-export const reorientGrads = (elem, m, oldBox = utilsGetBBox(elem)) => {
-  const paints = ['fill', 'stroke'].filter(type => elem.getAttribute(type)?.startsWith('url('))
+export const reorientGrads = (elem, m, oldBox = utilsGetBBox(elem), types = ['fill', 'stroke']) => {
+  const paints = types.filter(type => elem.getAttribute(type)?.startsWith('url('))
   if (!paints.length) return
   const newBox = utilsGetBBox(elem)
 

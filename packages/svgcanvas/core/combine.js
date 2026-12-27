@@ -14,7 +14,9 @@ import {
   pathToCommands
 } from 'path-bool'
 import { NS } from './namespaces.js'
-import { findDefs, getHref, getLocalHrefId, getPathDFromElement } from './utilities.js'
+import { getGradientAttribute } from './coords.js'
+import { reorientGrads } from './path.js'
+import { findDefs, getBBox, getHref, getLocalHrefId, getPathDFromElement, getRefElem } from './utilities.js'
 
 const operations = {
   union: PathBooleanOperation.Union,
@@ -57,7 +59,12 @@ const getSelection = canvas => canvas.getSelectedElements().filter(Boolean)
  */
 const canCombineSelectedElements = canvas => {
   const elems = getSelection(canvas)
-  return elems.length > 1 && elems.every(({ localName }) => shapes.includes(localName))
+  return elems.length > 1 && elems.every(elem => {
+    if (!shapes.includes(elem.localName)) return false
+    // Without an area, there is nothing to combine
+    const box = getBBox(elem)
+    return Boolean(box?.width && box.height)
+  })
 }
 
 const isSamePoint = (a, b) => a[0] === b[0] && a[1] === b[1]
@@ -160,6 +167,48 @@ const copyLook = (path, elem) => {
 }
 
 /**
+ * A gradient is measured in the bounds of its shape by default. Give a path with
+ * other bounds its own copy, which paints the same place.
+ * @param {module:svgcanvas.SvgCanvas} canvas
+ * @param {SVGPathElement} path
+ * @param {module:utilities.BBoxObject} from - The bounds that the gradients are measured in now
+ * @returns {SVGGradientElement[]} The copies
+ */
+const keepGradients = (canvas, path, from) => {
+  const to = getBBox(path)
+  if (['x', 'y', 'width', 'height'].every(name => Math.abs(from[name] - to[name]) < 1e-3)) return []
+
+  return ['fill', 'stroke'].flatMap(type => {
+    const root = canvas.getSvgRoot()
+    const grad = getRefElem(getComputedStyle(path).getPropertyValue(type))
+    if (!/^(linear|radial)Gradient$/.test(grad?.localName)) return []
+    if (getGradientAttribute(grad, 'gradientUnits', root) === 'userSpaceOnUse') return []
+
+    if (grad.localName === 'linearGradient') {
+      path.setAttribute(type, `url(#${grad.id})`)
+      reorientGrads(path, root.createSVGMatrix(), from, [type])
+    } else {
+      const copy = grad.cloneNode(true)
+      copy.id = canvas.getNextId()
+      const matrix = [
+        from.width / to.width, 0, 0, from.height / to.height, (from.x - to.x) / to.width, (from.y - to.y) / to.height
+      ]
+      const transform = getGradientAttribute(grad, 'gradientTransform', root) ?? ''
+      copy.setAttribute('gradientTransform', `matrix(${matrix.map(toText).join(' ')}) ${transform}`.trim())
+      findDefs().append(copy)
+      path.setAttribute(type, `url(#${copy.id})`)
+    }
+
+    const copy = getRefElem(path.getAttribute(type))
+    // The paint can also come from a style, which is stronger than the attribute
+    if (getRefElem(getComputedStyle(path).getPropertyValue(type)) !== copy) {
+      path.style.setProperty(type, `url(#${copy.id})`)
+    }
+    return [copy]
+  })
+}
+
+/**
  * @param {module:svgcanvas.SvgCanvas} canvas
  * @returns {Set<string>} The IDs that links in the drawing refer to, for example of the shapes that a `use` shows
  */
@@ -212,6 +261,9 @@ const combineSelectedElements = (canvas, operation) => {
   canvas.clearSelection()
   bottom.before(path)
   copyLook(path, bottom)
+  for (const gradient of keepGradients(canvas, path, getBBox(bottom))) {
+    batchCmd.addSubCommand(new InsertElementCommand(gradient))
+  }
   batchCmd.addSubCommand(new InsertElementCommand(path))
 
   const remove = elem => {
