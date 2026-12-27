@@ -165,23 +165,26 @@ test('removing the arrowhead of a cloned shape keeps it on the other clones', as
   }
 })
 
-for (const [paint, layerStroke, stroke] of [
-  ['its own color', '', 'stroke="#000080"'],
-  ['the color of the layer', 'stroke="#ff0000"', '']
+for (const [line, layerStroke, stroke, id] of [
+  ['a line in its own color', '', 'stroke="#000080"', 'other'],
+  ['a line in the color of the layer', 'stroke="#ff0000"', '', 'other'],
+  ['a line whose id is the end of the other id', '', 'stroke="#000080"', 'east']
 ]) {
-  test(`undo keeps the color of an arrowhead shared with a line in ${paint}`, async ({ page }) => {
+  test(`undo keeps the color of an arrowhead shared with ${line}`, async ({ page }) => {
     await setMarker(page, 'end', 'rightarrow')
-    const defs = await page.evaluate(() => document.querySelector('#svgcontent #mkr_end_shape').outerHTML)
+    const defs = await page.evaluate(() => (
+      document.querySelector('#svgcontent #mkr_end_shape').outerHTML.replace('mkr_end_shape', 'mkr_end_route_east')
+    ))
     await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
       <defs>${defs}</defs>
       <g class="layer" ${layerStroke}>
         <title>Layer 1</title>
-        <line id="shape" x1="100" y1="100" x2="300" y2="200" stroke="#ff0000" marker-end="url(#mkr_end_shape)"/>
-        <line id="other" x1="100" y1="200" x2="300" y2="300" ${stroke} marker-end="url(#mkr_end_shape)"/>
+        <line id="route_east" x1="100" y1="100" x2="300" y2="200" stroke="#ff0000" marker-end="url(#mkr_end_route_east)"/>
+        <line id="${id}" x1="100" y1="200" x2="300" y2="300" ${stroke} marker-end="url(#mkr_end_route_east)"/>
       </g>
     </svg>`)
-    const arrow = page.locator('#mkr_end_shape > path')
-    await select(page, 'other')
+    const arrow = page.locator('#mkr_end_route_east > path')
+    await select(page, id)
     await setMarker(page, 'end', 'nomarker')
     for (const button of ['undo', 'redo', 'undo']) {
       await page.locator(`#tool_${button}`).click()

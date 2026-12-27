@@ -120,10 +120,23 @@ export default {
     const getNewMarkerId = (pos, el) => {
       let id = `mkr_${pos}_${el.id}`
       for (let i = 2; svgCanvas.getElement(id) || svgCanvas.removedElements.has(id); i++) {
-        // updateReferences() needs the id of the shape at the end
+        // isOwnMarker() has to recognize it
         id = `mkr_${pos}_${i}_${el.id}`
       }
       return id
+    }
+
+    /**
+     * @param {SVGMarkerElement} marker
+     * @param {"start"|"mid"|"end"} pos
+     * @param {Element} el - A shape that uses the marker
+     * @returns {boolean} Whether the marker was made for this shape
+     */
+    const isOwnMarker = (marker, pos, el) => {
+      const prefix = `mkr_${pos}_`
+      if (!marker.id.startsWith(prefix)) { return false }
+      const rest = marker.id.slice(prefix.length)
+      return rest === el.id || rest.replace(/^\d+_/, '') === el.id
     }
 
     /**
@@ -282,7 +295,7 @@ export default {
         const marker = getLinked(elem, 'marker-' + pos)
         if (!marker) { return }
         if (!marker.attributes.se_type) { return } // not created by this extension
-        if (!marker.id.endsWith('_' + elem.id)) { return } // made for another shape
+        if (!isOwnMarker(marker, pos, elem)) { return } // made for another shape
         const ch = marker.lastElementChild
         if (!ch) { return }
         const curfill = ch.getAttribute('fill')
@@ -306,16 +319,11 @@ export default {
         const markerName = 'marker-' + pos
         const marker = getLinked(el, markerName)
         if (!marker || !marker.attributes.se_type) { return } // not created by this extension
-        const url = el.getAttribute(markerName)
-        if (url) {
-          const len = el.id.length
-          const linkid = url.substr(-len - 1, len)
-          if (el.id !== linkid) {
-            const newMarkerId = getNewMarkerId(pos, el)
-            addMarker(newMarkerId, marker.attributes.se_type.value, el)
-            svgCanvas.changeSelectedAttribute(markerName, 'url(#' + newMarkerId + ')')
-            svgCanvas.call('changed', selElems)
-          }
+        if (!isOwnMarker(marker, pos, el)) {
+          const newMarkerId = getNewMarkerId(pos, el)
+          addMarker(newMarkerId, marker.attributes.se_type.value, el)
+          svgCanvas.changeSelectedAttribute(markerName, 'url(#' + newMarkerId + ')')
+          svgCanvas.call('changed', selElems)
         }
       })
     }
