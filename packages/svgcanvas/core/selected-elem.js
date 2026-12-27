@@ -32,6 +32,7 @@ import {
 import { determinant, keepsLengths, withGradientsInPlace, withStartTransform } from './recalculate.js'
 import { getParents } from '../common/util.js'
 import { copySelectionStyle } from './selection.js'
+import { copyNodes } from './copy-elem.js'
 import { createClipboardPayload } from './clipboard.js'
 
 const {
@@ -390,12 +391,18 @@ const cloneSelectedElements = (svgCanvas, x, y) => {
 
   const drawing = svgCanvas.getDrawing()
   const parent = svgCanvas.getCurrentGroup() || drawing.getCurrentLayer()
-  const copies = originals.map(original => {
-    const copy = drawing.copyElem(original)
+  const zoom = svgCanvas.getZoom()
+  const copies = copyNodes(originals, () => drawing.getNextId(), svgCanvas.getSvgContent(), instance => {
+    // The target moves with the selection. Cancel that extra translation
+    // inside the instance's own transform, including when it is scaled.
+    const shift = svgCanvas.getSvgRoot().createSVGTransform()
+    shift.setTranslate(-x / zoom, -y / zoom)
+    getTransformList(instance).appendItem(shift)
+  })
+  for (const copy of copies) {
     parent.append(copy)
     batchCmd.addSubCommand(new InsertElementCommand(copy))
-    return copy
-  })
+  }
 
   if (!batchCmd.isEmpty()) {
     svgCanvas.addToSelection(copies)

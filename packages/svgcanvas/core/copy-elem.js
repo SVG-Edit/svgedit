@@ -19,9 +19,10 @@ export const copyElem = (el, getNextId) => copyNodes([el], getNextId, el.ownerSV
  * @param {Node[]} nodes - Nodes to copy, in paint order
  * @param {module:utilities.GetNextID} getNextId - The getter of the next unique ID.
  * @param {Element} root - The original SVG or subtree
+ * @param {function(Element):void} [onMovingTarget] - Adjust instances of independently moved roots.
  * @returns {Node[]}
  */
-export const copyNodes = (nodes, getNextId, root) => {
+export const copyNodes = (nodes, getNextId, root, onMovingTarget) => {
   const copies = new Map()
   const links = { hrefs: [], urls: [] }
   const result = nodes.map(node => node.nodeType === 1
@@ -35,19 +36,27 @@ export const copyNodes = (nodes, getNextId, root) => {
     const value = remapUrlReferences(attr.value, copiedIds)
     if (value !== attr.value) attr.value = value
   }
-  const reconnect = attr => {
+  const reconnect = (attr, mixedText) => {
     if (!attr?.value.startsWith('#')) return
     const target = copiedTarget(attr.value)
+    // A transform on mixed text would also shift the parts off the path.
+    if (mixedText && target && !target.parentNode) return
     if (target) attr.value = '#' + target.id
     return target
   }
   for (const link of links.hrefs) {
     const href = link.getAttributeNode('href')
-    const current = reconnect(href)
-    const legacy = reconnect(link.getAttributeNodeNS(NS.XLINK, 'href'))
+    const text = link.localName === 'textPath' && link.parentElement
+    const mixedText = onMovingTarget && text && text.childNodes.length > 1
+    const current = reconnect(href, mixedText)
+    const legacy = reconnect(link.getAttributeNodeNS(NS.XLINK, 'href'), mixedText)
     // Both spellings survive a save, but href takes precedence for editing.
     const target = href ? current : legacy
-    if (!target || link.localName !== 'use') continue
+    if (!target) continue
+    // Only the roots are still detached. Children move with their parent.
+    if (!target.parentNode && text) onMovingTarget?.(text)
+    if (link.localName !== 'use') continue
+    if (!target.parentNode) onMovingTarget?.(link)
     dataStorage.put(link, 'ref', target)
     if (target.localName === 'symbol' || target.localName === 'svg') {
       dataStorage.put(link, 'symbol', target)
