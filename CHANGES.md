@@ -97,6 +97,7 @@
 - Fix: keep the focal point of a radial gradient when breaking a symbol link.
 - Fix: opening a drawing keeps hidden shapes hidden, and keeps letter spacing, underlines, small caps, text on a path and other text and outline styles.
 - Fix (connector): preview new connectors and keep them attached to their shapes during grid-snapped drags.
+- Enhancement: right-click a shape to select others with the same fill, stroke or type in that layer or group.
 - Fix: finish pending toolbar edits before a canvas click changes the selection.
 - Fix: move and edit shapes with a gradient whose ID contains a colon or starts with a digit.
 - Fix: undoing a move or flip restores positions and sizes in units such as `%` and `cm`, instead of plain numbers.
@@ -114,7 +115,6 @@
 - Fix: flipping or aligning a rotated rectangle that has units or percentages no longer fails.
 - Fix: measuring a rotated shape adds no copies of its gradient to the drawing, and reorienting a path keeps the shape of its arcs.
 - Fix: keep linear gradients in place when reorienting a path, and undo and redo the whole change.
-- Enhancement: right-click a shape to select others with the same fill, stroke or type in that layer or group.
 - Feature: move selected objects in SVG document units independently of zoom and grid snapping.
 - Feature: move objects forward or backward one row in the Layers panel.
 - Feature: set the width and height of groups, paths, polygons and polylines in the top panel, with a button to keep proportions (#836).
