@@ -400,6 +400,8 @@ export class SelectorManager {
         element: 'line',
         attr: {
           id: ('selectorGrip_rotateconnector'),
+          // The line ends at the center of the north resize grip.
+          'pointer-events': 'none',
           stroke: '#22C',
           'stroke-width': '1'
         }

@@ -43,6 +43,69 @@ const getGroupResizeScale = (canvas, target) => {
   return m.a > 0 && m.d > 0 && Math.abs(m.b) <= NEAR_ZERO * m.a && Math.abs(m.c) <= NEAR_ZERO * m.d ? m : null
 }
 
+// A rectangle can change size in its own units. Keep a scale it had before
+// the drag: a single stroke-width can't reproduce two different axis scales.
+const startScaledRectResize = (canvas, rect) => {
+  if (rect.localName !== 'rect' || !canvas.getStartTransform()) return
+  const { a, b, c, d } = getMatrix(rect)
+  if (b || c || a <= 0 || d <= 0 || (a === 1 && d === 1)) return
+  const style = getComputedStyle(rect)
+  if (style.stroke === 'none' || style.vectorEffect !== 'none' || style.transformOrigin !== '0px 0px') return
+  // Leave paints and effects with their own coordinate systems to the
+  // usual transform path.
+  if ([style.fill, style.stroke, style.filter, style.clipPath, style.maskImage].some(v => v?.includes('url('))) return
+  const screen = rect.getScreenCTM()
+  if (!screen) return
+  const scale = canvas.getrootSctm().multiply(screen)
+  if (scale.a <= NEAR_ZERO || scale.d <= NEAR_ZERO || Math.abs(scale.b) > NEAR_ZERO || Math.abs(scale.c) > NEAR_ZERO) return
+
+  const bounds = rect.getBBox()
+  const names = ['x', 'y', 'width', 'height']
+  const box = Object.fromEntries(names.map(name => [name, rect[name].baseVal.value]))
+  // Skip overridden geometry, allowing for Firefox rounding percentage lengths in getBBox().
+  if (names.some(name => !rect[name].baseVal.unitType || Math.abs(box[name] - bounds[name]) > 1e-6 * Math.max(1, Math.abs(box[name])))) return
+  const old = Object.fromEntries(names.map(name => [name, rect.getAttribute(name)]))
+  const update = (sx, sy, ox, oy) => {
+    // Writing the live lengths keeps the units of the source rectangle.
+    const w = box.width * sx
+    const h = box.height * sy
+    const next = {
+      x: ox + (box.x - ox) * sx + Math.min(w, 0),
+      y: oy + (box.y - oy) * sy + Math.min(h, 0),
+      width: Math.abs(w),
+      height: Math.abs(h)
+    }
+    for (const name of names) {
+      if (next[name] !== rect[name].baseVal.value) rect[name].baseVal.value = next[name]
+    }
+  }
+  const controller = new AbortController()
+  const finish = commit => {
+    controller.abort()
+    canvas.scaledRectResize = null
+    if (commit) {
+      if (names.some(name => old[name] !== rect.getAttribute(name))) return new ChangeElementCommand(rect, old)
+    } else {
+      for (const name of names) {
+        if (old[name] === null) rect.removeAttribute(name)
+        else rect.setAttribute(name, old[name])
+      }
+      canvas.selectorManager.requestSelector(rect).resize()
+    }
+  }
+  const cancel = () => {
+    finish(false)
+    canvas.setStarted(false)
+    canvas.setCurrentMode('select')
+    canvas.setStartTransform(null)
+    canvas.groupResizeScale = null
+  }
+  for (const type of ['mouseup', 'touchend', 'touchcancel', 'pointercancel', 'blur']) {
+    window.addEventListener(type, cancel, { signal: controller.signal })
+  }
+  return { rect, box, scale, update, finish }
+}
+
 // Keep the temporary resize transform out of the stroke without editing SVG
 // attributes. A single width can represent uniform scale, but not skew.
 const previewResizeStroke = (canvas, target) => {
@@ -311,7 +374,8 @@ const mouseMoveEvent = (evt) => {
       tlist = getTransformList(selected)
       if (!tlist) { break }
       const hasMatrix = hasMatrixTransform(tlist)
-      box = hasMatrix ? svgCanvas.getInitBbox() : getBBox(selected)
+      const local = svgCanvas.scaledRectResize
+      box = local?.box ?? (hasMatrix ? svgCanvas.getInitBbox() : getBBox(selected))
       let left = box.x
       let top = box.y
       let { width, height } = box
@@ -387,7 +451,9 @@ const mouseMoveEvent = (evt) => {
       scale.setScale(sx, sy)
 
       translateBack.setTranslate(left + tx, top + ty)
-      if (hasMatrix) {
+      if (local) {
+        local.update(sx, sy, left + tx, top + ty)
+      } else if (hasMatrix) {
         const diff = angle ? 1 : 0
         tlist.replaceItem(translateOrigin, 2 + diff)
         tlist.replaceItem(scale, 1 + diff)
@@ -733,6 +799,8 @@ const mouseUpEvent = (evt) => {
         const shouldCommitTransform = mouseUpMode === 'select'
           ? didMoveSelection
           : hasPointerDelta
+        const local = svgCanvas.scaledRectResize
+        const resized = local?.finish(shouldCommitTransform)
         if (shouldCommitTransform) {
           // Only recalculate dimensions after actual dragging/resizing to avoid
           // unwanted transform flattening on simple clicks
@@ -758,11 +826,13 @@ const mouseUpEvent = (evt) => {
 
             // recalculateDimensions uses startTransform when building its undo command.
             // Set it per element so multi-selection preserves every original transform.
-            const cmd = withStartTransform(
-              svgCanvas,
-              oldTransform,
-              () => svgCanvas.recalculateDimensions(elem)
-            )
+            const cmd = local?.rect === elem
+              ? resized
+              : withStartTransform(
+                svgCanvas,
+                oldTransform,
+                () => svgCanvas.recalculateDimensions(elem)
+              )
             if (cmd) {
               batchCmd.addSubCommand(cmd)
               changedElements.push(elem)
@@ -1259,8 +1329,10 @@ const mouseDownEvent = (evt) => {
       }
       svgCanvas.setInitBbox(bb)
 
-      svgCanvas.groupResizeScale = getGroupResizeScale(svgCanvas, mouseTarget)
+      svgCanvas.scaledRectResize = startScaledRectResize(svgCanvas, mouseTarget)
+      svgCanvas.groupResizeScale = svgCanvas.scaledRectResize?.scale ?? getGroupResizeScale(svgCanvas, mouseTarget)
       previewResizeStroke(svgCanvas, mouseTarget)
+      if (svgCanvas.scaledRectResize) break
 
       // append three dummy transforms to the tlist so that
       // we can translate,scale,translate in mousemove
