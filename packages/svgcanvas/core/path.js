@@ -578,17 +578,19 @@ const userSpace = { x: 0, y: 0, width: 1, height: 1 }
 * @returns {void}
 */
 export const reorientGrads = (elem, m, oldBox = utilsGetBBox(elem)) => {
-  const paints = ['fill', 'stroke'].filter(type => elem.getAttribute(type)?.startsWith('url('))
+  const root = svgCanvas.getSvgRoot()
+  const style = getComputedStyle(elem)
+  const paints = ['fill', 'stroke'].filter(type => style[type]?.startsWith('url('))
   if (!paints.length) return
   const newBox = utilsGetBBox(elem)
 
   for (const type of paints) {
-    const grad = getRefElem(elem.getAttribute(type))
+    const grad = getRefElem(style[type], root)
     const radial = grad?.tagName === 'radialGradient'
     if (!radial && grad?.tagName !== 'linearGradient') continue
 
     // A gradient takes what it doesn't have itself from the one that it refers to
-    const read = name => getGradientAttribute(grad, name, svgCanvas.getSvgRoot())
+    const read = name => getGradientAttribute(grad, name, root)
     // Coordinates are fractions of the bounds, unless they are in user space
     const inUserSpace = read('gradientUnits') === 'userSpaceOnUse'
     const [from, to] = inUserSpace ? [userSpace, userSpace] : [oldBox, newBox]
@@ -613,8 +615,8 @@ export const reorientGrads = (elem, m, oldBox = utilsGetBBox(elem)) => {
       const y = remap(0, 1)
       const matrix = [x.x - origin.x, x.y - origin.y, y.x - origin.x, y.y - origin.y, origin.x, origin.y]
       newgrad.setAttribute('gradientTransform', `matrix(${matrix.join(' ')})`)
-      // Share the stops instead of duplicating any IDs they have.
-      setHref(newgrad, `#${grad.id}`)
+      // Keep an existing link on later turns, so the chain does not grow.
+      if (grad.childElementCount) setHref(newgrad, `#${grad.id}`)
     } else {
       const coord = (name, fallback) => {
         const value = read(name)?.trim() || fallback
@@ -636,7 +638,7 @@ export const reorientGrads = (elem, m, oldBox = utilsGetBBox(elem)) => {
 
       newgrad.removeAttribute('gradientTransform')
       // Without one of its own, it would take the transform that is now in its coordinates
-      if (getGradientAttribute(newgrad, 'gradientTransform', svgCanvas.getSvgRoot())) {
+      if (getGradientAttribute(newgrad, 'gradientTransform', root)) {
         newgrad.setAttribute('gradientTransform', 'translate(0 0)')
       }
       newgrad.setAttribute('x1', start.x)
@@ -645,8 +647,14 @@ export const reorientGrads = (elem, m, oldBox = utilsGetBBox(elem)) => {
       newgrad.setAttribute('y2', end.y - shift * across.y)
     }
     newgrad.id = svgCanvas.getNextId()
-    findDefs().append(newgrad)
-    elem.setAttribute(type, `url(#${newgrad.id})`)
+    findDefs(svgCanvas.getSvgContent()).append(newgrad)
+    const url = `url(#${newgrad.id})`
+    elem.setAttribute(type, url)
+    // A style rule can still override the presentation attribute.
+    for (const priority of ['', 'important']) {
+      if (getRefElem(getComputedStyle(elem)[type], root) === newgrad) break
+      elem.style.setProperty(type, url, priority)
+    }
   }
 }
 

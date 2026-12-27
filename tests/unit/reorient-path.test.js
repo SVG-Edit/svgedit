@@ -8,6 +8,15 @@ describe('reorient path', function () {
   let svgCanvas
 
   beforeEach(() => {
+    // jsdom omits SVG presentation attributes from the computed paint.
+    const { getComputedStyle } = window
+    vi.spyOn(window, 'getComputedStyle').mockImplementation(elem => {
+      const style = getComputedStyle(elem)
+      for (const type of ['fill', 'stroke']) {
+        if (elem.hasAttribute(type)) style[type] = elem.getAttribute(type)
+      }
+      return style
+    })
     document.body.innerHTML = `<div id="svg_editor">
       <div id="workarea"><div id="svgcanvas" style="visibility: hidden"></div></div>
       <div id="tools_left"></div>

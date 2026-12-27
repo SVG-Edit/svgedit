@@ -108,6 +108,47 @@ test.describe('move, flip and resize a shape with a gradient', () => {
     })
   }
 
+  for (const [name, style] of [
+    ['a parent', '<g fill="url(#paint)">'],
+    ['a style sheet', '<style>#shape {fill:url(#paint) !important}</style><g>']
+  ]) {
+    test(`reorienting a path keeps the radial fill from ${name}`, async ({ page }) => {
+      const source = drawing(`<defs><radialGradient id="paint" cx=".2" cy=".4" r=".65">${stops}</radialGradient></defs>
+        ${style}<path id="shape" d="M100 100h180v80h-180z" transform="rotate(30 190 140)"/></g>`)
+      await setSvgSource(page, source)
+      const shape = page.locator('#shape')
+      const originalStyle = await shape.getAttribute('style')
+      await page.evaluate(() => {
+        const { svgCanvas } = window.svgEditor
+        svgCanvas.selectOnly([document.getElementById('shape')], true)
+        svgCanvas.pathActions.reorient()
+      })
+      expect(await difference(page, source)).toBeLessThan(40)
+      await page.locator('#tool_undo').click()
+      expect(await shape.getAttribute('style')).toBe(originalStyle)
+      await expect(shape).not.toHaveAttribute('fill')
+      expect(await difference(page, source)).toBeLessThan(40)
+      await page.locator('#tool_redo').click()
+      expect(await difference(page, source)).toBeLessThan(40)
+    })
+  }
+
+  test('reorienting twice reuses the original radial stops', async ({ page }) => {
+    await setSvgSource(page, drawing(`<defs><radialGradient id="paint" cx=".3">${stops}</radialGradient></defs>
+      <path id="shape" d="M100 100h180v80h-180z" fill="url(#paint)"/>`))
+    const href = await page.evaluate(() => {
+      const { svgCanvas } = window.svgEditor
+      const shape = document.getElementById('shape')
+      for (const angle of [30, 60]) {
+        shape.setAttribute('transform', `rotate(${angle} 190 140)`)
+        svgCanvas.selectOnly([shape], true)
+        svgCanvas.pathActions.reorient()
+      }
+      return svgCanvas.getRefElem(shape.getAttribute('fill')).getAttribute('href')
+    })
+    expect(href).toBe('#paint')
+  })
+
   for (const paint of ['percent', 'box', 'dots']) {
     test(`flips a rotated path with the paint "${paint}"`, async ({ page }) => {
       const shape = `<path id="shape" d="M60 60h100v70h-60z" fill="url(#${paint})" transform="rotate(30 110 95)"/>`

@@ -870,7 +870,7 @@ export const getBBoxOfElementAsPath = (
   }
 
   // Get the correct BBox of the new path, then discard it
-  pathActions.resetOrientation(path)
+  pathActions.resetOrientation(path, false)
   let bb = false
   try {
     bb = path.getBBox()

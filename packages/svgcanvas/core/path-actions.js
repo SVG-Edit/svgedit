@@ -860,6 +860,7 @@ class PathActions {
     const changes = {
       d: elem.getAttribute('d'),
       transform: elem.getAttribute('transform'),
+      style: elem.getAttribute('style'),
       fill: elem.getAttribute('fill'),
       stroke: elem.getAttribute('stroke')
     }
@@ -931,9 +932,10 @@ class PathActions {
 
   /**
     * @param {?(Element|SVGPathElement)} pth
+    * @param {boolean} [updatePaint] Skip paint copies for temporary measurement paths.
     * @returns {false|void}
     */
-  resetOrientation (pth) {
+  resetOrientation (pth, updatePaint = true) {
     if (pth?.nodeName !== 'path') { return false }
     const tlist = getTransformList(pth)
     const m = transformListToTransform(tlist).matrix
@@ -978,7 +980,7 @@ class PathActions {
       svgCanvas.replacePathSeg(type, i, pts, pth)
     }
 
-    svgCanvas.reorientGrads(pth, m, oldBox)
+    if (updatePaint) svgCanvas.reorientGrads(pth, m, oldBox)
     return undefined
   }
 
