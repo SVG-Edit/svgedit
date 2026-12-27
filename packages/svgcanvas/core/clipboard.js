@@ -234,6 +234,33 @@ const remapUrlReferences = (value, idMap) => {
   })
 }
 
+// Only rewrite hashes in rule selectors. The same token in a declaration
+// can be a color, and braces inside strings or comments are literal text.
+const selectorTokens = new RegExp([cssLiteral.source, /\\.|[{};]|#((?:[\w-]|[^\0-\x7f]|\\.)+)/.source].join('|'), 'g')
+const remapStyleSelectors = (css, idMap) => {
+  let result = ''
+  let start = 0
+  let pending = []
+  for (const { 0: token, 1: id, index } of css.matchAll(selectorTokens)) {
+    if (id) {
+      const original = id.replace(/\\(.)/g, '$1')
+      const replacement = idMap.get(original)
+      if (replacement && replacement !== original) pending.push({ index, token, replacement })
+    } else if (token === '{' || token === '}' || token === ';') {
+      if (token === '{' && pending.length && !css.slice(start, index).trimStart().startsWith('@')) {
+        for (const hash of pending) {
+          result += css.slice(start, hash.index) + '#' + hash.replacement
+          start = hash.index + hash.token.length
+        }
+      }
+      result += css.slice(start, index + 1)
+      start = index + 1
+      pending = []
+    }
+  }
+  return result + css.slice(start)
+}
+
 /**
  * Remaps element IDs in serialized SVG subtrees.
  * @param {module:svgcanvas.SVGAsJSON[]} roots
@@ -273,7 +300,7 @@ export const remapJsonReferences = (roots, idMap) => {
 
       if (node.element === 'style' && Array.isArray(node.children)) {
         node.children = node.children.map((child) => (
-          typeof child === 'string' ? remapUrlReferences(child, idMap) : child
+          typeof child === 'string' ? remapStyleSelectors(remapUrlReferences(child, idMap), idMap) : child
         ))
       }
     })

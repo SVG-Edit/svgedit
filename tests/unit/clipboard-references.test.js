@@ -1,6 +1,13 @@
 import { getElementReferences, getJsonReferences, remapJsonReferences } from '../../packages/svgcanvas/core/clipboard.js'
 
 describe('local clipboard references', () => {
+  it('remaps stylesheet selectors without touching colors, comments, attributes or quoted braces', () => {
+    const css = '@media screen { /* #fff { } */ #logo > #fff, #a\\.b[data-name="#fff"] { fill: #fff; content: "{ #logo }"; stroke: url(#ink) } }'
+    const sheet = { element: 'style', children: [css] }
+    remapJsonReferences([sheet], new Map([['logo', 'copy'], ['fff', 'rect'], ['a.b', 'dot'], ['ink', 'paint']]))
+    expect(sheet.children[0]).toBe(css.replace('#logo > #fff, #a\\.b', '#copy > #rect, #dot').replace('#ink', '#paint'))
+  })
+
   it('collects and remaps each quoted ID without dropping parentheses or fallback paint', () => {
     const root = {
       element: 'path',
