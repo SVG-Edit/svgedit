@@ -874,8 +874,14 @@ const preserveImportViewport = (canvas, instance, symbol, batch) => {
   const width = size.width.baseVal.value
   const height = size.height.baseVal.value
   size.remove()
-  const box = instance.getBBox()
-  if (box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height) return
+  // getBBox() excludes strokes, markers and filter effects. Keep the
+  // viewport when paint can extend beyond the geometry, including inherited
+  // strokes and stylesheets. Plain fills still use the unclipped fast path.
+  const paint = '[stroke]:not([stroke="none"]), [marker-start], [marker-mid], [marker-end], [filter], [style], style'
+  if (!symbol.matches(paint) && !symbol.querySelector(paint)) {
+    const box = instance.getBBox()
+    if (box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height) return
+  }
 
   const doc = instance.ownerDocument
   const clip = doc.createElementNS(NS.SVG, 'clipPath')

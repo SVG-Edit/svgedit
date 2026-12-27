@@ -169,3 +169,28 @@ test('keeps artwork clipped to its original viewport when imported as shapes', a
   })
   expect(pixels).toEqual([255, 255, 0])
 })
+
+test('strokes crossing the import viewport respect overflow after reopening', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  const samples = await page.evaluate(async () => {
+    const canvas = window.svgEditor.svgCanvas
+    const sample = async overflow => {
+      canvas.clear()
+      canvas.importSvgAsShapes(`<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40" ${overflow}>
+        <rect x="10" y="10" width="70" height="20" fill="red" stroke="blue" stroke-width="12"/>
+      </svg>`, { preserveDimension: true })
+      const saved = canvas.getSvgString()
+      canvas.clear()
+      if (!canvas.setSvgString(saved)) throw new Error('Cannot reopen the stroked rectangle')
+      const image = new Image()
+      image.src = 'data:image/svg+xml,' + encodeURIComponent(canvas.getSvgString())
+      await image.decode()
+      const ctx = document.createElement('canvas').getContext('2d')
+      ctx.drawImage(image, 0, 0)
+      return [77, 83].map(x => [...ctx.getImageData(x, 20, 1, 1).data])
+    }
+    return [await sample(''), await sample('overflow="visible"')]
+  })
+  const blue = [0, 0, 255, 255]
+  expect(samples).toEqual([[blue, [0, 0, 0, 0]], [blue, blue]])
+})
