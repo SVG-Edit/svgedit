@@ -282,7 +282,7 @@ const isSelector = prelude => {
   return !rule.startsWith('@') || /^@scope\b/i.test(rule)
 }
 
-const remapStyleSelectors = (css, idMap) => {
+export const remapStyleSelectors = (css, idMap, hrefMap = idMap) => {
   let result = ''
   let start = 0
   let pending = []
@@ -295,7 +295,7 @@ const remapStyleSelectors = (css, idMap) => {
       if (href && !value.startsWith('#')) continue
       const raw = id || (href ? value.slice(1) : value)
       const original = raw.replace(cssEscape, decodeEscape)
-      const replacement = idMap.get(original)
+      const replacement = (href ? hrefMap : idMap).get(original)
       if (replacement && replacement !== original) {
         const offset = id ? 1 : prefix.length + Number(href)
         pending.push({ index: index + offset, length: raw.length, replacement })
