@@ -25,6 +25,7 @@ const paints = {
   'an rgb() color': [`<rect id="painted" ${size} fill="rgb(255, 0, 0)"/>`, '#ff0000', '1'],
   'a short hex color': [`<rect id="painted" ${size} fill="#f00"/>`, '#ff0000', '1'],
   'a translucent color': [`<rect id="painted" ${size} fill="rgba(255, 0, 0, 0.5)" fill-opacity="0.5"/>`, '#ff0000', '0.25'],
+  'a color outside sRGB': [`<rect id="painted" ${size} fill="color(display-p3 1 0 0)"/>`, '#ff0000', '1'],
   'an opacity in percent': [`<rect id="painted" ${size} fill="#ff0000" fill-opacity="50%"/>`, '#ff0000', '0.5'],
   'no fill of its own': [`<rect id="painted" ${size}/>`, '#000000', '1'],
   'the fill of its group': [`<g fill="red" fill-opacity="0.5"><rect id="painted" ${size}/></g>`, '#ff0000', '0.5'],
@@ -61,13 +62,20 @@ for (const [name, [content, fill, opacity]] of Object.entries(paints)) {
 
 test('the paint boxes show the outline and fill of a group and of shapes without them', async ({ page }) => {
   await setSvgSource(page, drawing(`
-    <g id="group"><rect width="20" height="20" fill="red" stroke="blue"/><rect x="30" width="20" height="20" fill="red" stroke="blue"/></g>
+    <g id="group"><title>Two</title><rect width="20" height="20" fill="red" stroke="blue"/><rect x="30" width="20" height="20" fill="#f00" stroke="blue"/></g>
+    <g id="faded" fill="red" fill-opacity="0.5"><rect width="20" height="20"/><g><rect x="30" width="20" height="20"/></g></g>
+    <g id="mixed"><rect class="sheet" width="20" height="20" fill="lime"/><rect x="30" width="20" height="20" fill="lime"/></g>
     <g stroke="blue"><rect id="outlined" ${size} fill="none"/></g>
     <rect id="clear" ${size} fill="transparent"/>
     <rect id="plain" ${size}/>`))
   await select(page, 'group')
   await expectBox(page, 'fill', '#ff0000', '1')
   await expectBox(page, 'stroke', '#0000ff', '1')
+  await select(page, 'faded')
+  await expectBox(page, 'fill', '#ff0000', '0.5')
+  await select(page, 'group')
+  await select(page, 'mixed')
+  await expectBox(page, 'fill', '#ff0000', '1')
   await select(page, 'outlined')
   await expectBox(page, 'fill', 'none', '1')
   await expectBox(page, 'stroke', '#0000ff', '1')

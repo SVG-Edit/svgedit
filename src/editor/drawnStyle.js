@@ -1,4 +1,20 @@
 /**
+ * Wireframe view repaints every shape. This looks past it, once for all that is read.
+ * @param {Element} elem - An element on the canvas
+ * @param {Function} read - Reads the styles
+ * @returns {any} What `read` returns
+ */
+export const withoutWireframe = (elem, read) => {
+  const wireframe = elem.closest('#workarea.wireframe')
+  wireframe?.classList.remove('wireframe')
+  try {
+    return read()
+  } finally {
+    wireframe?.classList.add('wireframe')
+  }
+}
+
+/**
  * A shape can be styled by its own attributes, its group, its layer or a
  * style sheet. This asks the browser what that comes to.
  * @param {Element} elem - A shape on the canvas
@@ -6,11 +22,7 @@
  * @returns {string} The value, with opaque colors as `#rrggbb` and without `px`
  */
 export const getDrawnStyle = (elem, name) => {
-  // Wireframe view repaints every shape, so look past it
-  const wireframe = elem.closest('#workarea.wireframe')
-  wireframe?.classList.remove('wireframe')
-  const value = getComputedStyle(elem).getPropertyValue(name)
-  wireframe?.classList.add('wireframe')
+  const value = withoutWireframe(elem, () => getComputedStyle(elem).getPropertyValue(name))
   // Leave the ID in a gradient or pattern reference alone
   if (value.startsWith('url(')) return value.replace(/^url\("(.*?)"\)/, 'url($1)')
   return value
