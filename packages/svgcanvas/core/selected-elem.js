@@ -378,8 +378,15 @@ const finishMove = (canvas, selectedElements, batchCmd, undoable) => {
  * @returns {void}
  */
 const cloneSelectedElements = (svgCanvas, x, y) => {
-  const selectedElements = svgCanvas.getSelectedElements()
   const currentGroup = svgCanvas.getCurrentGroup()
+  // Selection exposes the single child of a link. Copy its wrapper too,
+  // unless we are already editing inside the link.
+  const selectedElements = svgCanvas.getSelectedElements().map(element => {
+    const parent = element?.parentNode
+    return parent?.localName === 'a' && parent !== currentGroup && parent.childNodes.length === 1
+      ? parent
+      : element
+  })
   let i
   let elem
   const batchCmd = new BatchCommand('Clone Elements')
