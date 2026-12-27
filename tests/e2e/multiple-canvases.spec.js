@@ -22,6 +22,59 @@ test.beforeEach(async ({ page }) => {
   })
 })
 
+test('standalone SVG canvases can export without a canvas element on the page', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const canvas = window.makeCanvas('a', [40, 20])
+    const png = await canvas.rasterExport('PNG')
+    URL.revokeObjectURL(png.bloburl)
+    const pdf = await canvas.exportPDF('', 'arraybuffer')
+    return [png.datauri.startsWith('data:image/png'), new TextDecoder().decode(pdf.output.slice(0, 5))]
+  })
+  expect(result).toEqual([true, '%PDF-'])
+})
+
+test('PNG and PDF exports use the requested drawing and notify its listeners', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    document.body.append(document.createElement('canvas'))
+    const events = []
+    const make = (id, width, color) => {
+      const canvas = window.makeCanvas(id, [width, 20])
+      canvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="20">
+        <title>Drawing ${id}</title><rect width="20" height="20" fill="${color}"/>
+      </svg>`)
+      canvas.bind('exported', () => events.push(id + ' PNG'))
+      canvas.bind('exportedPDF', () => events.push(id + ' PDF'))
+      return canvas
+    }
+    const a = make('a', 60, 'red')
+    const b = make('b', 30, 'blue')
+    const other = b.getSvgContent().querySelector('rect')
+    b.selectOnly([other])
+    const png = await a.rasterExport('PNG')
+    URL.revokeObjectURL(png.bloburl)
+    const image = new Image()
+    image.src = png.datauri
+    await image.decode()
+    const ctx = new OffscreenCanvas(1, 1).getContext('2d')
+    ctx.drawImage(image, 0, 0)
+    const pdf = await a.exportPDF('', 'arraybuffer')
+    return {
+      events,
+      width: image.width,
+      color: [...ctx.getImageData(0, 0, 1, 1).data],
+      title: new TextDecoder().decode(pdf.output).includes('Drawing a'),
+      stillSelected: b.getSelectedElements()[0] === other
+    }
+  })
+  expect(result).toEqual({
+    events: ['a PNG', 'a PDF'],
+    width: 60,
+    color: [255, 0, 0, 255],
+    title: true,
+    stillSelected: true
+  })
+})
+
 test('two canvases keep their own size, background and update callbacks', async ({ page }) => {
   const result = await page.evaluate(() => {
     const updates = []

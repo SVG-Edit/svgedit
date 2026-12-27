@@ -65,8 +65,8 @@ export const init = canvas => {
   canvas.svgCanvasToString = createSvgCanvasToString(canvas)
   canvas.svgToString = createSvgToString(canvas)
   canvas.embedImage = createEmbedImage(canvas)
-  svgCanvas.rasterExport = rasterExport // Generates a PNG (or JPG, BMP, WEBP) Data URL based on the current image
-  svgCanvas.exportPDF = exportPDF // Generates a PDF based on the current image, then calls "exportedPDF"
+  canvas.rasterExport = createRasterExport(canvas)
+  canvas.exportPDF = createExportPDF(canvas)
 }
 
 // Editing a group dims everything outside it. Copy the drawing with its real
@@ -1050,9 +1050,10 @@ const createEmbedImage = canvas => src => {
 
 /**
  * Codes only is useful for locale-independent detection.
+ * @param {module:svgcanvas.SvgCanvas} svgCanvas - The drawing being exported
  * @returns {module:svgcanvas.IssuesAndCodes}
  */
-const getIssues = () => {
+const getIssues = svgCanvas => {
   const uiStrings = svgCanvas.getUIStrings()
   // remove the selected outline before serializing
   svgCanvas.clearSelection()
@@ -1069,8 +1070,8 @@ const getIssues = () => {
   }
   const content = svgCanvas.getSvgContent()
 
-  // Add font/text check if Canvas Text API is not implemented
-  if (!('font' in document.querySelector('CANVAS').getContext('2d'))) {
+  // An embedded editor need not have an HTML canvas on the page.
+  if (!('font' in (globalThis.CanvasRenderingContext2D?.prototype ?? {}))) {
     issueList.text = uiStrings.NoText
   }
 
@@ -1159,7 +1160,7 @@ const renderExportImage = async (svg, source, render) => {
  * @param {Object} [opts={}] - Additional options.
  * @returns {Promise<Object>} Resolves to an object containing export data.
  */
-const rasterExport = (
+const createRasterExport = svgCanvas => (
   imgType = 'PNG',
   quality = 1.0,
   windowName = 'Exported Image',
@@ -1168,8 +1169,9 @@ const rasterExport = (
   return new Promise((resolve, reject) => {
     const type = imgType === 'ICO' ? 'BMP' : imgType
     const mimeType = `image/${type.toLowerCase()}`
-    const { issues, issueCodes } = getIssues()
+    const { issues, issueCodes } = getIssues(svgCanvas)
     const svgClone = copyWithoutDimming(svgCanvas)
+    const { w: width, h: height } = svgCanvas.getResolution()
 
     convertImagesToBase64(svgClone)
       .then(() => {
@@ -1181,9 +1183,6 @@ const rasterExport = (
           return
         }
 
-        const res = svgCanvas.getResolution()
-        const width = res.w
-        const height = res.h
         canvas.width = width
         canvas.height = height
 
@@ -1239,12 +1238,14 @@ const rasterExport = (
  * @param {string} [outputType='save'|'dataurlstring'] - The output type for jsPDF.
  * @returns {Promise<Object>} Resolves to an object containing PDF export data.
  */
-const exportPDF = (
+const createExportPDF = svgCanvas => (
   windowName = 'svg.pdf',
   outputType = isChrome() ? 'save' : 'dataurlstring'
 ) => {
   return new Promise((resolve, reject) => {
+    const { issues, issueCodes } = getIssues(svgCanvas)
     const res = svgCanvas.getResolution()
+    const docTitle = svgCanvas.getDocumentTitle()
     const orientation = res.w > res.h ? 'landscape' : 'portrait'
     const unit = 'pt'
     const svgElement = copyWithoutDimming(svgCanvas)
@@ -1263,11 +1264,9 @@ const exportPDF = (
           const imgData = canvas.toDataURL('image/png')
           const doc = new JsPDF({ orientation, unit, format: [res.w, res.h] })
 
-          const docTitle = svgCanvas.getDocumentTitle()
           doc.setProperties({ title: docTitle })
           doc.addImage(imgData, 'PNG', 0, 0, res.w, res.h)
 
-          const { issues, issueCodes } = getIssues()
           const obj = { issues, issueCodes, windowName, outputType }
 
           obj.output = doc.output(
