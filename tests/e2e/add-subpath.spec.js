@@ -17,6 +17,12 @@ async function startSubPath (page) {
   return { shape, button, d }
 }
 
+async function drawTriangle (page) {
+  for (const [x, y] of [[400, 100], [450, 200], [350, 200], [400, 100]]) {
+    await clickDrawing(page, x, y)
+  }
+}
+
 for (const tool of ['Path button', 'P key']) {
   test(`choosing the ${tool} starts a separate path while adding a sub-path`, async ({ page }) => {
     const { shape, d } = await startSubPath(page)
@@ -27,13 +33,22 @@ for (const tool of ['Path button', 'P key']) {
     }
     await expect(page.locator('#tools_left [pressed]')).toHaveId('tool_path')
 
-    for (const [x, y] of [[400, 100], [450, 200], [350, 200], [400, 100]]) {
-      await clickDrawing(page, x, y)
-    }
+    await drawTriangle(page)
     await expect(shape).toHaveAttribute('d', d)
     await expect(page.locator('#svgcontent path')).toHaveCount(2)
+    const triangle = await page.locator('#svgcontent path:not(#shape)').getAttribute('d')
+    expect(triangle.match(/[a-z]/gi)).toEqual(['M', 'L', 'L', 'L', 'z'])
   })
 }
+
+test('pressing P when Path is disabled keeps adding the sub-path', async ({ page }) => {
+  const { shape, d } = await startSubPath(page)
+  await page.locator('#tool_path').evaluate(button => { button.disabled = true })
+  await page.keyboard.press('p')
+  await drawTriangle(page)
+  await expect(page.locator('#svgcontent path')).toHaveCount(1)
+  await expect(shape).not.toHaveAttribute('d', d)
+})
 
 test('the add sub-path button also switches the tool off', async ({ page }) => {
   const { shape, button, d } = await startSubPath(page)

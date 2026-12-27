@@ -177,6 +177,7 @@ class LeftPanel {
    * @returns {void}
    */
   clickPath () {
+    if ($id('tool_path').disabled) return
     // Leaving a sub-path can select the arrow. Do it before pressing Path.
     const { svgCanvas } = this.editor
     svgCanvas.pathActions.leaveSubPath(svgCanvas)
