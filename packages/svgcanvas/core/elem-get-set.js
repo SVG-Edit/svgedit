@@ -53,13 +53,13 @@ export const init = (canvas) => {
   svgCanvas.setSegType = setSegTypeMethod // Sets the new segment type to the selected segment(s).
   svgCanvas.setStrokeWidth = setStrokeWidthMethod // Sets the stroke width for the current selected elements.
   canvas.getResolution = createGetResolution(canvas)
-  svgCanvas.getTitle = getTitleMethod // the current group/SVG's title contents or `undefined` if no element
-  svgCanvas.setGroupTitle = setGroupTitleMethod // Sets the group/SVG's title content.
+  canvas.getTitle = createGetTitle(canvas) // the current group/SVG's title contents or `undefined` if no element
+  canvas.setGroupTitle = createSetGroupTitle(canvas) // Sets the group/SVG's title content.
   svgCanvas.setStrokeAttr = setStrokeAttrMethod // Set the given stroke-related attribute the given value for selected elements.
   canvas.setBackground = createSetBackground(canvas)
-  svgCanvas.setDocumentTitle = setDocumentTitleMethod // Adds/updates a title element for the document with the given name.
+  canvas.setDocumentTitle = createSetDocumentTitle(canvas) // Adds/updates a title element for the document with the given name.
   svgCanvas.getEditorNS = getEditorNSMethod // Returns the editor's namespace URL, optionally adding it to the root element.
-  svgCanvas.setResolution = setResolutionMethod // Changes the document's dimensions to the given size.
+  canvas.setResolution = createSetResolution(canvas) // Changes the document's dimensions to the given size.
   svgCanvas.setBBoxZoom = setBBoxZoomMethod // Sets the zoom level on the canvas-side based on the given value.
   svgCanvas.setCurrentZoom = setZoomMethod // Sets the zoom to the given level.
   svgCanvas.setColor = setColorMethod // Change the current stroke/fill color/gradien
@@ -89,9 +89,9 @@ const createGetResolution = canvas => () => {
 * @returns {string|void} the current group/SVG's title contents or
 * `undefined` if no element is passed nd there are no selected elements.
 */
-const getTitleMethod = (elem) => {
-  const selectedElements = svgCanvas.getSelectedElements()
-  const dataStorage = svgCanvas.getDataStorage()
+const createGetTitle = canvas => (elem) => {
+  const selectedElements = canvas.getSelectedElements()
+  const dataStorage = canvas.getDataStorage()
   elem = elem || selectedElements[0]
   if (!elem) { return undefined }
   if (dataStorage.has(elem, 'gsvg')) {
@@ -115,13 +115,13 @@ const getTitleMethod = (elem) => {
 * @todo Combine this with `setDocumentTitle`
 * @returns {void}
 */
-const setGroupTitleMethod = (val) => {
+const createSetGroupTitle = canvas => (val) => {
   const {
     InsertElementCommand, RemoveElementCommand,
     ChangeElementCommand, BatchCommand
-  } = svgCanvas.history
-  const selectedElements = svgCanvas.getSelectedElements()
-  const dataStorage = svgCanvas.getDataStorage()
+  } = canvas.history
+  const selectedElements = canvas.getSelectedElements()
+  const dataStorage = canvas.getDataStorage()
   let elem = selectedElements[0]
   if (!elem) { return }
   if (dataStorage.has(elem, 'gsvg')) {
@@ -155,14 +155,14 @@ const setGroupTitleMethod = (val) => {
     batchCmd.addSubCommand(new ChangeElementCommand(title, { '#text': oldText }))
   } else {
     // Add title element
-    title = svgCanvas.getDOMDocument().createElementNS(NS.SVG, 'title')
+    title = canvas.getDOMDocument().createElementNS(NS.SVG, 'title')
     title.textContent = val
     elem.insertBefore(title, elem.firstChild)
     batchCmd.addSubCommand(new InsertElementCommand(title))
   }
 
   if (!batchCmd.isEmpty()) {
-    svgCanvas.addCommandToHistory(batchCmd)
+    canvas.addCommandToHistory(batchCmd)
   }
 }
 
@@ -173,12 +173,12 @@ const setGroupTitleMethod = (val) => {
 * @param {string} newTitle - String with the new title
 * @returns {void}
 */
-const setDocumentTitleMethod = (newTitle) => {
+const createSetDocumentTitle = canvas => (newTitle) => {
   const {
     InsertElementCommand, RemoveElementCommand,
     ChangeElementCommand, BatchCommand
-  } = svgCanvas.history
-  const svgContent = svgCanvas.getSvgContent()
+  } = canvas.history
+  const svgContent = canvas.getSvgContent()
 
   const batchCmd = new BatchCommand('Change Image Title')
 
@@ -193,7 +193,7 @@ const setDocumentTitleMethod = (newTitle) => {
 
   if (!docTitle) {
     if (!newTitle.length) { return }
-    docTitle = svgCanvas.getDOMDocument().createElementNS(NS.SVG, 'title')
+    docTitle = canvas.getDOMDocument().createElementNS(NS.SVG, 'title')
     docTitle.textContent = newTitle
     svgContent.insertBefore(docTitle, svgContent.firstChild)
     batchCmd.addSubCommand(new InsertElementCommand(docTitle))
@@ -210,7 +210,7 @@ const setDocumentTitleMethod = (newTitle) => {
   }
 
   if (!batchCmd.isEmpty()) {
-    svgCanvas.addCommandToHistory(batchCmd)
+    canvas.addCommandToHistory(batchCmd)
   }
 }
 
@@ -224,59 +224,53 @@ const setDocumentTitleMethod = (newTitle) => {
 * @returns {boolean} Indicates if resolution change was successful.
 * It will fail on "fit to content" option with no content to fit to.
 */
-const setResolutionMethod = (x, y) => {
-  const { ChangeElementCommand, BatchCommand } = svgCanvas.history
-  const res = svgCanvas.getResolution()
-  const { w, h } = res
-  const origin = svgCanvas.getPageOrigin()
-  let batchCmd
+const createSetResolution = canvas => (x, y) => {
+  const { ChangeElementCommand, BatchCommand } = canvas.history
+  const { w, h, zoom } = canvas.getResolution()
+  const origin = canvas.getPageOrigin()
+  const batchCmd = new BatchCommand(x === 'fit' ? 'Fit Canvas to Content' : 'Change Image Dimensions')
 
   if (x === 'fit') {
-    // Get bounding box
-    const bbox = getStrokedBBoxDefaultVisible()
+    const elements = canvas.getVisibleElements()
+    const bbox = canvas.getStrokedBBox(elements)
+    if (!bbox) return false
 
-    if (bbox) {
-      batchCmd = new BatchCommand('Fit Canvas to Content')
-      const visEls = getVisibleElements()
-      svgCanvas.addToSelection(visEls)
-      const dx = []; const dy = []
-      visEls.forEach((_item, _i) => {
-        dx.push(origin.x - bbox.x)
-        dy.push(origin.y - bbox.y)
-      })
-
-      const cmd = svgCanvas.moveSelectedElements(dx, dy, false)
-      if (cmd) {
-        batchCmd.addSubCommand(cmd)
-      }
-      svgCanvas.clearSelection()
-
-      x = Math.round(bbox.width)
-      y = Math.round(bbox.height)
-    } else {
-      return false
+    const dx = origin.x - bbox.x
+    const dy = origin.y - bbox.y
+    if (dx || dy) {
+      canvas.selectOnly(elements)
+      // moveSelectedElements takes scalar distances in screen pixels.
+      const cmd = canvas.moveSelectedElements(dx * zoom, dy * zoom, false)
+      if (cmd) batchCmd.addSubCommand(cmd)
     }
+    canvas.clearSelection()
+    x = Math.round(bbox.width)
+    y = Math.round(bbox.height)
   }
-  const newW = convertToNum('width', x)
-  const newH = convertToNum('height', y)
-  if (newW !== w || newH !== h) {
-    if (!batchCmd) {
-      batchCmd = new BatchCommand('Change Image Dimensions')
-    }
-    const svgContent = svgCanvas.getSvgContent()
-    const oldViewBox = svgContent.getAttribute('viewBox')
 
+  const newW = convertToNum('width', x, canvas)
+  const newH = convertToNum('height', y, canvas)
+  const svgContent = canvas.getSvgContent()
+  const resized = newW !== w || newH !== h
+  if (resized) {
+    const oldViewBox = svgContent.getAttribute('viewBox')
+    canvas.contentW = newW
+    canvas.contentH = newH
+    svgContent.setAttribute('viewBox', [origin.x, origin.y, newW, newH].join(' '))
+
+    // Record document units in history. Only the displayed size includes zoom.
     svgContent.setAttribute('width', newW)
     svgContent.setAttribute('height', newH)
-
-    svgCanvas.contentW = newW
-    svgCanvas.contentH = newH
-    svgContent.setAttribute('viewBox', [origin.x, origin.y, newW, newH].join(' '))
     batchCmd.addSubCommand(new ChangeElementCommand(svgContent, { width: w, height: h, viewBox: oldViewBox }))
-
-    svgCanvas.addCommandToHistory(batchCmd)
-    svgCanvas.call('changed', [svgContent])
+    if (zoom !== 1) {
+      svgContent.setAttribute('width', newW * zoom)
+      svgContent.setAttribute('height', newH * zoom)
+    }
   }
+
+  // Fitting can move the drawing without changing the page size.
+  if (!batchCmd.isEmpty()) canvas.addCommandToHistory(batchCmd)
+  if (resized) canvas.call('changed', [svgContent])
   return true
 }
 

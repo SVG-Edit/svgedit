@@ -100,6 +100,110 @@ test('two canvases keep their own size, background and update callbacks', async 
   })
 })
 
+test('editing titles and percentage dimensions uses the requested drawing and history', async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const make = (id, width, height) => {
+      const canvas = window.makeCanvas(id, [width, height])
+      canvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">
+        <title>${id}</title><g id="group"><title>Group ${id}</title><rect width="20" height="10"/></g>
+      </svg>`)
+      canvas.undoMgr.resetUndoStack()
+      canvas.selectOnly([canvas.getSvgContent().querySelector('#group')])
+      return canvas
+    }
+    const a = make('a', 160, 100)
+    const b = make('b', 90, 60)
+    const read = canvas => {
+      const { w, h } = canvas.getResolution()
+      const group = canvas.getSvgContent().querySelector('#group')
+      return [canvas.getDocumentTitle(), canvas.getTitle(group), w, h, canvas.undoMgr.getUndoStackSize()]
+    }
+    const selected = a.getTitle()
+    a.setGroupTitle('New group')
+    a.setDocumentTitle('New title')
+    a.setResolution('50%', '50%')
+    const edited = read(a)
+    for (let i = 0; i < 3; i++) a.undoMgr.undo()
+    const undone = read(a)
+    for (let i = 0; i < 3; i++) a.undoMgr.redo()
+    return { selected, edited, undone, redone: read(a), other: read(b) }
+  })
+  expect(result.selected).toBe('Group a')
+  expect(result.edited).toEqual(['New title', 'New group', 80, 50, 3])
+  expect(result.undone).toEqual(['a', 'Group a', 160, 100, 0])
+  expect(result.redone).toEqual(result.edited)
+  expect(result.other).toEqual(['b', 'Group b', 90, 60, 0])
+})
+
+test('fitting an empty drawing leaves the other drawing and selection alone', async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const a = window.makeCanvas('a', [160, 100])
+    const b = window.makeCanvas('b', [90, 60])
+    b.setSvgString('<svg xmlns="http://www.w3.org/2000/svg" width="90" height="60"><rect x="8" width="40" height="20"/></svg>')
+    const rect = b.getSvgContent().querySelector('rect')
+    b.selectOnly([rect])
+    b.undoMgr.resetUndoStack()
+    const ok = a.setResolution('fit')
+    return [ok, a.undoMgr.getUndoStackSize(), b.undoMgr.getUndoStackSize(), b.getSelectedElements()[0] === rect]
+  })
+  expect(result).toEqual([false, 0, 0, true])
+})
+
+test('fitting at a different zoom keeps the drawing size through undo and redo', async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const a = window.makeCanvas('a', [160, 100])
+    a.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100" viewBox="-30 -50 160 100">
+      <rect x="15" y="20" width="40" height="20"/>
+    </svg>`)
+    a.undoMgr.resetUndoStack()
+    const b = window.makeCanvas('b', [90, 60])
+    const read = () => {
+      const { w, h } = a.getResolution()
+      const root = a.getSvgContent()
+      const rect = root.querySelector('rect')
+      return [w, h, root.getAttribute('viewBox'), rect.getAttribute('x'), rect.getAttribute('y')]
+    }
+    a.setZoom(2)
+    a.updateCanvas(480, 300)
+    a.setResolution('fit')
+    const fitted = read()
+    a.setZoom(0.5)
+    a.updateCanvas(480, 300)
+    a.undoMgr.undo()
+    const undone = read()
+    a.undoMgr.redo()
+    return { fitted, undone, redone: read(), other: b.undoMgr.getUndoStackSize() }
+  })
+  expect(result.fitted).toEqual([40, 20, '-30 -50 40 20', '-30', '-50'])
+  expect(result.undone).toEqual([160, 100, '-30 -50 160 100', '15', '20'])
+  expect(result.redone).toEqual(result.fitted)
+  expect(result.other).toBe(0)
+})
+
+test('fit to content is undoable even if only the position changes', async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const canvas = window.makeCanvas('a', [160, 100])
+    canvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100">
+      <rect x="15" y="20" width="160" height="100"/>
+    </svg>`)
+    canvas.undoMgr.resetUndoStack()
+    const rect = canvas.getSvgContent().querySelector('rect')
+    const read = () => [rect.getAttribute('x'), rect.getAttribute('y'), canvas.undoMgr.getUndoStackSize()]
+    canvas.setResolution('fit')
+    const fitted = read()
+    canvas.setResolution('fit')
+    const repeated = read()
+    canvas.undoMgr.undo()
+    const undone = read()
+    canvas.undoMgr.redo()
+    return { fitted, repeated, undone, redone: read() }
+  })
+  expect(result.fitted).toEqual(['0', '0', 1])
+  expect(result.repeated).toEqual(result.fitted)
+  expect(result.undone).toEqual(['15', '20', 0])
+  expect(result.redone).toEqual(result.fitted)
+})
+
 test('saving one canvas uses its drawing and precision without ending a path edit on the other', async ({ page }) => {
   const result = await page.evaluate(() => {
     const make = (id, width, digits, unit) => {

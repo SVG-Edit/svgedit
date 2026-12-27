@@ -58,16 +58,19 @@ export const getUndoManager = (canvas = svgCanvas) => {
         }
         if (cmdType === 'ChangeElementCommand' && cmd.elem === canvas.getSvgContent()) {
           const values = isApply ? cmd.newValues : cmd.oldValues
+          const zoom = canvas.getZoom?.() ?? 1
           if (values.width !== null && values.width !== undefined && values.width !== '') {
             const newContentW = Number(values.width)
             if (Number.isFinite(newContentW) && newContentW > 0) {
               canvas.contentW = newContentW
+              if (zoom !== 1) cmd.elem.setAttribute('width', newContentW * zoom)
             }
           }
           if (values.height !== null && values.height !== undefined && values.height !== '') {
             const newContentH = Number(values.height)
             if (Number.isFinite(newContentH) && newContentH > 0) {
               canvas.contentH = newContentH
+              if (zoom !== 1) cmd.elem.setAttribute('height', newContentH * zoom)
             }
           }
         }
