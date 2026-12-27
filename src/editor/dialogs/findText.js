@@ -1,0 +1,145 @@
+import template from './findText.html'
+
+// Inline formatting can split a word across multiple text nodes. Start a
+// separate search run at each positioned line and skip non-rendered metadata.
+const textRuns = element => {
+  const runs = [[]]
+  const visit = parent => {
+    for (const node of parent.childNodes) {
+      if (node.nodeType === 3 || node.nodeType === 4) {
+        if (node.data) runs.at(-1).push(node)
+      } else if (['a', 'tspan', 'textPath'].includes(node.localName)) {
+        if (node.matches('[x], [y], [dy], textPath')) runs.push([])
+        visit(node)
+      }
+    }
+  }
+  visit(element)
+  return runs.filter(run => run.length)
+}
+
+const findChanges = (nodes, pattern, replacement) => {
+  const values = nodes.map(node => node.data)
+  const before = values.join('')
+  const matches = [...before.matchAll(pattern)]
+  if (!matches.length) return
+  // Work backwards so offsets stay valid. A replacement inherits the
+  // first character's formatting, leaving the other spans in place.
+  let i = nodes.length - 1
+  let start = before.length - values[i].length
+  for (const match of matches.reverse()) {
+    const end = match.index + match[0].length
+    if (match[0] === replacement) continue
+    while (start >= end) start -= nodes[--i].data.length
+    const suffix = values[i].slice(end - start)
+    const last = i
+    while (start > match.index) {
+      values[i] = i === last ? suffix : ''
+      start -= nodes[--i].data.length
+    }
+    const tail = i === last ? suffix : ''
+    values[i] = values[i].slice(0, match.index - start) + replacement + tail
+  }
+  return { nodes, before, values, after: values.join('') }
+}
+
+export const showFindText = async editor => {
+  const canvas = editor.svgCanvas
+  const menu = canvas.$id('main_button').$menu
+  await menu.close()
+  if (!menu.closeFinished) await menu.whenClosed()
+  if (canvas.getMode() === 'textedit') canvas.textActions.clear()
+  const host = document.createElement('div')
+  const root = host.attachShadow({ mode: 'open' })
+  root.append(document.createRange().createContextualFragment(template))
+  const dialog = root.querySelector('dialog')
+  dialog.addEventListener('keydown', event => event.stopPropagation())
+  dialog.addEventListener('keyup', event => event.stopPropagation())
+  const form = root.querySelector('form')
+  const results = root.querySelector('#results')
+  const output = root.querySelector('output')
+  const submit = root.querySelector('[type=submit]')
+  const { find, replacement, exact } = form.elements
+  const t = key => editor.i18next.t(key)
+  for (const el of root.querySelectorAll('[data-key]')) el.textContent = t(el.dataset.key)
+
+  const drawing = canvas.getCurrentDrawing()
+  const texts = []
+  for (let i = 0; i < drawing.getNumLayers(); i++) {
+    const name = drawing.getLayerName(i)
+    const layer = drawing.getLayerByName(name)
+    if (drawing.isLayerLocked?.(name)) continue
+    for (const element of layer.querySelectorAll('text')) {
+      if (element.namespaceURI !== 'http://www.w3.org/2000/svg' ||
+        element.closest('defs, symbol, clipPath, mask, pattern, marker, foreignObject, metadata')) continue
+      for (const nodes of textRuns(element)) texts.push({ element, name, nodes })
+    }
+  }
+
+  let changes = []
+  const skipped = new Set()
+  const update = () => {
+    submit.disabled = !changes.some(({ nodes, before, after }) => before !== after && !skipped.has(nodes))
+  }
+  const preview = () => {
+    changes = []
+    results.replaceChildren()
+    output.textContent = ''
+    if (find.value) {
+      const escaped = find.value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      const pattern = new RegExp(escaped, exact.checked ? 'gu' : 'giu')
+      for (const { nodes, name, element } of texts) {
+        const change = findChanges(nodes, pattern, replacement.value)
+        if (!change) continue
+        changes.push({ element, ...change })
+        const row = document.createElement('label')
+        const check = document.createElement('input')
+        check.type = 'checkbox'
+        check.checked = !skipped.has(nodes)
+        check.onchange = () => {
+          if (check.checked) skipped.delete(nodes)
+          else skipped.add(nodes)
+          update()
+        }
+        const details = document.createElement('div')
+        const layer = document.createElement('small')
+        layer.textContent = name
+        const after = document.createElement('ins')
+        after.textContent = change.after || '∅'
+        details.append(layer, change.before, ' → ', after)
+        row.append(check, details)
+        results.append(row)
+      }
+      output.textContent = t('findText.matches') + ' · ' + changes.length
+    }
+    update()
+  }
+  find.oninput = () => { skipped.clear(); preview() }
+  replacement.oninput = preview
+  exact.onchange = preview
+  root.querySelector('[type=button]').onclick = () => dialog.close()
+  form.onsubmit = event => {
+    event.preventDefault()
+    const edits = changes.filter(({ nodes, before, after }) => before !== after && !skipped.has(nodes))
+    if (!edits.length) return
+    if (edits.some(({ nodes, before }) => nodes.some(node => !canvas.getSvgContent().contains(node)) ||
+      nodes.map(node => node.data).join('') !== before)) {
+      dialog.close()
+      return
+    }
+    const elements = [...new Set(edits.map(edit => edit.element))]
+    canvas.clearSelection()
+    canvas.undoMgr.beginUndoableChange('#text', elements)
+    for (const { nodes, values } of edits) {
+      nodes.forEach((node, i) => { node.data = values[i] })
+    }
+    const batch = canvas.undoMgr.finishUndoableChange()
+    batch.notifySubcommands = false
+    canvas.addCommandToHistory(batch)
+    canvas.call('changed', elements)
+    dialog.close()
+  }
+  dialog.onclose = () => host.remove()
+  editor.$container.append(host)
+  dialog.showModal()
+}

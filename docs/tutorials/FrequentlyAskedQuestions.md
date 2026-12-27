@@ -1,5 +1,14 @@
 **NOTE: The following may contain or reference outdated content.**
 
+**How can I replace repeated labels?**
+
+Choose **Find and Replace Text** and enter a literal phrase. The preview
+lists matches by layer, including hidden layers. Uncheck any lines to leave
+alone and choose **Replace checked**. Leave the replacement empty to remove
+the matching text. Undo restores all changed labels together. A replacement
+uses the first matched character’s formatting. Searches stop at positioned
+line breaks and skip layer names, descriptions and text in definitions.
+
 **Q: Why am I not able to export?**
 
 A: It is possible you have a popup-blocker such as AdBlock Plus installed.

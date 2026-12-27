@@ -1,0 +1,84 @@
+import { test, expect } from './fixtures.js'
+import { openMainMenu, setSvgSource, visitAndApproveStorage } from './helpers.js'
+
+const open = async page => {
+  await openMainMenu(page)
+  await page.locator('#tool_find_text').click()
+  return page.getByRole('dialog', { name: 'Find and Replace Text' })
+}
+
+test.beforeEach(async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+    <g class="layer"><title>Bus</title>
+      <text id="sign" x="20" y="30"><title>Bus</title>Bu<tspan fill="red" id="accent">s stop</tspan></text>
+      <text id="fare" x="20" y="60">BUS $1.50 Bus $1.50</text>
+    </g>
+    <g class="layer" display="none"><title>Labels</title><text id="other" x="20" y="100">Bus</text></g>
+  </svg>`)
+})
+
+const undoSize = page => page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.getUndoStackSize())
+
+test('previews labels across layers and changes checked rows in a single undo step', async ({ page }) => {
+  const size = await undoSize(page)
+  const dialog = await open(page)
+  await dialog.getByLabel('Find', { exact: true }).fill('Bus')
+  await dialog.getByLabel('Replace with').fill('Rail')
+  const rows = dialog.locator('#results label')
+  await expect(rows).toHaveCount(3)
+  await rows.nth(1).locator('input').uncheck()
+  await dialog.getByLabel('Replace with').fill('Train')
+  await expect(rows.nth(1).locator('input')).not.toBeChecked()
+  await dialog.getByRole('button', { name: 'Replace checked' }).click()
+  await expect(page.locator('#sign title')).toHaveText('Bus')
+  await expect(page.locator('#sign')).toHaveText('BusTrain stop')
+  await expect(page.locator('#accent')).toHaveText(' stop')
+  await expect(page.locator('#accent')).toHaveAttribute('fill', 'red')
+  await expect(page.locator('#fare')).toHaveText('BUS $1.50 Bus $1.50')
+  await expect(page.locator('#other')).toHaveText('Train')
+  expect(await undoSize(page)).toBe(size + 1)
+  await page.locator('#tool_undo').click()
+  await expect(page.locator('#accent')).toHaveText('s stop')
+  await expect(page.locator('#other')).toHaveText('Bus')
+  await page.locator('#tool_redo').click()
+  await expect(page.locator('#other')).toHaveText('Train')
+})
+
+test('matches case on request and treats dollar signs and punctuation literally', async ({ page }) => {
+  const dialog = await open(page)
+  await dialog.getByLabel('Find', { exact: true }).fill('Bus $1.50')
+  await dialog.getByLabel('Match case').check()
+  await dialog.getByLabel('Replace with').fill('Rail $&')
+  await dialog.getByRole('button', { name: 'Replace checked' }).click()
+  await expect(page.locator('#fare')).toHaveText('BUS $1.50 Rail $&')
+})
+
+test('cancelling a preview and a no-op replacement cannot change the drawing', async ({ page }) => {
+  const size = await undoSize(page)
+  const dialog = await open(page)
+  await dialog.getByLabel('Find', { exact: true }).fill('$1.50')
+  await dialog.getByLabel('Replace with').fill('$1.50')
+  await expect(dialog.getByRole('button', { name: 'Replace checked' })).toBeDisabled()
+  await dialog.getByLabel('Replace with').fill('')
+  await expect(dialog.locator('ins')).toHaveText('BUS  Bus ')
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(page.locator('#fare')).toHaveText('BUS $1.50 Bus $1.50')
+  expect(await undoSize(page)).toBe(size)
+})
+
+test('multiple matches across spans keep their suffixes and skip positioned line breaks', async ({ page }) => {
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+    <text id="route" y="30">B<tspan fill="red">u</tspan><tspan>s B</tspan>us stop</text>
+    <text id="split" y="70"><tspan x="10">Bu</tspan><tspan x="10" dy="1.2em">s</tspan></text>
+  </svg>`)
+  const dialog = await open(page)
+  await dialog.getByLabel('Find', { exact: true }).fill('Bus')
+  await dialog.getByLabel('Replace with').fill('Taxi')
+  await expect(dialog.locator('#results label')).toHaveCount(1)
+  await dialog.getByRole('button', { name: 'Replace checked' }).click()
+  await expect(page.locator('#route')).toHaveText('Taxi Taxi stop')
+  await expect(page.locator('#split')).toHaveText('Bus')
+  await page.locator('#tool_undo').click()
+  await expect(page.locator('#route')).toHaveText('Bus Bus stop')
+})

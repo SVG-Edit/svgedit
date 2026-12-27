@@ -121,6 +121,14 @@ export default {
     class_label: 'कक्षा',
     label: 'लेबल'
   },
+  findText: {
+    name: 'टेक्स्ट खोजें और बदलें',
+    find: 'खोजें',
+    with: 'इससे बदलें',
+    exact: 'बड़े और छोटे अक्षर मिलाएँ',
+    matches: 'मिलते हुए अंश',
+    replace: 'चुने हुए अंश बदलें'
+  },
   tools: {
     main_menu: 'मुख्य मेन्यू',
     bkgnd_color_opac: 'पृष्ठभूमि का रंग बदल / अस्पष्टता',
