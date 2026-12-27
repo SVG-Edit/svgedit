@@ -56,6 +56,24 @@ describe('leave the add sub-path tool', () => {
   }
   const paths = () => [...canvas.getSvgContent().querySelectorAll('path')]
 
+  it('undoes a completed sub-path without undoing the previous edit', () => {
+    const steps = canvas.undoMgr.getUndoStackSize()
+    const changed = vi.fn()
+    canvas.bind('changed', changed)
+    drawTriangle()
+    const added = shape().getAttribute('d')
+    expect(added).not.toBe(d)
+    expect(canvas.undoMgr.getUndoStackSize()).toBe(steps + 1)
+    expect(changed).toHaveBeenCalledWith(window, [shape()])
+
+    canvas.undoMgr.undo()
+    expect(shape().getAttribute('d')).toBe(d)
+    expect(shape().getAttribute('stroke-width')).toBe('3')
+    canvas.undoMgr.redo()
+    expect(shape().getAttribute('d')).toBe(added)
+    expect(paths()).toHaveLength(1)
+  })
+
   it('draws a new path after choosing another tool', () => {
     const selected = vi.fn()
     canvas.bind('selected', selected)
