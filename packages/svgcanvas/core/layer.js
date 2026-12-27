@@ -158,10 +158,11 @@ class Layer {
    * @returns {string|null} The new name if changed; otherwise, null.
    */
   setName (name, hrService) {
-    const previousName = this.name_
     // now change the underlying title element contents
     const title = this.getTitleElement()
     if (title) {
+      // A duplicate layer's display name may differ from its saved title.
+      const previousName = title.textContent
       while (title.firstChild) { title.removeChild(title.firstChild) }
       title.textContent = name
       this.name_ = name
