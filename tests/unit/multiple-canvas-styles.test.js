@@ -1,0 +1,177 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import SvgCanvas from '../../packages/svgcanvas/svgcanvas.js'
+
+const makeCanvas = (id) => {
+  const container = document.createElement('div')
+  container.id = id
+  document.body.append(container)
+  return new SvgCanvas(container, {
+    dimensions: [160, 100],
+    initFill: { color: 'FF0000', opacity: 1 },
+    initStroke: { width: 5, color: '000000', opacity: 1 },
+    initOpacity: 1
+  })
+}
+
+const addRect = (canvas, id = 'r') => {
+  const rect = canvas.addSVGElementsFromJson({
+    element: 'rect',
+    attr: { id, x: 10, y: 20, width: 40, height: 20, fill: '#FF0000', stroke: '#000000', 'stroke-width': 5 }
+  })
+  canvas.selectOnly([rect], true)
+  return rect
+}
+
+describe('styles, zoom, links and blur on one of several canvases', () => {
+  let a
+  let b
+
+  beforeEach(() => {
+    document.body.textContent = ''
+    a = makeCanvas('a')
+    b = makeCanvas('b')
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    document.body.textContent = ''
+  })
+
+  it('applies colors, gradients, paint, strokes and corner radii only to the requested canvas', () => {
+    const rectA = addRect(a, 'shared')
+    const rectB = addRect(b, 'shared')
+    a.undoMgr.resetUndoStack()
+    b.undoMgr.resetUndoStack()
+
+    a.setColor('fill', '#00ff00')
+    expect(rectA.getAttribute('fill')).toBe('#00ff00')
+    expect(a.getColor('fill')).toBe('#00ff00')
+    expect(rectB.getAttribute('fill')).toBe('#FF0000')
+    expect(b.getColor('fill')).toBe('#FF0000')
+    expect(a.undoMgr.getUndoStackSize()).toBe(1)
+    expect(b.undoMgr.getUndoStackSize()).toBe(0)
+
+    a.setStrokeWidth(8)
+    a.setStrokeAttr('stroke-dasharray', '4,2')
+    a.setRectRadius('6')
+    expect(rectA.getAttribute('stroke-width')).toBe('8')
+    expect(rectA.getAttribute('stroke-dasharray')).toBe('4,2')
+    expect(rectA.getAttribute('rx')).toBe('6')
+    expect(rectA.getAttribute('ry')).toBe('6')
+    expect(rectB.getAttribute('stroke-width')).toBe('5')
+    expect(rectB.hasAttribute('stroke-dasharray')).toBe(false)
+    expect(rectB.hasAttribute('rx')).toBe(false)
+    expect(b.undoMgr.getUndoStackSize()).toBe(0)
+
+    const grad = document.createElementNS(a.NS.SVG, 'linearGradient')
+    const stop = document.createElementNS(a.NS.SVG, 'stop')
+    stop.setAttribute('offset', '0')
+    stop.setAttribute('stop-color', '#123456')
+    grad.append(stop)
+
+    a.setPaint('fill', { type: 'linearGradient', linearGradient: grad, alpha: 80 })
+    const defsGradientsA = a.getSvgContent().querySelectorAll('defs linearGradient')
+    const defsGradientsB = b.getSvgContent().querySelectorAll('defs linearGradient')
+    expect(defsGradientsA).toHaveLength(1)
+    expect(defsGradientsB).toHaveLength(0)
+    expect(rectA.getAttribute('fill')).toBe(`url(#${defsGradientsA[0].id})`)
+    expect(rectB.getAttribute('fill')).toBe('#FF0000')
+
+    const rectA2 = a.addSVGElementsFromJson({
+      element: 'rect',
+      attr: { id: 'second', x: 60, y: 20, width: 20, height: 20 }
+    })
+    a.selectOnly([rectA2], true)
+    a.setCurProperties('fill_paint', { type: 'linearGradient' })
+    a.setCanvas('fillGrad', defsGradientsA[0])
+    a.setGradient('fill')
+    expect(rectA2.getAttribute('fill')).toBe(`url(#${defsGradientsA[0].id})`)
+    expect(b.undoMgr.getUndoStackSize()).toBe(0)
+  })
+
+  it('updates and removes hyperlinks only on the requested canvas', () => {
+    const rectA = addRect(a, 'link-rect')
+    const rectB = addRect(b, 'link-rect')
+    a.makeHyperlink('https://a.example/initial')
+    b.makeHyperlink('https://b.example/initial')
+    a.undoMgr.resetUndoStack()
+    b.undoMgr.resetUndoStack()
+
+    a.selectOnly([rectA], true)
+    a.setLinkURL('https://a.example/updated')
+    expect(a.getHref(rectA.closest('a'))).toBe('https://a.example/updated')
+    expect(b.getHref(rectB.closest('a'))).toBe('https://b.example/initial')
+    expect(a.undoMgr.getUndoStackSize()).toBe(1)
+    expect(b.undoMgr.getUndoStackSize()).toBe(0)
+
+    a.removeHyperlink()
+    expect(rectA.closest('a')).toBeNull()
+    expect(rectB.closest('a')).not.toBeNull()
+  })
+
+  it('updates zoom, editor namespace and path segment type only on the requested canvas', () => {
+    addRect(a)
+    addRect(b)
+
+    const initialViewBoxB = b.getSvgContent().getAttribute('viewBox')
+    a.setCurrentZoom(2)
+    expect(a.getZoom()).toBe(2)
+    expect(a.getSvgContent().getAttribute('viewBox')).toBe('0 0 80 50')
+    expect(b.getZoom()).toBe(1)
+    expect(b.getSvgContent().getAttribute('viewBox')).toBe(initialViewBoxB)
+
+    a.setBBoxZoom('canvas', 320, 200)
+    expect(a.getZoom()).toBe(3.8)
+    expect(b.getZoom()).toBe(1)
+
+    a.getSvgContent().removeAttribute('xmlns:se')
+    b.getSvgContent().removeAttribute('xmlns:se')
+    expect(a.getEditorNS(true)).toBe(a.NS.SE)
+    expect(a.getSvgContent().getAttribute('xmlns:se')).toBe(a.NS.SE)
+    expect(b.getSvgContent().hasAttribute('xmlns:se')).toBe(false)
+
+    a.pathActions = { ...a.pathActions, setSegType: vi.fn() }
+    b.pathActions = { ...b.pathActions, setSegType: vi.fn() }
+    a.setSegType(6)
+    expect(a.pathActions.setSegType).toHaveBeenCalledWith(6)
+    expect(b.pathActions.setSegType).not.toHaveBeenCalled()
+  })
+
+  it('creates, updates, reads and undoes blur filters only on the requested canvas', () => {
+    const rectA = addRect(a, 'same')
+    const rectB = addRect(b, 'same')
+    a.undoMgr.resetUndoStack()
+    b.undoMgr.resetUndoStack()
+
+    a.setBlur(4, true)
+    expect(rectA.getAttribute('filter')).toBe('url(#same_blur)')
+    expect(a.getBlur(rectA)).toBe('4')
+    expect(a.getSvgContent().querySelector('#same_blur')?.getAttribute('x')).toBe('-50%')
+    expect(rectB.hasAttribute('filter')).toBe(false)
+    expect(b.getSvgContent().querySelector('#same_blur')).toBeNull()
+    expect(a.undoMgr.getUndoStackSize()).toBe(1)
+    expect(b.undoMgr.getUndoStackSize()).toBe(0)
+
+    b.setBlur(1, true)
+    expect(a.getBlur(rectA)).toBe('4')
+    expect(b.getBlur(rectB)).toBe('1')
+
+    a.setBlurNoUndo(5)
+    expect(a.getBlur(rectA)).toBe('5')
+    expect(b.getBlur(rectB)).toBe('1')
+
+    const filterA = a.getElement('same_blur')
+    const filterB = b.getElement('same_blur')
+    expect(filterA).toBeTruthy()
+    expect(filterB).toBeTruthy()
+    a.setBlurOffsets(filterA, 1)
+    expect(filterA.hasAttribute('x')).toBe(false)
+    a.setBlurOffsets(filterA, 4)
+    expect(filterA.getAttribute('x')).toBe('-50%')
+    expect(filterB.hasAttribute('x')).toBe(false)
+
+    a.undoMgr.undo()
+    expect(rectA.hasAttribute('filter')).toBe(false)
+    expect(b.getBlur(rectB)).toBe('1')
+  })
+})
