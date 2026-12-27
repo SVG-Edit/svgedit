@@ -46,3 +46,32 @@ test('matching paint inside a group leaves wireframe on and other shapes alone',
   await expect(page.locator('#workarea')).toHaveClass(/wireframe/)
   expect(await page.evaluate(() => window.svgEditor.svgCanvas.getSelectedElements().map(el => el.id).sort())).toEqual(['nested', 'nestedMatch'])
 })
+
+test('links with titles participate without selecting part of a multi-shape link', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, drawing)
+  await page.evaluate(() => {
+    const link = document.getElementById('linked').parentNode
+    link.id = 'withTitle'
+    const title = document.createElementNS(link.namespaceURI, 'title')
+    title.textContent = 'Open drawing'
+    link.prepend('\n', title)
+    const other = link.cloneNode(true)
+    other.id = 'twoShapes'
+    other.querySelector('circle').removeAttribute('id')
+    other.append(other.querySelector('circle').cloneNode(true))
+    link.after(other)
+  })
+  await page.locator('#svgcontent #source').click({ button: 'right' })
+  await page.locator('#se-same-stroke').click()
+  expect(await page.evaluate(() => window.svgEditor.svgCanvas.getSelectedElements().map(el => el.id).sort())).toEqual(['source', 'withTitle'])
+})
+
+test('matching ignores a hidden layer even if its selection is still active', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, drawing)
+  await page.locator('#svgcontent #source').click({ button: 'right' })
+  await page.locator('#svgcontent #source').evaluate(el => { el.parentNode.style.display = 'none' })
+  await page.locator('#se-same-fill').click()
+  expect(await page.evaluate(() => window.svgEditor.svgCanvas.getSelectedElements().map(el => el.id))).toEqual(['source'])
+})

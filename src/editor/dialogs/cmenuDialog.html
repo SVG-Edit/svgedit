@@ -2,7 +2,9 @@
     .contextMenu {
         position: absolute;
         max-height: calc(100vh - 16px);
-        overflow-y: auto;
+        max-width: 100vw;
+        box-sizing: border-box;
+        overflow: auto;
         z-index: 99999;
         border: solid 1px rgba(0, 0, 0, .33);
         background: rgba(255, 255, 255, .95);

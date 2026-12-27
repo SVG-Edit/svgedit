@@ -2,7 +2,16 @@
 // search its contents, just as for Select All.
 const shapes = 'circle,ellipse,line,path,polygon,polyline,rect,text'
 
-export const canMatch = element => Boolean(element?.matches?.(shapes))
+const matchingShape = element => {
+  if (element?.localName === 'a') {
+    const children = Array.from(element.children).filter(child => !child.matches('title,desc,metadata'))
+    if (children.length !== 1) return null
+    element = children[0]
+  }
+  return element?.matches?.(shapes) ? element : null
+}
+
+export const canMatch = element => Boolean(matchingShape(element))
 
 /**
  * @param {module:svgcanvas.SvgCanvas} canvas
@@ -10,29 +19,37 @@ export const canMatch = element => Boolean(element?.matches?.(shapes))
  * @returns {void}
  */
 export const selectMatching = (canvas, property) => {
+  if (canvas.getMode() === 'pathedit') return
   const selected = canvas.getSelectedElements().filter(Boolean)
-  const [source] = selected
-  if (selected.length !== 1 || !canMatch(source)) return
+  const source = matchingShape(selected[0])
+  if (selected.length !== 1 || !source) return
   const parent = canvas.getCurrentGroup() || canvas.getCurrentDrawing().getCurrentLayer()
+  if (!parent) return
+  // display is not inherited. Check shared ancestors once per command.
+  for (let node = parent; node; node = node.parentElement) {
+    if (getComputedStyle(node).display === 'none') return
+  }
   // Wireframe temporarily overrides every shape's paint.
   const wireframe = source.closest('#workarea.wireframe')
-  let matches
+  const matches = []
+  let includesSource = false
   try {
     wireframe?.classList.remove('wireframe')
-    const value = element => property === 'type' ? element.localName : getComputedStyle(element)[property]
-    const target = value(source)
-    matches = canvas.getVisibleElements(parent).map(element => {
-      // The editor selects the shape inside a single-child link.
-      return element.localName === 'a' && element.childNodes.length === 1 ? element.firstChild : element
-    }).filter(element => {
-      if (!canMatch(element)) return false
-      const style = getComputedStyle(element)
-      if (style.display === 'none' || style.visibility !== 'visible') return false
-      if (element.parentNode !== parent && getComputedStyle(element.parentNode).display === 'none') return false
-      return value(element) === target
-    })
+    const value = (element, style) => property === 'type' ? element.localName : style[property]
+    const target = value(source, getComputedStyle(source))
+    for (const object of canvas.getVisibleElements(parent)) {
+      const shape = matchingShape(object)
+      if (!shape) continue
+      if (shape !== object && getComputedStyle(object).display === 'none') continue
+      const style = getComputedStyle(shape)
+      if (style.display === 'none' || style.visibility !== 'visible') continue
+      if (value(shape, style) !== target) continue
+      if (shape === source) includesSource = true
+      // Let the normal selection code handle links as it would on click.
+      matches.push(object)
+    }
   } finally {
     wireframe?.classList.add('wireframe')
   }
-  if (matches.includes(source) && matches.length > 1) canvas.selectOnly(matches, true)
+  if (includesSource && matches.length > 1) canvas.selectOnly(matches, true)
 }

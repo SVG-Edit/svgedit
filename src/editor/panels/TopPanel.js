@@ -240,6 +240,11 @@ class TopPanel {
 
     const isNode = currentMode === 'pathedit'
     const menuItems = document.getElementById('se-cmenu_canvas')
+    menuItems.setAttribute(
+      elem && !isNode && !this.multiselected && canMatch(elem) ? 'enablemenuitems' : 'disablemenuitems',
+      '#same_fill,#same_stroke,#same_type'
+    )
+
     this.hideTool('selected_panel')
     this.hideTool('multiselected_panel')
     this.hideTool('g_panel')
@@ -475,11 +480,6 @@ class TopPanel {
         '#delete,#cut,#copy,#group,#ungroup,#move_front,#move_up,#move_down,#move_back'
       )
     }
-
-    menuItems.setAttribute(
-      elem && !isNode && !this.multiselected && canMatch(elem) ? 'enablemenuitems' : 'disablemenuitems',
-      '#same_fill,#same_stroke,#same_type'
-    )
 
     // update history buttons
     $id('tool_undo').disabled =
