@@ -1,6 +1,7 @@
 /* eslint-disable max-len */
 /* globals seAlert */
 
+import { canMatch } from '../selectMatching.js'
 import SvgCanvas from '@svgedit/svgcanvas'
 import topPanelHTML from './TopPanel.html'
 
@@ -474,6 +475,11 @@ class TopPanel {
         '#delete,#cut,#copy,#group,#ungroup,#move_front,#move_up,#move_down,#move_back'
       )
     }
+
+    menuItems.setAttribute(
+      elem && !isNode && !this.multiselected && canMatch(elem) ? 'enablemenuitems' : 'disablemenuitems',
+      '#same_fill,#same_stroke,#same_type'
+    )
 
     // update history buttons
     $id('tool_undo').disabled =

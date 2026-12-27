@@ -33,6 +33,12 @@ Thanks to **Netlify**, you can access the following builds from your favorite br
 - [Try SVGEdit V7 (master branch on github)](https://svgedit.netlify.app/index.html)
 - [Try SVGEdit V7 (latest published version on npm)](https://unpkg.com/svgedit@latest/dist/editor/index.html)
 
+Right-click a single shape or text object and choose **Select same fill**,
+**Select same stroke** or **Select same type** to select matching objects in
+the current layer. Enter a group first to select within that group. Fill and
+stroke compare the paint, including inherited colors, independently of opacity
+and stroke width.
+
 ### Prior to V7:
 
 We recommend using the V7 version but for older browsers or some abandoned features, you may need to access older versions of SVGEdit.
