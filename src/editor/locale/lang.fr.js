@@ -213,6 +213,8 @@ export default {
     layer: 'Calque',
     layers: 'Calques',
     del: 'Supprimer le calque',
+    lock: 'Verrouiller le calque',
+    unlock: 'Déverrouiller le calque',
     move_down: 'Descendre le calque',
     new: 'Nouveau calque',
     rename: 'Renommer le calque',

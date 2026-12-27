@@ -208,14 +208,6 @@ class LayersPanel {
     if (this.editor.svgCanvas.deleteCurrentLayer()) {
       this.updateContextPanel()
       this.populateLayers()
-      // This matches what this.editor.svgCanvas does
-      // TODO: make this behavior less brittle (svg-editor should get which
-      // layer is selected from the canvas and then select that one in the UI)
-      const elements = document.querySelectorAll('#layerlist tr.layer')
-      Array.prototype.forEach.call(elements, function (el) {
-        el.classList.remove('layersel')
-      })
-      document.querySelector('#layerlist tr.layer').classList.add('layersel')
     }
   }
 
@@ -336,6 +328,10 @@ class LayersPanel {
     let layer = this.editor.svgCanvas.getCurrentDrawing().getNumLayers()
     // we get the layers in the reverse z-order (the layer rendered on top is listed first)
     const layerOptions = []
+    let editable = 0
+    for (let i = 0; i < layer; i++) {
+      if (!drawing.isLayerLocked(drawing.getLayerName(i))) editable++
+    }
     while (layer--) {
       const name = drawing.getLayerName(layer)
       const layerTr = document.createElement('tr')
@@ -355,8 +351,33 @@ class LayersPanel {
       layerName.textContent = name
       layerTr.appendChild(layerVis)
       layerTr.appendChild(layerName)
+      const locked = drawing.isLayerLocked(name)
+      const rowIndex = layerlist.children.length
+      const cell = document.createElement('td')
+      cell.className = 'layerlock'
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.disabled = !locked && editable === 1
+      button.textContent = locked ? '🔒' : '🔓'
+      const action = locked ? 'layers.unlock' : 'layers.lock'
+      button.title = this.editor.i18next.t(action) + ' ' + name
+      button.setAttribute('aria-label', button.title)
+      button.addEventListener('click', () => {
+        const canvas = this.editor.svgCanvas
+        if (!locked && name === drawing.getCurrentLayerName()) {
+          if (canvas.getMode() === 'textedit') canvas.textActions.clear()
+          if (canvas.getCurrentGroup()) canvas.leaveContext()
+        }
+        if (!drawing.setLayerLocked(name, !locked)) return
+        this.populateLayers()
+        this.updateContextPanel()
+        layerlist.querySelectorAll('.layerlock button')[rowIndex]?.focus()
+      })
+      cell.append(button)
+      layerTr.appendChild(cell)
       layerlist.appendChild(layerTr)
-      layerOptions.push({ label: name, value: name })
+      if (locked) layerName.className = 'lockedname'
+      else layerOptions.push({ label: name, value: name })
     }
     const layerSelect = $id('selLayerNames')
     layerSelect.setOptions(layerOptions)
@@ -388,7 +409,7 @@ class LayersPanel {
     const elements = $id('layerlist').querySelectorAll('td.layervis')
     Array.from(elements).forEach(function (element) {
       $click(element, function (evt) {
-        const ele = evt.currentTarget.parentNode.querySelector('td.layername')
+        const ele = evt.currentTarget.parentNode.querySelector('td.layername, td.lockedname')
         const name = (ele) ? ele.textContent : ''
         const vis = evt.currentTarget.classList.contains('layerinvis')
         self.editor.svgCanvas.setLayerVisibility(name, vis)

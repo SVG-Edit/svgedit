@@ -208,6 +208,8 @@ export default {
     layer: 'परत',
     layers: 'Layers',
     del: 'परत हटाएँ',
+    lock: 'परत लॉक करें',
+    unlock: 'परत अनलॉक करें',
     move_down: 'परत नीचे ले जाएँ',
     new: 'नई परत',
     rename: 'परत का नाम बदलें',

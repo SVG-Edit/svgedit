@@ -68,8 +68,13 @@ A: Yes, there are two methods you can use as of SVG-edit 2.4.
   "Editor Background". This image will then fill the background without
   being saved as part of the image.
 1. Add a layer from the layer panel. Then draw a raster image (image icon)
-  and enter your URL. Use the layer above this one to trace over the image
-  without moving. Note that you can also hide/show layers to help your work.
+  and enter your URL. Add another layer above it for drawing. Click the
+  padlock beside the image layer to keep the image in place while tracing.
+  You can still hide and show it. Unlock the layer to select its objects,
+  move artwork into it or merge it. Keep at least one layer unlocked.
+
+Layer locks last until you reopen the drawing. They do not change the saved
+file or prevent undoing earlier edits.
 
 **Q: How do I copy the style of an object to other(s)?**
 

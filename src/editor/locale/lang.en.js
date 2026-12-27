@@ -210,6 +210,8 @@ export default {
     layer: 'Layer',
     layers: 'Layers',
     del: 'Delete Layer',
+    lock: 'Lock layer',
+    unlock: 'Unlock layer',
     move_down: 'Move Layer Down',
     new: 'New Layer',
     rename: 'Rename Layer',

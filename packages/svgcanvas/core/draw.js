@@ -136,6 +136,9 @@ export class Drawing {
      */
     this.layer_map = Object.create(null)
     this.layerLabels = new WeakMap()
+    // Layer wrappers are rebuilt after undo. Keep locks on the actual groups
+    // for the lifetime of this drawing, without writing them into the SVG.
+    this.lockedLayers = new WeakSet()
 
     /**
      * The current layer being used.
@@ -405,8 +408,9 @@ export class Drawing {
    */
   mergeLayer (hrService) {
     const currentGroup = this.current_layer.getGroup()
-    const prevGroup = currentGroup.previousElementSibling
-    if (!prevGroup) {
+    // A defs or style element can sit between consecutive layers.
+    const prevGroup = this.all_layers[this.indexCurrentLayer() - 1]?.getGroup()
+    if (!prevGroup || this.lockedLayers.has(prevGroup)) {
       return
     }
 
@@ -446,6 +450,7 @@ export class Drawing {
    * @returns {void}
    */
   mergeAllLayers (hrService) {
+    if (this.all_layers.some(item => this.lockedLayers.has(item.getGroup()))) return
     // Set the current layer to the last layer.
     this.current_layer = this.all_layers[this.all_layers.length - 1]
 
@@ -454,6 +459,32 @@ export class Drawing {
       this.mergeLayer(hrService)
     }
     hrService.endBatchCommand()
+  }
+
+  isLayerLocked (name) {
+    return this.lockedLayers.has(this.getLayerByName(name))
+  }
+
+  isInLockedLayer (element) {
+    for (let node = element; node && node !== this.svgElem_; node = node.parentElement) {
+      if (this.lockedLayers.has(node)) return true
+    }
+    return false
+  }
+
+  setLayerLocked (name, locked) {
+    const layer = this.layer_map[name]
+    if (!layer) return false
+    if (!locked) return this.lockedLayers.delete(layer.getGroup())
+    if (layer === this.current_layer) {
+      const others = this.all_layers.filter(item =>
+        item !== layer && !this.lockedLayers.has(item.getGroup()))
+      const next = others.find(item => item.isVisible()) || others[0]
+      if (!next || !this.setCurrentLayer(next.getName())) return false
+    }
+    layer.deactivate()
+    this.lockedLayers.add(layer.getGroup())
+    return true
   }
 
   /**
@@ -465,7 +496,7 @@ export class Drawing {
    */
   setCurrentLayer (name) {
     const layer = this.layer_map[name]
-    if (layer) {
+    if (layer && !this.isLayerLocked(name)) {
       if (this.current_layer) {
         this.current_layer.deactivate()
       }
@@ -494,7 +525,8 @@ export class Drawing {
    * @returns {SVGGElement} The SVGGElement of the layer removed or null.
    */
   deleteCurrentLayer () {
-    if (this.current_layer && this.getNumLayers() > 1) {
+    if (this.current_layer && this.all_layers.some(item =>
+      item !== this.current_layer && !this.lockedLayers.has(item.getGroup()))) {
       const oldLayerGroup = this.current_layer.removeGroup()
       this.identifyLayers()
       return oldLayerGroup
@@ -577,6 +609,11 @@ export class Drawing {
       this.all_layers.push(layer)
       this.layer_map[name] = layer
     } else {
+      if (this.lockedLayers.has(layer.getGroup())) {
+        // Undo can remove the only unlocked layer. Always leave one editable.
+        layer = this.all_layers.slice().reverse().find(item => !this.lockedLayers.has(item.getGroup())) || layer
+        this.lockedLayers.delete(layer.getGroup())
+      }
       layer.activate()
     }
     this.current_layer = layer
@@ -1053,7 +1090,7 @@ export const moveSelectedToLayer = (layerName, canvas = svgCanvas) => {
   // find the layer
   const drawing = canvas.getCurrentDrawing()
   const layer = drawing.getLayerByName(layerName)
-  if (!layer) {
+  if (!layer || drawing.isLayerLocked?.(layerName)) {
     return false
   }
 
@@ -1174,6 +1211,8 @@ export const setContext = (elem, canvas = svgCanvas) => {
   if (svgContent && !svgContent.contains(elem)) {
     return
   }
+
+  if (canvas.getCurrentDrawing?.()?.isInLockedLayer?.(elem)) return
 
   // Edit inside this group
   canvas.setCurrentGroup(elem)
