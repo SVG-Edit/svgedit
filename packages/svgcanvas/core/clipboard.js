@@ -105,7 +105,7 @@ export const hasClipboardElements = (data) => {
  * @param {'use'|'visual'} kind
  * @returns {void}
  */
-const addUrlReferences = (value, references, kind = 'visual') => {
+export const addUrlReferences = (value, references, kind = 'visual') => {
   if (typeof value !== 'string' || !value) return
 
   localUrlReference.lastIndex = 0
@@ -221,10 +221,10 @@ export const getJsonNodesById = (roots) => {
 /**
  * Replaces local references in one attribute or CSS value.
  * @param {string} value
- * @param {Map<string, string>} idMap
+ * @param {{get: (id: string) => string|undefined}} idMap
  * @returns {string}
  */
-const remapUrlReferences = (value, idMap) => {
+export const remapUrlReferences = (value, idMap) => {
   localUrlReference.lastIndex = 0
   return value.replace(localUrlReference, (match, doubleQuoted, singleQuoted, bare) => {
     const id = doubleQuoted ?? singleQuoted ?? bare

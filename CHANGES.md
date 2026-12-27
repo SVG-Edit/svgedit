@@ -112,6 +112,7 @@
 - Fix: use the displayed image when both href and xlink:href are set during raster export.
 - Fix: exporting a PDF from the menu downloads the file in Firefox and Safari too. As in Chrome, `exportedPDF` handlers then get no `output`; set `customExportPDF` to keep receiving it there.
 - Fix: keep nested SVG artwork in symbols when saving or viewing SVG source.
+- Fix: importing or saving an SVG keeps every filter in a list and gradients with parentheses in quoted style sheet URLs.
 - Fix: undo and redo bring back gradients, blurs and imported drawings that saving had removed while they were not in use.
 - Fix: compare heights when aligning top, middle or bottom to the largest or smallest object.
 - Fix: include translations in bounding boxes when a rotation is also present.
