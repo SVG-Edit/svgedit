@@ -1,6 +1,7 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
+- Fix: drawing a star or polygon follows the pointer when the zoom is not 100%.
 - Fix: select and hide layers with identical titles independently, keeping their original titles when saving.
 - Fix: opening a drawing keeps CSS transforms with units, such as `style="transform: rotate(45deg)"`.
 - Fix: copies of a nested SVG keep their position and size when its group is removed.

@@ -200,3 +200,40 @@ test('resizes the selected star grips after Undo and Redo', async ({ page }) => 
   await replay('apply')
   expect(await grip.getAttribute('cx')).toBe(after)
 })
+
+for (const [tool, name] of [['#tool_star', 'star'], ['#tool_polygon', 'polygon']]) {
+  test(`a ${name} follows the pointer at any zoom`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await page.evaluate(() => {
+      window.svgEditor.setConfig({ gridSnapping: false })
+    })
+    const reach = []
+    for (const zoom of [1, 2, 0.5]) {
+      await page.evaluate((zoom) => {
+        window.svgEditor.svgCanvas.clear()
+        window.svgEditor.zoomChanged(window, { width: 0, height: 0, x: 320, y: 240, zoom })
+      }, zoom)
+      await page.locator('#tools_polygon .handle').click()
+      await page.locator(tool).click()
+      const box = await page.locator('#workarea').boundingBox()
+      const start = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+      await page.mouse.move(start.x, start.y)
+      await page.mouse.down()
+      await page.mouse.move(start.x + 60, start.y)
+      const shape = page.locator('#svgcontent polygon')
+      await expect(shape).toHaveAttribute('points', /\d/)
+      // How far the shape reaches from where the drag began, in screen pixels
+      reach.push(await shape.evaluate((element, start) => {
+        const matrix = element.getScreenCTM()
+        return Math.max(...[...element.points].map((point) => {
+          const { x, y } = point.matrixTransform(matrix)
+          return Math.hypot(x - start.x, y - start.y)
+        }))
+      }, start))
+      await page.mouse.up()
+    }
+    expect(reach[0]).toBeGreaterThan(20)
+    expect(Math.abs(reach[1] - reach[0])).toBeLessThan(2)
+    expect(Math.abs(reach[2] - reach[0])).toBeLessThan(2)
+  })
+}
