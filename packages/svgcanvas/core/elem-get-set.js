@@ -1001,12 +1001,12 @@ const setImageURLMethod = (canvas, val) => {
   const img = new Image()
   img.onerror = cancel
   img.onload = () => {
-    if (observer.takeRecords().length) return cancel()
+    if (observer.takeRecords().length || !canvas.getSvgContent().contains(elem)) return cancel()
 
     // If the edit was undone, keep the dimensions for Redo without changing the drawing.
     const size = new ChangeElementCommand(elem, attrs)
     size.newValues = { width: String(img.width), height: String(img.height) }
-    if (!complete(size) || !canvas.getSvgContent().contains(elem) || getHref(elem) !== val) return
+    if (!complete(size) || getHref(elem) !== val) return
     size.apply(null)
     if (canvas.getSelectedElements().includes(elem)) {
       canvas.selectorManager.requestSelector(elem)?.resize()
