@@ -192,7 +192,7 @@ const pasteInSameDocument = (svgCanvas, clipboardElements, type, x, y) => {
   let elements = clipboardElements
   const batchCmd = new BatchCommand('Paste elements')
   /** @type {module:svgcanvas.ChangedIDs} */
-  const changedIDs = {}
+  const changedIDs = Object.create(null)
 
   const checkIDs = (element) => {
     if (element.attr?.id) {

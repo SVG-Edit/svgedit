@@ -9,10 +9,24 @@ import dataStorage from './dataStorage.js'
  * @returns {Element} The cloned element
  */
 export const copyElem = (el, getNextId) => {
+  const ids = new Map()
+  const references = []
+  const copy = copySubtree(el, getNextId, ids, references)
+  // A reference can precede its label. Wait until all IDs are assigned.
+  for (const [node, name, value] of references) {
+    node.setAttribute(name, value.replace(/\S+/g, id => ids.get(id) ?? id))
+  }
+  return copy
+}
+
+const copySubtree = (el, getNextId, ids, references) => {
   const ownerDocument = el?.ownerDocument || document
   // manually create a copy of the element
   const newEl = ownerDocument.createElementNS(el.namespaceURI, el.nodeName)
   Array.from(el.attributes).forEach((attr) => {
+    if (attr.name === 'aria-labelledby' || attr.name === 'aria-describedby') {
+      references.push([newEl, attr.name, attr.value])
+    }
     if (attr.namespaceURI) {
       newEl.setAttributeNS(attr.namespaceURI, attr.name, attr.value)
     } else {
@@ -22,12 +36,13 @@ export const copyElem = (el, getNextId) => {
   // set the copied element's new id
   newEl.removeAttribute('id')
   newEl.id = getNextId()
+  if (el.id) ids.set(el.id, newEl.id)
 
   // now create copies of all children
   el.childNodes.forEach((child) => {
     switch (child.nodeType) {
       case 1: // element node
-        newEl.append(copyElem(child, getNextId))
+        newEl.append(copySubtree(child, getNextId, ids, references))
         break
       case 3: // text node
       case 4: // cdata section node
