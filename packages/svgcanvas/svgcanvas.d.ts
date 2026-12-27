@@ -192,6 +192,7 @@ export default class SvgCanvas {
   getSelectedElements(): Element[]
   addToSelection(elements: ArrayLike<Element>, showGrips?: boolean): void
   removeFromSelection(elements: Element[]): void
+  invertSelection(): void
   selectAllInCurrentLayer(): void
   clearSelection(noCall?: boolean): void
   selectOnly(elements: Element[], showGrips?: boolean): void
