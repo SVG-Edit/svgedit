@@ -366,6 +366,22 @@ describe('draw.Drawing', function () {
     cleanupSVG(svg)
   })
 
+  it('keeps repeated titles addressable and records the original title on rename', () => {
+    const drawing = new draw.Drawing(svg)
+    const groups = setupSVGWith3Layers(svg)
+    for (const group of groups) group.firstChild.textContent = '__proto__'
+    drawing.identifyLayers()
+    groups.forEach((group, i) => {
+      const name = drawing.getLayerName(i)
+      assert.equal(drawing.getLayerByName(name), group)
+      assert.equal(group.firstChild.textContent, '__proto__')
+    })
+    const changeElement = vi.fn()
+    drawing.setCurrentLayerName('Foreground', { changeElement })
+    expect(changeElement).toHaveBeenCalledWith(groups[2].firstChild, { '#text': '__proto__' })
+    cleanupSVG(svg)
+  })
+
   it('Test identifyLayers() with some layers and orphans', function () {
     setupSVGWith3Layers(svg)
 
