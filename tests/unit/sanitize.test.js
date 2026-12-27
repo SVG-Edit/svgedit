@@ -80,6 +80,31 @@ describe('sanitize', function () {
   })
 
   it.each([
+    ['gives every marker the value of the shorthand', 'marker:url(#a)', { marker: null, 'marker-start': 'url(#a)', 'marker-mid': 'url(#a)', 'marker-end': 'url(#a)' }],
+    ['lets a later marker win over the shorthand', 'marker:url(#a);marker-end:none', { 'marker-start': 'url(#a)', 'marker-end': 'none' }],
+    ['lets the shorthand win over an earlier marker', 'marker-end:url(#b);marker:none', { 'marker-start': 'none', 'marker-end': 'none' }],
+    ['ignores a shorthand that is not valid', 'marker-end:url(#b);marker:arrow', { 'marker-start': null, 'marker-end': 'url(#b)' }]
+  ])('sanitizeSvg() %s', function (_, style, expected) {
+    vi.stubGlobal('CSS', { supports: (_, value) => value !== 'arrow' })
+    try {
+      const path = createSvgElement('path')
+      path.setAttribute('style', style)
+      const defs = createSvgElement('defs')
+      for (const id of ['a', 'b']) {
+        const marker = createSvgElement('marker')
+        marker.id = id
+        defs.append(marker)
+      }
+      svg.append(defs, path)
+      sanitize.sanitizeSvg(path)
+
+      Object.entries(expected).forEach(([name, value]) => assert.equal(path.getAttribute(name), value))
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it.each([
     ['an earlier supported value', 'fill:blue;fill:notacolor', null, 'blue'],
     ['a later supported value', 'fill:notacolor !important;fill:blue', null, 'blue'],
     ['an existing attribute', 'fill:notacolor', 'blue', 'blue']

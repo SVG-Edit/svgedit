@@ -269,6 +269,17 @@ const splitFontShorthand = (value) => {
 }
 
 /**
+ * SVG has no `marker` attribute either. The shorthand is the same marker for the start, middle and end.
+ * @param {string} value
+ * @returns {Array<[string, string]>} The name and value of each, none if the browser doesn't understand the shorthand
+ */
+const splitMarkerShorthand = (value) => (globalThis.CSS?.supports?.('marker', value) ?? true)
+  ? MARKER_ATTRIBUTES.map(name => [name, value])
+  : []
+
+const SHORTHANDS = { font: splitFontShorthand, marker: splitMarkerShorthand }
+
+/**
  * Resolves an inline style to one value per property, following the CSS cascade:
  * later declarations win, unless an earlier one is `!important`. The `!important`
  * flag is dropped because it is not valid in a presentation attribute.
@@ -296,7 +307,7 @@ const parseStyleDeclarations = (style) => {
     const value = rawValue.replace(/\s*!\s*important$/i, '')
     if (!name || !value) return
 
-    const longhands = name === 'font' ? splitFontShorthand(value) : [[name, value]]
+    const longhands = Object.hasOwn(SHORTHANDS, name) ? SHORTHANDS[name](value) : [[name, value]]
     longhands.forEach(([longhand, longhandValue]) => declare(longhand, longhandValue, value !== rawValue))
   })
   return declarations

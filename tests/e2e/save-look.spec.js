@@ -51,6 +51,10 @@ for (const [name, content] of Object.entries({
   'with a pattern that has an outline': `<pattern id="hatch" width="10" height="10" patternUnits="userSpaceOnUse" stroke="red" stroke-width="3">
     <path d="M0 0 10 10"/></pattern><rect id="shape" x="60" y="60" width="90" height="60" fill="url(#hatch)"/>`,
   'with an ry of 0': '<rect id="shape" x="60" y="60" width="90" height="60" rx="20" ry="0"/>',
+  'with markers from a shorthand': `<marker id="dot" markerWidth="6" markerHeight="6" refX="3" refY="3" style="overflow:visible"><circle cx="3" cy="3" r="3"/></marker>
+    <path id="shape" d="M60 60h90v60" fill="none" stroke="teal" stroke-width="5" style="marker:url(#dot)"/>`,
+  'without the end marker of a shorthand': `<marker id="dot" markerWidth="6" markerHeight="6" refX="3" refY="3"><circle cx="3" cy="3" r="3"/></marker>
+    <g style="marker:url(#dot)"><path id="shape" d="M60 60h90v60" fill="none" stroke="teal" stroke-width="5" style="marker-end:none"/></g>`,
   'with an rx of 0': '<rect id="shape" x="60" y="60" width="90" height="60" rx="0" ry="20"/>',
   'that is text with a font shorthand': '<g font-weight="bold"><text id="shape" x="60" y="100" style="font: italic 40px serif">Text</text></g>',
   'with an ry of 0 and an rx from a style sheet': '<style>.round { rx: 20px }</style><rect id="shape" class="round" x="60" y="60" width="90" height="60" ry="0"/>'
