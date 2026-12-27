@@ -700,6 +700,72 @@ test('recalculating a selection writes the geometry and undo step to its own can
   expect(result).toEqual(['25', '10', '25', [1, 0], true])
 })
 
+test('ungrouping a selection changes only its own canvas, linked copies and undo history', async ({ page }) => {
+  const state = await page.evaluate(() => {
+    const start = (id, x) => {
+      const canvas = window.makeCanvas(id, [300, 180])
+      canvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="300" height="180">
+        <g class="layer"><title>Layer 1</title>
+          <g id="target" transform="translate(${x} 0)"><rect id="shape" width="20" height="10"/></g>
+          <use href="#shape" id="copy" x="100" y="10"/>
+        </g></svg>`)
+      canvas.undoMgr.resetUndoStack()
+      canvas.selectOnly([canvas.getElement('target')], true)
+      return canvas
+    }
+    const a = start('a', 15)
+    const b = start('b', 35)
+    const other = b.getSvgRoot().outerHTML
+    const snapshot = () => {
+      const root = a.getSvgContent()
+      return [Boolean(root.querySelector('#target')), root.querySelector('#shape').x.baseVal.value,
+        root.querySelector('#copy').x.baseVal.value, a.getSelectedElements()[0]?.id]
+    }
+    a.ungroupSelectedElement()
+    const after = snapshot()
+    const history = [a.undoMgr.getUndoStackSize(), b.undoMgr.getUndoStackSize()]
+    a.undoMgr.undo()
+    const undo = snapshot().slice(0, 3)
+    a.undoMgr.redo()
+    return { after, history, undo, redo: snapshot().slice(0, 3), other: b.getSvgRoot().outerHTML === other }
+  })
+  expect(state).toEqual({
+    after: [false, 15, 85, 'shape'],
+    history: [1, 0],
+    undo: [true, 0, 100],
+    redo: [false, 15, 85],
+    other: true
+  })
+})
+
+test('ungrouping an explicit group takes the filter from the right drawing', async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const start = (id, blur) => {
+      const canvas = window.makeCanvas(id, [160, 100])
+      canvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100">
+        <defs><filter id="soft"><feGaussianBlur stdDeviation="${blur}"/></filter></defs>
+        <g class="layer"><title>Layer 1</title>
+          <g id="target" filter="url(#soft)"><rect id="shape" width="40" height="20"/></g>
+        </g></svg>`)
+      canvas.undoMgr.resetUndoStack()
+      return canvas
+    }
+    const a = start('a', 3)
+    const b = start('b', 7)
+    const other = b.getSvgRoot().outerHTML
+    const filters = () => [...a.getSvgContent().querySelectorAll('feGaussianBlur')].map(
+      node => node.getAttribute('stdDeviation')
+    )
+    a.ungroupSelectedElement(a.getElement('target'))
+    const after = filters()
+    a.undoMgr.undo()
+    const undo = filters()
+    a.undoMgr.redo()
+    return [after, undo, filters(), b.getSvgRoot().outerHTML === other, b.undoMgr.getUndoStackSize()]
+  })
+  expect(result).toEqual([['3', '3'], ['3'], ['3', '3'], true, 0])
+})
+
 test('flip, resize and path editing follow the drawing even with identical IDs', async ({ page }) => {
   const state = await page.evaluate(() => {
     const a = window.makeCanvas('a', [160, 100])
