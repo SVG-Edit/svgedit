@@ -12,8 +12,8 @@ test('Fit to all content includes both visible layers and skips hidden layers an
   const result = await page.evaluate(() => {
     const canvas = window.svgEditor.svgCanvas
     const fit = target => {
-      const { zoom, bbox } = canvas.setBBoxZoom(target, 400, 200)
-      return [zoom, bbox.x, bbox.width]
+      const { bbox } = canvas.setBBoxZoom(target, 400, 200)
+      return [canvas.getZoom(), bbox.x, bbox.width]
     }
     return [fit('layer'), fit('content')]
   })
@@ -30,8 +30,8 @@ test('Fit to all content preserves layer transforms and ignores empty layers', a
   const result = await page.evaluate(() => {
     const canvas = window.svgEditor.svgCanvas
     const layer = canvas.getCurrentDrawing().getCurrentLayer()
-    const { zoom, bbox } = canvas.setBBoxZoom('content', 400, 200)
-    return [zoom, bbox.x, bbox.y, bbox.width, bbox.height, canvas.getCurrentDrawing().getCurrentLayer() === layer]
+    const { bbox } = canvas.setBBoxZoom('content', 400, 200)
+    return [canvas.getZoom(), bbox.x, bbox.y, bbox.width, bbox.height, canvas.getCurrentDrawing().getCurrentLayer() === layer]
   })
   expect(result).toEqual([1, 110, 40, 340, 40, true])
 })
@@ -75,4 +75,65 @@ test('resizing to artwork leaves a page with only definitions and empty layers a
     return [changed, w, h, document.getElementById('unused').getAttribute('x')]
   })
   expect(state).toEqual([false, 800, 300, '900'])
+})
+
+test('fitting measures visible descendants in translated layers and ignores empty groups', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="300">
+    <g class="layer" style="transform: translate(100px, 20px)"><title>Left</title>
+      <rect x="10" y="20" width="40" height="40"/>
+      <rect visibility="hidden" x="900" width="40" height="40"/>
+    </g>
+    <g class="layer" visibility="hidden"><title>Right</title>
+      <g><rect visibility="visible" x="410" y="40" width="40" height="40"/></g>
+    </g>
+    <g class="layer"><title>Empty</title><g><g/></g></g>
+  </svg>`)
+  const result = await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    const { bbox } = canvas.setBBoxZoom('content', 400, 200)
+    return [canvas.getZoom(), bbox.x, bbox.y, bbox.width, bbox.height]
+  })
+  expect(result).toEqual([1, 110, 40, 340, 40])
+})
+
+test('fit includes the rendered switch branch', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="300">
+    <g class="layer"><title>Map</title><switch>
+      <rect x="20" y="10" width="60" height="50"/>
+      <rect x="300" y="10" width="1500" height="50"/>
+    </switch></g>
+  </svg>`)
+  const bounds = await page.evaluate(() => {
+    const { bbox } = window.svgEditor.svgCanvas.setBBoxZoom('content', 400, 200)
+    return [bbox.x, bbox.width]
+  })
+  expect(bounds).toEqual([20, 60])
+})
+
+test('resizing includes the clip with the layer when the artwork moves', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="300">
+    <defs><clipPath id="frame" clipPathUnits="userSpaceOnUse"><rect x="110" y="20" width="40" height="40"/></clipPath></defs>
+    <g class="layer" clip-path="url(#frame)"><title>Clipped</title>
+      <rect id="photo" x="110" y="20" width="40" height="40"/>
+    </g>
+  </svg>`)
+  const state = await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    const photo = document.getElementById('photo')
+    const layer = photo.parentNode
+    const targets = canvas.getVisibleElements()
+    canvas.setResolution('fit')
+    const { w, h } = canvas.getResolution()
+    const visible = () => {
+      const box = photo.getBoundingClientRect()
+      return document.elementsFromPoint(box.x + box.width / 2, box.y + box.height / 2).includes(photo)
+    }
+    const after = visible()
+    canvas.undoMgr.undo()
+    return [targets.includes(layer), w, h, after, visible()]
+  })
+  expect(state).toEqual([true, 40, 40, true, true])
 })
