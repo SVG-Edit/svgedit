@@ -80,6 +80,13 @@ describe('saving SVG attributes', function () {
       <use href="#icon"/>
       <a href="0007"><rect id="001" class="0x10" x="12.75" width="50" height="50" filter="url(#02.30px)"/></a>
     </svg>`)
+    // Extensions can add targets to the live drawing after import.
+    const link = svgCanvas.getElement('001').parentNode
+    link.setAttribute('target', '0002')
+    const view = document.createElementNS('http://www.w3.org/2000/svg', 'view')
+    view.setAttribute('viewTarget', '001')
+    svgCanvas.getSvgContent().append(view)
+
     svgCanvas.getCurConfig().baseUnit = 'px'
     svgCanvas.setSvgOption('round_digits', 0)
     const saved = new DOMParser().parseFromString(svgCanvas.getSvgString(), 'image/svg+xml')
@@ -88,6 +95,8 @@ describe('saving SVG attributes', function () {
     expect(rect.getAttribute('class')).toBe('0x10')
     expect(rect.getAttribute('x')).toBe('13')
     expect(rect.parentNode.getAttribute('href')).toBe('0007')
+    expect(rect.parentNode.getAttribute('target')).toBe('0002')
+    expect(saved.querySelector('view').getAttribute('viewTarget')).toBe('001')
     expect(saved.querySelector('symbol').getAttribute('aria-labelledby')).toBe('007')
     expect(saved.querySelector('filter').id).toBe('02.30px')
     expect(saved.querySelector('feFlood').getAttribute('result')).toBe('04')
