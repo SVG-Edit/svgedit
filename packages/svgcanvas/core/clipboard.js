@@ -417,6 +417,9 @@ export const createClipboardPayload = (svgCanvas, selectedElements) => {
   const elements = selectedElements
     .map((element) => svgCanvas.getJsonFromSvgElements(element))
     .filter(Boolean)
+  // A partial hyperlink can be a detached copy. Its IDs still belong to
+  // the clipboard payload even though it no longer contains the live nodes.
+  const copiedById = getJsonNodesById(elements)
   const sourceElementsById = new Map()
   const dependencyRoots = []
   const scannedRoots = new Set()
@@ -443,7 +446,7 @@ export const createClipboardPayload = (svgCanvas, selectedElements) => {
   while (pendingReferences.length) {
     const { id, kind } = pendingReferences.shift()
     const target = sourceElementsById.get(id)
-    if (!target || isInsideSelection(target)) continue
+    if (!target || copiedById.has(id) || isInsideSelection(target)) continue
 
     if (kind === 'use') useTargetIds.add(id)
 

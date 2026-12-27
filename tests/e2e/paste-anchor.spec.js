@@ -152,3 +152,32 @@ test('copying one child of a grouped link keeps its paint and skips unselected s
   await expect(rect).toHaveCSS('stroke', 'rgb(0, 0, 128)')
   await expect(page.locator('#svgcontent circle, #svgcontent path')).toHaveCount(0)
 })
+
+test('a copied link owns its internal target even when another drawing has the same ID', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="160">
+    <a id="map" href="map.svg"><rect id="tile" width="40" height="40"/><use href="#tile" x="70"/></a>
+    <use id="external" href="#tile" x="140"/>
+  </svg>`)
+  const data = await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    const copy = id => {
+      canvas.selectOnly([document.getElementById(id)])
+      canvas.copySelectedElements()
+      return JSON.parse(canvas.getClipboardData())
+    }
+    return [copy('external'), copy('map')]
+  })
+  expect(data[0].dependencies.map(el => el.attr.id)).toContain('tile')
+  expect(data[1].dependencies).toEqual([])
+  await setSvgSource(page, '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="160"><circle id="tile" r="10"/></svg>')
+  await page.evaluate(async payload => {
+    const canvas = window.svgEditor.svgCanvas
+    canvas.setClipboardData(JSON.stringify(payload))
+    await canvas.pasteElements('in_place')
+  }, data[1])
+  const target = await page.locator('#svgcontent a rect').getAttribute('id')
+  expect(target).not.toBe('tile')
+  await expect(page.locator('#svgcontent a use')).toHaveAttribute('href', '#' + target)
+  await expect(page.locator('#svgcontent circle#tile')).toHaveCount(1)
+})
