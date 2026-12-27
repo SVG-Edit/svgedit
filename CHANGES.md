@@ -1,6 +1,7 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
+- Fix: opening a drawing keeps the inner circle (`fr`) and the color space (`color-interpolation`) of gradients.
 - Fix: copies of a nested SVG keep their position and size when its group is removed.
 - Fix: aligning a shape and its selection frame use the outline it takes from its group, and no outline when it has none.
 - Fix: opening a drawing keeps copies linked to a nested SVG and the shapes inside it.

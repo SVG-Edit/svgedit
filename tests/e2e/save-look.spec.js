@@ -74,6 +74,8 @@ for (const [name, defs, attrs] of [
   ['with a striped gradient', `<linearGradient id="paint" x2="0.0125" spreadMethod="repeat">${stripes}</linearGradient>`, 'fill="url(#paint)"'],
   ['with a gradient that covers a small part of it', '<linearGradient id="paint" x1="0.498" x2="0.502"><stop offset="0" stop-color="gold"/><stop offset="1" stop-color="teal"/></linearGradient>', 'fill="url(#paint)"'],
   ['with rings', `<radialGradient id="paint" cx="0.375" r="0.0375" spreadMethod="repeat">${stripes}</radialGradient>`, 'fill="url(#paint)"'],
+  ['with a radial gradient that starts from a circle', '<radialGradient id="paint" fr="30%"><stop offset="0" stop-color="gold"/><stop offset="1" stop-color="teal"/></radialGradient>', 'fill="url(#paint)"'],
+  ['with a gradient in linear light', '<linearGradient id="paint" color-interpolation="linearRGB"><stop offset="0" stop-color="red"/><stop offset="1" stop-color="lime"/></linearGradient>', 'fill="url(#paint)"'],
   ['with a pattern', '<pattern id="paint" width="0.0125" height="1"><rect width="2" height="200" fill="teal"/></pattern>', 'fill="url(#paint)"'],
   ['with a clip path', `<clipPath id="clip" clipPathUnits="objectBoundingBox"><path d="${heart}"/></clipPath>`, 'clip-path="url(#clip)"'],
   ['with a mask', '<mask id="mask" maskContentUnits="objectBoundingBox"><circle cx="0.4375" cy="0.5" r="0.1875" fill="white"/></mask>', 'mask="url(#mask)"']
@@ -86,6 +88,31 @@ for (const [name, defs, attrs] of [
 
     await setSvgSource(page, saved)
     expect(await save(page)).toBe(saved)
+  })
+}
+
+// Opening a drawing converts these to fractions of the shape
+for (const [name, shapes] of [
+  ['one shape', '<rect x="20" y="20" width="160" height="80" fill="url(#paint)"/>'],
+  ['two shapes', '<rect x="20" y="20" width="160" height="80" fill="url(#paint)"/><rect x="60" y="120" width="200" height="60" fill="url(#paint)"/>']
+]) {
+  test(`saving keeps the start and the color space of a gradient in pixels on ${name}`, async ({ page }) => {
+    const source = wrap(`<defs><radialGradient id="paint" gradientUnits="userSpaceOnUse" cx="110" cy="120" r="100" fr="35"
+      color-interpolation="linearRGB"><stop offset="0" stop-color="red"/><stop offset="1" stop-color="lime"/></radialGradient></defs>${shapes}`)
+    await setSvgSource(page, source)
+    const difference = await page.evaluate(async svgs => {
+      const [a, b] = await Promise.all(svgs.map(async svg => {
+        const image = new Image()
+        image.src = 'data:image/svg+xml,' + encodeURIComponent(svg)
+        await image.decode()
+        const context = Object.assign(document.createElement('canvas'), { width: 400, height: 300 }).getContext('2d')
+        context.drawImage(image, 0, 0)
+        return context.getImageData(0, 0, 400, 300).data
+      }))
+      return a.reduce((most, value, i) => Math.max(most, Math.abs(value - b[i])), 0)
+    }, [source, await save(page)])
+    // Rounding can change a color by a few steps
+    expect(difference).toBeLessThan(8)
   })
 }
 
