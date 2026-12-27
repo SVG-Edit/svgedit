@@ -56,4 +56,10 @@ describe('local clipboard references', () => {
     remapJsonReferences([sheet], new Map([['root', 'copy'], ['fff', 'rect'], ['123', 'digits'], ['café', 'label']]))
     expect(sheet.children.join('')).toBe('/* color */ @supports (color: #fff) { @scope (#copy) { #digits, #label { fill: #fff } } }')
   })
+  it('updates exact id and local href selectors only', () => {
+    const css = 'a[href = \'#stop\'] > [id="box"], [href="file.svg#stop"], [href$="#stop"], [data-name="#stop"] { fill: #fff }'
+    const sheet = { element: 'style', children: [css] }
+    remapJsonReferences([sheet], new Map([['stop', 'station'], ['box', 'tile']]))
+    expect(sheet.children[0]).toBe(css.replace('#stop', '#station').replace('box', 'tile'))
+  })
 })

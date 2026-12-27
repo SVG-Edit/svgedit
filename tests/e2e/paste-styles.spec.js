@@ -31,3 +31,25 @@ test('a pasted group keeps its own ID selectors when the original is removed', a
   await expect(shape).toHaveCSS('fill', 'rgb(255, 255, 255)')
   await expect(shape).toHaveCSS('stroke', 'rgb(0, 0, 128)')
 })
+
+test('exact href and id selectors still style a pasted link after reopening', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">' +
+    '<g id="logo"><style>#logo > a[href="#stop"] > rect[id="tile"] { fill: red; stroke: navy }</style>' +
+    '<a href="#stop"><rect id="tile" width="40" height="40"/></a>' +
+    '<circle id="stop" cx="120" cy="30" r="10"/></g></svg>')
+  const saved = await page.evaluate(async () => {
+    const canvas = window.svgEditor.svgCanvas
+    const original = document.getElementById('logo')
+    canvas.selectOnly([original])
+    canvas.copySelectedElements()
+    await canvas.pasteElements('in_place')
+    canvas.selectOnly([original])
+    canvas.deleteSelectedElements()
+    return canvas.getSvgString()
+  })
+  await setSvgSource(page, saved)
+  const tile = page.locator('#svgcontent a > rect')
+  await expect(tile).toHaveCSS('fill', 'rgb(255, 0, 0)')
+  await expect(tile).toHaveCSS('stroke', 'rgb(0, 0, 128)')
+})

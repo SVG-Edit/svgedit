@@ -239,7 +239,10 @@ const remapUrlReferences = (value, idMap) => {
 // can be a color, and braces inside strings or comments are literal text.
 const cssEscape = /\\(?:[0-9a-f]{1,6}(?:\r\n|[ \t\r\n\f])?|[^\r\n\f])/gi
 const hashToken = '#((?:[\\w-]|[^\\0-\\x7f]|' + cssEscape.source + ')+)'
-const selectorTokens = new RegExp([cssLiteral.source, cssEscape.source, '[{};]', hashToken].join('|'), 'gi')
+// Match only exact ID and local href selectors. Other quoted values
+// (such as data-name="#fff") and substring matches must stay literal.
+const exactAttribute = /(\[\s*(id|href)\s*=\s*(?<quote>["']))((?:\\[\s\S]|[^"'\\])*)\k<quote>\s*\]/
+const selectorTokens = new RegExp([cssLiteral.source, cssEscape.source, '[{};]', hashToken, exactAttribute.source].join('|'), 'gi')
 const decodeEscape = escape => {
   const value = escape.slice(1)
   if (!/^[0-9a-f]/i.test(value)) return value
@@ -257,16 +260,25 @@ const remapStyleSelectors = (css, idMap) => {
   let result = ''
   let start = 0
   let pending = []
-  for (const { 0: token, 1: id, index } of css.matchAll(selectorTokens)) {
-    if (id) {
-      const original = id.replace(cssEscape, decodeEscape)
+  for (const match of css.matchAll(selectorTokens)) {
+    const [token, id, prefix, name, , value] = match
+    const index = match.index
+    if (id || prefix) {
+      if (prefix && name !== 'id' && name !== 'href') continue
+      const href = name === 'href'
+      if (href && !value.startsWith('#')) continue
+      const raw = id || (href ? value.slice(1) : value)
+      const original = raw.replace(cssEscape, decodeEscape)
       const replacement = idMap.get(original)
-      if (replacement && replacement !== original) pending.push({ index, token, replacement })
+      if (replacement && replacement !== original) {
+        const offset = id ? 1 : prefix.length + Number(href)
+        pending.push({ index: index + offset, length: raw.length, replacement })
+      }
     } else if (token === '{' || token === '}' || token === ';') {
       if (token === '{' && pending.length && isSelector(css.slice(start, index))) {
-        for (const hash of pending) {
-          result += css.slice(start, hash.index) + '#' + hash.replacement
-          start = hash.index + hash.token.length
+        for (const edit of pending) {
+          result += css.slice(start, edit.index) + edit.replacement
+          start = edit.index + edit.length
         }
       }
       result += css.slice(start, index + 1)
