@@ -84,6 +84,30 @@ test.describe('move, flip and resize a shape with a gradient', () => {
     })
   }
 
+  for (const [paint, angle] of [['fill', 30], ['stroke', -130]]) {
+    test(`reorienting a path keeps its radial ${paint} through undo and redo`, async ({ page }) => {
+      const source = drawing(`<defs>
+        <radialGradient id="base" cx=".35" cy=".45" fx=".28" r=".65"
+          gradientTransform="translate(.1 .2) scale(.8 .65)">${stops}</radialGradient>
+        <radialGradient id="paint" href="#base"/>
+      </defs>
+      <path id="shape" d="M100 100h180v80h-180z" transform="rotate(${angle} 190 140)"
+        ${paint}="url(#paint)" stroke-width="16"/>`)
+      await setSvgSource(page, source)
+      const shape = page.locator('#shape')
+      await shape.click()
+      await page.locator('#tool_reorient').click()
+      await expect(shape).not.toHaveAttribute('transform')
+      expect(await difference(page, source)).toBeLessThan(40)
+      await page.locator('#tool_undo').click()
+      await expect(shape).toHaveAttribute(paint, 'url(#paint)')
+      expect(await difference(page, source)).toBeLessThan(40)
+      await page.locator('#tool_redo').click()
+      await expect(shape).not.toHaveAttribute('transform')
+      expect(await difference(page, source)).toBeLessThan(40)
+    })
+  }
+
   for (const paint of ['percent', 'box', 'dots']) {
     test(`flips a rotated path with the paint "${paint}"`, async ({ page }) => {
       const shape = `<path id="shape" d="M60 60h100v70h-60z" fill="url(#${paint})" transform="rotate(30 110 95)"/>`

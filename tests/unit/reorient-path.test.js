@@ -43,15 +43,15 @@ describe('reorient path', function () {
     return path
   }
 
-  it('undoes and redoes the points, the rotation and a gradient together', function () {
+  it.each(['linearGradient', 'radialGradient'])('undoes and redoes the points, the rotation and a %s together', function (type) {
     const path = open(
       'd="M100 100 L160 100 L160 140 Z" transform="rotate(90 130 120)" fill="url(#gradient)"',
-      '<linearGradient id="gradient"><stop offset="0" stop-color="#f00"/></linearGradient>'
+      `<${type} id="gradient"><stop offset="0" stop-color="#f00"/></${type}>`
     )
     const state = () => ['d', 'transform', 'fill', 'stroke'].map(name => path.getAttribute(name))
     const before = state()
 
-    const gradients = () => [...svgCanvas.getSvgContent().querySelectorAll('linearGradient')].map(({ id }) => id)
+    const gradients = () => [...svgCanvas.getSvgContent().querySelectorAll(type)].map(({ id }) => id)
 
     svgCanvas.pathActions.reorient()
     const after = state()
