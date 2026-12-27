@@ -19,6 +19,10 @@ test('selects and hides each layer independently when titles repeat', async ({ p
   await rows.nth(1).locator('.layername').click()
   expect(await active()).toBe('front')
   await expect(rows.locator('.layername')).toHaveText(['Art (2)', 'Art (3)', 'Art'])
-  const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
-  expect(saved.match(/<title>Art<\/title>/g)).toHaveLength(2)
+  const titles = await page.evaluate(() => {
+    const saved = window.svgEditor.svgCanvas.getSvgString()
+    const doc = new DOMParser().parseFromString(saved, 'image/svg+xml')
+    return ['back', 'front', 'other'].map(id => doc.getElementById(id).querySelector('title').textContent)
+  })
+  expect(titles).toEqual(['Art', 'Art', 'Art (2)'])
 })
