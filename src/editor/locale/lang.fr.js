@@ -208,6 +208,9 @@ export default {
   layers: {
     layer: 'Calque',
     layers: 'Calques',
+    find: 'Rechercher un calque',
+    find_help: 'Utilisez ↑ et ↓ pour parcourir les résultats, Entrée pour sélectionner et Échap pour effacer.',
+    no_match: 'Aucun calque trouvé',
     del: 'Supprimer le calque',
     move_down: 'Descendre le calque',
     new: 'Nouveau calque',

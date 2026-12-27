@@ -51,12 +51,26 @@ class LayersPanel {
     template.innerHTML = LayersPanelHtml
     this.editor.$svgEditor.append(template.content.cloneNode(true))
     const search = $id('layer_search')
-    search.placeholder = i18next.t('layers.find')
-    search.setAttribute('aria-label', search.placeholder)
-    search.title = i18next.t('layers.find_help')
+    const updateSearchLabels = () => {
+      if (!search.isConnected) {
+        i18next.off('languageChanged', updateSearchLabels)
+        return
+      }
+      search.placeholder = i18next.t('layers.find')
+      search.setAttribute('aria-label', search.placeholder)
+      search.title = i18next.t('layers.find_help')
+      if (search.value.trim() && !$id('layerlist').querySelector('.layer-match')) {
+        $id('layer_search_status').textContent = i18next.t('layers.no_match')
+      }
+    }
+    updateSearchLabels()
+    i18next.on('languageChanged', updateSearchLabels)
     search.addEventListener('input', () => this.findLayer())
     search.addEventListener('keydown', (event) => {
-      if (event.isComposing || !search.value) return
+      if (event.isComposing) return
+      // Even an empty search can submit a form around an embedded editor.
+      if (event.key === 'Enter') event.preventDefault()
+      if (!search.value) return
       switch (event.key) {
         case 'ArrowDown':
         case 'ArrowUp':

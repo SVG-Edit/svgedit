@@ -403,11 +403,15 @@ test('finds layers without touching the drawing until a match is chosen', async 
   const status = page.locator('#layer_search_status')
   await search.fill('cafe\u0301 [a]')
   await expect(status).toHaveText('1/2 · Café [A] front')
-  await search.press('ArrowUp')
+  await expect(page.locator('#layerlist .layername').last()).not.toBeInViewport()
+  await search.press('ArrowDown')
   await expect(status).toHaveText('2/2 · Café [A] 日本語')
   await expect(page.locator('#layerlist .layer-match')).toBeInViewport()
   await search.press('ArrowDown')
+  await expect(page.locator('#layerlist .layer-match')).toBeInViewport()
   await expect(status).toHaveText('1/2 · Café [A] front')
+  await search.press('ArrowUp')
+  await expect(page.locator('#layerlist .layer-match')).toBeInViewport()
   await search.press('Escape')
   await expect(search).toHaveValue('')
   await expect(status).toBeEmpty()
@@ -438,4 +442,36 @@ test('clears the search on mouse selection and when layers are rebuilt', async (
   await expect(page.locator('#layer_search_status')).toBeEmpty()
   await search.fill('new')
   await expect(page.locator('#layerlist .layer-match')).toHaveText('New name')
+})
+
+test('Enter in the layer search never submits an embedding form', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await page.locator('div#sidepanel_handle').first().click()
+  const search = page.getByRole('searchbox', { name: 'Find layer' })
+  await search.evaluate(input => {
+    const form = document.createElement('form')
+    input.before(form)
+    form.append(input)
+    form.addEventListener('submit', event => {
+      event.preventDefault()
+      form.dataset.submitted = 'true'
+    })
+  })
+  for (const query of ['', 'no such layer', 'layer']) {
+    await search.fill(query)
+    await search.press('Enter')
+    await expect(page.locator('form[data-submitted]')).toHaveCount(0)
+  }
+  await search.fill('no such layer')
+  await page.evaluate(async () => {
+    const i18n = window.svgEditor.i18next
+    i18n.addResourceBundle('fr', 'translation', {
+      layers: { find: 'Rechercher un calque', find_help: 'Aide', no_match: 'Aucun calque trouvé' }
+    })
+    await i18n.changeLanguage('fr')
+  })
+  const translated = page.getByRole('searchbox', { name: 'Rechercher un calque' })
+  await expect(translated).toHaveAttribute('placeholder', 'Rechercher un calque')
+  await expect(translated).toHaveAttribute('title', 'Aide')
+  await expect(page.locator('#layer_search_status')).toHaveText('Aucun calque trouvé')
 })
