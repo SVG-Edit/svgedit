@@ -632,30 +632,29 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
         canvas.embedImage(val)
       }
     })
-    // Duplicate id replace changes
-    const nodes = content.querySelectorAll('[id]')
-    const ids = {}
-    const totalNodes = nodes.length
-
-    for (let i = 0; i < totalNodes; i++) {
-      const currentId = nodes[i].id ? nodes[i].id : 'undefined'
-      if (isNaN(ids[currentId])) {
-        ids[currentId] = 0
-      }
-      ids[currentId]++
+    // References to a duplicate resolve to the first element in document order.
+    const ids = new Set()
+    for (const elem of content.querySelectorAll('[id]')) {
+      if (ids.has(elem.id)) elem.id = canvas.getNextId()
+      ids.add(elem.id)
     }
 
-    Object.entries(ids).forEach(([key, value]) => {
-      if (value > 1) {
-        const nodes = content.querySelectorAll(`[id="${key}"]`)
-        for (let i = 1; i < nodes.length; i++) {
-          nodes[i].setAttribute('id', canvas.getNextId())
-        }
-      }
-    })
+    // The editor assigns this ID to the root below. Remap only the colliding
+    // element, including references to it from outside its own subtree.
+    if (ids.has('svgcontent')) remapIds(canvas, content, 'svgcontent')
 
-    // Duplicate IDs were handled above. Renaming a nested SVG subtree here
-    // would break references to it from the rest of the drawing.
+    // Keep the same ID on open across browsers that disagree on UTF-8
+    // escapes. A literal ID wins if both spellings exist, as on import.
+    for (const use of content.querySelectorAll('use')) {
+      const href = canvas.getHref(use)
+      if (!href?.startsWith('#') || !/%[89a-f][0-9a-f]/i.test(href)) continue
+      const id = resolveHrefId(href, content)
+      if (id !== href.slice(1) && ids.has(id)) {
+        canvas.setHref(use, '#' + id.replace(/[% \t\r\n]/g, encodeURIComponent))
+      }
+    }
+
+    // Wrap nested SVGs without changing the IDs that other shapes refer to.
     const svgElements = content.querySelectorAll('svg')
     Array.prototype.forEach.call(svgElements, element => {
       // Skip if it's in a <defs>
@@ -1286,13 +1285,29 @@ const renameIdsInStyleSheet = (css, newIds) => {
   ).replace(/(url\(\s*["']?#)([^"')]+)/gi, rename)
 }
 
+const resolveHrefId = (href, root) => {
+  const local = getLocalHrefId(href)
+  if (local !== null) return local
+  // Browsers differ on non-ASCII escapes. Prefer an exact ID when both
+  // spellings exist, otherwise try the UTF-8 target before renaming it.
+  const raw = href.slice(1)
+  if (!/%[89a-f][0-9a-f]/i.test(raw) || getElement(raw, root)) return raw
+  try {
+    return decodeURIComponent(raw)
+  } catch {
+    return raw
+  }
+}
+
 /**
  * Ensure each element has a unique ID.
  * @function module:svgcanvas.SvgCanvas#uniquifyElems
  * @param {Element} g - The parent element of the tree to give unique IDs
  * @returns {void}
  */
-const createUniquifyElems = canvas => g => {
+const createUniquifyElems = canvas => g => remapIds(canvas, g)
+
+const remapIds = (canvas, g, onlyId) => {
   const ids = Object.create(null)
   const ariaRefs = []
   // TODO: Handle markers and connectors. These are not yet re-identified properly
@@ -1315,25 +1330,11 @@ const createUniquifyElems = canvas => g => {
     'use'
   ]
 
-  const importHrefId = href => {
-    const local = getLocalHrefId(href)
-    if (local !== null) return local
-    // Browsers differ on non-ASCII escapes. Prefer an exact ID when both
-    // spellings exist, otherwise try the UTF-8 target before renaming it.
-    const raw = href.slice(1)
-    if (!/%[89a-f][0-9a-f]/i.test(raw) || getElement(raw, g)) return raw
-    try {
-      return decodeURIComponent(raw)
-    } catch {
-      return raw
-    }
-  }
-
   walkTree(g, n => {
     // if it's an element node
     if (n.nodeType === 1) {
       // and the element has an ID
-      if (n.id) {
+      if (n.id && (!onlyId || (n !== g && n.id === onlyId))) {
         // and we haven't tracked this ID yet
         if (!(n.id in ids)) {
           // add this id to our map
@@ -1367,7 +1368,7 @@ const createUniquifyElems = canvas => g => {
 
       const href = canvas.getHref(n)
       if (href?.startsWith('#') && refElems.includes(n.nodeName)) {
-        const refid = importHrefId(href)
+        const refid = resolveHrefId(href, g)
         if (refid) {
           if (!(refid in ids)) {
             // add this id to our map
