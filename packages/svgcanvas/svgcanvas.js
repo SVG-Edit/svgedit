@@ -896,6 +896,8 @@ class SvgCanvas {
         ? this.curText
         : this.curShape
     this.currentMode = name
+    // Panning comes back to the path tool, which goes on with the sub-path
+    if (name !== 'path' && name !== 'ext-panning') this.pathActions.leaveSubPath()
 
     // fires modeChange event for the editor
     if (this.modeEvent) {
