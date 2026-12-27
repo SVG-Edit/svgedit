@@ -57,6 +57,42 @@ const openOriginal = async page => {
   return { title, savedFiles, shortcut }
 }
 
+test('a failed Save As warns the user and keeps the original save target', async ({ page }) => {
+  const { title, savedFiles, shortcut } = await openOriginal(page)
+  await page.evaluate(() => {
+    window.pendingSave = new Promise((resolve, reject) => { window.failSave = reject })
+  })
+  await expect(page.locator('#tool_open')).toBeHidden()
+  await openMainMenu(page)
+  await page.locator('#tool_save_as').click()
+  await expect.poll(savedFiles).toEqual(['new.svg'])
+  await page.evaluate(() => {
+    window.failSave(new DOMException('Disk full', 'QuotaExceededError'))
+    window.pendingSave = undefined
+  })
+  await expect(page.locator('se-elix-alert-dialog')).toContainText('Unable to save SVG')
+  await respond(page, 'Ok')
+  await expect(title).toHaveText('original.svg')
+  await shortcut('s')
+  await expect.poll(savedFiles).toEqual(['new.svg', 'original.svg'])
+})
+
+test('cancelling the Save picker does not show a save error', async ({ page }) => {
+  await page.addInitScript(() => {
+    // browser-fs-access checks for the Open picker to enable both pickers.
+    window.showOpenFilePicker = async () => []
+    window.showSaveFilePicker = async () => {
+      window.pickerOpened = true
+      throw new DOMException('Cancelled', 'AbortError')
+    }
+  })
+  await visitAndApproveStorage(page)
+  await openMainMenu(page)
+  await page.locator('#tool_save').click()
+  await page.waitForFunction(() => window.pickerOpened)
+  await expect(page.locator('se-elix-alert-dialog')).toHaveCount(0)
+})
+
 test('Save only reuses the opened file until New is confirmed', async ({ page }) => {
   const { title, savedFiles, shortcut } = await openOriginal(page)
   await shortcut('n')

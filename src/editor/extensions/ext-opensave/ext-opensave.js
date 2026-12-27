@@ -1,4 +1,4 @@
-/* globals seConfirm */
+/* globals seAlert, seConfirm */
 /**
  * @file ext-opensave.js
  *
@@ -227,9 +227,10 @@ export default {
         const svg = '<?xml version="1.0"?>\n' + svgCanvas.svgCanvasToString()
         const b64Data = svgCanvas.encode64(svg)
         const blob = b64toBlob(b64Data, 'image/svg+xml')
+        let savedHandle
         try {
           const savingVersion = documentVersion
-          const savedHandle = await fileSave(blob, {
+          savedHandle = await fileSave(blob, {
             fileName: svgEditor.title,
             extensions: ['.svg']
           }, type === 'save' ? handle : null)
@@ -244,9 +245,10 @@ export default {
             kind: handle.kind
           })
         } catch (err) {
-          if (err.name !== 'AbortError') {
-            return console.error(err)
-          }
+          if (err.name === 'AbortError') return
+          console.error(err)
+          // A title update or extension can fail after the file was written.
+          if (!savedHandle) seAlert(svgEditor.i18next.t('opensave.save_error'))
         }
       }
     }
