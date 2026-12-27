@@ -594,7 +594,7 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
       canvas.setSvgContent(blank)
       undoMgr.resetUndoStack()
       canvas.clearSvgContentElement()
-      canvas.current_drawing_ = new draw.Drawing(blank)
+      canvas.current_drawing_ = new draw.Drawing(blank, undefined, canvas)
       canvas.getCurrentDrawing().createLayer()
     }
 
@@ -631,7 +631,8 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
 
     canvas.current_drawing_ = new draw.Drawing(
       canvas.getSvgContent(),
-      canvas.getIdPrefix()
+      canvas.getIdPrefix(),
+      canvas
     )
 
     // retrieve or set the nonce

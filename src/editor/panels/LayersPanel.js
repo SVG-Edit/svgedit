@@ -358,16 +358,11 @@ class LayersPanel {
       const button = document.createElement('button')
       button.type = 'button'
       button.disabled = !locked && editable === 1
-      button.textContent = locked ? '🔒' : '🔓'
+      button.dataset.icon = locked ? '🔒' : '🔓'
       const action = locked ? 'layers.unlock' : 'layers.lock'
       button.title = this.editor.i18next.t(action) + ' ' + name
       button.setAttribute('aria-label', button.title)
       button.addEventListener('click', () => {
-        const canvas = this.editor.svgCanvas
-        if (!locked && name === drawing.getCurrentLayerName()) {
-          if (canvas.getMode() === 'textedit') canvas.textActions.clear()
-          if (canvas.getCurrentGroup()) canvas.leaveContext()
-        }
         if (!drawing.setLayerLocked(name, !locked)) return
         this.populateLayers()
         this.updateContextPanel()

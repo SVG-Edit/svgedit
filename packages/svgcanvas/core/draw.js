@@ -79,9 +79,11 @@ export class Drawing {
    *     encapsulates.  If the svgElem has a se:nonce attribute on it, then
    *     IDs will use the nonce as they are generated.
    * @param {string} [optIdPrefix=svg_] - The ID prefix to use.
+   * @param {object} [canvas] Owner of the selection and group editing context
    * @throws {Error} If not initialized with an SVG element
    */
-  constructor (svgElem, optIdPrefix) {
+  constructor (svgElem, optIdPrefix, canvas) {
+    this.canvas = canvas
     if (
       !svgElem ||
       !svgElem.tagName ||
@@ -482,8 +484,17 @@ export class Drawing {
       const next = others.find(item => item.isVisible()) || others[0]
       if (!next || !this.setCurrentLayer(next.getName())) return false
     }
+    const canvas = this.canvas
+    const group = layer.getGroup()
+    if (canvas) {
+      const editing = canvas.getCurrentGroup()
+      const selected = canvas.getSelectedElements().some(el => el && group.contains(el))
+      if (selected && canvas.getMode() === 'textedit') canvas.textActions.clear()
+      if (editing && group.contains(editing)) canvas.leaveContext()
+      if (selected) canvas.clearSelection()
+    }
     layer.deactivate()
-    this.lockedLayers.add(layer.getGroup())
+    this.lockedLayers.add(group)
     return true
   }
 
@@ -611,8 +622,9 @@ export class Drawing {
     } else {
       if (this.lockedLayers.has(layer.getGroup())) {
         // Undo can remove the only unlocked layer. Always leave one editable.
-        layer = this.all_layers.slice().reverse().find(item => !this.lockedLayers.has(item.getGroup())) || layer
-        this.lockedLayers.delete(layer.getGroup())
+        const editable = this.all_layers.slice().reverse().find(item => !this.lockedLayers.has(item.getGroup()))
+        if (editable) layer = editable
+        else this.lockedLayers.delete(layer.getGroup())
       }
       layer.activate()
     }
@@ -1098,6 +1110,7 @@ export const moveSelectedToLayer = (layerName, canvas = svgCanvas) => {
 
   // loop for each selected element and move it
   const selElems = canvas.getSelectedElements()
+  if (selElems.some(el => el && drawing.isInLockedLayer?.(el))) return false
   let i = selElems.length
   while (i--) {
     const elem = selElems[i]
@@ -1188,7 +1201,6 @@ export const leaveContext = (canvas = svgCanvas) => {
  */
 export const setContext = (elem, canvas = svgCanvas) => {
   const dataStorage = canvas.getDataStorage()
-  leaveContext(canvas)
   if (typeof elem === 'string') {
     const id = elem
     try {
@@ -1214,6 +1226,7 @@ export const setContext = (elem, canvas = svgCanvas) => {
 
   if (canvas.getCurrentDrawing?.()?.isInLockedLayer?.(elem)) return
 
+  leaveContext(canvas)
   // Edit inside this group
   canvas.setCurrentGroup(elem)
 

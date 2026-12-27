@@ -13,6 +13,7 @@ test.beforeEach(async ({ page }) => {
 const layer = page => page.evaluate(() => window.svgEditor.svgCanvas.getCurrentDrawing().getCurrentLayerName())
 
 test('locking the active layer switches editing layers without saving a lock', async ({ page }) => {
+  const original = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
   await page.evaluate(() => window.svgEditor.svgCanvas.setContext('guide'))
   await page.getByRole('button', { name: 'Lock layer Guide', exact: true }).click()
   expect(await layer(page)).toBe('Art')
@@ -28,12 +29,12 @@ test('locking the active layer switches editing layers without saving a lock', a
   expect(result).toEqual(['', 0, false, false])
   await page.locator('#layerlist .lockedname').click()
   expect(await layer(page)).toBe('Art')
+  expect(await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())).toBe(original)
   await page.locator('#layerlist .layervis').first().click()
   await expect(page.locator('#front')).toHaveCSS('display', 'none')
   await page.locator('#layerlist .layervis').first().click()
   await expect(page.locator('#front')).not.toHaveCSS('display', 'none')
   const svg = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
-  expect(svg).not.toContain('locked')
   await setSvgSource(page, svg)
   await expect(page.getByRole('button', { name: 'Lock layer Guide', exact: true })).toBeEnabled()
 })
@@ -58,4 +59,57 @@ test('locked artwork resists merging and moving until unlocked', async ({ page }
   await page.getByRole('button', { name: 'Unlock layer Art' }).click()
   await page.locator('#layerlist td.layername').getByText('Art', { exact: true }).click()
   expect(await layer(page)).toBe('Art')
+  await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    canvas.setCurrentLayer('Guide')
+    canvas.selectOnly([document.getElementById('guide')])
+    canvas.moveSelectedToLayer('Art')
+  })
+  await expect(page.locator('#back > #guide')).toHaveCount(1)
+  await page.evaluate(() => window.svgEditor.svgCanvas.mergeLayer())
+  await expect(page.locator('#svgcontent > g.layer')).toHaveCount(1)
+  await expect(page.locator('#back > #guide')).toHaveCount(1)
+})
+
+test('right-clicking a locked row or its padlock cannot delete the active layer', async ({ page }) => {
+  await page.getByRole('button', { name: 'Lock layer Art', exact: true }).click()
+  const menu = page.locator('#se-cmenu-layers-list #se-layer-delete')
+  const rows = page.locator('#layerlist tr.layer')
+  for (const cell of ['.lockedname', '.layerlock button', '.layervis']) {
+    await rows.first().locator('.layername').click({ button: 'right' })
+    await expect(menu).toBeVisible()
+    await rows.last().locator(cell).dispatchEvent('contextmenu', { button: 2 })
+    await expect(menu).toBeHidden()
+    expect(await layer(page)).toBe('Guide')
+  }
+  await expect(page.locator('#front #tile')).toHaveCount(1)
+})
+
+test('locking through the drawing API exits the locked group and clears selection', async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    const drawing = canvas.getCurrentDrawing()
+    canvas.setContext('guide')
+    drawing.setCurrentLayer('Art')
+    canvas.selectOnly([document.getElementById('tile')])
+    const selected = canvas.getSelectedElements()[0]?.id
+    drawing.setLayerLocked('Guide', true)
+    drawing.identifyLayers()
+    const state = [selected, canvas.getCurrentGroup()?.id || '', canvas.getSelectedElements().filter(Boolean).length,
+      drawing.isLayerLocked('Guide'), drawing.getCurrentLayerName()]
+    canvas.setContext('back')
+    canvas.setContext('guide')
+    return [...state, canvas.getCurrentGroup()?.id]
+  })
+  expect(result).toEqual(['tile', '', 0, true, 'Art', 'back'])
+})
+
+test('merge all works again after unlocking the source layer', async ({ page }) => {
+  await page.getByRole('button', { name: 'Lock layer Guide', exact: true }).click()
+  await page.evaluate(() => window.svgEditor.svgCanvas.mergeAllLayers())
+  await expect(page.locator('#front > #guide')).toHaveCount(1)
+  await page.getByRole('button', { name: 'Unlock layer Guide', exact: true }).click()
+  await page.evaluate(() => window.svgEditor.svgCanvas.mergeAllLayers())
+  await expect(page.locator('#svgcontent > g.layer')).toHaveCount(1)
+  await expect(page.locator('#back > #guide')).toHaveCount(1)
 })

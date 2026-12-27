@@ -118,6 +118,14 @@ export class SeCMenuLayerDialog extends HTMLElement {
   connectedCallback () {
     const current = this
     const onMenuOpenHandler = (e) => {
+      // These targets do not activate their row. Never apply a command
+      // from them to the previously selected layer.
+      if (this.source === 'layerlist' && (!e.target.closest('tr.layer')?.querySelector('.layername') ||
+        e.target.closest('.layerlock'))) {
+        e.preventDefault()
+        current.$dialog.style.display = 'none'
+        return
+      }
       e.preventDefault()
       current.$dialog.style.top = e.pageY + 'px'
       current.$dialog.style.left = e.pageX - 126 + 'px'
