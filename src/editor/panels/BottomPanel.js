@@ -177,12 +177,12 @@ class BottomPanel {
     } else {
       $id('stroke_color').setPaint(paint)
     }
-    this.editor.svgCanvas.setColor(picker, color)
-    if (
-      color !== 'none' &&
-      this.editor.svgCanvas.getPaintOpacity(picker) !== 1
-    ) {
-      this.editor.svgCanvas.setPaintOpacity(picker, 1.0)
+    const canvas = this.editor.svgCanvas
+    if (color === 'none' || canvas.getPaintOpacity(picker) === 1) {
+      canvas.setColor(picker, color)
+    } else {
+      // The swatch also resets opacity. Undo both changes together.
+      canvas.setPaint(picker, paint)
     }
     this.updateToolButtonState()
   }
