@@ -1,5 +1,9 @@
-import { preventClickDefault } from './utilities.js'
+import { preventClickDefault, resolveHrefId } from './utilities.js'
+import { remapUrlReferences, urlAttributes } from './clipboard.js'
 import dataStorage from './dataStorage.js'
+import { NS } from './namespaces.js'
+
+const hrefElements = new Set(['use', 'textPath', 'linearGradient', 'radialGradient', 'pattern', 'filter'])
 
 /**
  * Create a clone of an element, updating its ID and its children's IDs when needed.
@@ -8,41 +12,95 @@ import dataStorage from './dataStorage.js'
  * @param {module:utilities.GetNextID} getNextId - The getter of the next unique ID.
  * @returns {Element} The cloned element
  */
-export const copyElem = (el, getNextId) => {
-  const ids = new Map()
-  const references = []
-  const copy = copySubtree(el, getNextId, ids, references)
-  // A reference can precede its label. Wait until all IDs are assigned.
-  for (const [node, name, value] of references) {
-    node.setAttribute(name, value.replace(/\S+/g, id => ids.get(id) ?? id))
+export const copyElem = (el, getNextId) => copyNodes([el], getNextId, el.ownerSVGElement || el)[0]
+
+/**
+ * Copy related nodes together so links can point across siblings in a layer.
+ * @param {Node[]} nodes - Nodes to copy, in paint order
+ * @param {module:utilities.GetNextID} getNextId - The getter of the next unique ID.
+ * @param {Element} root - The original SVG or subtree
+ * @param {function(Element):void} [onMovingTarget] - Adjust instances of independently moved roots.
+ * @returns {Node[]}
+ */
+export const copyNodes = (nodes, getNextId, root, onMovingTarget) => {
+  const copies = new Map()
+  const links = { hrefs: [], urls: [], labels: [] }
+  const result = nodes.map(node => node.nodeType === 1
+    ? copyTree(node, getNextId, copies, links)
+    : node.cloneNode(true))
+
+  // A reference can precede its target. Leave links outside the copy alone.
+  const copiedTarget = href => copies.get(resolveHrefId(href, root))
+  const copiedIds = { get: id => copiedTarget('#' + id)?.id }
+  for (const attr of links.urls) {
+    const value = remapUrlReferences(attr.value, copiedIds)
+    if (value !== attr.value) attr.value = value
   }
-  return copy
+  // ARIA IDREFs are literal IDs, including across siblings in a copied layer.
+  for (const attr of links.labels) {
+    attr.value = attr.value.replace(/\S+/g, id => copies.get(id)?.id ?? id)
+  }
+  const reconnect = (attr, mixedText) => {
+    if (!attr?.value.startsWith('#')) return
+    const target = copiedTarget(attr.value)
+    // A transform on mixed text would also shift the parts off the path.
+    if (mixedText && target && !target.parentNode) return
+    if (target) attr.value = '#' + target.id
+    return target
+  }
+  for (const link of links.hrefs) {
+    const href = link.getAttributeNode('href')
+    const text = link.localName === 'textPath' && link.parentElement
+    const mixedText = onMovingTarget && text && text.childNodes.length > 1
+    const current = reconnect(href, mixedText)
+    const legacy = reconnect(link.getAttributeNodeNS(NS.XLINK, 'href'), mixedText)
+    // Both spellings survive a save, but href takes precedence for editing.
+    const target = href ? current : legacy
+    if (!target) continue
+    // Only the roots are still detached. Children move with their parent.
+    if (!target.parentNode && text) onMovingTarget?.(text)
+    if (link.localName !== 'use') continue
+    if (!target.parentNode) onMovingTarget?.(link)
+    dataStorage.put(link, 'ref', target)
+    if (target.localName === 'symbol' || target.localName === 'svg') {
+      dataStorage.put(link, 'symbol', target)
+    } else {
+      dataStorage.remove(link, 'symbol')
+    }
+  }
+  return result
 }
 
-const copySubtree = (el, getNextId, ids, references) => {
+const copyTree = (el, getNextId, copies, links) => {
   const ownerDocument = el?.ownerDocument || document
   // manually create a copy of the element
   const newEl = ownerDocument.createElementNS(el.namespaceURI, el.nodeName)
   Array.from(el.attributes).forEach((attr) => {
-    if (attr.name === 'aria-labelledby' || attr.name === 'aria-describedby') {
-      references.push([newEl, attr.name, attr.value])
-    }
     if (attr.namespaceURI) {
       newEl.setAttributeNS(attr.namespaceURI, attr.name, attr.value)
     } else {
       newEl.setAttribute(attr.name, attr.value)
+      if (attr.name === 'aria-labelledby' || attr.name === 'aria-describedby') {
+        links.labels.push(newEl.getAttributeNode(attr.name))
+      }
+      if (el.namespaceURI === NS.SVG && urlAttributes.has(attr.name) && attr.value.includes('#')) {
+        links.urls.push(newEl.getAttributeNode(attr.name))
+      }
     }
   })
   // set the copied element's new id
   newEl.removeAttribute('id')
   newEl.id = getNextId()
-  if (el.id) ids.set(el.id, newEl.id)
+  if (el.id) copies.set(el.id, newEl)
+  if (el.namespaceURI === NS.SVG && hrefElements.has(el.localName)) {
+    links.hrefs.push(newEl)
+  }
 
   // now create copies of all children
   el.childNodes.forEach((child) => {
     switch (child.nodeType) {
       case 1: // element node
-        newEl.append(copySubtree(child, getNextId, ids, references))
+        newEl.append(copyTree(child, getNextId, copies, links))
         break
       case 3: // text node
       case 4: // cdata section node

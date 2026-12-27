@@ -120,7 +120,7 @@ class TextActions {
         stroke: '#333',
         'stroke-width': 1
       })
-      getElement('selectorParentGroup', this.canvas.getSvgRoot()).append(this.#cursor)
+      this.canvas.selectorManager.selectorParentGroup.append(this.#cursor)
     }
 
     if (!this.#blinker) {
@@ -174,7 +174,7 @@ class TextActions {
         opacity: 0.5,
         style: 'pointer-events:none'
       })
-      getElement('selectorParentGroup', this.canvas.getSvgRoot()).append(this.#selblock)
+      this.canvas.selectorManager.selectorParentGroup.append(this.#selblock)
     }
 
     this.#cursor.setAttribute('visibility', 'hidden')

@@ -269,7 +269,7 @@ export const getPointFromGripMethod = (pt, pth) => {
 export const getGripContainerMethod = () => {
   let c = getElement('pathpointgrip_container')
   if (!c) {
-    const parentElement = getElement('selectorParentGroup')
+    const parentElement = svgCanvas.selectorManager.selectorParentGroup
     c = document.createElementNS(NS.SVG, 'g')
     parentElement.append(c)
     c.id = 'pathpointgrip_container'

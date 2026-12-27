@@ -136,6 +136,7 @@ describe('PathActions', () => {
     const selectorParentGroup = document.createElementNS(NS.SVG, 'g')
     selectorParentGroup.id = 'selectorParentGroup'
     svgRoot.append(selectorParentGroup)
+    svgCanvas.selectorManager.selectorParentGroup = selectorParentGroup
 
     // Create pathpointgrip container
     const pathpointgripContainer = document.createElementNS(NS.SVG, 'g')

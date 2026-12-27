@@ -74,3 +74,25 @@ test('a paste into a new drawing keeps external labels separate from existing ID
   await expect(icon).toHaveAccessibleName('Bus stop')
   expect(await icon.getAttribute('aria-labelledby')).not.toBe('caption')
 })
+
+test('a duplicated layer keeps sibling labels and descriptions after reopening', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">
+    <g class="layer"><title>Art</title>
+      <rect width="40" height="40" role="img" aria-labelledby="caption" aria-describedby="route"/>
+      <text id="caption" x="10" y="90">Bus stop</text>
+      <text id="route" x="10" y="120">Route 7</text>
+    </g>
+  </svg>`)
+  const saved = await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    canvas.cloneLayer('Copy')
+    canvas.setCurrentLayer('Art')
+    canvas.deleteCurrentLayer()
+    return canvas.getSvgString()
+  })
+  await setSvgSource(page, saved)
+  const icon = page.locator('#svgcontent rect[role="img"]')
+  await expect(icon).toHaveAccessibleName('Bus stop')
+  await expect(icon).toHaveAccessibleDescription('Route 7')
+})
