@@ -298,6 +298,7 @@ export default {
   },
   notification: {
     invalidAttrValGiven: 'Invalid value given',
+    unlockToFit: 'Unlock the affected layers before fitting the page to the artwork.',
     noContentToFitTo: 'No content to fit to',
     dupeLayerName: 'There is already a layer named that!',
     enterUniqueLayerName: 'Please enter a unique layer name',

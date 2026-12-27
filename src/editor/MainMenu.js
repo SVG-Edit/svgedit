@@ -56,7 +56,10 @@ class MainMenu {
       return false
     }
     if (!this.editor.svgCanvas.setResolution(w, h)) {
-      seAlert(this.editor.i18next.t('notification.noContentToFitTo'))
+      const canvas = this.editor.svgCanvas
+      const drawing = canvas.getCurrentDrawing?.()
+      const locked = w === 'fit' && canvas.getVisibleElements().some(element => drawing?.isInLockedLayer?.(element))
+      seAlert(this.editor.i18next.t(locked ? 'notification.unlockToFit' : 'notification.noContentToFitTo'))
       return false
     }
     // set document title

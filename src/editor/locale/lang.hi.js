@@ -296,6 +296,7 @@ export default {
   },
   notification: {
     invalidAttrValGiven: 'अमान्य मूल्य',
+    unlockToFit: 'पेज को चित्र के अनुसार फ़िट करने से पहले संबंधित परतें अनलॉक करें।',
     noContentToFitTo: 'कोई सामग्री फिट करने के लिए उपलब्ध नहीं',
     dupeLayerName: 'इस नाम कि परत पहले से मौजूद है !',
     enterUniqueLayerName: 'कृपया परत का एक अद्वितीय नाम डालें',

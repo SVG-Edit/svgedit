@@ -302,6 +302,7 @@ export default {
   },
   notification: {
     invalidAttrValGiven: 'Valeur fournie invalide',
+    unlockToFit: 'Déverrouillez les calques concernés avant d’ajuster la page au dessin.',
     noContentToFitTo: "Il n'y a pas de contenu auquel ajuster",
     dupeLayerName: 'Un autre calque porte déjà ce nom !',
     enterUniqueLayerName: 'Veuillez entrer un nom (unique) pour le calque',

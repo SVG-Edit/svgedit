@@ -222,7 +222,7 @@ const createSetDocumentTitle = canvas => (newTitle) => {
 * @param {Float} y - Number with the height of the new dimensions in user units.
 * @fires module:elem-get-set.SvgCanvas#event:changed
 * @returns {boolean} Indicates if resolution change was successful.
-* It will fail on "fit to content" option with no content to fit to.
+* Fitting fails if there is no content or it would move locked artwork.
 */
 const createSetResolution = canvas => (x, y) => {
   const { ChangeElementCommand, BatchCommand } = canvas.history
@@ -238,6 +238,10 @@ const createSetResolution = canvas => (x, y) => {
     const dx = origin.x - bbox.x
     const dy = origin.y - bbox.y
     if (dx || dy) {
+      // Selection skips locked objects. Moving only the rest would misalign
+      // the drawing and could crop the reference out of the resized page.
+      const drawing = canvas.getCurrentDrawing?.()
+      if (elements.some(element => drawing?.isInLockedLayer?.(element))) return false
       canvas.selectOnly(elements)
       // moveSelectedElements takes scalar distances in screen pixels.
       const cmd = canvas.moveSelectedElements(dx * zoom, dy * zoom, false)

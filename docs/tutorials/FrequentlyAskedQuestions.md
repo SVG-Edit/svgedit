@@ -72,6 +72,7 @@ A: Yes, there are two methods you can use as of SVG-edit 2.4.
   padlock beside the image layer to keep the image in place while tracing.
   You can still hide and show it. Unlock the layer to select its objects,
   move artwork into it or merge it. Keep at least one layer unlocked.
+  If Fit to Content would move a locked reference, unlock it first.
 
 Layer locks last until you reopen the drawing. They do not change the saved
 file or prevent undoing earlier edits.

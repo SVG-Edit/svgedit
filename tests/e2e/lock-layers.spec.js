@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.js'
-import { setSvgSource, visitAndApproveStorage } from './helpers.js'
+import { openMainMenu, setSvgSource, visitAndApproveStorage } from './helpers.js'
 
 test.beforeEach(async ({ page }) => {
   await visitAndApproveStorage(page)
@@ -112,4 +112,30 @@ test('merge all works again after unlocking the source layer', async ({ page }) 
   await page.evaluate(() => window.svgEditor.svgCanvas.mergeAllLayers())
   await expect(page.locator('#svgcontent > g.layer')).toHaveCount(1)
   await expect(page.locator('#back > #guide')).toHaveCount(1)
+})
+
+test('fitting the page cannot crop a locked reference or move just the editable artwork', async ({ page }) => {
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">
+    <g class="layer"><title>Art</title><rect id="reference" x="200" y="60" width="50" height="50"/></g>
+    <g class="layer"><title>Guide</title><rect x="220" y="80" width="10" height="10"/></g>
+  </svg>`)
+  await page.getByRole('button', { name: 'Lock layer Art', exact: true }).click()
+  const snapshot = () => page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    return [canvas.getSvgString(), canvas.undoMgr.getUndoStackSize()]
+  })
+  const before = await snapshot()
+  const fitted = await page.evaluate(() => window.svgEditor.svgCanvas.setResolution('fit'))
+  expect(await snapshot()).toEqual(before)
+  expect(fitted).toBe(false)
+  await openMainMenu(page)
+  await page.locator('#tool_docprops').click()
+  await page.locator('#resolution').selectOption('content')
+  await page.locator('#tool_docprops_save').click()
+  await expect(page.locator('se-elix-alert-dialog')).toContainText('Unlock')
+  await page.locator('se-elix-alert-dialog button').click()
+  await page.locator('#tool_docprops_cancel').click()
+  await page.getByRole('button', { name: 'Unlock layer Art', exact: true }).click()
+  expect(await page.evaluate(() => window.svgEditor.svgCanvas.setResolution('fit'))).toBe(true)
+  await expect(page.locator('#reference')).toHaveAttribute('x', '0')
 })
