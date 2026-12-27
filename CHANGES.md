@@ -21,6 +21,7 @@
 - Fix: cloning linked and unlinked shapes together keeps them in the same stacking order.
 - Fix: keep undo and redo attached to the replacement when cloning a parent element.
 - Fix: undo the color and opacity together after using the fill or stroke picker.
+- Fix: the fill and stroke boxes show the paint of a shape however it is written, such as `red`, `rgb()`, `#f00` or the black of a shape without a fill, so accepting their picker no longer turns it white.
 - Fix: resizing a plain rectangle that was already scaled keeps its outline thickness while dragging and after release (#404).
 - Fix: an ellipse with only one radius no longer disappears when it is moved, flipped, resized or ungrouped.
 - Fix: shapes inside a nested SVG keep their size when their percentages are read, for example when moving them.
