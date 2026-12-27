@@ -61,6 +61,32 @@ test.describe('instances of a shape in a group', () => {
     })
   }
 
+  test('a copy of a nested SVG stays put when its group is removed', async ({ page }) => {
+    await load(page, layer('<g id="target" transform="translate(40 30) scale(2)">' +
+      '<svg id="icon" x="4" y="6" width="36" height="36" viewBox="0 0 36 36">' +
+      '<circle cx="18" cy="18" r="6"/></svg></g>' +
+      '<use href="#icon" x="120" y="10" width="36" height="36"/>' +
+      '<use href="#icon" x="220" y="10" width="72" height="72"/>'))
+    const before = await getBoxes(page)
+    expect(before).toHaveLength(2)
+    expect(before[0][2]).toBeGreaterThan(0)
+    expect(before[1][2]).toBeGreaterThan(before[0][2])
+    await ungroup(page)
+    await expect(page.locator('#target')).toHaveCount(0)
+    await expectBoxes(page, before)
+    await page.locator('#tool_undo').click()
+    await expect(page.locator('#target')).toHaveCount(1)
+    await expect(page.locator('#target > svg#icon')).not.toHaveAttribute('transform-origin')
+    await expectBoxes(page, before)
+    await page.locator('#tool_redo').click()
+    await expect(page.locator('#target')).toHaveCount(0)
+    await expectBoxes(page, before)
+
+    const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+    await setSvgSource(page, saved)
+    await expectBoxes(page, before)
+  })
+
   test('stay in place when unlinking a symbol', async ({ page }) => {
     // The symbol is shown three times as large, and the square is where its instance goes
     await load(page, `<defs><symbol id="icon" viewBox="0 0 40 40">${dot}<use href="#dot" x="18" y="4"/></symbol></defs>` +

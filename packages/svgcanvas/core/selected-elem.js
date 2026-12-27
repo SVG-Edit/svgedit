@@ -1263,11 +1263,18 @@ const pushInheritedStyle = (g, batchCmd) => {
  * @returns {void}
  */
 const keepInstancesInPlace = (targets, matrix, batchCmd) => {
-  const ids = new Set(targets.filter(({ id }) => id).map(({ id }) => id))
-  if (!ids.size || !determinant(matrix)) return
+  const byId = new Map(targets.filter(elem => elem.id).map(elem => [elem.id, elem]))
+  if (!byId.size || !determinant(matrix)) return
 
   for (const use of svgCanvas.getSvgContent().getElementsByTagNameNS(NS.SVG, 'use')) {
-    if (!ids.has(getLocalHrefId(getHref(use)))) continue
+    const target = byId.get(getLocalHrefId(getHref(use)))
+    if (!target) continue
+    // In a <use>, a nested SVG can scale around the center of its viewport.
+    // The transform it got from the group is relative to the origin instead.
+    if (target.localName === 'svg' && !target.hasAttribute('transform-origin')) {
+      target.setAttribute('transform-origin', '0 0')
+      batchCmd.addSubCommand(new ChangeElementCommand(target, { 'transform-origin': null }))
+    }
     const transform = use.getAttribute('transform')
     const [x, y] = ['x', 'y'].map(name => use.getAttribute(name))
     const [left, top] = ['x', 'y'].map(name => use[name]?.baseVal.value ?? (Number(use.getAttribute(name)) || 0))
@@ -1328,6 +1335,7 @@ const pushGroupProperty = (g, undoable) => {
       const transform = elem.getAttribute('transform')
       elem.setAttribute('transform', transform ? xform + ' ' + transform : xform)
       if (undoable) batchCmd.addSubCommand(new ChangeElementCommand(elem, { transform }))
+      moved.push(elem)
       continue
     }
 

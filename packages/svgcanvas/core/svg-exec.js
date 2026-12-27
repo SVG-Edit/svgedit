@@ -494,6 +494,9 @@ const applyTransformOrigins = svg => {
       .map(elem => [elem, getTransformOrigin(elem)])
 
     for (const elem of svg.querySelectorAll('[transform-origin], [style*="transform-"]')) {
+      // A referenced SVG can default to a centered origin inside a <use>.
+      // Keep an explicit zero there even when it matches the source viewport.
+      if (elem.localName === 'svg' && elem.getAttribute('transform-origin') === '0 0' && !getTransformOrigin(elem)) continue
       const { transformOrigin } = getComputedStyle(elem)
       elem.removeAttribute('transform-origin')
       if (hasStyleSheetTransform(elem)) {
