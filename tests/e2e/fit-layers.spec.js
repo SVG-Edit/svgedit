@@ -179,3 +179,42 @@ for (const [layout, artwork, expected, sameLayer] of [
     expect(await read()).toEqual(expected)
   })
 }
+
+for (const grouped of [false, true]) {
+  test(`fitting keeps a ${grouped ? 'grouped ' : ''}label on its path across layers`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    const places = `<text fill="red" font-size="24"><title>Station</title>
+      <textPath href="#road" startOffset="12">Bus stop</textPath>
+    </text><rect x="338" y="102" width="36" height="24" fill="lime"/>`
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="490" height="240">
+      <g class="layer"><title>Roads</title><path id="road" d="M80 120H320" stroke="blue" stroke-width="4"/></g>
+      <g class="layer"><title>Places</title>${grouped ? `<g>${places}</g>` : places}</g>
+    </svg>`)
+    const artwork = () => page.evaluate(async () => {
+      const image = new Image()
+      image.src = 'data:image/svg+xml,' + encodeURIComponent(window.svgEditor.svgCanvas.getSvgString())
+      await image.decode()
+      const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d')
+      ctx.drawImage(image, 0, 0)
+      const pixels = ctx.getImageData(0, 0, image.width, image.height).data
+      const counts = [0, 0, 0]
+      for (let i = 0; i < pixels.length; i += 4) {
+        if (pixels[i + 3] < 128) continue
+        for (let c = 0; c < 3; c++) {
+          if (pixels[i + c] > 200) counts[c]++
+        }
+      }
+      return { width: image.width, colors: counts.map(count => count > 50) }
+    })
+    const original = await artwork()
+    const fitted = { width: 296, colors: [true, true, true] }
+    await page.evaluate(() => window.svgEditor.svgCanvas.setResolution('fit'))
+    expect(await artwork()).toEqual(fitted)
+    await page.locator('#tool_undo').click()
+    expect(await artwork()).toEqual(original)
+    await page.locator('#tool_redo').click()
+    const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+    await setSvgSource(page, saved)
+    expect(await artwork()).toEqual(fitted)
+  })
+}

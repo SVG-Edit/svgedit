@@ -253,7 +253,7 @@ const createSetResolution = canvas => (x, y) => {
       const drawing = canvas.getCurrentDrawing?.()
       if (elements.some(element => drawing?.isInLockedLayer?.(element))) return false
       canvas.selectOnly(elements)
-      // A use follows its source when both are moved. Subtract the part
+      // A use or text on a path follows its source. Subtract the part
       // supplied by that source, in the instance's coordinate system.
       // Array distances are in drawing units, scalar distances in pixels.
       const selected = canvas.getSelectedElements()
@@ -261,13 +261,22 @@ const createSetResolution = canvas => (x, y) => {
       const xs = selected.map(() => dx)
       const ys = selected.map(() => dy)
       const root = canvas.getSvgContent()
-      const followsSource = use => {
-        const id = getLocalHrefId(getHref(use))
+      const sourceMoves = link => {
+        const id = getLocalHrefId(getHref(link))
         return id && moving.has(root.getElementById(id))
+      }
+      const followsSource = element => {
+        if (element?.localName === 'use') return sourceMoves(element)
+        if (element?.localName !== 'text') return false
+        // Moving the whole text would also move any free-standing words.
+        const content = Array.from(element.childNodes).filter(node => node.nodeType === 1
+          ? !['title', 'desc', 'metadata'].includes(node.localName)
+          : node.nodeType !== 8 && node.textContent.trim())
+        return content.length > 0 && content.every(node => node.localName === 'textPath' && sourceMoves(node))
       }
       let shared = false
       selected.forEach((el, i) => {
-        if (el?.localName !== 'use' || !followsSource(el)) return
+        if (!followsSource(el)) return
         shared = true
         const transform = getComputedStyle(el).transform
         const matrix = transform && transform !== 'none' ? new DOMMatrix(transform) : new DOMMatrix()
@@ -282,12 +291,13 @@ const createSetResolution = canvas => (x, y) => {
       // shift from its source before the instance's own scale or rotation.
       for (const group of moving) {
         if (!group.matches('g, a, switch')) continue
-        for (const use of group.getElementsByTagNameNS(NS.SVG, 'use')) {
-          if (!followsSource(use) || use.closest('defs, symbol, clipPath, mask, marker, pattern')) continue
-          const transform = use.getAttribute('transform')
+        for (const instance of group.querySelectorAll('use, text')) {
+          if (instance.namespaceURI !== NS.SVG || !followsSource(instance)) continue
+          if (instance.closest('defs, symbol, clipPath, mask, marker, pattern')) continue
+          const transform = instance.getAttribute('transform')
           const correction = `translate(${-dx} ${-dy})`
-          use.setAttribute('transform', transform ? `${transform} ${correction}` : correction)
-          batchCmd.addSubCommand(new ChangeElementCommand(use, { transform }))
+          instance.setAttribute('transform', transform ? `${transform} ${correction}` : correction)
+          batchCmd.addSubCommand(new ChangeElementCommand(instance, { transform }))
         }
       }
     }
