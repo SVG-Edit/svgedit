@@ -13,7 +13,7 @@ test('paste retains a selected link, its paint and its stacking order', async ({
   await setSvgSource(page, sample)
   await page.evaluate(async () => {
     const canvas = window.svgEditor.svgCanvas
-    canvas.selectAllInCurrentLayer()
+    canvas.selectOnly([document.getElementById('back'), document.getElementById('box')])
     canvas.copySelectedElements()
     await canvas.pasteElements('in_place')
   })
@@ -57,4 +57,37 @@ test('cut and paste restore the linked shape in a single paste step', async ({ p
   await expect(link).toHaveCount(0)
   await page.locator('#tool_undo').click()
   await expect(link).toHaveCount(1)
+})
+
+test('cutting within a link leaves the editing context attached for paste', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, sample)
+  await page.evaluate(async () => {
+    const canvas = window.svgEditor.svgCanvas
+    canvas.setContext('link')
+    canvas.selectOnly([document.getElementById('box')])
+    canvas.cutSelectedElements()
+    await canvas.pasteElements('in_place')
+  })
+  await expect(page.locator('#link > rect')).toHaveCSS('fill', 'rgb(255, 0, 0)')
+  await expect(page.locator('#link a')).toHaveCount(0)
+})
+
+test('cut removes the formatted anchor once and navigation does not import a hidden copy', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, sample)
+  const dependencies = await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    const link = document.getElementById('link')
+    link.prepend('\n  ')
+    link.setAttribute('href', '#back')
+    canvas.selectOnly([document.getElementById('box')])
+    canvas.cutSelectedElements()
+    return JSON.parse(sessionStorage.getItem(canvas.getClipboardID())).dependencies
+  })
+  expect(dependencies).toEqual([])
+  await expect(page.locator('#svgcontent a')).toHaveCount(0)
+  await page.evaluate(() => window.svgEditor.svgCanvas.pasteElements('in_place'))
+  await expect(page.locator('#svgcontent a[href="#back"] > rect')).toHaveCount(1)
+  await expect(page.locator('#svgcontent a')).toHaveCount(1)
 })

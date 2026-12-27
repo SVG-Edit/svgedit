@@ -713,6 +713,17 @@ const _getNormalDistances = (type, selectedElements, bboxes, minx, maxx, miny, m
   return [dx, dy]
 }
 
+// Selection exposes the shape inside a single-object hyperlink. Copy and
+// Cut must agree on the object, including formatted links and edit context.
+const linkedObject = (canvas, element) => {
+  const parent = element.parentNode
+  if (parent?.localName !== 'a' || parent === canvas.getCurrentGroup()) return element
+  const single = Array.from(parent.children).every(child =>
+    child === element || child.matches('title,desc,metadata')
+  )
+  return single ? parent : element
+}
+
 /**
  * Removes all selected elements from the DOM and adds the change to the
  * history stack.
@@ -727,20 +738,13 @@ const deleteSelectedElements = (svgCanvas) => {
 
   selectedElements.forEach(selected => {
     if (selected) {
-      let parent = selected.parentNode
-      let t = selected
       // this will unselect the element and remove the selectedOutline
-      svgCanvas.gettingSelectorManager().releaseSelector(t)
+      svgCanvas.gettingSelectorManager().releaseSelector(selected)
       // Remove the path if present.
-      svgCanvas.removePath_(t.id)
-      // Get the parent if it's a single-child anchor
-      if (parent.tagName === 'a' && parent.childNodes.length === 1) {
-        t = parent
-        parent = parent.parentNode
-      }
-      const { nextSibling } = t
-      t.remove()
-      const elem = t
+      svgCanvas.removePath_(selected.id)
+      const elem = linkedObject(svgCanvas, selected)
+      const { nextSibling, parentNode: parent } = elem
+      elem.remove()
       selectedCopy.push(selected) // for the copy
       batchCmd.addSubCommand(new RemoveElementCommand(elem, nextSibling, parent))
     }
@@ -894,14 +898,8 @@ const setSelectedElementSize = (svgCanvas, width, height) => {
  * @returns {void}
  */
 const copySelectedElements = (svgCanvas) => {
-  // Selection exposes the shape inside a single-child hyperlink. Copy
-  // the same object that Cut removes, except when editing inside the link.
-  const selectedElements = svgCanvas.getSelectedElements().filter(Boolean).map(element => {
-    const parent = element.parentNode
-    return parent?.localName === 'a' && parent.children.length === 1 && parent !== svgCanvas.getCurrentGroup()
-      ? parent
-      : element
-  })
+  const selectedElements = svgCanvas.getSelectedElements().filter(Boolean)
+    .map(element => linkedObject(svgCanvas, element))
   const data = JSON.stringify(createClipboardPayload(svgCanvas, selectedElements))
   svgCanvas.setClipboardData(data)
   svgCanvas.call('clipboardChanged')

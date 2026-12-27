@@ -140,7 +140,8 @@ export const getElementReferences = (root) => {
   elements.forEach((element) => {
     Array.from(element.attributes || []).forEach((attr) => {
       const value = attr.value
-      if (hrefAttributeNames.has(attr.name) && value?.startsWith('#')) {
+      // Navigation does not require a hidden copy of its destination in defs.
+      if (element.localName !== 'a' && hrefAttributeNames.has(attr.name) && value?.startsWith('#')) {
         addReference(
           references,
           value.slice(1),
@@ -181,7 +182,7 @@ export const getJsonReferences = (root) => {
   walkJsonElements(root, (node) => {
     Object.entries(node.attr || {}).forEach(([attrName, attrValue]) => {
       if (
-        hrefAttributeNames.has(attrName) &&
+        node.element !== 'a' && hrefAttributeNames.has(attrName) &&
         typeof attrValue === 'string' &&
         attrValue.startsWith('#')
       ) {
