@@ -16,7 +16,7 @@ import {
   getHref,
   getUrlFromAttr,
   getLocalHrefId,
-  getElement,
+  resolveHrefId,
   preventClickDefault,
   toXml,
   walkTree,
@@ -34,6 +34,7 @@ import * as pathModule from './path.js'
 import { NS } from './namespaces.js'
 import * as draw from './draw.js'
 import { syncFormControlState } from './sanitize.js'
+import { addUrlReferences, remapUrlReferences } from './clipboard.js'
 import { getClosest } from '../common/util.js'
 
 const {
@@ -65,8 +66,8 @@ export const init = canvas => {
   canvas.svgCanvasToString = createSvgCanvasToString(canvas)
   canvas.svgToString = createSvgToString(canvas)
   canvas.embedImage = createEmbedImage(canvas)
-  svgCanvas.rasterExport = rasterExport // Generates a PNG (or JPG, BMP, WEBP) Data URL based on the current image
-  svgCanvas.exportPDF = exportPDF // Generates a PDF based on the current image, then calls "exportedPDF"
+  canvas.rasterExport = createRasterExport(canvas)
+  canvas.exportPDF = createExportPDF(canvas)
 }
 
 // Editing a group dims everything outside it. Copy the drawing with its real
@@ -1050,9 +1051,10 @@ const createEmbedImage = canvas => src => {
 
 /**
  * Codes only is useful for locale-independent detection.
+ * @param {module:svgcanvas.SvgCanvas} svgCanvas - The drawing being exported
  * @returns {module:svgcanvas.IssuesAndCodes}
  */
-const getIssues = () => {
+const getIssues = svgCanvas => {
   const uiStrings = svgCanvas.getUIStrings()
   // remove the selected outline before serializing
   svgCanvas.clearSelection()
@@ -1069,8 +1071,8 @@ const getIssues = () => {
   }
   const content = svgCanvas.getSvgContent()
 
-  // Add font/text check if Canvas Text API is not implemented
-  if (!('font' in document.querySelector('CANVAS').getContext('2d'))) {
+  // An embedded editor need not have an HTML canvas on the page.
+  if (!('font' in (globalThis.CanvasRenderingContext2D?.prototype ?? {}))) {
     issueList.text = uiStrings.NoText
   }
 
@@ -1159,7 +1161,7 @@ const renderExportImage = async (svg, source, render) => {
  * @param {Object} [opts={}] - Additional options.
  * @returns {Promise<Object>} Resolves to an object containing export data.
  */
-const rasterExport = (
+const createRasterExport = svgCanvas => (
   imgType = 'PNG',
   quality = 1.0,
   windowName = 'Exported Image',
@@ -1168,8 +1170,9 @@ const rasterExport = (
   return new Promise((resolve, reject) => {
     const type = imgType === 'ICO' ? 'BMP' : imgType
     const mimeType = `image/${type.toLowerCase()}`
-    const { issues, issueCodes } = getIssues()
+    const { issues, issueCodes } = getIssues(svgCanvas)
     const svgClone = copyWithoutDimming(svgCanvas)
+    const { w: width, h: height } = svgCanvas.getResolution()
 
     convertImagesToBase64(svgClone)
       .then(() => {
@@ -1181,9 +1184,6 @@ const rasterExport = (
           return
         }
 
-        const res = svgCanvas.getResolution()
-        const width = res.w
-        const height = res.h
         canvas.width = width
         canvas.height = height
 
@@ -1239,12 +1239,14 @@ const rasterExport = (
  * @param {string} [outputType='save'|'dataurlstring'] - The output type for jsPDF.
  * @returns {Promise<Object>} Resolves to an object containing PDF export data.
  */
-const exportPDF = (
+const createExportPDF = svgCanvas => (
   windowName = 'svg.pdf',
   outputType = isChrome() ? 'save' : 'dataurlstring'
 ) => {
   return new Promise((resolve, reject) => {
+    const { issues, issueCodes } = getIssues(svgCanvas)
     const res = svgCanvas.getResolution()
+    const docTitle = svgCanvas.getDocumentTitle()
     const orientation = res.w > res.h ? 'landscape' : 'portrait'
     const unit = 'pt'
     const svgElement = copyWithoutDimming(svgCanvas)
@@ -1263,11 +1265,9 @@ const exportPDF = (
           const imgData = canvas.toDataURL('image/png')
           const doc = new JsPDF({ orientation, unit, format: [res.w, res.h] })
 
-          const docTitle = svgCanvas.getDocumentTitle()
           doc.setProperties({ title: docTitle })
           doc.addImage(imgData, 'PNG', 0, 0, res.w, res.h)
 
-          const { issues, issueCodes } = getIssues()
           const obj = { issues, issueCodes, windowName, outputType }
 
           obj.output = doc.output(
@@ -1292,30 +1292,17 @@ const exportPDF = (
 const renameIdsInStyleSheet = (css, newIds) => {
   const rename = (match, start, id) => {
     if (!id) return match
-    const oldId = id.trim().replace(/\\(.)/g, '$1')
-    return Object.hasOwn(newIds, oldId) ? start + newIds[oldId] : match
+    const replacement = newIds[id.replace(/\\(.)/g, '$1')]
+    return replacement ? start + replacement : match
   }
   // Only what comes right before a brace is a selector. In front of a semicolon,
   // `#fff` is a color, even if an element has that id. Quoted text stays as it is.
-  return css.replace(/([^{};]+)(\{?)/g, (match, text, brace) =>
+  const renamed = css.replace(/([^{};]+)(\{?)/g, (match, text, brace) =>
     brace && !text.trimStart().startsWith('@')
       ? text.replace(/"[^"]*"|'[^']*'|(#)((?:[\w-]|[^\0-\x7f]|\\.)+)/g, rename) + brace
       : match
-  ).replace(/(url\(\s*["']?#)([^"')]+)/gi, rename)
-}
-
-const resolveHrefId = (href, root) => {
-  const local = getLocalHrefId(href)
-  if (local !== null) return local
-  // Browsers differ on non-ASCII escapes. Prefer an exact ID when both
-  // spellings exist, otherwise try the UTF-8 target before renaming it.
-  const raw = href.slice(1)
-  if (!/%[89a-f][0-9a-f]/i.test(raw) || getElement(raw, root)) return raw
-  try {
-    return decodeURIComponent(raw)
-  } catch {
-    return raw
-  }
+  )
+  return remapUrlReferences(renamed, { get: id => newIds[id] })
 }
 
 /**
@@ -1328,6 +1315,8 @@ const createUniquifyElems = canvas => g => remapIds(canvas, g)
 
 const remapIds = (canvas, g, onlyId) => {
   const ids = Object.create(null)
+  const urlAttrs = [...canvas.getrefAttrs(), 'style']
+  const urlRefs = []
   const ariaRefs = []
   // TODO: Handle markers and connectors. These are not yet re-identified properly
   // as their referring elements do not get remapped.
@@ -1357,28 +1346,15 @@ const remapIds = (canvas, g, onlyId) => {
         // and we haven't tracked this ID yet
         if (!(n.id in ids)) {
           // add this id to our map
-          ids[n.id] = { elem: null, attrs: [], hrefs: [] }
+          ids[n.id] = { elem: null, hrefs: [] }
         }
         ids[n.id].elem = n
       }
 
-      // now search for all attributes on this element that might refer
-      // to other elements
-      canvas.getrefAttrs().forEach(attr => {
-        const attrnode = n.getAttributeNode(attr)
-        if (attrnode) {
-          // the incoming file has been sanitized, so we should be able to safely just strip off the leading #
-          const url = canvas.getUrlFromAttr(attrnode.value)
-          const refid = url ? url.substr(1) : null
-          if (refid) {
-            if (!(refid in ids)) {
-              // add this id to our map
-              ids[refid] = { elem: null, attrs: [], hrefs: [] }
-            }
-            ids[refid].attrs.push(attrnode)
-          }
-        }
-      })
+      for (const name of urlAttrs) {
+        const attr = n.getAttributeNode(name)
+        if (attr?.value.includes('#')) urlRefs.push(attr)
+      }
 
       for (const name of ['aria-labelledby', 'aria-describedby']) {
         const attr = n.getAttributeNode(name)
@@ -1391,7 +1367,7 @@ const remapIds = (canvas, g, onlyId) => {
         if (refid) {
           if (!(refid in ids)) {
             // add this id to our map
-            ids[refid] = { elem: null, attrs: [], hrefs: [] }
+            ids[refid] = { elem: null, hrefs: [] }
           }
           ids[refid].hrefs.push(n)
         }
@@ -1413,14 +1389,6 @@ const remapIds = (canvas, g, onlyId) => {
       elem.id = newid
       newIds[oldid] = newid
 
-      // remap all url() attributes
-      const { attrs } = ids[oldid]
-      let j = attrs.length
-      while (j--) {
-        const attr = attrs[j]
-        attr.value = attr.value.replace('#' + oldid, () => '#' + newid)
-      }
-
       // remap all href attributes
       const hreffers = ids[oldid].hrefs
       let k = hreffers.length
@@ -1429,6 +1397,12 @@ const remapIds = (canvas, g, onlyId) => {
         canvas.setHref(hreffer, '#' + newid)
       }
     }
+  }
+
+  // A filter can contain several URLs. Replace each once, after all IDs are known.
+  const urlIds = { get: id => newIds[id] }
+  for (const attr of urlRefs) {
+    attr.value = remapUrlReferences(attr.value, urlIds)
   }
 
   // ARIA references are lists of IDs. Replace each token once, after all IDs are known.
@@ -1487,61 +1461,21 @@ const removeUnusedDefElems = (canvas, svgContent) => {
     return 0
   }
 
-  // if (!defs.firstChild) { return; }
-
-  const defelemUses = []
-  let numRemoved = 0
-  const attrs = [
-    'fill',
-    'stroke',
-    'filter',
-    'clip-path',
-    'mask',
-    'marker-start',
-    'marker-mid',
-    'marker-end'
-  ]
-  const alen = attrs.length
-
-  // The root can refer to a filter or mask as well
-  const allEls = [svgContent, ...svgContent.getElementsByTagNameNS(NS.SVG, '*')]
-  const allLen = allEls.length
-
-  let i
-  let j
-  for (i = 0; i < allLen; i++) {
-    const el = allEls[i]
-    for (j = 0; j < alen; j++) {
-      const ref = canvas.getUrlFromAttr(el.getAttribute(attrs[j]))
-      if (ref) {
-        defelemUses.push(ref.substr(1))
-      }
-    }
-
-    // gradients can refer to other gradients
+  const references = new Map()
+  const attrs = [...canvas.getrefAttrs(), 'style']
+  for (const el of [svgContent, ...svgContent.querySelectorAll('*')]) {
     const href = getHref(el)
-    if (href && href.startsWith('#')) {
-      defelemUses.push(href.substr(1))
-    }
+    if (href?.startsWith('#')) references.set(href.slice(1), 'visual')
+    for (const name of attrs) addUrlReferences(el.getAttribute(name), references)
+    if (el.localName === 'style') addUrlReferences(el.textContent, references)
   }
-
-  // Drawing programs often refer to gradients from a style sheet instead, and
-  // the style attribute of an element that has one may have to override it
-  const styles = [
-    ...[...svgContent.querySelectorAll('style')].map(({ textContent }) => textContent),
-    ...allEls.map(el => el.getAttribute('style') ?? '')
-  ]
-  for (const style of styles) {
-    for (const [, id] of style.matchAll(/url\(\s*["']?#([^"')]+)/gi)) {
-      defelemUses.push(id.trim())
-    }
-  }
+  let numRemoved = 0
 
   // A nested <svg> can paint as part of a referenced symbol, group or mask.
   const hasReferencedAncestor = elem => {
     let parent = elem.parentElement
     while (parent && parent.localName !== 'defs') {
-      if (parent.id && defelemUses.includes(parent.id)) return true
+      if (parent.id && references.has(parent.id)) return true
       parent = parent.parentElement
     }
     return false
@@ -1556,7 +1490,7 @@ const removeUnusedDefElems = (canvas, svgContent) => {
       const defelem = defelems[i]
       const { id } = defelem
       if (defelem.localName === 'svg' && hasReferencedAncestor(defelem)) continue
-      if (!defelemUses.includes(id)) {
+      if (!references.has(id)) {
         // Only live definitions belong in the undo cache.
         if (svgContent === canvas.getSvgContent()) canvas.setRemovedElements(id, defelem)
         defelem.remove()

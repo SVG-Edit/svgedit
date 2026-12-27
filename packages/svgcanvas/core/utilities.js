@@ -402,6 +402,26 @@ export const getLocalHrefId = (href) => {
 }
 
 /**
+ * Resolve a local href before assigning new IDs to a tree.
+ * @param {string} href - Local fragment including the leading #
+ * @param {Element} root - Original tree to check for a literal ID
+ * @returns {string}
+ */
+export const resolveHrefId = (href, root) => {
+  const local = getLocalHrefId(href)
+  if (local !== null) return local
+  // Browsers differ on non-ASCII escapes. Prefer an exact ID when both
+  // spellings exist, otherwise try the UTF-8 target before renaming it.
+  const raw = href.slice(1)
+  if (!/%[89a-f][0-9a-f]/i.test(raw) || getElement(raw, root)) return raw
+  try {
+    return decodeURIComponent(raw)
+  } catch {
+    return raw
+  }
+}
+
+/**
  * @function module:utilities.findDefs
  * @returns {SVGDefsElement} The document's `<defs>` element, creating it first if necessary
  */

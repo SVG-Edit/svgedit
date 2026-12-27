@@ -97,6 +97,7 @@ test('pasted links follow copied destinations with encoded IDs after reopening',
   await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">
     <g class="layer"><title>Art</title>
       <g id="route">
+        <style>#route a[href="#%73top"] > rect { fill: red }</style>
         <a href="#%73top"><rect width="20" height="20"/></a>
         <a href="#caf%C3%A9"><rect width="20" height="20"/></a>
         <a href="#%6Fther"><rect width="20" height="20"/></a>
@@ -120,6 +121,7 @@ test('pasted links follow copied destinations with encoded IDs after reopening',
   await setSvgSource(page, saved)
   const links = await page.locator('#svgcontent a').evaluateAll(nodes => nodes.map(node => node.getAttribute('href')))
   const targets = await page.locator('#svgcontent circle').evaluateAll(nodes => nodes.map(node => '#' + node.id))
+  await expect(page.locator('#svgcontent a > rect').first()).toHaveCSS('fill', 'rgb(255, 0, 0)')
   expect(targets).toHaveLength(2)
   expect(links).toEqual([...targets, '#%6Fther', '#%FF'])
 })

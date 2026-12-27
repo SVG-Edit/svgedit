@@ -32,6 +32,7 @@ import {
 import { determinant, keepsLengths, withGradientsInPlace, withStartTransform } from './recalculate.js'
 import { getParents } from '../common/util.js'
 import { copySelectionStyle } from './selection.js'
+import { copyNodes } from './copy-elem.js'
 import { createClipboardPayload } from './clipboard.js'
 
 const {
@@ -378,57 +379,33 @@ const finishMove = (canvas, selectedElements, batchCmd, undoable) => {
  * @returns {void}
  */
 const cloneSelectedElements = (svgCanvas, x, y) => {
-  const selectedElements = svgCanvas.getSelectedElements()
-  const currentGroup = svgCanvas.getCurrentGroup()
-  let i
-  let elem
   const batchCmd = new BatchCommand('Clone Elements')
-  // find all the elements selected (stop at first null)
-  const len = selectedElements.length
-
-  const index = el => {
-    if (!el) return -1
-    let i = 0
-    let current = el
-    do {
-      i++
-      current = current.previousElementSibling
-    } while (current)
-    return i
-  }
-
-  /**
-   * Sorts an array numerically and ascending.
-   * @param {Element} a
-   * @param {Element} b
-   * @returns {Integer}
-   */
-  const sortfunction = (a, b) => {
-    return index(b) - index(a)
-  }
-  selectedElements.sort(sortfunction)
-  for (i = 0; i < len; ++i) {
-    elem = selectedElements[i]
-    if (!elem) {
-      break
-    }
-  }
-  // use slice to quickly get the subset of elements we need
-  const copiedElements = selectedElements.slice(0, i)
+  // A shape inside a link can be selected alongside a sibling of the link.
+  // Their positions within their own parents don't tell us which paints first.
+  const originals = svgCanvas.getSelectedElements().filter(Boolean)
+  originals.sort((a, b) => {
+    if (a === b) return 0
+    return a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1
+  })
   svgCanvas.clearSelection(true)
-  // note that we loop in the reverse way because of the way elements are added
-  // to the selectedElements array (top-first)
+
   const drawing = svgCanvas.getDrawing()
-  i = copiedElements.length
-  while (i--) {
-    // clone each element and replace it within copiedElements
-    elem = copiedElements[i] = drawing.copyElem(copiedElements[i])
-    ;(currentGroup || drawing.getCurrentLayer()).append(elem)
-    batchCmd.addSubCommand(new InsertElementCommand(elem))
+  const parent = svgCanvas.getCurrentGroup() || drawing.getCurrentLayer()
+  const zoom = svgCanvas.getZoom()
+  const copies = copyNodes(originals, () => drawing.getNextId(), svgCanvas.getSvgContent(), instance => {
+    // The target moves with the selection. Cancel that extra translation
+    // inside the instance's own transform, including when it is scaled.
+    const shift = svgCanvas.getSvgRoot().createSVGTransform()
+    shift.setTranslate(-x / zoom, -y / zoom)
+    getTransformList(instance).appendItem(shift)
+  })
+  for (const copy of copies) {
+    parent.append(copy)
+    batchCmd.addSubCommand(new InsertElementCommand(copy))
   }
 
   if (!batchCmd.isEmpty()) {
-    svgCanvas.addToSelection(copiedElements.reverse()) // Need to reverse for correct selection-adding
+    svgCanvas.addToSelection(copies)
     svgCanvas.moveSelectedElements(x, y, false)
     svgCanvas.addCommandToHistory(batchCmd)
   }

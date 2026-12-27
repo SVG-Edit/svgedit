@@ -127,6 +127,7 @@ export default {
     connector_no_arrow: '无箭头',
     fitToContent: '适应内容',
     fit_to_all: '适应于所有的内容',
+    fit_to_width: '适合页面宽度',
     fit_to_canvas: '适应画布',
     fit_to_layer_content: '适应层内容',
     fit_to_sel: '适应选中内容',

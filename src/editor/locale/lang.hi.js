@@ -127,6 +127,7 @@ export default {
     connector_no_arrow: 'No arrow',
     fitToContent: 'सामग्री के लिए फिट',
     fit_to_all: 'सभी सामग्री के लिए फिट',
+    fit_to_width: 'पेज की चौड़ाई में फ़िट करें',
     fit_to_canvas: 'फिट कैनवास को',
     fit_to_layer_content: 'फिट परत सामग्री के लिए',
     fit_to_sel: 'चयन के लिए फिट',
