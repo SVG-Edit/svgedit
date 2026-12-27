@@ -167,7 +167,7 @@ const getSvgFragment = (canvas, elements) => {
   const labels = new Set()
   while (pending.length) {
     const node = pending.pop()
-    const ids = new Set(getElementReferences(node, false).keys())
+    const ids = new Set(getElementReferences(node, true).keys())
     for (const el of [node, ...node.querySelectorAll('[aria-labelledby], [aria-describedby]')]) {
       for (const attr of ['aria-labelledby', 'aria-describedby']) {
         for (const id of el.getAttribute(attr)?.match(/\S+/g) || []) labels.add(id)
