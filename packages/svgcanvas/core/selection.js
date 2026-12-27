@@ -75,6 +75,7 @@ export const init = (canvas) => {
  * @fires module:selection.SvgCanvas#event:selected
  */
 const clearSelectionMethod = (canvas, noCall) => {
+  canvas.scaledRectResize?.cancel()
   const selectedElements = canvas.getSelectedElements()
   selectedElements.forEach((elem) => {
     if (!elem) {
