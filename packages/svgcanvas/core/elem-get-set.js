@@ -243,7 +243,16 @@ const createSetResolution = canvas => (x, y) => {
 
   if (x === 'fit') {
     const elements = canvas.getVisibleElements()
-    const bbox = canvas.getStrokedBBox(elements)
+    // The layer bounds include CSS transforms that a group's SVG attributes omit.
+    const groups = new Map()
+    const bounds = elements.map(el => {
+      if (!el.matches('g, a, switch') || !el.querySelector('textPath')) return el
+      const css = getComputedStyle(el).transform
+      if (!css || css === 'none') return el
+      groups.set(el, css)
+      return el.parentElement.matches('g.layer') ? el.parentElement : el
+    })
+    const bbox = canvas.getStrokedBBox(bounds)
     if (!bbox) return false
 
     const dx = origin.x - bbox.x
@@ -287,7 +296,14 @@ const createSetResolution = canvas => (x, y) => {
       const styled = []
       let shared = false
       selected.forEach((el, i) => {
-        if (!followsSource(el)) return
+        if (!followsSource(el)) {
+          // The nested correction assumes the group moved. CSS can override that move too.
+          const transform = groups.get(el)
+          if (transform && Array.from(el.querySelectorAll('text')).some(followsSource)) {
+            styled.push({ el, transform, matrix: new DOMMatrix(transform), i })
+          }
+          return
+        }
         shared = true
         const transform = getComputedStyle(el).transform
         const matrix = transform && transform !== 'none' ? new DOMMatrix(transform) : new DOMMatrix()

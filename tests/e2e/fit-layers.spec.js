@@ -186,7 +186,8 @@ for (const [layout, grouped, styled] of [
   ['linked', false, false],
   ['separately grouped', false, false],
   ['styled', false, true],
-  ['grouped and styled', true, true]
+  ['grouped and styled', true, true],
+  ['group-scaled', true, false]
 ]) {
   test(`fitting keeps a ${layout} label on its path across layers`, async ({ page }) => {
     await visitAndApproveStorage(page)
@@ -198,8 +199,9 @@ for (const [layout, grouped, styled] of [
     </text><rect x="338" y="102" width="36" height="24" fill="lime"/>`
     await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="490" height="240">
       ${styled ? '<style>#station { transform: scaleX(1.15) }</style>' : ''}
+      ${layout === 'group-scaled' ? '<style>#places { transform: scaleY(.85) }</style>' : ''}
       <g class="layer"><title>Roads</title>${groupedRoad ? `<g>${road}</g>` : road}</g>
-      <g class="layer"><title>Places</title>${grouped ? `<g>${places}</g>` : places}</g>
+      <g class="layer"><title>Places</title>${grouped ? `<g id="places">${places}</g>` : places}</g>
     </svg>`)
     const artwork = () => page.evaluate(async () => {
       const image = new Image()
