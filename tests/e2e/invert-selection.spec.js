@@ -43,3 +43,32 @@ test('inversion inside a group handles empty and full selections', async ({ page
   await page.keyboard.press('Shift+a')
   expect(await selection(page)).toEqual(['rightRect'])
 })
+
+test('holding the shortcut inverts only once and whitespace does not select the link wrapper', async ({ page }) => {
+  await page.locator('#plain').click()
+  await page.locator('#linked').evaluate(shape => shape.parentNode.prepend('\n  '))
+  await page.keyboard.down('Shift')
+  await page.keyboard.down('a')
+  await page.keyboard.down('a')
+  await page.keyboard.up('a')
+  await page.keyboard.up('Shift')
+  expect(await selection(page)).toEqual(['linked', 'pair'])
+})
+
+test('inversion preserves a hidden selection and leaves hidden layers alone', async ({ page }) => {
+  await page.locator('#plain').click()
+  await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    const plain = document.getElementById('plain')
+    plain.style.display = 'none'
+    canvas.invertSelection()
+  })
+  expect(await selection(page)).toEqual(['linked', 'pair', 'plain'])
+  await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    canvas.invertSelection()
+    document.getElementById('plain').parentElement.style.display = 'none'
+    canvas.invertSelection()
+  })
+  expect(await selection(page)).toEqual(['plain'])
+})

@@ -1097,18 +1097,23 @@ class SvgCanvas {
   invertSelection () {
     const parent = this.currentGroup || this.getCurrentDrawing().getCurrentLayer()
     if (!parent) return
+    for (let node = parent; node; node = node.parentElement) {
+      if (getComputedStyle(node).display === 'none') return
+    }
     const selected = new Set(this.getSelectedElements())
     const remaining = []
     for (const child of parent.children) {
       if (!child.matches(visElems + ',switch')) continue
-      // addToSelection exposes the child of a single-object link.
-      const target = child.localName === 'a' && child.childNodes.length === 1
-        ? child.firstChild
+      const target = child.localName === 'a' && child.children.length === 1
+        ? child.firstElementChild
         : child
-      if (!target.getBBox || selected.has(target) || selected.has(child)) continue
-      if (target !== child && getComputedStyle(child).display === 'none') continue
+      if (!target.getBBox) continue
       const style = getComputedStyle(target)
-      if (style.display !== 'none' && style.visibility === 'visible') remaining.push(target)
+      const visible = style.display !== 'none' && style.visibility === 'visible' &&
+        (target === child || getComputedStyle(child).display !== 'none')
+      const wasSelected = selected.has(target) || selected.has(child)
+      // Invert only visible objects. A hidden selection stays as it was.
+      if (visible !== wasSelected) remaining.push(selected.has(child) ? child : target)
     }
     this.currentMode = 'select'
     if (remaining.length) this.selectOnly(remaining, true)

@@ -293,6 +293,7 @@ class Editor extends EditorStartup {
       },
       {
         key: 'shift+a',
+        repeat: false,
         fn: () => {
           this.svgCanvas.invertSelection()
         }
@@ -437,7 +438,7 @@ class Editor extends EditorStartup {
         keyval = String(keyval)
         const { fn } = shortcut
         keyval.split('/').forEach((key) => {
-          keyHandler[key] = { fn, pd }
+          keyHandler[key] = { fn, pd, repeat: shortcut.repeat !== false }
         })
       }
       return true
@@ -451,7 +452,7 @@ class Editor extends EditorStartup {
         e.metaKey ? 'meta+' : ''
       }${e.ctrlKey ? 'ctrl+' : ''}${e.key.toLowerCase()}`
       // return if no shortcut defined for this key
-      if (!keyHandler[key]) return
+      if (!keyHandler[key] || (e.repeat && !keyHandler[key].repeat)) return
       // launch associated handler and preventDefault if necessary
       keyHandler[key].fn()
       if (keyHandler[key].pd) {
