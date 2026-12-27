@@ -481,12 +481,13 @@ const sanitizeNode = (node, context) => {
             node.style.setProperty(name, value, important ? 'important' : '')
             return
           }
-          if (name === WHITE_SPACE_PROPERTY && allowedAttrs.includes('letter-spacing') && valid) {
+          const embeddedHtml = node.namespaceURI === NS.HTML && node.closest('foreignObject')
+          if (name === WHITE_SPACE_PROPERTY && valid &&
+            (allowedAttrs.includes('letter-spacing') || elementName === 'foreignObject' || embeddedHtml)) {
             node.style.setProperty(name, value, important ? 'important' : '')
             return
           }
           if (BLENDING_PROPERTIES.includes(name)) {
-            const embeddedHtml = node.namespaceURI === NS.HTML && node.closest('foreignObject')
             if (valid && (allowedAttrs.includes('visibility') || embeddedHtml)) {
               node.style.setProperty(name, value, important ? 'important' : '')
             }
