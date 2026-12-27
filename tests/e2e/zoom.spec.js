@@ -21,7 +21,12 @@ test.describe('Zoom tool', () => {
     await page.evaluate(() => window.svgEditor.svgCanvas.selectOnly([document.getElementById('small')]))
     await chooseZoom(page, 'selection')
     const zoom = await readZoom(page)
-    expect(zoom).toBeGreaterThan(1)
+    const coverage = await page.locator('#small').evaluate(rect => {
+      const { width, height } = rect.getBoundingClientRect()
+      const area = window.svgEditor.workarea
+      return Math.max(width / area.clientWidth, height / area.clientHeight)
+    })
+    expect(coverage).toBeCloseTo(0.85, 1)
     await expect(page.locator('#zoom input')).toHaveValue((zoom * 100).toFixed(1))
     await chooseZoom(page, '50')
     expect(await readZoom(page)).toBe(0.5)
@@ -34,7 +39,11 @@ test.describe('Zoom tool', () => {
     await chooseZoom(page, 'canvas')
     const wholePage = await readZoom(page)
     await chooseZoom(page, 'width')
-    expect(await readZoom(page)).toBeGreaterThan(wholePage)
+    const fitted = await readZoom(page)
+    expect(fitted).toBeGreaterThan(wholePage)
+    await chooseZoom(page, '200')
+    await chooseZoom(page, 'width')
+    expect(await readZoom(page)).toBeCloseTo(fitted, 1)
     const fit = await page.evaluate(() => {
       const area = window.svgEditor.workarea
       const bounds = area.getBoundingClientRect()
@@ -53,6 +62,16 @@ test.describe('Zoom tool', () => {
     expect(fit.top).toBeLessThan(0.08)
     await chooseZoom(page, 'canvas')
     expect(await readZoom(page)).toBe(wholePage)
+  })
+
+  test('width fitting supports the smallest percentage shown in the zoom field', async ({ page }) => {
+    await page.evaluate(() => {
+      const { svgCanvas, workarea } = window.svgEditor
+      svgCanvas.setResolution(workarea.clientWidth * 800, 200)
+    })
+    await chooseZoom(page, 'width')
+    expect(await readZoom(page)).toBe(0.001)
+    await expect(page.locator('#zoom input')).toHaveValue('0.1')
   })
 
   test('the presets remain reachable on a short screen', async ({ page }) => {
