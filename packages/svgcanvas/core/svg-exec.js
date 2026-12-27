@@ -43,7 +43,7 @@ const {
 } = history
 
 // Rounding an ID like "001" to "1" can point a <use> at a different shape.
-const nameAttributes = new Set(['id', 'class', 'href', 'in', 'in2', 'result'])
+const nameAttributes = new Set(['id', 'class', 'href', 'target', 'viewTarget', 'in', 'in2', 'result'])
 const opacityAttributes = new Set(['opacity', 'fill-opacity', 'stroke-opacity', 'stop-opacity', 'flood-opacity'])
 
 let svgCanvas = null
