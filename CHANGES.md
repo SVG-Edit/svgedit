@@ -1,10 +1,16 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
-- Fix: opening a drawing keeps the opacity of a `use` (for example an imported SVG), pictures with sharp pixels (`image-rendering`), the `dominant-baseline` of a group and the clip path of embedded HTML.
+- Fix: aligning a shape and its selection frame use the outline it takes from its group, and no outline when it has none.
+- Fix: opening a drawing keeps copies linked to a nested SVG and the shapes inside it.
 - Fix: moving or resizing a shape keeps sizes in `rem`, `vw`, `Q`, `calc()` and other units that the editor doesn't know, instead of writing `NaN`.
+- Fix: moving a shape keeps dimensions in `em` and `ex` relative to its own font, even in hidden groups.
+- Fix: record text and link changes made through the canvas undo manager.
+- Fix: changing text or attributes on one SVG canvas no longer edits another canvas or adds to its undo history.
 - Fix: renaming a shape keeps local `use` instances linked to it, including after undo and redo.
+- Fix: renaming a path keeps the text laid out along it, including after undo and redo.
 - Fix: preserve spaces and line breaks in embedded HTML when opening and saving drawings.
+- Fix: opening a drawing keeps form and inline formatting HTML elements inside a `foreignObject`, instead of keeping only their text (#187).
 - Fix: keep the role, accessible name and description of SVG drawings and preserve `aria-hidden` on decorative icons.
 - Fix: keep undo and redo attached to the replacement when cloning a parent element.
 - Fix: undo the color and opacity together after using the fill or stroke picker.
@@ -12,14 +18,20 @@
 - Fix: shapes inside a nested SVG keep their size when their percentages are read, for example when moving them.
 - Fix: keep print and dark mode styles conditional when opening and saving SVGs (#1294).
 - Fix: opening a drawing keeps alpha masks (`mask-type`), which Figma uses in its SVG exports.
+- Fix: opening a drawing keeps the fill, outline and text style of masks, clip paths, markers and patterns, which their shapes inherit, and markers that show what is outside of them (`overflow`).
 - Fix: opening or importing a drawing keeps shapes with a `transform-origin` in place.
 - Fix: opening a drawing keeps the blend modes of shapes, groups and layers (`mix-blend-mode`, `isolation`).
+- Fix: editing titles or fitting the page to a drawing only affects its own canvas. Undoing a fit also works when the page size stays the same.
 - Fix: keep icons on the page when their viewBox starts away from 0,0.
 - Fix: show the translated heading and missing warning descriptions in the image export notice.
+- Fix: the document properties keep the choice between embedded pictures and file references, forget cancelled changes, and mark the height when it is not valid.
 - Fix: undoing a flip also brings back the gradient of the shape.
 - Fix: drawing still works after undoing a new layer with the Layers panel open.
 - Fix: with grid snapping on, the arrow keys move by one grid step also when the unit is not px.
+- Fix: deleting or adding several nodes of a path at once changes the selected nodes and not others.
 - Fix: preserve the current drawing when loading an SVG URL returns an HTTP error.
+- Fix: changing the grid color or hiding the rulers in the editor preferences works, and cancelled changes are forgotten.
+- Fix: saving a drawing keeps embedded HTML visible when it is in a `<body>` or another unsupported element.
 - Fix: the eyedropper copies the paint a shape takes from its group or layer, and removes a stroke the source does not have.
 - Fix: applying a radial gradient keeps a zero center distinct from the default, and reuses a gradient whose coordinates are equal but written differently.
 - Fix: saving a drawing keeps the positions of gradient stops even when coordinates are rounded.
@@ -27,9 +39,12 @@
 - Fix: applying a linear or radial gradient keeps colors inherited from the other gradient type.
 - Fix: saving a drawing preserves numeric-looking custom data attribute values.
 - Fix: opening and accepting the fill or stroke picker keeps the look of a gradient (#1227).
+- Fix: opening or importing a drawing keeps the size of shapes, images and embedded HTML that use their own font for lengths like `2em` and `3ex`.
+- Fix: opening a drawing keeps the font of text that sets it with the `font` shorthand, like `style="font: bold 40px serif"`.
 - Fix: a clip path or mask moves together with its shape.
 - Fix: ungrouping works when a clip path, mask, marker or pattern is directly in the group.
 - Fix: a pattern with `patternUnits="userSpaceOnUse"` moves and flips together with its shape.
+- Fix: moving or flipping a shape keeps its gradient in place on it when the gradient has `gradientUnits="userSpaceOnUse"` or comes from a group or style sheet.
 - Fix: flipping a shape also flips a pattern or picture fill that is measured in fractions of the shape.
 - Fix: removing the link from an instance of a symbol keeps the instance.
 - Fix: unlinking a symbol with a `viewBox` keeps the size and place of the artwork.
@@ -37,8 +52,13 @@
 - Fix: opening a drawing or unlinking a symbol keeps the look of gradients with `gradientUnits="userSpaceOnUse"` (#283).
 - Fix: unlinking a `use` of a shape, text or group keeps the original and leaves a copy in its place.
 - Fix: unlinking a `use` keeps its opacity, filter, outline width and other styles.
+- Fix: ungrouping or unlinking keeps every `use` of a shape in the group in place, instead of moving or scaling it twice.
 - Fix: ungrouping or unlinking a scaled shape keeps its outline width, dashes and rounded corners.
+- Fix: rotating a scaled shape keeps its outline width, dashes and rounded corners, and no longer turns an ellipse into a circle.
+- Fix: rotating shapes or applying a pending transform to a selection leaves other canvases and their undo histories alone.
 - Fix: undo and redo restore the document size and the layer list in the built editor.
+- Fix: a second click on the add sub-path button switches the tool off again.
+- Fix: choosing another tool also leaves the add sub-path tool, so the next path is a new one and not added to the last.
 - Fix: cut preview detects shared edges when CSS rotates a shape around its fill or stroke box.
 - Fix: flipping a circle, ellipse or rectangle with a dashed outline also flips its dashes.
 - Fix: typing a new position for a mirrored image moves it the right way.
@@ -53,6 +73,7 @@
 - Fix: keep the first letters when typing right after adding a text.
 - Fix: undo and redo text edits, one step for each time a text is edited.
 - Fix: warn about unsaved changes after a text was edited.
+- Fix: opening a drawing keeps the opacity of a `use` (for example an imported SVG), pictures with sharp pixels (`image-rendering`), the `dominant-baseline` of a group and the clip path of embedded HTML.
 - Fix: undo and redo changes to rotated text in Firefox.
 - Fix: ask before opening another file while a changed text is still being edited.
 - Fix: redo brings back an underline, overline or line-through that was added or removed.
@@ -74,6 +95,7 @@
 - Fix: move and edit shapes with a gradient whose ID contains a colon or starts with a digit.
 - Fix: undoing a move or flip restores positions and sizes in units such as `%` and `cm`, instead of plain numbers.
 - Fix: hide the buttons to make a link, convert to a path and reorient a path when they do not apply. Making a link of a link put one inside the other.
+- Fix: Open/close sub-path opens closed paths again, and both can be undone.
 - Fix: show and change the address of a link around several shapes.
 - Fix: prefer href over xlink:href when opening or importing an SVG.
 - Fix: use the displayed image when both href and xlink:href are set during raster export.
@@ -85,6 +107,7 @@
 - Fix: align rotated curves, circles and rounded rectangles by their outline, and no longer add an empty path when aligning a rectangle rotated by 90°.
 - Fix: flipping or aligning a rotated rectangle that has units or percentages no longer fails.
 - Fix: measuring a rotated shape adds no copies of its gradient to the drawing, and reorienting a path keeps the shape of its arcs.
+- Fix: keep linear gradients in place when reorienting a path, and undo and redo the whole change.
 - Feature: move selected objects in SVG document units independently of zoom and grid snapping.
 - Feature: move objects forward or backward one row in the Layers panel.
 - Feature: set the width and height of groups, paths, polygons and polylines in the top panel, with a button to keep proportions (#836).

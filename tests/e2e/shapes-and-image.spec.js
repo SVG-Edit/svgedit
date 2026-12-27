@@ -99,3 +99,43 @@ test.describe('Shapes and images', () => {
     await expect(marker).toHaveAttribute('y', '20')
   })
 })
+
+for (const [name, metadata, padding = ''] of [
+  ['without a source hint', ''],
+  ['with a valid source hint', ';svgedit_url=images%2Ftile.png'],
+  ['with a malformed source hint', ';svgedit_url=100%'],
+  ['with surrounding spaces', '', ' ']
+]) {
+  test(`opening and saving preserves an embedded PNG ${name}`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    const result = await page.evaluate(async ({ metadata, padding }) => {
+      const canvas = window.svgEditor.svgCanvas
+      const tile = document.createElement('canvas')
+      tile.width = tile.height = 2
+      tile.getContext('2d').fillRect(0, 0, 2, 2)
+      const png = padding + tile.toDataURL().replace(';base64', metadata + ';base64') + padding
+      const pending = []
+      const embedImage = canvas.embedImage
+      canvas.embedImage = src => {
+        const result = embedImage(src)
+        pending.push(result)
+        return result
+      }
+      const opened = canvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10">
+        <image href="${png}" width="2" height="2"/>
+      </svg>`)
+      canvas.embedImage = embedImage
+      if (!opened) return { opened }
+      await Promise.all(pending)
+      const image = new Image()
+      image.src = canvas.getHref(canvas.getSvgContent().querySelector('image'))
+      await image.decode()
+      canvas.setSvgOption('images', 'embed')
+      canvas.setSvgOption('apply', true)
+      const saved = canvas.svgCanvasToString()
+      const reopened = canvas.setSvgString(saved)
+      return { opened, reopened, width: image.naturalWidth, preserved: canvas.getHref(canvas.getSvgContent().querySelector('image')) === png }
+    }, { metadata, padding })
+    expect(result).toEqual({ opened: true, reopened: true, width: 2, preserved: true })
+  })
+}

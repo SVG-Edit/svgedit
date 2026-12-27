@@ -1,7 +1,4 @@
-import {
-  getStrokedBBoxDefaultVisible,
-  getUrlFromAttr
-} from './utilities.js'
+import { getStrokedBBoxDefaultVisible } from './utilities.js'
 import * as hstry from './history.js'
 import {
   areJsonElementsEquivalent,
@@ -206,30 +203,7 @@ const pasteInSameDocument = (svgCanvas, clipboardElements, type, x, y) => {
   }
   elements.forEach((element) => checkIDs(element))
 
-  const remapReferences = (element) => {
-    const attrs = element?.attr
-    if (attrs) {
-      Object.entries(attrs).forEach(([attrName, attrValue]) => {
-        if (typeof attrValue !== 'string' || !attrValue) return
-        if (
-          (attrName === 'href' || attrName === 'xlink:href') &&
-          attrValue.startsWith('#')
-        ) {
-          const refId = attrValue.slice(1)
-          if (refId in changedIDs) attrs[attrName] = `#${changedIDs[refId]}`
-        }
-        const url = getUrlFromAttr(attrValue)
-        if (url) {
-          const refId = url.slice(1)
-          if (refId in changedIDs) {
-            attrs[attrName] = attrValue.replace(url, `#${changedIDs[refId]}`)
-          }
-        }
-      })
-    }
-    element.children?.forEach((child) => remapReferences(child))
-  }
-  elements.forEach((element) => remapReferences(element))
+  remapJsonReferences(elements, new Map(Object.entries(changedIDs)))
 
   elements = runIdUpdatedExtensions(svgCanvas, elements, changedIDs)
   if (!elements.length) return

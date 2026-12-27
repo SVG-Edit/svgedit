@@ -80,6 +80,37 @@ describe('selected-elem', () => {
     expect(svgCanvas.getHref(legacy)).toBe('#renamed')
   })
 
+  it('restores legacy text paths without rewriting unrelated links on rename', () => {
+    const path = svgCanvas.addSVGElementsFromJson({ element: 'path', attr: { id: 'track', d: 'M10 10 L90 20' } })
+    const text = document.createElementNS(NS.SVG, 'text')
+    path.after(text)
+    const legacy = document.createElementNS(NS.SVG, 'textPath')
+    legacy.setAttributeNS(NS.XLINK, 'xlink:href', '#%74rack')
+    const other = legacy.cloneNode()
+    other.setAttribute('href', '#different')
+    const both = legacy.cloneNode()
+    both.setAttribute('href', '#track')
+    const external = document.createElementNS(NS.SVG, 'textPath')
+    external.setAttribute('href', 'drawing.svg#track')
+    text.append(legacy, other, both, external)
+
+    svgCanvas.changeSelectedAttribute('id', 'route', [path])
+    expect(svgCanvas.getHref(legacy)).toBe('#route')
+    expect(legacy.getAttributeNS(NS.XLINK, 'href')).toBe('#route')
+    expect(both.getAttributeNS(NS.XLINK, 'href')).toBe('#route')
+    expect(svgCanvas.getHref(other)).toBe('#different')
+    expect(other.getAttributeNS(NS.XLINK, 'href')).toBe('#%74rack')
+    expect(svgCanvas.getHref(external)).toBe('drawing.svg#track')
+    svgCanvas.undoMgr.undo()
+    expect(legacy.hasAttribute('href')).toBe(false)
+    expect(svgCanvas.getHref(legacy)).toBe('#%74rack')
+    expect(both.getAttribute('href')).toBe('#track')
+    expect(both.getAttributeNS(NS.XLINK, 'href')).toBe('#%74rack')
+    svgCanvas.undoMgr.redo()
+    expect(svgCanvas.getHref(legacy)).toBe('#route')
+    expect(legacy.getAttributeNS(NS.XLINK, 'href')).toBe('#route')
+  })
+
   it('publishes only a complete change when undoing and redoing a rename with uses', () => {
     const shape = svgCanvas.addSVGElementsFromJson({ element: 'rect', attr: { id: 'original', width: 40, height: 40 } })
     const instances = Array.from({ length: 2 }, () => {

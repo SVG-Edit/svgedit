@@ -20,7 +20,7 @@ const {
   UndoManager, HistoryEventTypes
 } = hstry
 
-let svgCanvas = null
+let activeCanvas = null
 
 /**
 * @function module:undo.init
@@ -28,11 +28,11 @@ let svgCanvas = null
 * @returns {void}
 */
 export const init = (canvas) => {
-  svgCanvas = canvas
+  activeCanvas = canvas
   canvas.undoMgr = getUndoManager(canvas)
 }
 
-export const getUndoManager = (canvas = svgCanvas) => {
+export const getUndoManager = (canvas = activeCanvas) => {
   return new UndoManager({
     /**
      * @param {string} eventType One of the HistoryEvent types
@@ -58,16 +58,19 @@ export const getUndoManager = (canvas = svgCanvas) => {
         }
         if (cmdType === 'ChangeElementCommand' && cmd.elem === canvas.getSvgContent()) {
           const values = isApply ? cmd.newValues : cmd.oldValues
+          const zoom = canvas.getZoom?.() ?? 1
           if (values.width !== null && values.width !== undefined && values.width !== '') {
             const newContentW = Number(values.width)
             if (Number.isFinite(newContentW) && newContentW > 0) {
               canvas.contentW = newContentW
+              if (zoom !== 1) cmd.elem.setAttribute('width', newContentW * zoom)
             }
           }
           if (values.height !== null && values.height !== undefined && values.height !== '') {
             const newContentH = Number(values.height)
             if (Number.isFinite(newContentH) && newContentH > 0) {
               canvas.contentH = newContentH
+              if (zoom !== 1) cmd.elem.setAttribute('height', newContentH * zoom)
             }
           }
         }
@@ -75,7 +78,7 @@ export const getUndoManager = (canvas = svgCanvas) => {
         // An element can refer to a gradient or filter that saving took out in
         // the meantime. Anything that reacts to the change may look for it.
         elems.filter(elem => elem.isConnected).forEach(elem => canvas.restoreRefElements(elem))
-        if (canvas === svgCanvas) canvas.pathActions.clear()
+        if (canvas === activeCanvas) canvas.pathActions.clear()
         if (cmdType === 'BatchCommand' && cmd.refreshUseData) {
           canvas.setUseData(canvas.getSvgContent())
         } else if (cmdType === 'MoveElementCommand') {
@@ -117,9 +120,10 @@ export const getUndoManager = (canvas = svgCanvas) => {
 * @todo Test for this bug on load and add it to "support" object instead of
 * browser sniffing
 * @param {Element} elem - The (text) DOM element to clone
+* @param {module:svgcanvas.SvgCanvas} [svgCanvas] - Canvas that owns the edit
 * @returns {Element} Cloned element
 */
-export const ffClone = (elem) => {
+export const ffClone = (elem, svgCanvas = activeCanvas) => {
   if (!isGecko()) { return elem }
   const clone = elem.cloneNode(true)
   elem.before(clone)
@@ -135,8 +139,8 @@ export const ffClone = (elem) => {
   return clone
 }
 
-// A use and its target must be renamed in one history step.
-const renameElement = (elem, newId, recordHistory) => {
+// Local uses and text paths must follow their target in one history step.
+const renameElement = (svgCanvas, elem, newId, recordHistory) => {
   const oldId = elem.id
   if (oldId === newId) return
   const content = svgCanvas.getSvgContent()
@@ -148,27 +152,31 @@ const renameElement = (elem, newId, recordHistory) => {
 
   // Another element with the old ID makes the reference ambiguous.
   if (relink && !content.getElementById(oldId)) {
-    let changed = false
+    let changedUse = false
     // Escape literal percent signs and ASCII whitespace, while keeping
     // Unicode IDs literal for the browsers that do not decode their escapes.
     const newHref = `#${elem.id.replace(/[% \t\r\n]/g, encodeURIComponent)}`
-    for (const use of content.getElementsByTagNameNS(NS.SVG, 'use')) {
-      if (getLocalHrefId(getHref(use)) !== oldId) continue
-      // Leave any xlink:href in place: undoing a modern override of a
-      // legacy-only reference must remove href, not create a second attribute.
-      const href = use.getAttribute('href')
-      setHref(use, newHref)
-      batch?.addSubCommand(new hstry.ChangeElementCommand(use, { href }))
-      changed = true
-    }
-    if (changed) {
-      svgCanvas.setUseData(content)
+    for (const ref of content.querySelectorAll('use, textPath')) {
+      if (ref.namespaceURI !== NS.SVG || getLocalHrefId(getHref(ref)) !== oldId) continue
+      const previous = { href: ref.getAttribute('href') }
+      // Scripts can add xlink:href after import. Keep a matching fallback
+      // in sync and let undo restore each spelling independently.
+      const legacy = ref.getAttributeNodeNS(NS.XLINK, 'href')
+      if (legacy?.prefix && getLocalHrefId(legacy.value) === oldId) {
+        previous[legacy.name] = legacy.value
+        legacy.value = newHref
+      }
+      setHref(ref, newHref)
+      if (ref.localName === 'use') changedUse = true
       if (batch) {
-        batch.refreshUseData = true
-        // Do not let changed listeners observe the ID and its uses halfway
-        // through the rename. Refresh the use data before the batch event.
+        batch.addSubCommand(new hstry.ChangeElementCommand(ref, previous))
+        // Listeners should see the new ID and all its references together.
         batch.notifySubcommands = false
       }
+    }
+    if (changedUse) {
+      svgCanvas.setUseData(content)
+      if (batch) batch.refreshUseData = true
     }
   }
   svgCanvas.addToSelection([elem], true)
@@ -182,20 +190,21 @@ const renameElement = (elem, newId, recordHistory) => {
 * @param {string} attr - Attribute name
 * @param {string|Float} newValue - String or number with the new attribute value
 * @param {Element[]} elems - The DOM elements to apply the change to
+* @param {module:svgcanvas.SvgCanvas} [svgCanvas] - Canvas that owns the edit
 * @returns {void}
 */
-export const changeSelectedAttributeNoUndoMethod = (attr, newValue, elems) => {
+export const changeSelectedAttributeNoUndoMethod = (attr, newValue, elems, svgCanvas = activeCanvas) => {
+  const selectedElements = svgCanvas.getSelectedElements()
+  elems = elems ?? selectedElements
   if (attr === 'id') {
-    renameElement(elems[0], newValue, false)
+    if (elems[0]) renameElement(svgCanvas, elems[0], newValue, false)
     return
   }
-  const selectedElements = svgCanvas.getSelectedElements()
   const zoom = svgCanvas.getZoom()
-  if (svgCanvas.getCurrentMode() === 'pathedit') {
+  if (svgCanvas === activeCanvas && svgCanvas.getCurrentMode() === 'pathedit') {
     // Editing node
     svgCanvas.pathActions.moveNode(attr, newValue)
   }
-  elems = elems ?? selectedElements
   let i = elems.length
   const noXYElems = ['g', 'polyline', 'path']
   const changed = new Set()
@@ -206,7 +215,7 @@ export const changeSelectedAttributeNoUndoMethod = (attr, newValue, elems) => {
 
     // Set x,y vals on elements that don't have them
     if ((attr === 'x' || attr === 'y') && noXYElems.includes(elem.tagName)) {
-      const bbox = getStrokedBBoxDefaultVisible([elem])
+      const bbox = getStrokedBBoxDefaultVisible([elem], svgCanvas)
       const diffX = attr === 'x' ? parseFloat(newValue) - bbox.x : 0
       const diffY = attr === 'y' ? parseFloat(newValue) - bbox.y : 0
       svgCanvas.moveSelectedElements(diffX * zoom, diffY * zoom, true)
@@ -219,12 +228,12 @@ export const changeSelectedAttributeNoUndoMethod = (attr, newValue, elems) => {
       const oldCenter = getCenterIfRotated(elem, [attr])
       if (attr === '#text') {
         // const oldW = utilsGetBBox(elem).width;
-        const isTyping = svgCanvas.getCurrentMode() === 'textedit'
+        const isTyping = svgCanvas.textActions.isEditing()
         setTextValue(elem, newValue, isTyping ? svgCanvas.textActions.getCaret() : undefined)
 
         // FF bug occurs on on rotated elements
         if ((/rotate/).test(elem.getAttribute('transform'))) {
-          elem = ffClone(elem)
+          elem = ffClone(elem, svgCanvas)
         }
         // Hoped to solve the issue of moving text with text-anchor="start",
         // but this doesn't actually fix it. Hopefully on the right track, though. -Fyrd
@@ -246,7 +255,7 @@ export const changeSelectedAttributeNoUndoMethod = (attr, newValue, elems) => {
       // NOTE: Important that this happens AFTER elem.setAttribute() or else attributes like
       // font-size can get reset to their old value, ultimately by svgEditor.updateContextPanel(),
       // after calling textActions.toSelectMode() below
-      if (svgCanvas.getCurrentMode() === 'textedit' && attr !== '#text' && elem.textContent.length) {
+      if (svgCanvas.textActions.isEditing() && attr !== '#text' && elem.textContent.length) {
         svgCanvas.textActions.toSelectMode(elem)
       }
 
@@ -256,7 +265,7 @@ export const changeSelectedAttributeNoUndoMethod = (attr, newValue, elems) => {
         elem.nodeName === 'text' &&
         (/rotate/).test(elem.getAttribute('transform')) &&
         (String(newValue).startsWith('url') || (['font-size', 'font-family', 'x', 'y'].includes(attr) && elem.textContent))) {
-        elem = ffClone(elem)
+        elem = ffClone(elem, svgCanvas)
       }
       changed.add(elem)
       relocateRotationCenter(elem, oldCenter)
@@ -281,26 +290,22 @@ export const changeSelectedAttributeNoUndoMethod = (attr, newValue, elems) => {
 }
 
 /**
-* Change the given/selected element and add the original value to the history stack.
-* If you want to change all `selectedElements`, ignore the `elems` argument.
-* If you want to change only a subset of `selectedElements`, then send the
-* subset to this function in the `elems` argument.
-* @function module:svgcanvas.SvgCanvas#changeSelectedAttribute
-* @param {string} attr - String with the attribute name
-* @param {string|Float} val - String or number with the new attribute value
-* @param {Element[]} elems - The DOM elements to apply the change to
+* @param {string} attr
+* @param {string|Float} val
+* @param {Element[]} [elems]
+* @param {module:svgcanvas.SvgCanvas} [svgCanvas] - Canvas that owns the edit
 * @returns {void}
 */
-export const changeSelectedAttributeMethod = (attr, val, elems) => {
+export const changeSelectedAttributeMethod = (attr, val, elems, svgCanvas = activeCanvas) => {
   const selectedElements = svgCanvas.getSelectedElements()
   elems = elems || selectedElements
   if (attr === 'id') {
-    renameElement(elems[0], val, true)
+    if (elems[0]) renameElement(svgCanvas, elems[0], val, true)
     return
   }
   svgCanvas.undoMgr.beginUndoableChange(attr, elems)
 
-  changeSelectedAttributeNoUndoMethod(attr, val, elems)
+  changeSelectedAttributeNoUndoMethod(attr, val, elems, svgCanvas)
 
   const batchCmd = svgCanvas.undoMgr.finishUndoableChange()
   if (!batchCmd.isEmpty()) {
