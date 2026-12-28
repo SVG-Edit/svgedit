@@ -1,8 +1,9 @@
 /* globals seAlert */
 import SvgCanvas from '@svgedit/svgcanvas'
+import { isValidPageLength } from './pageSize.js'
 import { showFindText } from './dialogs/findText.js'
 
-const { $id, $click, convertUnit, isValidUnit } = SvgCanvas
+const { $id, $click, convertUnit } = SvgCanvas
 const homePage = 'https://github.com/SVG-Edit/svgedit'
 
 /**
@@ -48,11 +49,9 @@ class MainMenu {
   saveDocProperties (e) {
     const { title, description, w, h, save } = e.detail
 
-    if (w !== 'fit' && !isValidUnit('width', w)) {
-      seAlert(this.editor.i18next.t('notification.invalidAttrValGiven'))
-      return false
-    }
-    if (h !== 'fit' && !isValidUnit('height', h)) {
+    const fit = w === 'fit' && h === 'fit'
+    if (!fit && (!isValidPageLength('width', w, this.editor.svgCanvas) ||
+      !isValidPageLength('height', h, this.editor.svgCanvas))) {
       seAlert(this.editor.i18next.t('notification.invalidAttrValGiven'))
       return false
     }
