@@ -46,6 +46,7 @@
 - Fix: renaming a path keeps the text laid out along it, including after undo and redo.
 - Fix: pasted SVG groups and shapes keep their own accessible names and descriptions when the originals are removed.
 - Fix: deleting the original selection, group or layer no longer breaks linked shapes, text on a path, gradients, patterns, clips, masks, filters or markers in the copy.
+- Fix: keep filter frequencies and transfer curves when rounding SVG coordinates.
 - Fix: preserve spaces and line breaks in embedded HTML when opening and saving drawings.
 - Fix: duplicating a shape or layer keeps embedded HTML and connects copied labels to their own form controls.
 - Fix: opening a drawing keeps form and inline formatting HTML elements inside a `foreignObject`, instead of keeping only their text (#187).

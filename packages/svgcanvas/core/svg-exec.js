@@ -44,6 +44,16 @@ const {
   BatchCommand
 } = history
 
+// Filter coefficients and frequencies are not drawing coordinates. Rounding
+// a small baseFrequency to zero, for example, removes the texture entirely.
+const filterParameters = new Set([
+  'amplitude', 'baseFrequency', 'bias', 'diffuseConstant', 'divisor', 'exponent',
+  'intercept', 'k1', 'k2', 'k3', 'k4', 'kernelMatrix', 'kernelUnitLength',
+  'offset', 'radius', 'scale', 'seed', 'slope', 'specularConstant', 'specularExponent',
+  'stdDeviation', 'surfaceScale', 'azimuth', 'elevation', 'limitingConeAngle',
+  'tableValues', 'values'
+])
+
 // Rounding an ID like "001" to "1" can point a <use> at a different shape.
 const nameAttributes = new Set(['id', 'class', 'href', 'target', 'viewTarget', 'in', 'in2', 'result'])
 const opacityAttributes = new Set(['opacity', 'fill-opacity', 'stroke-opacity', 'stop-opacity', 'flood-opacity'])
@@ -331,6 +341,7 @@ const createSvgToString = canvas => (elem, indent) => {
           const preserveValue = isDataAttr || elem.namespaceURI === NS.HTML ||
             nameAttributes.has(attr.localName) || attr.localName.startsWith('aria-') ||
             opacityAttributes.has(attr.localName) ||
+            (elem.localName.startsWith('fe') && filterParameters.has(attr.localName)) ||
             (elem.localName === 'stop' && attr.localName === 'offset')
           if (!preserveValue && !isNaN(attrVal) && !isNaN(parseFloat(attrVal))) {
             attrVal = shortFloat(attrVal, elemDigits)
