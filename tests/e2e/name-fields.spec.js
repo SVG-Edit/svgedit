@@ -29,11 +29,17 @@ test('typing an ID renames the shape once, also when it starts with an ID in use
   const shape = page.locator('#svgcontent .layer > rect').last()
   await shape.click()
   const before = await undoSize(page)
+  await page.locator('#elem_id').evaluate(elem => {
+    window.changes = []
+    elem.addEventListener('change', () => window.changes.push(elem.value))
+  })
   // The first letter alone is the ID of another shape
   await type(page, 'elem_id', 'arrow')
   await expect(shape).toHaveId('other')
   await page.keyboard.press('Enter')
   await expect(shape).toHaveId('arrow')
+  await page.locator('#elem_id input').blur()
+  expect(await page.evaluate(() => window.changes)).toEqual(['arrow'])
   expect(dialogs).toEqual([])
   expect(await undoSize(page)).toBe(before + 1)
   await page.locator('#tool_undo').click()
@@ -54,3 +60,21 @@ for (const [field, value, read] of [
     expect(await undoSize(page)).toBe(before + 1)
   })
 }
+
+test('Enter that confirms a choice of an input method does not rename the shape', async ({ page }) => {
+  const shape = page.locator('#other')
+  await shape.click()
+  const before = await undoSize(page)
+  await page.locator('#elem_class input').evaluate(input => {
+    input.focus()
+    input.value = '上'
+    input.dispatchEvent(new InputEvent('input', { data: '上', isComposing: true, bubbles: true, composed: true }))
+    const press = (type, isComposing) => input.dispatchEvent(new KeyboardEvent(type, { key: 'Enter', isComposing, bubbles: true, composed: true }))
+    input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+    press('keydown', true)
+    input.dispatchEvent(new CompositionEvent('compositionend', { data: '上', bubbles: true }))
+    press('keyup', false)
+  })
+  expect(await undoSize(page)).toBe(before)
+  await expect(shape).not.toHaveAttribute('class')
+})
