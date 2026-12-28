@@ -3,6 +3,7 @@
 ## Unreleased
 - Fix: a setting turned off in the URL, such as `?showRulers=false`, stays off instead of being turned on.
 - Fix: opening a drawing keeps the inner circle (`fr`) and the color space (`color-interpolation`) of gradients.
+- Fix: duplicating a layer or group keeps links to shapes inside the copy working after the original is deleted.
 - Fix: renaming a shape keeps its fill, stroke and other styles set by ID selectors in the drawing.
 - Fix: PNG and PDF exports no longer report missing dashed lines, blur or embedded HTML that the browser renders.
 - Fix: opening and saving an SVG keeps the order of mixed right-to-left and left-to-right text that uses `unicode-bidi`.

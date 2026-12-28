@@ -109,6 +109,25 @@ describe('copyElem', () => {
     expect(dataStorage.get(cloned, 'symbol')).toBe(symbol)
   })
 
+  it('keeps navigation inside a copied group without redirecting links to literal IDs outside', () => {
+    const root = document.createElementNS(NS_SVG, 'svg')
+    root.innerHTML = `<circle id="%73top"/><g>
+      <a href="#%73top"/><a href="#caf%C3%A9"/><a href="#%FF"/>
+      <rect id="stop"/><circle id="café"/>
+    </g>`
+    const group = root.querySelector('g')
+    const xlink = 'http://www.w3.org/1999/xlink'
+    group.querySelector('a').setAttributeNS(xlink, 'xlink:href', '#stop')
+    const original = group.outerHTML
+    const copy = copyElem(group, buildIdGenerator())
+    const [literal, encoded, invalid] = copy.querySelectorAll('a')
+    expect(literal.getAttribute('href')).toBe('#%73top')
+    expect(literal.getAttributeNS(xlink, 'href')).toBe('#' + copy.querySelector('rect').id)
+    expect(encoded.getAttribute('href')).toBe('#' + copy.querySelector('circle').id)
+    expect(invalid.getAttribute('href')).toBe('#%FF')
+    expect(group.outerHTML).toBe(original)
+  })
+
   it('resolves forward links and cached targets within the copy', () => {
     const group = document.createElementNS(NS_SVG, 'g')
     group.innerHTML = `<use/><text><textPath href="#%63urve">Hello</textPath></text>
