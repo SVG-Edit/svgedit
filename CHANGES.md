@@ -1,16 +1,20 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
+- Fix: opening a drawing keeps the inner circle (`fr`) and the color space (`color-interpolation`) of gradients.
 - Fix: renaming a shape keeps its fill, stroke and other styles set by ID selectors in the drawing.
 - Fix: opening and saving an SVG keeps the order of mixed right-to-left and left-to-right text that uses `unicode-bidi`.
+- Fix: opening a drawing keeps the capitals, shadow, kerning and orientation that a style gives to text.
 - Fix: drawing a star or polygon follows the pointer when the zoom is not 100%.
 - Fix: undo brings back an arrowhead or other marker that was removed or replaced, and removing one keeps it on other shapes that use it.
 - Fix: select and hide layers with identical titles independently, keeping their original titles when saving.
 - Fix: opening a drawing keeps CSS transforms with units, such as `style="transform: rotate(45deg)"`.
 - Fix: copies of a nested SVG keep their position and size when its group is removed.
 - Fix: resizing a group, image or other shape that has a scale follows the pointer.
+- Fix: a drawing inside a `switch`, such as one from Illustrator, can be moved and resized.
 - Fix: Merge Down and Merge All leave layers in place if merging would move artwork behind an intervening `<switch>`.
 - Fix: new shapes go on the selected layer when you switch layers while editing a group.
+- Fix: moving or resizing an image that has no width or height no longer makes it disappear.
 - Fix: aligning a shape and its selection frame use the outline it takes from its group, and no outline when it has none.
 - Fix: opening a drawing keeps copies linked to a nested SVG and the shapes inside it.
 - Fix: moving or resizing a shape keeps sizes in `rem`, `vw`, `Q`, `calc()` and other units that the editor doesn't know, instead of writing `NaN`.

@@ -665,7 +665,7 @@ const findDuplicateGradient = (grad) => {
     }
 
     // The same coordinates paint differently under another transform, unit or spread
-    const sharedAttrs = { gradientTransform: '', gradientUnits: 'objectBoundingBox', spreadMethod: 'pad' }
+    const sharedAttrs = { gradientTransform: '', gradientUnits: 'objectBoundingBox', spreadMethod: 'pad', 'color-interpolation': 'sRGB' }
     if (getHref(grad) !== getHref(og) || Object.entries(sharedAttrs).some(([attr, initial]) => (
       (grad.getAttribute(attr) || initial) !== (og.getAttribute(attr) || initial)
     ))) {
