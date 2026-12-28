@@ -1,0 +1,56 @@
+import { test, expect } from './fixtures.js'
+import { setSvgSource, visitAndApproveStorage } from './helpers.js'
+
+const drawing = transform => `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
+  <g class="layer" id="source" transform="translate(60 30) scale(2)"><title>Source</title>
+    <a id="map" href="map.svg" transform="translate(12 8)"><rect id="shape" x="20" y="20" width="40" height="30"/></a>
+    <rect id="block" x="110" y="40" width="12" height="14"/>
+  </g>
+  <g class="layer" id="target" transform="${transform}"><title>Target</title></g>
+</svg>`
+
+const move = () => {
+  const canvas = window.svgEditor.svgCanvas
+  canvas.selectOnly([document.getElementById('block'), document.getElementById('shape')])
+  return canvas.moveSelectedToLayer('Target')
+}
+
+test('moving to a transformed layer keeps the page coordinates of a link and a shape', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, drawing('translate(400 0) rotate(90)'))
+  const corners = () => page.evaluate(() => ['shape', 'block'].map(id => {
+    const el = document.getElementById(id)
+    const root = document.getElementById('svgcontent')
+    const matrix = root.getScreenCTM().inverse().multiply(el.getScreenCTM())
+    const { x, y, width, height } = el.getBBox()
+    return [[x, y], [x + width, y + height]].map(([a, b]) => {
+      const point = new DOMPoint(a, b).matrixTransform(matrix)
+      return [Math.round(point.x), Math.round(point.y)]
+    })
+  }))
+  const before = await corners()
+  expect(await page.evaluate(move)).toBe(true)
+  const check = async () => {
+    await expect(page.locator('#target > #map > #shape, #target > #block')).toHaveCount(2)
+    expect(await corners()).toEqual(before)
+  }
+  await check()
+  await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.undo())
+  await expect(page.locator('#source > #map')).toHaveAttribute('transform', 'translate(12 8)')
+  expect(await page.locator('#svgcontent #block').getAttribute('transform')).toBeNull()
+  expect(await corners()).toEqual(before)
+  await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.redo())
+  await check()
+  await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+  await check()
+})
+
+test('a layer with no inverse leaves the selection and undo history untouched', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, drawing('scale(0 1)'))
+  const history = () => page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.getUndoStackSize())
+  const before = await history()
+  expect(await page.evaluate(move)).toBe(false)
+  await expect(page.locator('#source > #map > #shape, #source > #block')).toHaveCount(2)
+  expect(await history()).toBe(before)
+})

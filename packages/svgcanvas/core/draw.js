@@ -1165,7 +1165,33 @@ const layerMove = (layerName, canvas) => {
     const root = links.get(link) ? link : element
     if (root.parentNode && root.parentNode !== layer) roots.add(root)
   }
-  return roots.size ? { layer, roots } : null
+  if (!roots.size) return null
+
+  // Map each source parent into the destination before changing the DOM.
+  // A collapsed destination cannot represent the original positions.
+  const offsets = new Map()
+  if (layer.getScreenCTM) {
+    // Firefox can return the identity screen matrix for a collapsed layer.
+    const css = getComputedStyle(layer).transform
+    const collapsed = m => m.a * m.d === m.b * m.c
+    if (css && css !== 'none' && collapsed(new DOMMatrix(css))) return null
+    const target = layer.getScreenCTM()
+    if (!target || collapsed(target)) return null
+    const inverse = target.inverse()
+    for (const elem of roots) {
+      const parent = elem.parentNode
+      if (offsets.has(parent)) continue
+      const source = parent.getScreenCTM()
+      if (!source) return null
+      const { a, b, c, d, e, f } = inverse.multiply(source)
+      const values = [a, b, c, d, e, f]
+      if (!values.every(Number.isFinite)) return null
+      const same = Math.abs(a - 1) + Math.abs(b) + Math.abs(c) +
+        Math.abs(d - 1) + Math.abs(e) + Math.abs(f) < 1e-9
+      offsets.set(parent, same ? '' : `matrix(${values.join(' ')})`)
+    }
+  }
+  return { layer, roots, offsets }
 }
 
 export const canMoveSelectedToLayer = (layerName, canvas = svgCanvas) => Boolean(layerMove(layerName, canvas))
@@ -1179,12 +1205,18 @@ export const canMoveSelectedToLayer = (layerName, canvas = svgCanvas) => Boolean
 export const moveSelectedToLayer = (layerName, canvas = svgCanvas) => {
   const move = layerMove(layerName, canvas)
   if (!move) return false
-  const { layer, roots } = move
-  const { BatchCommand, MoveElementCommand } = canvas.history
+  const { layer, roots, offsets } = move
+  const { BatchCommand, MoveElementCommand, ChangeElementCommand } = canvas.history
   const batchCmd = new BatchCommand('Move Elements to Layer')
   for (const elem of roots) {
     const oldLayer = elem.parentNode
     const oldNextSibling = elem.nextSibling
+    const offset = offsets.get(oldLayer)
+    if (offset) {
+      const transform = elem.getAttribute('transform')
+      elem.setAttribute('transform', transform ? `${offset} ${transform}` : offset)
+      batchCmd.addSubCommand(new ChangeElementCommand(elem, { transform }))
+    }
     layer.append(elem)
     batchCmd.addSubCommand(
       new MoveElementCommand(elem, oldNextSibling, oldLayer)
