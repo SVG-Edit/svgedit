@@ -65,9 +65,16 @@ test.describe('SVG core math and coords', () => {
     const results = await page.evaluate(() => {
       const { math } = window.svgHarness
       const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-      return [0.0005, -0.0005, 0, 360].map(angle => {
+      const rotations = [
+        [0.0005, 250000],
+        [-0.0005, 250000],
+        [1e-9, 1e11],
+        [0, 30],
+        [360, 30]
+      ]
+      return rotations.map(([angle, cx]) => {
         const original = svg.createSVGTransform()
-        original.setRotate(angle, angle % 360 ? 250000 : 30, 0)
+        original.setRotate(angle, cx, 0)
         // Ungrouping recreates each rotation on the child about the recovered center.
         const center = math.getRotationCenterFromRotateTransform(original)
         const copy = svg.createSVGTransform()
