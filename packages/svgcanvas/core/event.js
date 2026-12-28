@@ -21,6 +21,10 @@ import * as pathModule from './path.js'
 import * as hstry from './history.js'
 import { findPos } from '../../svgcanvas/common/util.js'
 
+const shapeTools = new Set([
+  'rect', 'square', 'ellipse', 'circle', 'line', 'image', 'text', 'fhpath', 'fhrect', 'fhellipse'
+])
+
 const {
   InsertElementCommand,
   BatchCommand,
@@ -1271,8 +1275,16 @@ const mouseDownEvent = (evt) => {
   // Note: svgcontent itself has x/y offset attributes, so we use its first child
   const svgContent = $id('svgcontent')
   const rootGroup = svgContent?.querySelector('g')
-  const screenCTM = rootGroup?.getScreenCTM?.()
-  if (!screenCTM) { return }
+  // New shapes and context menu pastes are appended to the current group or layer. Use that
+  // coordinate system for the entire gesture, even if a different layer
+  // or a group in <defs> happens to be first in the document.
+  const placingArtwork = rightClick || shapeTools.has(svgCanvas.getCurrentMode())
+  const parent = placingArtwork
+    ? svgCanvas.getCurrentGroup() || svgCanvas.getCurrentDrawing().getCurrentLayer()
+    : rootGroup
+  const screenCTM = parent?.getScreenCTM?.()
+  if (!screenCTM) return
+  if (placingArtwork && screenCTM.a * screenCTM.d === screenCTM.b * screenCTM.c) return
   svgCanvas.setRootSctm(screenCTM.inverse())
 
   const pt = transformPoint(evt.clientX, evt.clientY, svgCanvas.getrootSctm())
