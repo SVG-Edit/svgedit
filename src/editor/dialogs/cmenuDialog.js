@@ -27,9 +27,9 @@ export class SeCMenuDialog extends HTMLElement {
     this.$moveUpLink = this._shadowRoot.querySelector('#se-move-up')
     this.$moveDownLink = this._shadowRoot.querySelector('#se-move-down')
     this.$moveBackLink = this._shadowRoot.querySelector('#se-move-back')
-    this._matchLinks = ['fill', 'stroke', 'type'].map(property => ({
+    this._matchLinks = ['fill', 'stroke', 'stroke_width', 'type'].map(property => ({
       action: 'same_' + property,
-      link: this._shadowRoot.querySelector('#se-same-' + property)
+      link: this._shadowRoot.querySelector('#se-same-' + property.replace('_', '-'))
     }))
     this._menuLinks = new Map([
       ...this._matchLinks.map(({ action, link }) => ['#' + action, link]),
@@ -231,7 +231,14 @@ export class SeCMenuDialog extends HTMLElement {
         current.$dialog.style.display = 'none'
       }
     }
+    const onKeyDownHandler = (e) => {
+      if (e.key !== 'Escape' || current.$dialog.style.display !== 'block') return
+      current.$dialog.style.display = 'none'
+      // Escape also leaves the current tool. It should do one thing at a time.
+      e.stopPropagation()
+    }
     const onMenuClickHandler = (e, action) => {
+      current.$dialog.style.display = 'none'
       const triggerEvent = new CustomEvent('change', {
         detail: {
           trigger: action
@@ -241,6 +248,7 @@ export class SeCMenuDialog extends HTMLElement {
     }
     this._workarea.addEventListener('contextmenu', onMenuOpenHandler)
     this._workarea.addEventListener('mousedown', onMenuCloseHandler)
+    document.addEventListener('keydown', onKeyDownHandler, { capture: true })
     for (const { action, link } of this._matchLinks) {
       svgEditor.$click(link, evt => onMenuClickHandler(evt, action))
     }

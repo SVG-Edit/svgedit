@@ -1073,20 +1073,17 @@ class SvgCanvas {
   }
 
   /**
-   * Clears the selection, then adds all elements in the current layer to the selection.
+   * Clears the selection, then selects all visible elements in the current layer,
+   * or in the group that is being edited.
    * @function module:svgcanvas.SvgCanvas#selectAllInCurrentLayer
    * @returns {void}
    */
   selectAllInCurrentLayer () {
-    const currentLayer = this.getCurrentDrawing().getCurrentLayer()
-    if (currentLayer) {
-      this.currentMode = 'select'
-      if (this.currentGroup) {
-        this.selectOnly(this.currentGroup.children)
-      } else {
-        this.selectOnly(currentLayer.children)
-      }
-    }
+    if (!this.getCurrentDrawing().getCurrentLayer()) return
+    this.currentMode = 'select'
+    // Hidden shapes stay out, so that deleting or moving everything leaves them alone
+    this.clearSelection(true)
+    this.invertSelection()
   }
 
   /**
@@ -1392,8 +1389,9 @@ class SvgCanvas {
     this.matrixMultiply = matrixMultiply
     this.hasMatrixTransform = hasMatrixTransform
     this.transformListToTransform = transformListToTransform
-    this.convertToNum = convertToNum
-    this.convertUnit = convertUnit
+    // Use this drawing even after another canvas has initialized the units module.
+    this.convertToNum = (attr, val, container = this, elem) => convertToNum(attr, val, container, elem)
+    this.convertUnit = (val, unit, digits = this.getRoundDigits()) => convertUnit(val, unit || this.getBaseUnit(), digits)
     this.findDefs = () => findDefs(this.svgContent)
     this.getUrlFromAttr = getUrlFromAttr
     this.getHref = getHref

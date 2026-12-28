@@ -43,6 +43,56 @@ const getGroupResizeScale = (canvas, target) => {
   return m.a > 0 && m.d > 0 && Math.abs(m.b) <= NEAR_ZERO * m.a && Math.abs(m.c) <= NEAR_ZERO * m.d ? m : null
 }
 
+// A resize goes inside the transforms of the element. Rotation is handled on its own, but a scale
+// or skew also changes how far the pointer has moved there, and a mirrored side is on the other end.
+const getResizeMatrix = (canvas, target, tlist) => {
+  const types = [SVGTransform.SVG_TRANSFORM_SCALE, SVGTransform.SVG_TRANSFORM_SKEWX, SVGTransform.SVG_TRANSFORM_SKEWY]
+  let changesLengths = false
+  for (let i = 0; i < tlist.numberOfItems; i++) changesLengths ||= types.includes(tlist.getItem(i).type)
+  const ctm = changesLengths && target.getScreenCTM()
+  if (!ctm) return null
+  // With the groups around it, because a shape can be resized while its group is being edited
+  const { a, b, c, d } = canvas.getrootSctm().multiply(ctm)
+  if (!(a * d - b * c)) return null
+  // The grips turn with the element
+  const angle = getRotationAngle(target) * Math.PI / 180
+  const [cos, sin] = [Math.cos(angle), Math.sin(angle)]
+  return {
+    a: a * cos + b * sin,
+    b: b * cos - a * sin,
+    c: c * cos + d * sin,
+    d: d * cos - c * sin
+  }
+}
+
+/**
+ * Finds how to resize a shape so that the edges of its frame follow the pointer.
+ * @param {{a: number, b: number, c: number, d: number}} matrix - From the shape to the frame
+ * @param {string} mode - The grip on the frame, such as `se`
+ * @param {number} dx - Movement of the pointer along the frame
+ * @param {number} dy
+ * @returns {{mode: string, dx: number, dy: number}} The same for the shape itself
+ */
+const toLocalResize = ({ a, b, c, d }, mode, dx, dy) => {
+  let localMode = mode
+  if (a < 0) localMode = localMode.replace(/[ew]/, side => side === 'e' ? 'w' : 'e')
+  if (d < 0) localMode = localMode.replace(/[ns]/, side => side === 'n' ? 's' : 'n')
+  // The side or corner across the grip stays, so the shape grows to these sides
+  const x = localMode.includes('w') ? -1 : 1
+  const y = localMode.includes('n') ? -1 : 1
+  // With a skew, an edge of the frame can touch a corner that only one of the sizes moves
+  const horizontal = mode.includes('w') ? Math.min : Math.max
+  const vertical = mode.includes('n') ? Math.min : Math.max
+  const m = { a: horizontal(a * x, 0), b: vertical(b * x, 0), c: horizontal(c * y, 0), d: vertical(d * y, 0) }
+  const width = /[ew]/.test(mode)
+  const height = /[ns]/.test(mode)
+  const determinant = m.a * m.d - m.b * m.c
+  if (width && height && determinant) {
+    return { mode: localMode, dx: x * (m.d * dx - m.c * dy) / determinant, dy: y * (m.a * dy - m.b * dx) / determinant }
+  }
+  return { mode: localMode, dx: width && m.a ? x * dx / m.a : 0, dy: height && m.d ? y * dy / m.d : 0 }
+}
+
 // Equal computed and attribute values need not mean the attribute controls
 // the size. For example a rule can set the same width as the original SVG.
 const hasGeometryStyle = (rect, names) => {
@@ -124,6 +174,7 @@ const startScaledRectResize = (canvas, rect) => {
     canvas.setCurrentMode('select')
     canvas.setStartTransform(null)
     canvas.groupResizeScale = null
+    canvas.resizeMatrix = null
   }
   for (const type of ['mouseup', 'touchend', 'touchcancel', 'pointercancel', 'blur']) {
     // The touch adapter emits a mouseup while handling touchcancel at the SVG root.
@@ -407,26 +458,30 @@ const mouseMoveEvent = (evt) => {
         }
       }
 
-      if (svgCanvas.groupResizeScale) {
+      const matrix = !local && !hasMatrix && svgCanvas.resizeMatrix
+      if (svgCanvas.groupResizeScale && !matrix) {
         dx /= svgCanvas.groupResizeScale.a
         dy /= svgCanvas.groupResizeScale.d
       }
 
       // if rotated, adjust the dx,dy values
       angle = getRotationAngle(selected)
+      let mode = svgCanvas.getCurrentResizeMode()
       if (angle) {
         const r = Math.sqrt(dx * dx + dy * dy)
         const theta = Math.atan2(dy, dx) - angle * Math.PI / 180.0
         dx = r * Math.cos(theta)
         dy = r * Math.sin(theta)
       }
+      // The new size goes inside a scale or skew of its own, so measure the drag there
+      if (matrix) ({ mode, dx, dy } = toLocalResize(matrix, mode, dx, dy))
 
       // if not stretching in y direction, set dy to 0
       // if not stretching in x direction, set dx to 0
-      if (!svgCanvas.getCurrentResizeMode().includes('n') && !svgCanvas.getCurrentResizeMode().includes('s')) {
+      if (!mode.includes('n') && !mode.includes('s')) {
         dy = 0
       }
-      if (!svgCanvas.getCurrentResizeMode().includes('e') && !svgCanvas.getCurrentResizeMode().includes('w')) {
+      if (!mode.includes('e') && !mode.includes('w')) {
         dx = 0
       }
 
@@ -435,13 +490,13 @@ const mouseMoveEvent = (evt) => {
       let sy = height ? (height + dy) / height : 1
       let sx = width ? (width + dx) / width : 1
       // if we are dragging on the north side, then adjust the scale factor and ty
-      if (svgCanvas.getCurrentResizeMode().includes('n')) {
+      if (mode.includes('n')) {
         sy = height ? (height - dy) / height : 1
         ty = height
       }
 
       // if we dragging on the east side, then adjust the scale factor and tx
-      if (svgCanvas.getCurrentResizeMode().includes('w')) {
+      if (mode.includes('w')) {
         sx = width ? (width - dx) / width : 1
         tx = width
       }
@@ -1142,6 +1197,7 @@ const mouseUpEvent = (evt) => {
     svgCanvas.call('changed', [element])
   }
   svgCanvas.groupResizeScale = null
+  svgCanvas.resizeMatrix = null
   svgCanvas.setStartTransform(null)
 }
 
@@ -1359,6 +1415,7 @@ const mouseDownEvent = (evt) => {
         tlist.insertItemBefore(svgRoot.createSVGTransform(), pos)
         tlist.insertItemBefore(svgRoot.createSVGTransform(), pos)
       } else {
+        svgCanvas.resizeMatrix = getResizeMatrix(svgCanvas, mouseTarget, tlist)
         tlist.appendItem(svgRoot.createSVGTransform())
         tlist.appendItem(svgRoot.createSVGTransform())
         tlist.appendItem(svgRoot.createSVGTransform())
