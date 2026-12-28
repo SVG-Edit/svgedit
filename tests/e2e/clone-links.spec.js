@@ -128,6 +128,37 @@ test('duplicated radio groups stay independent after saving and reopening', asyn
   expect(await checked()).toEqual([false, true, true, false])
 })
 
+test('links and their styles point into the duplicate after deleting the original layer', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">
+    <g class="layer"><title>Map</title>
+      <style>#route a[href="#%73top"] > rect { fill: red }</style>
+      <g id="route">
+        <a href="#%73top"><rect width="30" height="20"/></a>
+        <a href="#café"><rect x="40" width="30" height="20"/></a>
+        <a href="map.svg#stop"><rect x="80" width="30" height="20"/></a>
+      </g>
+      <circle id="stop" cx="150" cy="20" r="10"/>
+      <circle id="café" cx="200" cy="20" r="10"/>
+    </g>
+  </svg>`)
+  const saved = await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    canvas.cloneLayer('Copy')
+    canvas.setCurrentLayer('Map')
+    canvas.deleteCurrentLayer()
+    return canvas.getSvgString()
+  })
+  await setSvgSource(page, saved)
+  const layer = page.locator('#svgcontent .layer')
+  await expect(layer).toHaveCount(1)
+  const ids = await layer.locator('circle').evaluateAll(nodes => nodes.map(node => node.id))
+  expect(ids).toHaveLength(2)
+  const links = await layer.locator('a').evaluateAll(nodes => nodes.map(node => node.getAttribute('href')))
+  expect(links).toEqual(['#' + ids[0], '#' + ids[1], 'map.svg#stop'])
+  await expect(layer.locator('a rect').first()).toHaveCSS('fill', 'rgb(255, 0, 0)')
+})
+
 test('a copied layer still renders links to its other children after reopening', async ({ page }) => {
   await visitAndApproveStorage(page)
   await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">

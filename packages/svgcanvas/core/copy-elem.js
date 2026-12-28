@@ -1,9 +1,9 @@
-import { preventClickDefault, resolveHrefId } from './utilities.js'
-import { remapUrlReferences, urlAttributes } from './clipboard.js'
+import { getElement, preventClickDefault, resolveHrefId } from './utilities.js'
+import { remapStyleSelectors, remapUrlReferences, urlAttributes } from './clipboard.js'
 import dataStorage from './dataStorage.js'
 import { NS } from './namespaces.js'
 
-const hrefElements = new Set(['use', 'textPath', 'linearGradient', 'radialGradient', 'pattern', 'filter'])
+const hrefElements = new Set(['a', 'use', 'textPath', 'linearGradient', 'radialGradient', 'pattern', 'filter'])
 
 /**
  * Create a clone of an element, updating its ID and its children's IDs when needed.
@@ -24,7 +24,7 @@ export const copyElem = (el, getNextId) => copyNodes([el], getNextId, el.ownerSV
  */
 export const copyNodes = (nodes, getNextId, root, onMovingTarget) => {
   const copies = new Map()
-  const links = { hrefs: [], urls: [], labels: [], radioGroups: new Map() }
+  const links = { hrefs: [], sheets: [], urls: [], labels: [], radioGroups: new Map() }
   const result = nodes.map(node => node.nodeType === 1
     ? copyTree(node, getNextId, copies, links)
     : node.cloneNode(true))
@@ -41,11 +41,25 @@ export const copyNodes = (nodes, getNextId, root, onMovingTarget) => {
   for (const attr of links.labels) {
     attr.value = attr.name === 'for' ? copiedId(attr.value) : attr.value.replace(/\S+/g, copiedId)
   }
+  const hrefIds = new Map()
+  const xlinkIds = new Map()
   const reconnect = (attr, mixedText) => {
     if (!attr?.value.startsWith('#')) return
-    const target = copiedTarget(attr.value)
+    const fragment = attr.value.slice(1)
+    // A navigation link can point to a literal percent sign in an ID.
+    // Do not redirect it to a decoded match if that literal exists outside the copy.
+    const literal = attr.ownerElement.localName === 'a' && fragment.includes('%') &&
+      (copies.has(fragment) || getElement(fragment, root))
+    let target = literal ? copies.get(fragment) : copiedTarget(attr.value)
     // A transform on mixed text would also shift the parts off the path.
-    if (mixedText && target && !target.parentNode) return
+    if (mixedText && target && !target.parentNode) target = undefined
+    if (links.sheets.length) {
+      // One spelling can match an anchor to a literal ID outside the copy
+      // and a use pointing at the decoded ID inside it. Keep both matches.
+      const ids = attr.namespaceURI === NS.XLINK ? xlinkIds : hrefIds
+      if (!ids.has(fragment)) ids.set(fragment, new Set())
+      ids.get(fragment).add(target?.id ?? fragment)
+    }
     if (target) attr.value = '#' + target.id
     return target
   }
@@ -68,6 +82,14 @@ export const copyNodes = (nodes, getNextId, root, onMovingTarget) => {
     } else {
       dataStorage.remove(link, 'symbol')
     }
+  }
+  // A style can precede its links. ID selectors use the literal ID, while
+  // href selectors match the original spelling of the fragment.
+  const ids = { get: id => copies.get(id)?.id }
+  for (const sheet of links.sheets) {
+    const css = sheet.textContent
+    const updated = remapStyleSelectors(css, ids, hrefIds, xlinkIds)
+    if (updated !== css) sheet.textContent = updated
   }
   return result
 }
@@ -124,6 +146,8 @@ const copyTree = (el, getNextId, copies, links) => {
   if (el.namespaceURI === NS.SVG && hrefElements.has(el.localName)) {
     links.hrefs.push(newEl)
   }
+
+  if (el.localName === 'style' && [NS.SVG, NS.HTML].includes(el.namespaceURI)) links.sheets.push(newEl)
 
   // now create copies of all children
   el.childNodes.forEach((child) => {
