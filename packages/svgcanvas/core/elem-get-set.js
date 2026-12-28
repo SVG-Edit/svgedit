@@ -115,14 +115,9 @@ const createGetTitle = canvas => (elem) => {
 * Sets the group/SVG's title content.
 * @function module:elem-get-set.SvgCanvas#setGroupTitle
 * @param {string} val
-* @todo Combine this with `setDocumentTitle`
 * @returns {void}
 */
 const createSetGroupTitle = canvas => (val) => {
-  const {
-    InsertElementCommand, RemoveElementCommand,
-    ChangeElementCommand, BatchCommand
-  } = canvas.history
   const selectedElements = canvas.getSelectedElements()
   const dataStorage = canvas.getDataStorage()
   let elem = selectedElements[0]
@@ -132,65 +127,40 @@ const createSetGroupTitle = canvas => (val) => {
   } else if (dataStorage.has(elem, 'symbol')) {
     elem = dataStorage.get(elem, 'symbol')
   }
-  if (!elem) { return }
+  if (elem) setMetadataText(canvas, elem, 'title', val, 'Set Label')
+}
 
-  const batchCmd = new BatchCommand('Set Label')
-
-  let title = null
-  for (const child of elem.childNodes) {
-    if (child.nodeName === 'title') {
-      title = child
-      break
-    }
-  }
-
-  if (val.length === 0) {
-    if (!title) { return }
-    // Remove title element
-    const { nextSibling } = title
-    title.remove()
-    batchCmd.addSubCommand(new RemoveElementCommand(title, nextSibling, elem))
-  } else if (title) {
-    // Change title contents
-    const oldText = title.textContent
-    if (oldText === val) { return }
-    title.textContent = val
-    batchCmd.addSubCommand(new ChangeElementCommand(title, { '#text': oldText }))
-  } else {
-    // Add title element
-    title = canvas.getDOMDocument().createElementNS(NS.SVG, 'title')
-    title.textContent = val
-    elem.insertBefore(title, elem.firstChild)
-    batchCmd.addSubCommand(new InsertElementCommand(title))
-  }
-
-  if (!batchCmd.isEmpty()) {
-    canvas.addCommandToHistory(batchCmd)
-  }
+const createSetDocumentText = (canvas, tag) => value => {
+  const command = tag === 'title' ? 'Change Image Title' : 'Change Image Description'
+  setMetadataText(canvas, canvas.getSvgContent(), tag, value, command)
 }
 
 /**
- * Edit the document's own title or description, leaving shape metadata alone.
+ * Edit only the parent's own label. A removed title or description can
+ * supply an accessible name to other elements anywhere in the drawing.
  * @param {module:svgcanvas.SvgCanvas} canvas
+ * @param {Element} parent
  * @param {'title'|'desc'} tag
- * @returns {(value: string) => void}
+ * @param {string} value
+ * @param {string} command
+ * @returns {void}
  */
-const createSetDocumentText = (canvas, tag) => value => {
+const setMetadataText = (canvas, parent, tag, value, command) => {
   const {
     InsertElementCommand, RemoveElementCommand,
     ChangeElementCommand, BatchCommand
   } = canvas.history
   const content = canvas.getSvgContent()
-  const node = content.querySelector(`:scope > ${tag}`)
+  const node = parent.querySelector(`:scope > ${tag}`)
   const previous = node?.textContent ?? ''
   if (previous === value && (!node || value || node.firstElementChild)) return
 
-  const batch = new BatchCommand(tag === 'title' ? 'Change Image Title' : 'Change Image Description')
+  const batch = new BatchCommand(command)
   if (!node) {
     const created = canvas.getDOMDocument().createElementNS(NS.SVG, tag)
     created.textContent = value
-    const title = tag === 'desc' && content.querySelector(':scope > title')
-    content.insertBefore(created, title ? title.nextSibling : content.firstChild)
+    const title = tag === 'desc' && parent.querySelector(':scope > title')
+    parent.insertBefore(created, title ? title.nextSibling : parent.firstChild)
     batch.addSubCommand(new InsertElementCommand(created))
   } else if (value && !node.firstElementChild) {
     node.textContent = value
@@ -198,12 +168,12 @@ const createSetDocumentText = (canvas, tag) => value => {
   } else {
     const { nextSibling } = node
     node.remove()
-    batch.addSubCommand(new RemoveElementCommand(node, nextSibling, content))
+    batch.addSubCommand(new RemoveElementCommand(node, nextSibling, parent))
     if (value) {
       // Keep the original subtree for undo when replacing formatted metadata.
       const replacement = node.cloneNode(false)
       replacement.textContent = value
-      content.insertBefore(replacement, nextSibling)
+      parent.insertBefore(replacement, nextSibling)
       batch.addSubCommand(new InsertElementCommand(replacement))
     } else if (node.id && !content.getElementById(node.id)) {
       const labels = content.querySelectorAll('[aria-labelledby], [aria-describedby]')

@@ -191,6 +191,7 @@
 - Fix (opensave): preserve the canvas's configured coordinate precision when saving an SVG.
 - Fix: pasted groups keep their colors when a style sheet inside the group selects shapes by ID.
 - Fix: importing an SVG keeps the gradients and filters that its style sheet refers to.
+- Fix: clearing a group label also clears references to that label and restores them with Undo.
 - Fix: keep accessible names and descriptions connected when the ID of a label changes.
 - Fix: restore the original dash pattern when undoing a solid stroke applied with the Eyedropper.
 - Fix: save the visible drawing and page size after undoing or redoing an SVG source edit.
