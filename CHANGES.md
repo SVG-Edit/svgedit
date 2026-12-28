@@ -194,6 +194,7 @@
 - Fix: undo and redo bring back gradients, blurs and imported drawings that saving had removed while they were not in use.
 - Fix: compare heights when aligning top, middle or bottom to the largest or smallest object.
 - Fix: include translations in bounding boxes when a rotation is also present.
+- Fix: aligning a skewed shape places its outline on the page edge instead of leaving a gap.
 - Fix: align rotated curves, circles and rounded rectangles by their outline, and no longer add an empty path when aligning a rectangle rotated by 90°.
 - Fix: flipping or aligning a rotated rectangle that has units or percentages no longer fails.
 - Fix: measuring a rotated shape adds no copies of its gradient to the drawing, and reorienting a path keeps the shape of its arcs.
