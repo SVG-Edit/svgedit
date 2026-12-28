@@ -1,6 +1,7 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
+- Fix: changing one arrowhead takes one Undo step and leaves shared arrowheads at the other end intact.
 - Compatibility fix: images with automatic width or height are visible and editable again in Chromium 158.
 - Fix: a setting turned off in the URL, such as `?showRulers=false`, stays off instead of being turned on.
 - Fix: opening a drawing keeps the inner circle (`fr`) and the color space (`color-interpolation`) of gradients.

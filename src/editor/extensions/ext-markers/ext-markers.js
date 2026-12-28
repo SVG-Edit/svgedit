@@ -52,6 +52,7 @@ export default {
     const { $id, addSVGElementsFromJson: addElem } = svgCanvas
     const mtypes = ['start', 'mid', 'end']
     const markerElems = ['line', 'path', 'polyline', 'polygon']
+    let settingMarker = false
 
     // note - to add additional marker types add them below with a unique id
     // and add the associated icon(s) to marker-icons.svg
@@ -275,7 +276,13 @@ export default {
       if (el.tagName === 'line' && pos === 'mid' && el.hasAttribute(markerName)) {
         convertline(el)
       }
-      svgCanvas.call('changed', selElems)
+      // A marker edit already updated its position. Leave the other markers alone.
+      settingMarker = true
+      try {
+        svgCanvas.call('changed', selElems)
+      } finally {
+        settingMarker = false
+      }
     }
 
     /**
@@ -368,6 +375,7 @@ export default {
         })
       },
       elementChanged (opts) {
+        if (settingMarker) return
         const elem = opts.elems[0]
         if (elem && (
           elem.getAttribute('marker-start') ||
