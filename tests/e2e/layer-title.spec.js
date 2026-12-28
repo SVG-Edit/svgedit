@@ -77,3 +77,23 @@ test('language changes and rejected names leave the layer alone, undo stays on i
   expect(await active()).toBe('first')
   await expect(page.locator('#first > title')).toHaveText('Artwork')
 })
+
+test('rejecting a duplicate layer name preserves selection by name and undo history', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="120">
+    <g class="layer" id="roads"><title>Roads</title></g>
+    <g class="layer" id="towns"><circle r="20"><title>Paris</title></circle></g>
+  </svg>`)
+  const result = await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    const drawing = canvas.getCurrentDrawing()
+    const before = canvas.undoMgr.getUndoStackSize()
+    const renamed = canvas.renameCurrentLayer('Roads')
+    const current = drawing.getCurrentLayerName()
+    canvas.setCurrentLayer('Roads')
+    return { renamed, current, roads: drawing.getCurrentLayer().id, steps: canvas.undoMgr.getUndoStackSize() - before }
+  })
+  expect(result).toEqual({ renamed: false, current: 'Layer 1', roads: 'roads', steps: 0 })
+  await expect(page.locator('#towns > title')).toHaveCount(0)
+  await expect(page.locator('#towns circle title')).toHaveText('Paris')
+})

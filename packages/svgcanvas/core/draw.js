@@ -365,6 +365,8 @@ export class Drawing {
    * @returns {string|null} The new name if changed; otherwise, null.
    */
   setCurrentLayerName (name, hrService) {
+    // API callers can bypass the Layers panel's check for a name in use.
+    if (this.hasLayer(name)) return null
     let finalName = null
     if (this.current_layer) {
       const oldName = this.current_layer.getName()
