@@ -105,6 +105,29 @@ test('duplicating a layer keeps the embedded HTML after deleting the original an
   await check()
 })
 
+test('duplicated radio groups stay independent after saving and reopening', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">
+    <g class="layer"><title>Original</title>
+      <foreignObject width="260" height="150">
+        <div xmlns="http://www.w3.org/1999/xhtml">
+          <input type="radio" name="choice" checked="checked"/><input type="radio" name="choice"/>
+        </div>
+      </foreignObject>
+    </g>
+  </svg>`)
+  const radios = page.locator('#svgcontent foreignObject input')
+  const checked = () => radios.evaluateAll(inputs => inputs.map(input => input.checked))
+  await radios.nth(1).evaluate(input => { input.checked = true })
+  await page.evaluate(() => window.svgEditor.svgCanvas.cloneLayer('Copy'))
+  expect(await checked()).toEqual([false, true, false, true])
+  await radios.nth(2).evaluate(input => { input.checked = true })
+  expect(await checked()).toEqual([false, true, true, false])
+  const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+  await setSvgSource(page, saved)
+  expect(await checked()).toEqual([false, true, true, false])
+})
+
 test('a copied layer still renders links to its other children after reopening', async ({ page }) => {
   await visitAndApproveStorage(page)
   await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">

@@ -24,7 +24,7 @@ export const copyElem = (el, getNextId) => copyNodes([el], getNextId, el.ownerSV
  */
 export const copyNodes = (nodes, getNextId, root, onMovingTarget) => {
   const copies = new Map()
-  const links = { hrefs: [], urls: [], labels: [] }
+  const links = { hrefs: [], urls: [], labels: [], radioGroups: new Map() }
   const result = nodes.map(node => node.nodeType === 1
     ? copyTree(node, getNextId, copies, links)
     : node.cloneNode(true))
@@ -72,6 +72,32 @@ export const copyNodes = (nodes, getNextId, root, onMovingTarget) => {
   return result
 }
 
+// A drawing's controls have no form owner. A shared radio name would let
+// inserting the copy uncheck the original, even across separate layers.
+const copyControlState = (el, copy, links) => {
+  if (el.localName === 'input') {
+    if (el.type === 'radio' && el.name) {
+      if (!links.radioGroups.has(el.name)) {
+        links.radioNames ??= new Set(Array.from(el.getRootNode().querySelectorAll('input[name]'), input => input.name))
+        let name = 'radio-' + copy.id
+        while (links.radioNames.has(name)) name += '-'
+        links.radioNames.add(name)
+        links.radioGroups.set(el.name, name)
+      }
+      copy.name = links.radioGroups.get(el.name)
+    }
+    if (el.type === 'checkbox' || el.type === 'radio') copy.checked = el.checked
+    else if (el.type !== 'password' && el.type !== 'file') copy.value = el.value
+  } else if (el.localName === 'textarea') {
+    copy.value = el.value
+  } else if (el.localName === 'select') {
+    // Appending options can select the first one. Restore the selection last.
+    Array.from(el.options).forEach((option, i) => {
+      copy.options[i].selected = option.selected
+    })
+  }
+}
+
 const copyTree = (el, getNextId, copies, links) => {
   const ownerDocument = el?.ownerDocument || document
   // In an HTML document, nodeName uppercases HTML tags inside foreignObject.
@@ -113,6 +139,8 @@ const copyTree = (el, getNextId, copies, links) => {
         break
     }
   })
+
+  if (el.namespaceURI === NS.HTML) copyControlState(el, newEl, links)
 
   if (dataStorage.has(el, 'gsvg')) {
     const firstChild = newEl.firstElementChild || newEl.firstChild
