@@ -1563,12 +1563,16 @@ const indexPaintUsers = (content) => {
 // only moves if something outside refers to it.
 const movePaintToDefs = (defs, content) => {
   const users = new Map()
+  const hasStyles = content.querySelector('style')
   for (const user of [content, ...content.querySelectorAll('*')]) {
     const refs = new Map()
     const href = getHref(user)
     if (href?.startsWith('#')) refs.set(href.slice(1))
     for (const { value } of user.attributes) addUrlReferences(value, refs)
-    if (user.localName === 'style') addUrlReferences(user.textContent, refs)
+    if (hasStyles) {
+      const { fill, stroke } = getComputedStyle(user)
+      addUrlReferences(`${fill} ${stroke}`, refs)
+    }
     for (const id of refs.keys()) {
       if (!users.has(id)) users.set(id, [])
       users.get(id).push(user)
