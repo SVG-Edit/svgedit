@@ -287,15 +287,21 @@ class TopPanel {
           let x
           let y
 
-          // Get BBox vals for g, polyline and path
-          if (['g', 'polyline', 'path'].includes(elname)) {
+          // Get BBox vals for elements without an x and y
+          if (['g', 'switch', 'polyline', 'path'].includes(elname)) {
             const bb = this.editor.svgCanvas.getStrokedBBox([elem])
             if (bb) {
               ;({ x, y } = bb)
             }
           } else {
-            x = elem.getAttribute('x')
-            y = elem.getAttribute('y')
+            x = elem.getAttribute('x') ?? 0
+            y = elem.getAttribute('y') ?? 0
+            if (unit) {
+              // Lengths such as `10%` or `2cm` in user units. Text has a list of them.
+              const toNumber = ({ baseVal }) => (baseVal.numberOfItems ? baseVal.getItem(0) : baseVal).value ?? 0
+              x = toNumber(elem.x)
+              y = toNumber(elem.y)
+            }
           }
 
           if (unit) {
