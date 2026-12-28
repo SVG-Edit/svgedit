@@ -4,6 +4,16 @@ We run some automated accessibility tests to try to ensure best practices
 for visually impaired as well as accessibility's benefits for
 non-impaired users.
 
+## Label a shape or image
+
+Select one shape, image or group and enter a short name in **Label** on the
+top toolbar. Press Enter or leave the field to save the name in an SVG
+`<title>`. For example, label a path on a map “Riverside trail”. The label
+does not draw text on the page or change the object's ID.
+
+Clear the field to remove the title. Undo restores it. A linked copy
+(`<use>`) displays its source label read-only.
+
 ## Known rule problems
 
 Here are the [rules](https://github.com/dequelabs/axe-core/blob/develop/doc/rule-descriptions.md)
