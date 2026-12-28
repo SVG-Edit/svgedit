@@ -47,6 +47,7 @@
 - Fix: undoing a flip also brings back the gradient of the shape.
 - Fix: drawing still works after undoing a new layer with the Layers panel open.
 - Fix: with grid snapping on, the arrow keys move by one grid step also when the unit is not px.
+- Fix: the corner radius of a rectangle is set in the unit that its field shows, such as cm, instead of always in px.
 - Fix: deleting or adding several nodes of a path at once changes the selected nodes and not others.
 - Fix: editing or deleting nodes in a path with a single-point sub-path keeps the point in place.
 - Fix: preserve the current drawing when loading an SVG URL returns an HTTP error.
