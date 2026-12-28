@@ -22,10 +22,17 @@ class LayersPanel {
    * @returns {void}
    */
   lmenuFunc (e) {
-    const action = e?.detail?.trigger
+    const { trigger: action, layerName } = e?.detail ?? {}
+    const canvas = this.editor.svgCanvas
+    // Right-clicking the eye opens the row menu without selecting the layer.
+    if (layerName !== undefined && ['dupe', 'delete', 'merge_down'].includes(action) &&
+      layerName !== canvas.getCurrentDrawing().getCurrentLayerName()) {
+      if (!canvas.setCurrentLayer(layerName)) return
+      this.populateLayers()
+    }
     switch (action) {
       case 'show_only':
-        this.showLayers(e.detail.layerName ?? this.editor.svgCanvas.getCurrentDrawing().getCurrentLayerName())
+        this.showLayers(layerName ?? canvas.getCurrentDrawing().getCurrentLayerName())
         break
       case 'show_all':
         this.showLayers()
@@ -40,7 +47,7 @@ class LayersPanel {
         this.mergeLayer()
         break
       case 'merge_all':
-        this.editor.svgCanvas.mergeAllLayers()
+        canvas.mergeAllLayers()
         this.updateContextPanel()
         this.populateLayers()
         break

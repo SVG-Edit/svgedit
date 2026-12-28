@@ -1,7 +1,7 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
-- Fix: unlinking a `use` of a nested SVG keeps gradients and patterns with percentages in user space.
+- Fix: opening and saving an SVG keeps the order of mixed right-to-left and left-to-right text that uses `unicode-bidi`.
 - Fix: drawing a star or polygon follows the pointer when the zoom is not 100%.
 - Fix: undo brings back an arrowhead or other marker that was removed or replaced, and removing one keeps it on other shapes that use it.
 - Fix: select and hide layers with identical titles independently, keeping their original titles when saving.
@@ -164,6 +164,7 @@
 - Fix: restore the original dash pattern when undoing a solid stroke applied with the Eyedropper.
 - Fix: save the visible drawing and page size after undoing or redoing an SVG source edit.
 - Fix: Fit to all content includes artwork across visible layers and skips unused definitions.
+- Fix: fitting the page keeps text on its path when the path moves.
 - Fix: draw on the new layer after choosing New Image while editing a group.
 - Fix: export shapes outside the group being edited at their own opacity.
 - Fix: keep the current drawing, undo history and save destination when opening an SVG fails.
@@ -187,6 +188,7 @@
 - Testing (CI): run the browser tests of pull requests in Firefox too.
 - Fix: point the React sample package to its built module and check entry files before publishing.
 - Docs: show how to load the sample React extension and serve extension assets (#1088).
+- Fix: unlinking a `use` of a nested SVG keeps gradients and patterns with percentages in user space.
 
 ## 7.5.0
 - Feature: copy/paste across documents now carries the referenced definitions (symbols, gradients, filters, masks, clip paths, patterns) so pasted elements render correctly (#1104)
