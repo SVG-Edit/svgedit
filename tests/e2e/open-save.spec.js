@@ -324,12 +324,14 @@ for (const action of ['New', 'Open']) {
     await openMainMenu(page)
     await page.locator('#tool_open').click()
     await respond(page, 'Ok')
-    await page.waitForFunction(() => window.finishRead)
+    await page.waitForFunction(() => typeof window.finishRead === 'function')
     if (action === 'New') {
       await shortcut('n')
       await respond(page, 'Ok')
     } else {
       await page.evaluate(() => { window.showOpenFilePicker = async () => [window.newFile] })
+      // The file read can start before the first menu finishes closing.
+      await expect(page.locator('#tool_open')).toBeHidden()
       await openMainMenu(page)
       await page.locator('#tool_open').click()
       await respond(page, 'Ok')
