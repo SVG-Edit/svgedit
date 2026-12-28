@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process'
 import { copyFile, mkdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { existsSync } from 'node:fs'
-import { needsEditorBuild } from './needs-editor-build.mjs'
+import { ensureEditorBuild } from './needs-editor-build.mjs'
 
 // Always instrument the build for coverage and ensure Playwright can launch.
 process.env.COVERAGE = 'true'
@@ -64,10 +64,10 @@ const seedNycFromVitest = async () => {
 
 if (await hasPlaywright()) {
   await ensureBrowser()
-  if (await needsEditorBuild(process.cwd())) {
+  await ensureEditorBuild(process.cwd(), async () => {
     console.log('Building dist/editor for Playwright preview...')
     await runNpm(['run', 'build'])
-  }
+  })
   await rm(join(process.cwd(), '.nyc_output'), { recursive: true, force: true })
   await seedNycFromVitest()
   await runNpx(['playwright', 'test'])
