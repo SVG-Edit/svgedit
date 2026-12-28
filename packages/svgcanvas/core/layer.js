@@ -171,7 +171,12 @@ class Layer {
       }
       return this.name_
     }
-    return null
+    const created = this.group_.ownerDocument.createElementNS(NS.SVG, 'title')
+    created.textContent = name
+    this.group_.prepend(created)
+    this.name_ = name
+    if (hrService) hrService.insertElement(created)
+    return this.name_
   }
 
   /**

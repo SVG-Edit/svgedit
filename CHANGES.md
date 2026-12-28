@@ -8,6 +8,7 @@
 - Fix: drawing a star or polygon follows the pointer when the zoom is not 100%.
 - Fix: undo brings back an arrowhead or other marker that was removed or replaced, and removing one keeps it on other shapes that use it.
 - Fix: select and hide layers with identical titles independently, keeping their original titles when saving.
+- Fix: use a layer's own title instead of a shape's tooltip and allow untitled layers to be renamed and restored with Undo.
 - Fix: opening a drawing keeps CSS transforms with units, such as `style="transform: rotate(45deg)"`.
 - Fix: copies of a nested SVG keep their position and size when its group is removed.
 - Fix: a drawing inside a `switch`, such as one from Illustrator, can be moved and resized.

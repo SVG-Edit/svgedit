@@ -88,7 +88,10 @@ export const getUndoManager = (canvas = activeCanvas) => {
             draw.identifyLayers(canvas)
           }
         } else if (cmdType === 'InsertElementCommand' || cmdType === 'RemoveElementCommand') {
-          if (cmd.parent === canvas.getSvgContent()) {
+          // The first rename of an untitled layer inserts its title.
+          const layerTitle = cmd.elem?.tagName === 'title' &&
+            cmd.parent?.parentNode === canvas.getSvgContent() && cmd.parent.classList.contains('layer')
+          if (cmd.parent === canvas.getSvgContent() || layerTitle) {
             draw.identifyLayers(canvas)
           }
           if (cmd.elem?.tagName === 'use') {

@@ -366,6 +366,25 @@ describe('draw.Drawing', function () {
     cleanupSVG(svg)
   })
 
+  it('reserves named layers before labelling untitled ones without modifying the SVG', () => {
+    const drawing = new draw.Drawing(svg)
+    const [first, second, named] = setupSVGWith3Layers(svg)
+    first.firstChild.remove()
+    second.firstChild.remove()
+    named.firstChild.textContent = 'Layer 1'
+    drawing.identifyLayers()
+    assert.equal(drawing.getLayerByName('Layer 1'), named)
+    assert.equal(drawing.getLayerByName('Layer 2'), first)
+    assert.equal(drawing.getLayerByName('Layer 3'), second)
+    assert.equal(first.childElementCount, 0)
+    assert.equal(second.childElementCount, 0)
+    drawing.setCurrentLayer('Layer 2')
+    const insertElement = vi.fn()
+    assert.equal(drawing.setCurrentLayerName('Roads', { insertElement }), 'Roads')
+    assert.equal(first.firstChild.textContent, 'Roads')
+    assert.deepEqual(insertElement.mock.calls, [[first.firstChild]])
+  })
+
   it('keeps repeated titles addressable and records the original title on rename', () => {
     const drawing = new draw.Drawing(svg)
     const groups = setupSVGWith3Layers(svg)
