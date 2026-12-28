@@ -219,6 +219,7 @@ export default {
   },
   config: {
     image_props: '‫مشخصات تصویر‬',
+    doc_description: 'توضیحات',
     doc_title: '‫عنوان‬',
     doc_dims: '‫ابعاد صفحه مجازی (بوم)‬',
     included_images: '‫تصاویر گنجانده شده‬',

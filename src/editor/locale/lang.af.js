@@ -216,6 +216,7 @@ export default {
   },
   config: {
     image_props: 'Image Properties',
+    doc_description: 'Beskrywing',
     doc_title: 'Title',
     doc_dims: 'Doek Dimensions',
     included_images: 'Included Images',

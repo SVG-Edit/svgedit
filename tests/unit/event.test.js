@@ -68,8 +68,11 @@ describe('event', () => {
           return rubberBox
         }
       },
-      $id (id) {
-        return document.getElementById(id)
+      getDOMContainer () {
+        return svgcanvas
+      },
+      getSvgContent () {
+        return svgcontent
       },
       getDataStorage () {
         return { get () {} }

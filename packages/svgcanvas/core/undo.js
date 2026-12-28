@@ -4,6 +4,7 @@
  * @license MIT
  * @copyright 2011 Jeff Schiller
  */
+import { remapStyleSelectors } from './clipboard.js'
 import * as draw from './draw.js'
 import * as hstry from './history.js'
 import { NS } from './namespaces.js'
@@ -21,6 +22,15 @@ const {
 } = hstry
 
 let activeCanvas = null
+
+// A title edit does not change the order of layers. Rebuild the name lookup
+// without switching subsequent drawing to the topmost layer.
+const refreshLayerNames = canvas => {
+  const drawing = canvas.getCurrentDrawing()
+  const index = drawing.indexCurrentLayer()
+  draw.identifyLayers(canvas)
+  if (index >= 0) drawing.setCurrentLayer(drawing.getLayerName(index))
+}
 
 /**
 * @function module:undo.init
@@ -87,9 +97,11 @@ export const getUndoManager = (canvas = activeCanvas) => {
             draw.identifyLayers(canvas)
           }
         } else if (cmdType === 'InsertElementCommand' || cmdType === 'RemoveElementCommand') {
-          if (cmd.parent === canvas.getSvgContent()) {
-            draw.identifyLayers(canvas)
-          }
+          // The first rename of an untitled layer inserts its title.
+          const layerTitle = cmd.elem?.tagName === 'title' &&
+            cmd.parent?.parentNode === canvas.getSvgContent() && cmd.parent.classList.contains('layer')
+          if (layerTitle) refreshLayerNames(canvas)
+          else if (cmd.parent === canvas.getSvgContent()) draw.identifyLayers(canvas)
           if (cmd.elem?.tagName === 'use') {
             canvas.setUseData(cmd.elem)
           }
@@ -98,7 +110,7 @@ export const getUndoManager = (canvas = activeCanvas) => {
           if (cmd.elem.tagName === 'title' &&
             cmd.elem.parentNode.parentNode === canvas.getSvgContent()
           ) {
-            draw.identifyLayers(canvas)
+            refreshLayerNames(canvas)
           }
           const values = isApply ? cmd.newValues : cmd.oldValues
           // If stdDeviation was changed, update the blur.
@@ -139,7 +151,9 @@ export const ffClone = (elem, svgCanvas = activeCanvas) => {
   return clone
 }
 
-// Local uses and text paths must follow their target in one history step.
+const escapeCssChar = c => '\\' + c.codePointAt(0).toString(16) + ' '
+
+// Local links, uses, text paths and styles must follow their target in one history step.
 const renameElement = (svgCanvas, elem, newId, recordHistory) => {
   const oldId = elem.id
   if (oldId === newId) return
@@ -156,18 +170,39 @@ const renameElement = (svgCanvas, elem, newId, recordHistory) => {
   // Another element with the old ID makes the reference ambiguous.
   if (relink && !content.getElementById(oldId)) {
     let changedUse = false
+    const hrefs = new Map()
     // Escape literal percent signs and ASCII whitespace, while keeping
     // Unicode IDs literal for the browsers that do not decode their escapes.
     const newHref = `#${elem.id.replace(/[% \t\r\n]/g, encodeURIComponent)}`
-    for (const ref of content.querySelectorAll('use, textPath')) {
-      if (ref.namespaceURI !== NS.SVG || getLocalHrefId(getHref(ref)) !== oldId) continue
+    const matchesTarget = (ref, href) => {
+      if (ref.localName !== 'a' || !href?.startsWith('#')) return getLocalHrefId(href) === oldId
+      const fragment = href.slice(1)
+      // Browsers can follow the literal ID instead of the decoded one,
+      // even for ASCII escapes. Avoid redirecting an ambiguous link.
+      if (fragment !== oldId && content.getElementById(fragment)) return false
+      const id = getLocalHrefId(href)
+      if (id !== null) return id === oldId
+      if (fragment === oldId || !/%[89a-f][0-9a-f]/i.test(fragment)) return false
+      try {
+        return decodeURIComponent(fragment) === oldId
+      } catch {
+        return false
+      }
+    }
+    for (const ref of content.querySelectorAll('a, use, textPath')) {
+      if (ref.namespaceURI !== NS.SVG || !matchesTarget(ref, getHref(ref))) continue
       const previous = { href: ref.getAttribute('href') }
       // Scripts can add xlink:href after import. Keep a matching fallback
       // in sync and let undo restore each spelling independently.
       const legacy = ref.getAttributeNodeNS(NS.XLINK, 'href')
-      if (legacy?.prefix && getLocalHrefId(legacy.value) === oldId) {
+      if (legacy?.prefix && matchesTarget(ref, legacy.value)) {
         previous[legacy.name] = legacy.value
         legacy.value = newHref
+      }
+      if (previous.href) {
+        // An exact href selector contains a quoted CSS string, not an identifier.
+        const quoted = newHref.slice(1).replace(/["'\\\f]/g, escapeCssChar)
+        hrefs.set(previous.href.slice(1), quoted)
       }
       setHref(ref, newHref)
       if (ref.localName === 'use') changedUse = true
@@ -176,6 +211,15 @@ const renameElement = (svgCanvas, elem, newId, recordHistory) => {
         // Listeners should see the new ID and all its references together.
         batch.notifySubcommands = false
       }
+    }
+    // ID selectors use the literal ID, while href selectors match the encoded fragment.
+    const ids = new Map([[oldId, elem.id.replace(/^[\d-]|[^\w-]/gu, escapeCssChar)]])
+    for (const style of content.querySelectorAll('style')) {
+      const css = style.textContent
+      const updated = remapStyleSelectors(css, ids, hrefs)
+      if (updated === css) continue
+      style.textContent = updated
+      batch?.addSubCommand(new hstry.ChangeElementCommand(style, { '#text': css }))
     }
     // ARIA references are lists of plain IDs, including on the outer SVG.
     // A new ID containing a separator cannot be expressed as a single token.
@@ -230,7 +274,7 @@ export const changeSelectedAttributeNoUndoMethod = (attr, newValue, elems, svgCa
     svgCanvas.pathActions.moveNode(attr, newValue)
   }
   let i = elems.length
-  const noXYElems = ['g', 'polyline', 'path']
+  const noXYElems = ['g', 'a', 'switch', 'polyline', 'path']
   const changed = new Set()
 
   while (i--) {

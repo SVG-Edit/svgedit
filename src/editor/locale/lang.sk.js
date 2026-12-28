@@ -219,6 +219,7 @@ export default {
   },
   config: {
     image_props: 'Vlastnosti obrázka',
+    doc_description: 'Popis',
     doc_title: 'Titulok',
     doc_dims: 'Rozmery plátna',
     included_images: 'Vložené obrázky',
