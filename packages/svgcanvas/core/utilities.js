@@ -844,18 +844,20 @@ export const getExtraAttributesForConvertToPath = (elem) => {
  * @param {Element} elem - The DOM element to be probed
  * @param {module:utilities.EditorContext#addSVGElementsFromJson} addSVGElementsFromJson - Function to add the path element to the current layer. See canvas.addSVGElementsFromJson
  * @param {module:path.pathActions} pathActions - If a transform exists, `pathActions.resetOrientation()` is used. See: canvas.pathActions.
+ * @param {DOMMatrix} [matrix] - Combined transform when measuring in page coordinates.
  * @returns {DOMRect|false} The resulting path's bounding box object.
  */
 export const getBBoxOfElementAsPath = (
   elem,
   addSVGElementsFromJson,
-  pathActions
+  pathActions,
+  matrix
 ) => {
   // Without its paint, because resetOrientation() adds a copy of a gradient to the drawing
   const { fill, stroke, ...attr } = getExtraAttributesForConvertToPath(elem)
   const path = addSVGElementsFromJson({ element: 'path', attr })
 
-  const eltrans = elem.getAttribute('transform')
+  const eltrans = matrix ? matrix.toString() : elem.getAttribute('transform')
   if (eltrans) {
     path.setAttribute('transform', eltrans)
   }
@@ -1294,7 +1296,7 @@ export const screenToPage = layer => {
 
 // Native group bounds include hidden geometry. Measure the visible shapes in
 // page coordinates, including their strokes.
-export const getPageBounds = (root, zoom, inverse) => {
+export const getPageBounds = (root, zoom, inverse, pathActions) => {
   if (!inverse) return null
   let left = Infinity
   let top = Infinity
@@ -1310,7 +1312,13 @@ export const getPageBounds = (root, zoom, inverse) => {
     const box = getBBox(element)
     if (!box || !local) return
     const matrix = inverse.multiply(local)
-    const bounds = transformBox(box.x, box.y, box.width, box.height, matrix).aabox
+    // Rotating a curve's enclosing rectangle overestimates its painted bounds.
+    // Measure the outline in the combined axes, without changing the source.
+    let bounds
+    if (pathActions && (matrix.b || matrix.c) && element.matches('path, circle, ellipse, line, polyline, polygon, rect')) {
+      bounds = getBBoxOfElementAsPath(element, () => document.createElementNS(NS.SVG, 'path'), pathActions, matrix)
+    }
+    bounds ||= transformBox(box.x, box.y, box.width, box.height, matrix).aabox
     const stroke = getStrokeOffsetAtZoom(element, zoom, matrix)
     left = Math.min(left, bounds.x - stroke.x)
     top = Math.min(top, bounds.y - stroke.y)

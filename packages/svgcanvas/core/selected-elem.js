@@ -460,7 +460,7 @@ const alignSelectedElements = (svgCanvas, type, relativeTo, undoable = true) => 
     }
     const frame = frames.get(parent)
     const box = frame
-      ? getPageBounds(elem, svgCanvas.getZoom(), frame.page)
+      ? getPageBounds(elem, svgCanvas.getZoom(), frame.page, svgCanvas.pathActions)
       : getStrokedBBoxDefaultVisible([elem], svgCanvas)
     if (!box) return
     bboxes.push(box)
