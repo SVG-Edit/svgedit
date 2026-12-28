@@ -110,7 +110,9 @@ export const getRotationCenterFromRotateTransform = (transform) => {
   const sin = Math.sin(angle)
   const det = (1 - cos) * (1 - cos) + sin * sin
 
-  if (Math.abs(det) < NEAR_ZERO) {
+  // det is the squared length of (1 - cos, sin). A small rotation about
+  // a distant center can still translate a shape by several pixels.
+  if (det < NEAR_ZERO * NEAR_ZERO) {
     return { x: 0, y: 0 }
   }
 

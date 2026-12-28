@@ -61,6 +61,29 @@ test.describe('SVG core math and coords', () => {
     expect(result.intersects.apart).toBe(false)
   })
 
+  test('copying a small rotation keeps the translation from its center', async ({ page }) => {
+    const results = await page.evaluate(() => {
+      const { math } = window.svgHarness
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+      return [0.0005, -0.0005, 0, 360].map(angle => {
+        const original = svg.createSVGTransform()
+        original.setRotate(angle, angle % 360 ? 250000 : 30, 0)
+        // Ungrouping recreates each rotation on the child about the recovered center.
+        const center = math.getRotationCenterFromRotateTransform(original)
+        const copy = svg.createSVGTransform()
+        copy.setRotate(original.angle, center.x, center.y)
+        return {
+          before: math.transformPoint(0, 0, original.matrix),
+          after: math.transformPoint(0, 0, copy.matrix)
+        }
+      })
+    })
+    for (const { before, after } of results) {
+      expect(after.x).toBeCloseTo(before.x, 1)
+      expect(after.y).toBeCloseTo(before.y, 1)
+    }
+  })
+
   test('coords.remapElement handles translation and scaling', async ({ page }) => {
     const result = await page.evaluate(() => {
       const { coords, utilities } = window.svgHarness
