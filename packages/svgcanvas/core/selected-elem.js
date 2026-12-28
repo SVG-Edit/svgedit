@@ -1753,11 +1753,11 @@ const copyReferencedGroup = (canvas, group, batchCmd) => {
     const ids = new Map()
     const children = definition.querySelectorAll('*')
     group.querySelectorAll('*').forEach((child, i) => {
-      if (child.id) ids.set(child.id, CSS.escape(children[i].id))
+      if (child.id) ids.set(child.id, new Set([child.id, CSS.escape(children[i].id)]))
     })
     for (const style of styles) {
       const css = style.textContent
-      const updated = remapStyleSelectors(css, ids, ids, true)
+      const updated = remapStyleSelectors(css, ids, ids, ids)
       if (updated === css) continue
       style.textContent = updated
       batchCmd.addSubCommand(new ChangeElementCommand(style, { '#text': css }))

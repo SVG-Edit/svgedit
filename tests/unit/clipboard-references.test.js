@@ -1,6 +1,14 @@
-import { getElementReferences, getJsonReferences, remapJsonReferences } from '../../packages/svgcanvas/core/clipboard.js'
+import { getElementReferences, getJsonReferences, remapJsonReferences, remapStyleSelectors } from '../../packages/svgcanvas/core/clipboard.js'
 
 describe('local clipboard references', () => {
+  it('keeps selectors for both the editable original and its definition copy', () => {
+    const ids = new Map([['tile', new Set(['tile', 'copy'])]])
+    const css = '#tile, use[xlink|href="#tile"] { fill: #fff }'
+    expect(remapStyleSelectors(css, ids, ids, ids)).toBe(
+      ':is(#tile, #copy), use:is([xlink|href="#tile"], [xlink|href="#copy"]) { fill: #fff }'
+    )
+  })
+
   it('remaps each copied accessibility ID once and keeps external labels and whitespace', () => {
     const attr = {
       'aria-labelledby': 'first  second shared',
