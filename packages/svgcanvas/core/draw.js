@@ -1023,7 +1023,7 @@ export const deleteCurrentLayer = (canvas = svgCanvas) => {
     batchCmd.addSubCommand(
       new RemoveElementCommand(removedLayer, nextSibling, parent)
     )
-    removeLabelReferences(canvas, [removedLayer], batchCmd)
+    removeLabelReferences(canvas.getSvgContent(), [removedLayer], batchCmd)
     canvas.addCommandToHistory(batchCmd)
     canvas.clearSelection(false, canvas)
     canvas.call('changed', [parent])

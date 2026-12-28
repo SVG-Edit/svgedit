@@ -207,7 +207,7 @@ const createSetDocumentText = (canvas, tag) => value => {
       content.insertBefore(replacement, nextSibling)
       batch.addSubCommand(new InsertElementCommand(replacement))
     } else {
-      removeLabelReferences(canvas, [node], batch)
+      removeLabelReferences(content, [node], batch)
     }
   }
   canvas.addCommandToHistory(batch)

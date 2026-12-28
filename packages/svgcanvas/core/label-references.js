@@ -1,7 +1,8 @@
+import { ChangeElementCommand } from './history.js'
+
 // Run once after removing the entire selection. Names and descriptions can
 // point to a descendant of a removed group, or to several independent labels.
-export const removeLabelReferences = (canvas, removed, batch) => {
-  const content = canvas.getSvgContent()
+export const removeLabelReferences = (content, removed, batch) => {
   const selector = '[aria-labelledby], [aria-describedby]'
   const labels = content.querySelectorAll(selector)
   if (!labels.length && !content.matches(selector)) return
@@ -23,6 +24,6 @@ export const removeLabelReferences = (canvas, removed, batch) => {
       if (remaining.length) ref.setAttribute(name, remaining.join(' '))
       else ref.removeAttribute(name)
     }
-    if (Object.keys(changed).length) batch.addSubCommand(new canvas.history.ChangeElementCommand(ref, changed))
+    if (Object.keys(changed).length) batch.addSubCommand(new ChangeElementCommand(ref, changed))
   }
 }

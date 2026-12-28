@@ -733,7 +733,7 @@ const deleteSelectedElements = (svgCanvas) => {
   svgCanvas.setEmptySelectedElements()
 
   if (!batchCmd.isEmpty()) {
-    removeLabelReferences(svgCanvas, removed, batchCmd)
+    removeLabelReferences(svgCanvas.getSvgContent(), removed, batchCmd)
     svgCanvas.addCommandToHistory(batchCmd)
   }
   svgCanvas.call('changed', selectedCopy)
