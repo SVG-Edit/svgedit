@@ -23,9 +23,12 @@ const RENDERING_ATTRIBUTES = ['image-rendering', 'paint-order', 'shape-rendering
 const TRANSFORM_PROPERTIES = ['transform-origin', 'transform-box']
 // How a drawn element blends with what is behind it. These exist in CSS only, so they stay in the style.
 const BLENDING_PROPERTIES = ['isolation', 'mix-blend-mode']
-// Whether text keeps its spaces and line breaks. This stays in the style too, because Chrome ignores it
-// as an attribute, and `xml:space` turns line breaks into spaces.
-const WHITE_SPACE_PROPERTY = 'white-space'
+// Properties of text that stay in the style, because Chrome ignores them as attributes.
+// `xml:space` can't stand in for `white-space`: it turns line breaks into spaces.
+const TEXT_STYLE_PROPERTIES = [
+  'white-space', 'font-feature-settings', 'font-kerning', 'font-variation-settings', 'text-orientation',
+  'text-shadow', 'text-transform'
+]
 // Attributes that every filter primitive accepts
 const FILTER_PRIMITIVE_ATTRIBUTES = ['color-interpolation-filters', 'height', 'result', 'width', 'x', 'y']
 const PAINT_ATTRIBUTES = [
@@ -499,8 +502,8 @@ const sanitizeNode = (node, context) => {
             return
           }
           const embeddedHtml = node.namespaceURI === NS.HTML && node.closest('foreignObject')
-          if (name === WHITE_SPACE_PROPERTY && valid &&
-            (allowedAttrs.includes('letter-spacing') || elementName === 'foreignObject' || embeddedHtml)) {
+          if (TEXT_STYLE_PROPERTIES.includes(name) && valid &&
+            (allowedAttrs.includes('letter-spacing') || ['a', 'defs', 'foreignObject', 'switch'].includes(elementName) || embeddedHtml)) {
             node.style.setProperty(name, value, important ? 'important' : '')
             return
           }
