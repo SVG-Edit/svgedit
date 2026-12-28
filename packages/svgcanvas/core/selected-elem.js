@@ -69,6 +69,23 @@ export const init = canvas => {
   canvas.flipSelectedElements = flipSelectedElements.bind(null, canvas) // Flips selected elements horizontally or vertically
 }
 
+// The layer stacks a link as one object. A group around the selected
+// shape can be part of that object, unless we're editing inside the group.
+const stackingObject = (canvas, element) => {
+  const context = canvas.getCurrentGroup()
+  let node = element
+  while (node.parentNode !== context && node.parentNode?.matches?.('g, a')) {
+    const parent = node.parentNode
+    if (parent.matches('g.layer')) break
+    if (Array.from(parent.children).some(child =>
+      child !== node && !child.matches('title, desc, metadata, style, defs')
+    )) break
+    if (parent.localName === 'a') return parent
+    node = parent
+  }
+  return element
+}
+
 /**
  * Repositions the selected element to the bottom in the DOM to appear on top of
  * other elements.
@@ -80,7 +97,7 @@ export const init = canvas => {
 const moveToTopSelectedElem = svgCanvas => {
   const [selected] = svgCanvas.getSelectedElements()
   if (selected) {
-    const t = linkedObject(svgCanvas, selected)
+    const t = stackingObject(svgCanvas, selected)
     const oldParent = t.parentNode
     const oldNextSibling = t.nextSibling
     t.parentNode.append(t)
@@ -106,7 +123,7 @@ const moveToTopSelectedElem = svgCanvas => {
 const moveToBottomSelectedElem = svgCanvas => {
   const [selected] = svgCanvas.getSelectedElements()
   if (selected) {
-    let t = linkedObject(svgCanvas, selected)
+    let t = stackingObject(svgCanvas, selected)
     const oldParent = t.parentNode
     const oldNextSibling = t.nextSibling
     let firstChild = t.parentNode.firstElementChild
@@ -149,7 +166,7 @@ const moveUpDownSelected = (svgCanvas, dir) => {
     return
   }
 
-  const t = linkedObject(svgCanvas, selected)
+  const t = stackingObject(svgCanvas, selected)
   svgCanvas.setCurBBoxes([])
   let closest
   let foundCur
@@ -691,8 +708,8 @@ const _getNormalDistances = (type, selectedElements, bboxes, minx, maxx, miny, m
   return [dx, dy]
 }
 
-// Outside link editing, a single linked shape and its hyperlink move together.
-// A title or description inside the link does not make it a second shape.
+// Selection exposes the shape inside a single-object hyperlink. Copy and
+// Cut must agree on the object, including formatted links and edit context.
 const linkedObject = (canvas, element) => {
   const parent = element.parentNode
   if (parent?.localName !== 'a' || parent === canvas.getCurrentGroup()) return element

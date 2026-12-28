@@ -50,9 +50,28 @@ test('stacking a linked shape moves its link past overlapping siblings', async (
 test('stacking inside a link leaves the link itself in place', async ({ page }) => {
   await page.locator('#box').evaluate(box => {
     const canvas = window.svgEditor.svgCanvas
+    const second = box.cloneNode()
+    second.id = 'second'
+    box.after(second)
     canvas.setContext('link')
     canvas.selectOnly([box], true)
     canvas.moveToTopSelectedElement()
   })
+  await expect(page.locator('#link > #second + #box')).toHaveCount(1)
   await expect(page.locator('#back + #link + #front')).toHaveCount(1)
 })
+
+for (const tag of ['g', 'style']) {
+  test(`a link containing <${tag}> moves with its shape`, async ({ page }) => {
+    await page.locator('#box').evaluate((box, tag) => {
+      const node = document.createElementNS(box.namespaceURI, tag)
+      box.before(node)
+      if (tag === 'g') node.append(box)
+      else node.textContent = '#box { fill: blue }'
+      const canvas = window.svgEditor.svgCanvas
+      canvas.selectOnly([box], true)
+      canvas.moveToTopSelectedElement()
+    }, tag)
+    await expect(page.locator('#other + #link #box')).toHaveCount(1)
+  })
+}
