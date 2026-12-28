@@ -265,11 +265,12 @@ export const remapUrlReferences = (value, idMap) => {
 // Only rewrite hashes in rule selectors. The same token in a declaration
 // can be a color, and braces inside strings or comments are literal text.
 const cssEscape = /\\(?:[0-9a-f]{1,6}(?:\r\n|[ \t\r\n\f])?|[^\r\n\f])/gi
-const hashToken = '#((?:[\\w-]|[^\\0-\\x7f]|' + cssEscape.source + ')+)'
+const identifier = '((?:[\\w-]|[^\\0-\\x7f]|' + cssEscape.source + ')+)'
 // Match only exact ID and local href selectors. Other quoted values
 // (such as data-name="#fff") and substring matches must stay literal.
-const exactAttribute = /(\[\s*(id|href)\s*=\s*(?<quote>["']))((?:\\[\s\S]|[^"'\\])*)\k<quote>\s*\]/
-const selectorTokens = new RegExp([cssLiteral.source, cssEscape.source, '[{};]', hashToken, exactAttribute.source].join('|'), 'gi')
+const quotedValue = /(?<quote>["'])((?:\\[\s\S]|[^"'\\])*)\k<quote>/
+const exactAttribute = String.raw`(\[\s*(id|href)\s*=\s*)(?:${quotedValue.source}|${identifier})\s*\]`
+const selectorTokens = new RegExp([cssLiteral.source, cssEscape.source, '[{};]', '#' + identifier, exactAttribute].join('|'), 'gi')
 const decodeEscape = escape => {
   const value = escape.slice(1)
   if (!/^[0-9a-f]/i.test(value)) return value
@@ -288,17 +289,18 @@ export const remapStyleSelectors = (css, idMap, hrefMap = idMap) => {
   let start = 0
   let pending = []
   for (const match of css.matchAll(selectorTokens)) {
-    const [token, id, prefix, name, , value] = match
+    const [token, id, prefix, name, quote = '', quoted, bare] = match
     const index = match.index
     if (id || prefix) {
       if (prefix && name !== 'id' && name !== 'href') continue
+      const value = quoted ?? bare
       const href = name === 'href'
       if (href && !value.startsWith('#')) continue
       const raw = id || (href ? value.slice(1) : value)
       const original = raw.replace(cssEscape, decodeEscape)
       const replacement = (href ? hrefMap : idMap).get(original)
       if (replacement && replacement !== original) {
-        const offset = id ? 1 : prefix.length + Number(href)
+        const offset = id ? 1 : prefix.length + quote.length + Number(href)
         pending.push({ index: index + offset, length: raw.length, replacement })
       }
     } else if (token === '{' || token === '}' || token === ';') {
