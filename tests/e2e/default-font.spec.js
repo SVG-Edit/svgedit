@@ -3,6 +3,8 @@ import { setSvgSource, visitAndApproveStorage } from './helpers.js'
 
 test('text without a font of its own looks the same as in a browser', async ({ page }) => {
   await visitAndApproveStorage(page)
+  // The page around the editor can be in a right-to-left language
+  await page.evaluate(() => { document.documentElement.dir = 'rtl' })
   await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
     <g class="layer"><title>Layer 1</title>
       <text id="plain" x="50" y="50">Hello world</text>
@@ -17,8 +19,8 @@ test('text without a font of its own looks the same as in a browser', async ({ p
 
   const drawn = await page.evaluate(async () => {
     const styles = root => ['#plain', '#relative', '#styled', '#box p'].map(selector => {
-      const { fontFamily, fontSize, textAlign } = getComputedStyle(root.querySelector(selector))
-      return { selector, fontFamily, fontSize, textAlign }
+      const { direction, fontFamily, fontSize, textAlign } = getComputedStyle(root.querySelector(selector))
+      return { selector, direction, fontFamily, fontSize, textAlign }
     })
     // The saved drawing, opened on a page of its own
     const frame = document.createElement('iframe')
