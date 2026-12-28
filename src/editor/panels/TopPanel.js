@@ -1,6 +1,7 @@
 /* eslint-disable max-len */
 /* globals seAlert */
 
+import { getDrawnStyle } from '../drawnStyle.js'
 import { canMatch } from '../selectMatching.js'
 import SvgCanvas from '@svgedit/svgcanvas'
 import topPanelHTML from './TopPanel.html'
@@ -129,8 +130,6 @@ class TopPanel {
    * @returns {void}
    */
   update () {
-    let i
-    let len
     // set title
     $qa('#title_panel > p')[0].textContent = this.editor.title
     if (this.selectedElement) {
@@ -142,19 +141,10 @@ class TopPanel {
         case 'g':
         case 'a': {
           // Look for common styles
-          const childs = this.selectedElement.getElementsByTagName('*')
-          let gWidth = null
-          for (i = 0, len = childs.length; i < len; i++) {
-            const swidth = childs[i].getAttribute('stroke-width')
+          const shapes = this.selectedElement.querySelectorAll('path,rect,circle,ellipse,line,polyline,polygon,text')
+          const widths = new Set(Array.from(shapes, shape => getDrawnStyle(shape, 'stroke-width')))
 
-            if (i === 0) {
-              gWidth = swidth
-            } else if (gWidth !== swidth) {
-              gWidth = null
-            }
-          }
-
-          $id('stroke_width').value = gWidth === null ? '' : gWidth
+          $id('stroke_width').value = widths.size === 1 ? [...widths][0] : ''
           this.editor.bottomPanel.updateColorpickers(false)
           break
         }
@@ -162,20 +152,20 @@ class TopPanel {
           this.editor.bottomPanel.updateColorpickers(false)
 
           $id('stroke_width').value =
-            this.selectedElement.getAttribute('stroke-width') || 1
+            getDrawnStyle(this.selectedElement, 'stroke-width') || 1
           $id('stroke_style').value =
-            this.selectedElement.getAttribute('stroke-dasharray') || 'none'
+            getDrawnStyle(this.selectedElement, 'stroke-dasharray').replace(/, /g, ',') || 'none'
           $id('stroke_style').setAttribute('value', $id('stroke_style').value)
 
           let attr =
-            this.selectedElement.getAttribute('stroke-linejoin') || 'miter'
+            getDrawnStyle(this.selectedElement, 'stroke-linejoin') || 'miter'
 
           if ($id('linejoin_' + attr)) {
             this.setStrokeOpt($id('linejoin_' + attr))
             $id('stroke_linejoin').setAttribute('value', attr)
           }
 
-          attr = this.selectedElement.getAttribute('stroke-linecap') || 'butt'
+          attr = getDrawnStyle(this.selectedElement, 'stroke-linecap') || 'butt'
           if ($id('linecap_' + attr)) {
             this.setStrokeOpt($id('linecap_' + attr))
             $id('stroke_linecap').setAttribute('value', attr)
@@ -186,8 +176,9 @@ class TopPanel {
 
     // All elements including image and group have opacity
     if (this.selectedElement) {
+      // A new shape fades in, so its attribute comes first
       const opacPerc =
-        (this.selectedElement.getAttribute('opacity') || 1.0) * 100
+        (this.selectedElement.getAttribute('opacity') || getDrawnStyle(this.selectedElement, 'opacity') || 1.0) * 100
       $id('opacity').value = opacPerc
       $id('elem_id').value = this.selectedElement.id
       $id('elem_class').value = this.selectedElement.getAttribute('class') ?? ''
