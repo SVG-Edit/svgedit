@@ -65,7 +65,8 @@ export const copyNodes = (nodes, getNextId, root, onMovingTarget) => {
   }
   for (const link of links.hrefs) {
     const href = link.getAttributeNode('href')
-    const text = link.localName === 'textPath' && link.parentElement
+    // Text with a path of its own doesn't follow the linked one
+    const text = link.localName === 'textPath' && !link.hasAttribute('path') && link.parentElement
     const mixedText = onMovingTarget && text && text.childNodes.length > 1
     const current = reconnect(href, mixedText)
     const legacy = reconnect(link.getAttributeNodeNS(NS.XLINK, 'href'), mixedText)

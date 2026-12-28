@@ -253,7 +253,8 @@ const createSetResolution = canvas => (x, y) => {
         const runs = getTextNodes(element).filter(node => node.data.trim() && !node.parentElement.closest('metadata'))
         return runs.length > 0 && runs.every(node => {
           const path = node.parentElement.closest('textPath')
-          return path && sourceMoves(path)
+          // Its own path wins over a linked one
+          return path && !path.hasAttribute('path') && sourceMoves(path)
         })
       }
       // A stylesheet can override the SVG transform. If the attribute had
@@ -267,11 +268,9 @@ const createSetResolution = canvas => (x, y) => {
       let shared = false
       selected.forEach((el, i) => {
         if (!followsSource(el)) {
-          // The nested correction assumes the group moved. CSS can override that move too.
+          // The group has to move with the rest. CSS can override that move.
           const transform = groups.get(el)
-          if (transform && Array.from(el.querySelectorAll('text')).some(followsSource)) {
-            styled.push({ el, transform, matrix: new DOMMatrix(transform), i })
-          }
+          if (transform) styled.push({ el, transform, matrix: new DOMMatrix(transform), i })
           return
         }
         shared = true
