@@ -353,18 +353,18 @@ const toTransformAttribute = (value) => {
   }
 }
 
-// An SVG being opened has no active stylesheets yet. Parse their transform
-// selectors once, only if the drawing contains an important inline matrix.
-const transformMatcher = root => {
+// An SVG being opened has no active stylesheets yet. Collect selectors only
+// when an editable attribute could override a rule in the drawing.
+const styleMatcher = (root, property) => {
   const selectors = []
   const collect = rules => {
     for (const rule of rules) {
-      if (rule.selectorText && rule.style?.transform) selectors.push(rule.selectorText)
+      if (rule.selectorText && rule.style?.getPropertyValue(property)) selectors.push(rule.selectorText)
       if (rule.cssRules) collect(rule.cssRules)
     }
   }
   for (const style of root.querySelectorAll('style')) {
-    // An inactive sheet cannot override the editable SVG transform.
+    // Ignore stylesheets that do not apply to this drawing.
     const media = style.getAttribute('media')
     if (media && globalThis.matchMedia?.(media).matches === false) continue
     if (!globalThis.CSSStyleSheet?.prototype.replaceSync) return () => true
@@ -520,7 +520,14 @@ const sanitizeNode = (node, context) => {
           // browser would ignore replace an existing attribute
           if (allowedAttrs.includes(name) && (valid || !node.hasAttribute(name))) {
             // Rolling back the inline layer exposes the presentation attribute.
-            if (name === 'color-interpolation' && value.toLowerCase() === 'revert-layer') return
+            if (name === 'color-interpolation') {
+              if (value.toLowerCase() === 'revert-layer') return
+              context.matchesSpace ??= styleMatcher(context.root, name)
+              if (valid && context.matchesSpace(node)) {
+                node.style.setProperty(name, value, important ? 'important' : '')
+                return
+              }
+            }
             // CSS turns the root around its center, but the attribute turns it around 0,0,
             // which can move the whole drawing off the page
             if (name === 'transform' && node === context.root && node.localName === 'svg') {
@@ -530,7 +537,7 @@ const sanitizeNode = (node, context) => {
             // Keep the inline override only where a stylesheet would win on reopen.
             // Otherwise the editor needs an editable SVG transform attribute.
             if (name === 'transform' && important && valid && /^matrix\([\d.,eE+\s-]+\)$/.test(value)) {
-              context.matchesTransform ??= transformMatcher(context.root)
+              context.matchesTransform ??= styleMatcher(context.root, 'transform')
               if (context.matchesTransform(node)) {
                 node.style.setProperty(name, value, 'important')
                 return
@@ -555,13 +562,20 @@ const sanitizeNode = (node, context) => {
 
     // The picker and duplicate check read the gradient itself. Keep the
     // inherited value there, so new gradients added to defs stay independent.
-    if (gradientContainers.includes(elementName) && node.hasAttribute('color-interpolation')) {
-      const space = node.getAttribute('color-interpolation').trim().toLowerCase()
-      const value = ['linearRGB', 'sRGB', 'auto'].find(value => value.toLowerCase() === space)
-      if (value || space === 'initial') {
-        context = { ...context, gradientSpace: value || 'sRGB' }
+    if (gradientContainers.includes(elementName) && (context.gradientSpace || node.hasAttribute('color-interpolation'))) {
+      context.matchesSpace ??= styleMatcher(context.root, 'color-interpolation')
+      // An explicit value on the gradient would mask a rule on its group.
+      // Leave the cascade to the browser for that part of the drawing.
+      if (context.matchesSpace(node)) {
+        context = { ...context, gradientSpace: null }
+      } else if (node.hasAttribute('color-interpolation')) {
+        const space = node.getAttribute('color-interpolation').trim().toLowerCase()
+        const value = ['linearRGB', 'sRGB', 'auto'].find(value => value.toLowerCase() === space)
+        if (value || space === 'initial') {
+          context = { ...context, gradientSpace: value || 'sRGB' }
+        }
+        node.removeAttribute('color-interpolation')
       }
-      node.removeAttribute('color-interpolation')
     }
     if (context.gradientSpace && (elementName === 'linearGradient' || elementName === 'radialGradient')) {
       const space = node.getAttribute('color-interpolation')?.trim()
