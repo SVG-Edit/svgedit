@@ -73,6 +73,32 @@ test('a literal destination keeps an ambiguous ASCII fragment unchanged', async 
   await expect(page.locator('#svgcontent a')).toHaveAttribute('href', '#%73top')
 })
 
+test('a shape keeps its ID styles through rename, undo, redo and reopening', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200">
+    <style>#stop { fill: red } [id="stop"] { stroke: navy }</style>
+    <rect id="stop" x="20" y="20" width="40" height="40"/>
+  </svg>`)
+  const rect = page.locator('#svgcontent rect')
+  const check = async id => {
+    await expect(rect).toHaveAttribute('id', id)
+    await expect(rect).toHaveCSS('fill', 'rgb(255, 0, 0)')
+    await expect(rect).toHaveCSS('stroke', 'rgb(0, 0, 128)')
+  }
+  await check('stop')
+  await rect.click()
+  const input = page.locator('#elem_id input')
+  await input.fill('station.1')
+  await input.press('Enter')
+  await check('station.1')
+  await page.locator('#tool_undo').click()
+  await check('stop')
+  await page.locator('#tool_redo').click()
+  await check('station.1')
+  await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+  await check('station.1')
+})
+
 test('exact link selectors follow a renamed target through undo and reopen', async ({ page }) => {
   await visitAndApproveStorage(page)
   await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200">
