@@ -173,3 +173,19 @@ test('fitting the page cannot crop a locked reference or move just the editable 
   expect(await page.evaluate(() => window.svgEditor.svgCanvas.setResolution('fit'))).toBe(true)
   await expect(page.locator('#reference')).toHaveAttribute('x', '0')
 })
+
+test('a shape that still receives clicks on a locked layer stays out of the selection', async ({ page }) => {
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  const tile = page.locator('#tile')
+  await tile.evaluate(el => { el.style.pointerEvents = 'all' })
+  await page.getByRole('button', { name: 'Lock layer Guide', exact: true }).click()
+  expect(await layer(page)).toBe('Art')
+
+  const selected = () => page.evaluate(() => window.svgEditor.svgCanvas.getSelectedElements().filter(Boolean).map(el => el.id))
+  await tile.click()
+  expect(await selected()).toEqual([])
+  await page.locator('#dot').click()
+  expect(await selected()).toEqual(['dot'])
+  expect(errors).toEqual([])
+})
