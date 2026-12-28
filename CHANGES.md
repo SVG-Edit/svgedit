@@ -235,6 +235,7 @@
 - Fix: fitting the page keeps text on its path when the path moves.
 - Fix: draw on the new layer after choosing New Image while editing a group.
 - Fix: export shapes outside the group being edited at their own opacity.
+- Fix: completing an earlier Save after Save As keeps the new filename and destination for subsequent saves.
 - Fix: keep the current drawing, undo history and save destination when opening an SVG fails.
 - Fix: the published SVG Canvas TypeScript declarations include `importSvgString`.
 - Fix: prevent browser panning during pen drags on the drawing canvas.
