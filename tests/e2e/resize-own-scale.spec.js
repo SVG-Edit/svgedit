@@ -46,6 +46,25 @@ test.describe('Resizing with a scale of its own', () => {
     }
   }
 
+  for (const transform of ['skewX(-20)', 'skewY(-20)', 'skewX(20)', 'translate(300 0) scale(-1 1) skewX(-20)']) {
+    for (const [name, moveX, moveY] of [['se', 24, 30], ['nw', -24, -30], ['e', 24, 0], ['s', 0, 30]]) {
+      test(`the ${name} grip of a group with ${transform} stays under the pointer`, async ({ page }) => {
+        await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg"><g class="layer"><title>Layer 1</title>
+          <g transform="translate(100 100)"><rect width="5" height="5"/></g>
+          ${shapes.group.replace('TRANSFORM', `transform="translate(60 60) ${transform}"`)}</g></svg>`)
+        await page.evaluate(() => window.svgEditor.svgCanvas.selectOnly([document.getElementById('item')], true))
+        const [x, y] = await grip(page, name)
+        await page.mouse.move(x, y)
+        await page.mouse.down()
+        await page.mouse.move(x + 24 * Math.sign(moveX || 1), y + 30 * Math.sign(moveY || 1), { steps: 4 })
+        const [gripX, gripY] = await grip(page, name)
+        if (moveX) expect(gripX - x).toBeCloseTo(moveX, 0)
+        if (moveY) expect(gripY - y).toBeCloseTo(moveY, 0)
+        await page.mouse.up()
+      })
+    }
+  }
+
   // Drags the bottom right grip of the first shape, and returns how much its box on the screen grew
   const dragGrip = async (page, content, inside = false) => {
     await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg"><g class="layer"><title>Layer 1</title>${content}</g></svg>`)
