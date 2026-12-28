@@ -1154,6 +1154,41 @@ const renderExportImage = async (svg, source, render) => {
   render(image)
 }
 
+// Canvas falls back to PNG when its encoder does not support BMP. The
+// image has already been composited on white, so 24-bit BGR is sufficient.
+const bitmapBlob = ctx => {
+  const { width, height } = ctx.canvas
+  const stride = Math.ceil(width * 3 / 4) * 4
+  const offset = 14 + 40 // BITMAPFILEHEADER and BITMAPINFOHEADER
+  const size = offset + stride * height
+  if (!width || !height || size > 0xffffffff) throw new RangeError('Invalid bitmap size')
+  const bytes = new Uint8Array(size)
+  const header = new DataView(bytes.buffer)
+  header.setUint16(0, 0x424d) // BM
+  header.setUint32(2, size, true)
+  header.setUint32(10, offset, true)
+  header.setUint32(14, 40, true)
+  header.setUint32(18, width, true)
+  header.setUint32(22, height, true)
+  header.setUint16(26, 1, true)
+  header.setUint16(28, 24, true)
+  header.setUint32(34, stride * height, true)
+
+  // Rows start at the bottom and are padded to a multiple of four bytes.
+  const { data } = ctx.getImageData(0, 0, width, height)
+  let src = 0
+  for (let row = height - 1; row >= 0; row--) {
+    let dest = offset + row * stride
+    for (let x = 0; x < width; x++) {
+      bytes[dest++] = data[src + 2]
+      bytes[dest++] = data[src + 1]
+      bytes[dest++] = data[src]
+      src += 4
+    }
+  }
+  return new Blob([bytes], { type: 'image/bmp' })
+}
+
 /**
  * Generates a raster image (PNG, JPEG, etc.) from the SVG content.
  * @param {string} [imgType='PNG'] - The image type to generate.
@@ -1197,12 +1232,13 @@ const createRasterExport = svgCanvas => (
           }
           ctx.drawImage(img, 0, 0, width, height)
 
-          const datauri = canvas.toDataURL(mimeType, quality)
+          const bitmap = imgType.toUpperCase() === 'BMP'
+          const datauri = bitmap ? null : canvas.toDataURL(mimeType, quality)
 
-          const onExportComplete = blobUrl => {
+          const onExportComplete = (blob, url) => {
             const exportObj = {
-              datauri,
-              bloburl: blobUrl,
+              datauri: url,
+              bloburl: URL.createObjectURL(blob),
               svg: svgData,
               issues,
               issueCodes,
@@ -1223,7 +1259,20 @@ const createRasterExport = svgCanvas => (
                 reject(new Error('Failed to encode the exported image'))
                 return
               }
-              onExportComplete(URL.createObjectURL(blob))
+              if (!bitmap) {
+                onExportComplete(blob, datauri)
+                return
+              }
+              // Both URLs must contain the same bitmap, including on Chromium.
+              try {
+                if (blob.type !== mimeType) blob = bitmapBlob(ctx)
+                const reader = new FileReader()
+                reader.onerror = () => reject(reader.error)
+                reader.onload = () => onExportComplete(blob, reader.result)
+                reader.readAsDataURL(blob)
+              } catch (err) {
+                reject(err)
+              }
             },
             mimeType,
             quality
