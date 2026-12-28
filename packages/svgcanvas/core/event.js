@@ -5,7 +5,7 @@
  * @copyright 2011 Jeff Schiller
  */
 import {
-  assignAttributes, cleanupNewElement, getElement, getRotationAngle, snapToGrid, walkTree,
+  assignAttributes, cleanupNewElement, getElement, getRotationAngle, snapToGrid as snap, walkTree,
   preventClickDefault, setHref, getBBox
 } from './utilities.js'
 import {
@@ -26,9 +26,6 @@ const {
   BatchCommand,
   ChangeElementCommand
 } = hstry
-
-let svgCanvas = null
-let moveSelectionThresholdReached = false
 
 // Only an untransformed child can use its parent's axes for the grip delta.
 // Capture them before adding the temporary resize transforms. A link wrapper
@@ -196,7 +193,7 @@ const previewResizeStroke = (canvas, target) => {
   let strokeWidth
   if (widthValue.endsWith('px')) strokeWidth = parseFloat(widthValue)
   else if (widthValue.endsWith('%') && target.viewportElement === canvas.getSvgContent()) {
-    strokeWidth = convertToNum('stroke-width', widthValue)
+    strokeWidth = convertToNum('stroke-width', widthValue, canvas)
   } else return
 
   const { a, b, c, d } = target.getScreenCTM()
@@ -218,21 +215,20 @@ const previewResizeStroke = (canvas, target) => {
 }
 
 /**
-* @function module:undo.init
-* @param {module:undo.eventContext} eventContext
-* @returns {void}
-*/
+ * Bind pointer events to the drawing that owns the container.
+ * @param {module:svgcanvas.SvgCanvas} canvas
+ */
 export const init = (canvas) => {
-  svgCanvas = canvas
-  svgCanvas.mouseDownEvent = mouseDownEvent
-  svgCanvas.mouseMoveEvent = mouseMoveEvent
-  svgCanvas.dblClickEvent = (evt) => dblClickEvent(evt, canvas)
-  svgCanvas.mouseUpEvent = mouseUpEvent
-  svgCanvas.mouseOutEvent = mouseOutEvent
-  svgCanvas.DOMMouseScrollEvent = DOMMouseScrollEvent
+  const snapToGrid = value => snap(value, canvas)
+  canvas.mouseDownEvent = evt => mouseDownEvent(evt, canvas, snapToGrid)
+  canvas.mouseMoveEvent = evt => mouseMoveEvent(evt, canvas, snapToGrid)
+  canvas.dblClickEvent = evt => dblClickEvent(evt, canvas)
+  canvas.mouseUpEvent = evt => mouseUpEvent(evt, canvas)
+  canvas.mouseOutEvent = evt => mouseOutEvent(evt, canvas)
+  canvas.DOMMouseScrollEvent = evt => DOMMouseScrollEvent(evt, canvas)
 }
 
-const getBsplinePoint = (t) => {
+const getBsplinePoint = (svgCanvas, t) => {
   const spline = { x: 0, y: 0 }
   const p0 = { x: svgCanvas.getControllPoint2('x'), y: svgCanvas.getControllPoint2('y') }
   const p1 = { x: svgCanvas.getControllPoint1('x'), y: svgCanvas.getControllPoint1('y') }
@@ -268,7 +264,7 @@ const getBsplinePoint = (t) => {
   }
 }
 
-const beginDragTransform = (svgRoot, selectedElements) => {
+const beginDragTransform = (svgCanvas, svgRoot, selectedElements) => {
   svgCanvas.dragStartTransforms = new Map()
   for (const selectedElement of selectedElements) {
     if (!selectedElement) { continue }
@@ -314,7 +310,7 @@ const updateTransformList = (svgRoot, element, dx, dy) => {
  * @fires module:svgcanvas.SvgCanvas#event:ext_mouseMove
  * @returns {void}
  */
-const mouseMoveEvent = (evt) => {
+const mouseMoveEvent = (evt, svgCanvas, snapToGrid) => {
   // if the mouse is move without dragging an element, just return.
   if (!svgCanvas.getStarted()) { return }
   if (evt.button === 1 || svgCanvas.spaceKey) { return }
@@ -341,7 +337,7 @@ const mouseMoveEvent = (evt) => {
   const pt = transformPoint(evt.clientX, evt.clientY, svgCanvas.getrootSctm())
   const mouseX = pt.x * zoom
   const mouseY = pt.y * zoom
-  const shape = getElement(svgCanvas.getId())
+  const shape = getElement(svgCanvas.getId(), svgRoot)
 
   let realX = mouseX / zoom
   let x = realX
@@ -371,7 +367,7 @@ const mouseMoveEvent = (evt) => {
         // This prevents objects from being accidentally moved when (initially) selected
         const deltaThreshold = 4
         const deltaThresholdReached = Math.abs(dx) > deltaThreshold || Math.abs(dy) > deltaThreshold
-        if (moveSelectionThresholdReached || deltaThresholdReached) {
+        if (svgCanvas.moveSelectionThresholdReached || deltaThresholdReached) {
           // The pointer delta is in drawing units, but the temporary translate
           // is in the edited group's coordinates. Ignore offsets for a vector.
           const groupCTM = svgCanvas.getCurrentGroup?.()?.getScreenCTM()
@@ -385,9 +381,9 @@ const mouseMoveEvent = (evt) => {
             dx = localX
           }
           selectionDelta = { x: dx, y: dy }
-          moveSelectionThresholdReached = true
+          svgCanvas.moveSelectionThresholdReached = true
           if (!svgCanvas.hasDragStartTransform) {
-            beginDragTransform(svgRoot, selectedElements)
+            beginDragTransform(svgCanvas, svgRoot, selectedElements)
           }
           selectedElements.forEach((el) => {
             if (el) {
@@ -659,9 +655,9 @@ const mouseMoveEvent = (evt) => {
         for (i = 0; i < svgCanvas.getStepCount() - 1; i++) {
           svgCanvas.setParameter(i / svgCanvas.getStepCount())
           svgCanvas.setNextParameter((i + 1) / svgCanvas.getStepCount())
-          svgCanvas.setbSpline(getBsplinePoint(svgCanvas.getNextParameter()))
+          svgCanvas.setbSpline(getBsplinePoint(svgCanvas, svgCanvas.getNextParameter()))
           svgCanvas.setNextPos({ x: svgCanvas.getbSpline('x'), y: svgCanvas.getbSpline('y') })
-          svgCanvas.setbSpline(getBsplinePoint(svgCanvas.getParameter()))
+          svgCanvas.setbSpline(getBsplinePoint(svgCanvas, svgCanvas.getParameter()))
           svgCanvas.setSumDistance(
             svgCanvas.getSumDistance() + Math.sqrt((svgCanvas.getNextPos('x') -
               svgCanvas.getbSpline('x')) * (svgCanvas.getNextPos('x') -
@@ -782,8 +778,7 @@ const mouseMoveEvent = (evt) => {
 *
 * @returns {void}
 */
-const mouseOutEvent = (evt) => {
-  const { $id } = svgCanvas
+const mouseOutEvent = (evt, svgCanvas) => {
   if (svgCanvas.getCurrentMode() !== 'select' && svgCanvas.getStarted()) {
     const event = new MouseEvent('mouseup', {
       bubbles: true,
@@ -797,7 +792,7 @@ const mouseOutEvent = (evt) => {
       metaKey: evt?.metaKey ?? false,
       shiftKey: evt?.shiftKey ?? false
     })
-    $id('svgcanvas').dispatchEvent(event)
+    svgCanvas.getDOMContainer().dispatchEvent(event)
   }
 }
 
@@ -814,10 +809,10 @@ const mouseOutEvent = (evt) => {
 * @fires module:svgcanvas.SvgCanvas#event:ext_mouseUp
 * @returns {void}
 */
-const mouseUpEvent = (evt) => {
+const mouseUpEvent = (evt, svgCanvas) => {
   evt.preventDefault()
-  const didMoveSelection = moveSelectionThresholdReached || Boolean(svgCanvas.dragStartTransforms)
-  moveSelectionThresholdReached = false
+  const didMoveSelection = svgCanvas.moveSelectionThresholdReached || Boolean(svgCanvas.dragStartTransforms)
+  svgCanvas.moveSelectionThresholdReached = false
   svgCanvas.resizeStroke?.cancel()
   if (evt.button === 2) { return }
   if (!svgCanvas.getStarted()) { return }
@@ -836,7 +831,7 @@ const mouseUpEvent = (evt) => {
   const x = mouseX / zoom
   const y = mouseY / zoom
 
-  let element = getElement(svgCanvas.getId())
+  let element = getElement(svgCanvas.getId(), svgCanvas.getSvgRoot())
   let keep = false
 
   const realX = x
@@ -1201,7 +1196,7 @@ const mouseUpEvent = (evt) => {
   svgCanvas.setStartTransform(null)
 }
 
-const dblClickEvent = (evt, canvas = svgCanvas) => {
+const dblClickEvent = (evt, canvas) => {
   const selectedElements = canvas.getSelectedElements()
   const evtTarget = evt.target
   const parent = evtTarget.parentNode
@@ -1251,13 +1246,12 @@ const dblClickEvent = (evt, canvas = svgCanvas) => {
  * @fires module:svgcanvas.SvgCanvas#event:ext_mouseDown
  * @returns {void}
  */
-const mouseDownEvent = (evt) => {
+const mouseDownEvent = (evt, svgCanvas, snapToGrid) => {
   const dataStorage = svgCanvas.getDataStorage()
   const selectedElements = svgCanvas.getSelectedElements()
   const zoom = svgCanvas.getZoom()
   const curShape = svgCanvas.getStyle()
   const svgRoot = svgCanvas.getSvgRoot()
-  const { $id } = svgCanvas
 
   if (svgCanvas.spaceKey || evt.button === 1) { return }
 
@@ -1269,7 +1263,7 @@ const mouseDownEvent = (evt) => {
 
   // Get screenCTM from the first child group of svgcontent
   // Note: svgcontent itself has x/y offset attributes, so we use its first child
-  const svgContent = $id('svgcontent')
+  const svgContent = svgCanvas.getSvgContent()
   const rootGroup = svgContent?.querySelector('g')
   const screenCTM = rootGroup?.getScreenCTM?.()
   if (!screenCTM) { return }
@@ -1614,22 +1608,22 @@ const mouseDownEvent = (evt) => {
  * @fires module:event.SvgCanvas#event:zoomDone
  * @returns {void}
  */
-const DOMMouseScrollEvent = (e) => {
+const DOMMouseScrollEvent = (e, svgCanvas) => {
   const zoom = svgCanvas.getZoom()
-  const { $id } = svgCanvas
   if (!e.shiftKey) { return }
+  const workarea = svgCanvas.getDOMContainer().closest('#workarea')
+  if (!workarea) return
 
   e.preventDefault()
 
   // Get screenCTM from the first child group of svgcontent
   // Note: svgcontent itself has x/y offset attributes, so we use its first child
-  const svgContent = $id('svgcontent')
+  const svgContent = svgCanvas.getSvgContent()
   const rootGroup = svgContent?.querySelector('g')
   const screenCTM = rootGroup?.getScreenCTM?.()
   if (!screenCTM) { return }
   svgCanvas.setRootSctm(screenCTM.inverse())
 
-  const workarea = document.getElementById('workarea')
   const scrbar = 15
   const rulerwidth = svgCanvas.getCurConfig().showRulers ? 16 : 0
 
@@ -1695,7 +1689,8 @@ const DOMMouseScrollEvent = (e) => {
   }
 
   svgCanvas.setZoom(zoomlevel)
-  document.getElementById('zoom').value = ((zoomlevel * 100).toFixed(1))
+  const zoomInput = workarea.closest('.svg_editor')?.querySelector('#zoom')
+  if (zoomInput) zoomInput.value = (zoomlevel * 100).toFixed(1)
 
   svgCanvas.call('updateCanvas', { center: false, newCtr })
   svgCanvas.call('zoomDone')

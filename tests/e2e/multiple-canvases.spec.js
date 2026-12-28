@@ -1059,3 +1059,41 @@ test('creating another canvas mid-edit keeps the cursor and typing history in th
   })
   expect(result).toEqual({ typing: ['abc', 'textedit', 0, 0], moved: true, done: ['select', 1, 0], undone: 'a' })
 })
+
+test('dragging in either canvas draws in that canvas and records its own undo step', async ({ page }) => {
+  const origins = await page.evaluate(() => {
+    window.drawings = ['a', 'b'].map(id => {
+      const canvas = window.makeCanvas(id, [200, 160])
+      canvas.updateCanvas(200, 160)
+      Object.assign(canvas.getCurConfig(), { gridSnapping: true, snappingStep: id === 'a' ? 10 : 5 })
+      canvas.setMode('rect')
+      return canvas
+    })
+    return window.drawings.map(canvas => {
+      const { e, f } = canvas.getSvgContent().querySelector('g').getScreenCTM()
+      return [e, f]
+    })
+  })
+  const shapes = () => page.evaluate(() => window.drawings.map(canvas =>
+    [...canvas.getSvgContent().querySelectorAll('rect')].map(rect =>
+      ['x', 'y', 'width', 'height'].map(name => Number(rect.getAttribute(name))))
+  ))
+  const drag = async (index, x, y) => {
+    const [left, top] = origins[index]
+    await page.mouse.move(left + x, top + y)
+    await page.mouse.down()
+    await page.mouse.move(left + x + 50, top + y + 40, { steps: 3 })
+    await page.mouse.up()
+  }
+  await drag(0, 24, 30)
+  expect(await shapes()).toEqual([[[20, 30, 50, 40]], []])
+  await drag(1, 61, 30)
+  expect(await shapes()).toEqual([[[20, 30, 50, 40]], [[60, 30, 50, 40]]])
+  await page.evaluate(() => window.drawings[0].setMode('select'))
+  await drag(0, 40, 50)
+  expect(await shapes()).toEqual([[[70, 70, 50, 40]], [[60, 30, 50, 40]]])
+  await page.evaluate(() => window.drawings[0].undoMgr.undo())
+  expect(await shapes()).toEqual([[[20, 30, 50, 40]], [[60, 30, 50, 40]]])
+  await page.evaluate(() => window.drawings[0].undoMgr.undo())
+  expect(await shapes()).toEqual([[], [[60, 30, 50, 40]]])
+})
