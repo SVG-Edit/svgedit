@@ -46,6 +46,7 @@
 - Fix: ungrouping, moving or resizing an image without a size while its picture is loading no longer gives it a wrong size.
 - Fix: record text and link changes made through the canvas undo manager.
 - Fix: changing text or attributes on one SVG canvas no longer edits another canvas or adds to its undo history.
+- Fix: the eyedropper also colors arrowheads, and its change can be undone right away with the Undo button.
 - Fix: Select All leaves hidden shapes and hidden layers alone, so that deleting the selection does not remove artwork you cannot see.
 - Fix: drawing and dragging shapes with the mouse uses the correct canvas, grid and undo history when several canvases share a page.
 - Fix: moving a shape with percentage lengths uses the size of its own drawing when several SVG canvases share a page.
