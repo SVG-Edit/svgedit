@@ -157,3 +157,17 @@ test('Layer View shows the layers it has hidden after an eye icon switched it of
   await page.locator('#tool_layerView').click()
   expect(await visibility(page)).toEqual([true, false, true])
 })
+
+test('Layer View remembers the hidden layers of a drawing that is opened while it is on', async ({ page }) => {
+  await page.locator('#tool_layerView').click()
+  for (const hidden of ['Wires', 'Walls']) {
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">
+      ${['Wires', 'Walls', 'Top'].map(name => `<g class="layer" ${name === hidden ? 'display="none"' : ''}><title>${name}</title>
+        <rect width="20" height="20"/></g>`).join('')}
+    </svg>`)
+    await expect.poll(() => visibility(page)).toEqual([false, false, true])
+    await page.locator('#tool_layerView').click()
+    expect(await visibility(page)).toEqual([hidden !== 'Wires', hidden !== 'Walls', true])
+    await page.locator('#tool_layerView').click()
+  }
+})

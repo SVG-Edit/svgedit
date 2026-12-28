@@ -32,6 +32,8 @@ export default {
     let hiddenLayers = new Set()
     // Layers that Layer View has hidden itself and that weren't shown since
     const hiddenByView = new Set()
+    // The drawing that these layers belong to
+    let content = null
 
     const getLayers = () => {
       const drawing = svgCanvas.getCurrentDrawing()
@@ -43,6 +45,7 @@ export default {
 
     const setLayerView = (on) => {
       if (on) {
+        content = svgCanvas.getSvgContent()
         hiddenLayers = new Set(getLayers()
           .filter(({ group, visible }) => !visible && !hiddenByView.has(group))
           .map(({ group }) => group))
@@ -79,6 +82,11 @@ export default {
       // The callback should be used to load the DOM with the appropriate UI items
       layersChanged () {
         if ($id('tool_layerView').pressed) {
+          // Another drawing was opened, which has its own hidden layers
+          if (content !== svgCanvas.getSvgContent()) {
+            hiddenByView.clear()
+            setLayerView(true)
+          }
           updateLayerView()
         } if (svgEditor.configObj.curConfig.layerView) {
           svgEditor.configObj.curConfig.layerView = false
