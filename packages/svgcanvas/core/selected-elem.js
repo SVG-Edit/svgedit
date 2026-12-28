@@ -15,6 +15,7 @@ import {
   getHref,
   getLocalHrefId,
   getVisibleElements,
+  isVisibleArtwork,
   findDefs,
   getRefElem,
   getBBox as utilsGetBBox,
@@ -1797,37 +1798,28 @@ const createUpdateCanvas = canvas => (w, h) => {
  * @returns {void}
  */
 const cycleElement = (canvas, next) => {
-  const selectedElements = canvas.getSelectedElements()
-  const currentGroup = canvas.getCurrentGroup()
-  let num
-  const curElem = selectedElements[0]
-  let elem = false
-  const allElems = getVisibleElements(
-    currentGroup || canvas.getCurrentDrawing().getCurrentLayer(), canvas
-  )
-  if (!allElems.length) {
+  const drawing = canvas.getCurrentDrawing()
+  const parent = canvas.getCurrentGroup() || drawing.getCurrentLayer()
+  if (!parent || drawing.isInLockedLayer(parent)) return
+  for (let node = parent; node; node = node.parentElement) {
+    if (getComputedStyle(node).display === 'none') return
+  }
+
+  // Selection can expose a shape inside a hyperlink. Resume from its
+  // wrapper in the active layer or group, including after a visibility change.
+  let current = canvas.getSelectedElements()[0]
+  while (current && current.parentNode !== parent) current = current.parentElement
+  const children = getVisibleElements(parent, canvas)
+  if (next) children.reverse()
+  const index = children.indexOf(current)
+  for (let step = 1; step <= children.length; step++) {
+    const child = children[(index + step) % children.length]
+    if (!isVisibleArtwork(child)) continue
+    const target = child.localName === 'a' && child.children.length === 1
+      ? child.firstElementChild
+      : child
+    copySelectionStyle(canvas, target)
+    canvas.selectOnly([target], true)
     return
   }
-  if (!curElem) {
-    num = next ? allElems.length - 1 : 0
-    elem = allElems[num]
-  } else {
-    let i = allElems.length
-    while (i--) {
-      if (allElems[i] === curElem) {
-        num = next ? i - 1 : i + 1
-        if (num >= allElems.length) {
-          num = 0
-        } else if (num < 0) {
-          num = allElems.length - 1
-        }
-        elem = allElems[num]
-        break
-      }
-    }
-  }
-  if (!elem) return
-  copySelectionStyle(canvas, elem)
-  canvas.selectOnly([elem], true)
-  canvas.call('selected', selectedElements)
 }

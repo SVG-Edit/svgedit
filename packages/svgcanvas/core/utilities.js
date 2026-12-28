@@ -1277,11 +1277,11 @@ export const getStrokedBBox = (elems, addSVGElementsFromJson, pathActions, digit
 }
 
 // Visibility can be overridden by a child. Display cannot.
-const fitArtwork = element => {
+export const isVisibleArtwork = element => {
   if (!element.getBBox || element.localName === 'clipPath' || !element.matches(visElems + ',switch')) return false
   const style = getComputedStyle(element)
   if (style.display === 'none') return false
-  if (element.matches('g,a')) return Array.from(element.children).some(fitArtwork)
+  if (element.matches('g,a')) return Array.from(element.children).some(isVisibleArtwork)
   return style.visibility === 'visible'
 }
 
@@ -1305,7 +1305,7 @@ const layerBounds = (layer, zoom) => {
       if (getComputedStyle(element).display !== 'none') Array.from(element.children).forEach(include)
       return
     }
-    if (!fitArtwork(element)) return
+    if (!isVisibleArtwork(element)) return
     const local = element.getScreenCTM()
     const box = getBBox(element)
     if (!box || !local) return
@@ -1332,13 +1332,13 @@ const layerBounds = (layer, zoom) => {
  */
 export const getVisibleElements = (parentElement, canvas = svgCanvas) => {
   if (!parentElement) {
-    return getVisibleElements(canvas.getSvgContent(), canvas).filter(fitArtwork).flatMap(element => {
+    return getVisibleElements(canvas.getSvgContent(), canvas).filter(isVisibleArtwork).flatMap(element => {
       if (!element.matches('g.layer')) return [element]
       // Move the whole layer if shifting just its children would leave
       // a transform, clipping path, mask or filter behind.
       const style = getComputedStyle(element)
       if ([style.transform, style.clipPath, style.maskImage, style.filter].some(value => value && value !== 'none')) return [element]
-      return getVisibleElements(element, canvas).filter(fitArtwork)
+      return getVisibleElements(element, canvas).filter(isVisibleArtwork)
     })
   }
 
