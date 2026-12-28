@@ -53,4 +53,25 @@ test.describe('Images that take their size from the picture', () => {
     expect(await box(page)).toEqual([100, 80, 60, 40])
     await expect(image(page)).not.toHaveAttribute('width')
   })
+
+  test('an image that is not loaded keeps the scale of its group', async ({ page }) => {
+    await page.route('https://pictures.example/late.svg', route => route.abort())
+    await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg"><g class="layer"><title>Layer 1</title>
+      <g id="group" transform="scale(2)"><image id="item" x="30" y="20" href="https://pictures.example/late.svg"/></g></g></svg>`)
+    await page.evaluate(href => {
+      const canvas = window.svgEditor.svgCanvas
+      canvas.selectOnly([document.getElementById('group')], true)
+      canvas.ungroupSelectedElement()
+      document.getElementById('item').setAttribute('href', href)
+    }, picture)
+    const corners = () => image(page).evaluate(elem => {
+      const { x, y, width, height } = elem.getBBox()
+      const matrix = elem.closest('.layer').getScreenCTM().inverse().multiply(elem.getScreenCTM())
+      return [[x, y], [x + width, y + height]].map(([x, y]) => {
+        const point = new DOMPoint(x, y).matrixTransform(matrix)
+        return [Math.round(point.x), Math.round(point.y)]
+      })
+    })
+    await expect.poll(corners).toEqual([[60, 40], [180, 120]])
+  })
 })

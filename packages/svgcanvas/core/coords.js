@@ -262,10 +262,9 @@ export const remapElement = (selected, changes, m, svgCanvas = defaultCanvas) =>
         changes.y = pt1.y + Math.min(0, changes.height)
         changes.width = Math.abs(changes.width)
         changes.height = Math.abs(changes.height)
-        // Keep these automatic on a move, and while the picture has no size because it is not loaded
-        const isMove = isIdentity({ a: m.a, b: m.b, c: m.c, d: m.d, e: 0, f: 0 })
-        for (const attr of autoSizes) {
-          if (isMove || !changes[attr]) delete changes[attr]
+        // Keep these automatic on a move
+        if (isIdentity({ a: m.a, b: m.b, c: m.c, d: m.d, e: 0, f: 0 })) {
+          for (const attr of autoSizes) delete changes[attr]
         }
       }
       finishUp()

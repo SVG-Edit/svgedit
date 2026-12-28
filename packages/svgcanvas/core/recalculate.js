@@ -614,6 +614,7 @@ export const recalculateDimensions = (selected, svgCanvas = defaultCanvas) => {
 
   // Store initial values affected by reducing the transform list
   let changes = {}
+  let sizeIsUnknown = false
   let initial = null
   let attrs = []
 
@@ -670,6 +671,7 @@ export const recalculateDimensions = (selected, svgCanvas = defaultCanvas) => {
     if (autoSizes.length) {
       const box = getBBox(selected)
       for (const attr of autoSizes) changes[attr] = box?.[attr] ?? 0
+      sizeIsUnknown = autoSizes.some(attr => !changes[attr])
     }
   } else if (gsvg) {
     // Special case for GSVG elements
@@ -689,7 +691,8 @@ export const recalculateDimensions = (selected, svgCanvas = defaultCanvas) => {
   // Save the start transform value
   initial.transform = svgCanvas.getStartTransform() || ''
 
-  if (['text', 'tspan', 'use'].includes(selected.tagName)) {
+  // A picture that isn't loaded has no size to scale yet, so its transform stays as well
+  if (sizeIsUnknown || ['text', 'tspan', 'use'].includes(selected.tagName)) {
     const before = transformListSignature(tlist)
     normalizeRetainedTransformList(selected, tlist, svgroot)
     if (tlist.numberOfItems === 0) {
