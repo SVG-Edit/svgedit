@@ -106,6 +106,7 @@
 - Fix: keep icons on the page when their viewBox starts away from 0,0.
 - Fix: show the translated heading and missing warning descriptions in the image export notice.
 - Fix: the document properties keep the choice between embedded pictures and file references, forget cancelled changes, and mark the height when it is not valid.
+- Fix: horizontal and vertical flips follow the page axes in rotated or skewed layers and groups.
 - Fix: undoing a flip also brings back the gradient of the shape.
 - Fix: drawing still works after undoing a new layer with the Layers panel open.
 - Fix: Merge Down and Merge All no longer hide shapes when gradients or a title come right before a layer, and the merged shapes can be clicked right away.

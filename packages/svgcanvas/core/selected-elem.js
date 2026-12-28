@@ -665,24 +665,44 @@ const flipSelectedElements = (svgCanvas, scaleX, scaleY) => {
   selectedElements.forEach(selected => {
     if (!selected) return
 
-    const bbox = getStrokedBBoxDefaultVisible([selected])
+    const existingTransform = selected.getAttribute('transform') || ''
+    const tlist = getTransformList(selected)
+    const local = transformListToTransform(tlist).matrix
+    const parent = selected.parentNode?.getScreenCTM?.()
+    const root = svgRoot.getScreenCTM?.()
+    const frame = root && parent && determinant(root) ? root.inverse().multiply(parent) : null
+    const turned = frame && (frame.b !== 0 || frame.c !== 0)
+    if (frame && (frame.is2D === false || !determinant(frame))) return
+
+    let bbox
+    if (turned) {
+      // Measure the actual outline in the page axes. Rotating the corners
+      // of the local box would put the pivot in the wrong place for paths.
+      const transform = svgRoot.createSVGTransform()
+      transform.setMatrix(frame)
+      tlist.insertItemBefore(transform, 0)
+      try {
+        bbox = getStrokedBBoxDefaultVisible([selected], svgCanvas)
+      } finally {
+        tlist.removeItem(0)
+      }
+    } else {
+      bbox = getStrokedBBoxDefaultVisible([selected], svgCanvas)
+    }
     if (!bbox) return
 
     const cx = bbox.x + bbox.width / 2
     const cy = bbox.y + bbox.height / 2
-    const existingTransform = selected.getAttribute('transform') || ''
-
     const flipMatrix = svgRoot
       .createSVGMatrix()
       .translate(cx, cy)
       .scaleNonUniform(scaleX, scaleY)
       .translate(-cx, -cy)
 
-    const tlist = getTransformList(selected)
-    const combinedMatrix = matrixMultiply(
-      flipMatrix,
-      transformListToTransform(tlist).matrix
-    )
+    // Apply the page reflection back in the parent’s coordinates.
+    const combinedMatrix = turned
+      ? matrixMultiply(frame.inverse(), flipMatrix, frame, local)
+      : matrixMultiply(flipMatrix, local)
 
     const flipTransform = svgRoot.createSVGTransform()
     flipTransform.setMatrix(combinedMatrix)
