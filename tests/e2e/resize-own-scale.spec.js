@@ -45,4 +45,39 @@ test.describe('Resizing with a scale of its own', () => {
       })
     }
   }
+
+  // Drags the bottom right grip of the first shape, and returns how much its box on the screen grew
+  const dragGrip = async (page, content, inside = false) => {
+    await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg"><g class="layer"><title>Layer 1</title>${content}</g></svg>`)
+    const item = page.locator('#item')
+    if (inside) {
+      const { x, y } = await item.boundingBox()
+      await page.mouse.dblclick(x + 5, y + 5)
+      await page.mouse.click(x + 5, y + 5)
+      expect(await page.evaluate(() => window.svgEditor.svgCanvas.getSelectedElements()[0].id)).toBe('item')
+    } else await page.evaluate(() => window.svgEditor.svgCanvas.selectOnly([document.getElementById('item')], true))
+    const before = await item.boundingBox()
+    const [x, y] = await grip(page, 'se')
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + 24, y + 30, { steps: 4 })
+    await page.mouse.up()
+    const after = await item.boundingBox()
+    return ['x', 'y', 'width', 'height'].map(name => Math.round(after[name] - before[name]))
+  }
+
+  for (const transform of ['translate(300 0) scale(-1 1)', 'translate(300 300) scale(-1.5)', 'translate(0 300) scale(1 -2)']) {
+    test(`the visible corner of a mirrored group with ${transform} follows the pointer`, async ({ page }) => {
+      expect(await dragGrip(page, shapes.group.replace('TRANSFORM', `transform="${transform}"`))).toEqual([0, 0, 24, 30])
+    })
+  }
+
+  test('a scaled shape in a scaled group follows the pointer', async ({ page }) => {
+    expect(await dragGrip(page, `<g transform="scale(1.5)">${shapes.use.replace('TRANSFORM', 'transform="scale(2)"')}
+      <rect x="10" y="10" width="20" height="20"/></g>`, true)).toEqual([0, 0, 24, 30])
+  })
+
+  test('a very small scale follows the pointer', async ({ page }) => {
+    expect(await dragGrip(page, '<g id="item" transform="scale(.00001)"><rect x="6000000" y="5000000" width="6000000" height="4000000" fill="teal"/></g>')).toEqual([0, 0, 24, 30])
+  })
 })

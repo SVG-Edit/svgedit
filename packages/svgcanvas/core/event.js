@@ -12,7 +12,7 @@ import {
   convertAttrs, convertToNum
 } from './units.js'
 import {
-  transformPoint, hasMatrixTransform, getMatrix, snapToAngle, getTransformList, transformListToTransform, NEAR_ZERO
+  transformPoint, hasMatrixTransform, getMatrix, snapToAngle, getTransformList, NEAR_ZERO
 } from './math.js'
 import { copySelectionStyle, getSelectionTarget } from './selection.js'
 import { withStartTransform } from './recalculate.js'
@@ -44,16 +44,24 @@ const getGroupResizeScale = (canvas, target) => {
 }
 
 // A resize goes inside the transforms of the element. Rotation is handled on its own, but a scale
-// or skew also changes how far the pointer has moved there.
-const getResizeInverse = (tlist) => {
+// or skew also changes how far the pointer has moved there, and a mirrored side is on the other end.
+const getResizeInverse = (canvas, target, tlist) => {
   const types = [SVGTransform.SVG_TRANSFORM_SCALE, SVGTransform.SVG_TRANSFORM_SKEWX, SVGTransform.SVG_TRANSFORM_SKEWY]
   let changesLengths = false
   for (let i = 0; i < tlist.numberOfItems; i++) changesLengths ||= types.includes(tlist.getItem(i).type)
-  if (!changesLengths) return null
-  const matrix = transformListToTransform(tlist).matrix
-  if (Math.abs(matrix.a * matrix.d - matrix.b * matrix.c) < NEAR_ZERO) return null
-  const { a, b, c, d } = matrix.inverse()
-  return { a, b, c, d, e: 0, f: 0 }
+  const ctm = changesLengths && target.getScreenCTM()
+  if (!ctm) return null
+  // With the groups around it, because a shape can be resized while its group is being edited
+  const { a, b, c, d } = canvas.getrootSctm().multiply(ctm)
+  const determinant = a * d - b * c
+  if (!determinant) return null
+  // The grips turn with the element
+  const angle = getRotationAngle(target) * Math.PI / 180
+  return {
+    matrix: { a: d / determinant, b: -b / determinant, c: -c / determinant, d: a / determinant, e: 0, f: 0 },
+    mirrorsX: a * Math.cos(angle) + b * Math.sin(angle) < 0,
+    mirrorsY: d * Math.cos(angle) - c * Math.sin(angle) < 0
+  }
 }
 
 // Equal computed and attribute values need not mean the attribute controls
@@ -421,17 +429,20 @@ const mouseMoveEvent = (evt) => {
         }
       }
 
-      if (svgCanvas.groupResizeScale) {
+      const inverse = !local && !hasMatrix && svgCanvas.resizeInverse
+      if (svgCanvas.groupResizeScale && !inverse) {
         dx /= svgCanvas.groupResizeScale.a
         dy /= svgCanvas.groupResizeScale.d
       }
 
       // if rotated, adjust the dx,dy values
       angle = getRotationAngle(selected)
-      const inverse = !local && !hasMatrix && svgCanvas.resizeInverse
+      let mode = svgCanvas.getCurrentResizeMode()
       if (inverse) {
         // The new size goes inside a scale or skew of its own, so measure the drag there
-        ({ x: dx, y: dy } = transformPoint(dx, dy, inverse))
+        ({ x: dx, y: dy } = transformPoint(dx, dy, inverse.matrix))
+        if (inverse.mirrorsX) mode = mode.replace(/[ew]/, side => side === 'e' ? 'w' : 'e')
+        if (inverse.mirrorsY) mode = mode.replace(/[ns]/, side => side === 'n' ? 's' : 'n')
       } else if (angle) {
         const r = Math.sqrt(dx * dx + dy * dy)
         const theta = Math.atan2(dy, dx) - angle * Math.PI / 180.0
@@ -441,10 +452,10 @@ const mouseMoveEvent = (evt) => {
 
       // if not stretching in y direction, set dy to 0
       // if not stretching in x direction, set dx to 0
-      if (!svgCanvas.getCurrentResizeMode().includes('n') && !svgCanvas.getCurrentResizeMode().includes('s')) {
+      if (!mode.includes('n') && !mode.includes('s')) {
         dy = 0
       }
-      if (!svgCanvas.getCurrentResizeMode().includes('e') && !svgCanvas.getCurrentResizeMode().includes('w')) {
+      if (!mode.includes('e') && !mode.includes('w')) {
         dx = 0
       }
 
@@ -453,13 +464,13 @@ const mouseMoveEvent = (evt) => {
       let sy = height ? (height + dy) / height : 1
       let sx = width ? (width + dx) / width : 1
       // if we are dragging on the north side, then adjust the scale factor and ty
-      if (svgCanvas.getCurrentResizeMode().includes('n')) {
+      if (mode.includes('n')) {
         sy = height ? (height - dy) / height : 1
         ty = height
       }
 
       // if we dragging on the east side, then adjust the scale factor and tx
-      if (svgCanvas.getCurrentResizeMode().includes('w')) {
+      if (mode.includes('w')) {
         sx = width ? (width - dx) / width : 1
         tx = width
       }
@@ -1378,7 +1389,7 @@ const mouseDownEvent = (evt) => {
         tlist.insertItemBefore(svgRoot.createSVGTransform(), pos)
         tlist.insertItemBefore(svgRoot.createSVGTransform(), pos)
       } else {
-        svgCanvas.resizeInverse = getResizeInverse(tlist)
+        svgCanvas.resizeInverse = getResizeInverse(svgCanvas, mouseTarget, tlist)
         tlist.appendItem(svgRoot.createSVGTransform())
         tlist.appendItem(svgRoot.createSVGTransform())
         tlist.appendItem(svgRoot.createSVGTransform())
