@@ -109,3 +109,23 @@ test('show all updates the eye even when the hidden layer name is not selectable
   expect(await visibility(page)).toEqual([true, true, true])
   await expect(row.locator('.layervis')).not.toHaveClass(/layerinvis/)
 })
+
+test('switching Layer View off keeps layers hidden that were hidden before', async ({ page }) => {
+  const rows = page.locator('#layerlist tr.layer')
+  const current = await rows.evaluateAll(list => list.findIndex(row => row.classList.contains('layersel')))
+  expect(current).toBe(0)
+  await page.locator('#tool_layerView').click()
+  expect(await visibility(page)).toEqual([false, false, true])
+  await expect(page.locator('#layerlist .layerinvis')).toHaveCount(2)
+  await page.locator('#tool_layerView').click()
+  expect(await visibility(page)).toEqual([true, false, true])
+  await expect(page.locator('#layerlist .layerinvis')).toHaveCount(1)
+  await expect(rows.nth(1).locator('.layervis')).toHaveClass(/layerinvis/)
+
+  // The current layer stays visible, also when it was hidden before
+  await page.locator('#tool_layerView').click()
+  await rows.nth(1).locator('.layername').click()
+  expect(await visibility(page)).toEqual([false, true, false])
+  await page.locator('#tool_layerView').click()
+  expect(await visibility(page)).toEqual([true, true, true])
+})

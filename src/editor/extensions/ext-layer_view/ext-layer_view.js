@@ -28,8 +28,20 @@ export default {
     const { $id, $click } = svgCanvas
     await loadExtensionTranslation(svgEditor)
 
+    // Layers that were hidden before Layer View was switched on
+    let hiddenLayers = []
+
+    const setLayerView = (on) => {
+      if (on) {
+        const drawing = svgCanvas.getCurrentDrawing()
+        const names = Array.from({ length: drawing.getNumLayers() }, (_, i) => drawing.getLayerName(i))
+        hiddenLayers = names.filter(name => !drawing.getLayerVisibility(name))
+      }
+      $id('tool_layerView').pressed = on
+    }
+
     const clickLayerView = (e) => {
-      $id('tool_layerView').pressed = !$id('tool_layerView').pressed
+      setLayerView(!$id('tool_layerView').pressed)
       updateLayerView(e)
     }
 
@@ -39,17 +51,14 @@ export default {
       let layer = drawing.getNumLayers()
       while (layer--) {
         const name = drawing.getLayerName(layer)
-        if (name !== curLayer && $id('tool_layerView').pressed) {
-          drawing.setLayerVisibility(name, false)
-        } else {
-          drawing.setLayerVisibility(name, true)
-        }
+        const visible = name === curLayer ||
+          (!$id('tool_layerView').pressed && !hiddenLayers.includes(name))
+        drawing.setLayerVisibility(name, visible)
       }
       $id('layerlist').querySelectorAll('tr.layer').forEach(
         function (el) {
-          const layervis = el.querySelector('td.layervis')
-          const vis = el.classList.contains('layersel') || !$id('tool_layerView').pressed ? 'layervis' : 'layerinvis layervis'
-          layervis.setAttribute('class', vis)
+          const name = el.querySelector('.layername, .lockedname').textContent
+          el.querySelector('td.layervis').classList.toggle('layerinvis', !drawing.getLayerVisibility(name))
         }
       )
     }
@@ -62,7 +71,7 @@ export default {
           updateLayerView()
         } if (svgEditor.configObj.curConfig.layerView) {
           svgEditor.configObj.curConfig.layerView = false
-          $id('tool_layerView').pressed = true
+          setLayerView(true)
           updateLayerView()
         }
       },
