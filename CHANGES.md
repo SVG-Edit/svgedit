@@ -33,6 +33,7 @@
 - Fix: clicking a shape with its own pointer events on a locked or inactive layer no longer throws an error.
 - Fix: new shapes go on the selected layer when you switch layers while editing a group.
 - Fix: pasting a `foreignObject` keeps the HTML in it visible.
+- Fix: opening a drawing without a viewBox keeps the specified page width or height when the other dimension is missing or a percentage.
 - Fix: moving or resizing an image that has no width or height no longer makes it disappear.
 - Fix: the toolbar shows the stroke width, dashes, joins and opacity a shape takes from its group or a style sheet.
 - Fix: aligning a shape and its selection frame use the outline it takes from its group, and no outline when it has none.

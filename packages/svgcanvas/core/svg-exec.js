@@ -784,24 +784,17 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
       })
     })
 
-    // Percentage width/height, so let's base it on visible elements
+    // Infer only the missing or percentage dimension from the artwork.
+    // The other dimension can be a fixed length with intentional margins.
     if (percs) {
       const bb = canvas.getStrokedBBox()
       if (bb && typeof bb === 'object') {
-        attrs.width = bb.width + bb.x
-        attrs.height = bb.height + bb.y
-      } else {
-        if (attrs.width === null || attrs.width === undefined) {
-          attrs.width = 100
-        }
-        if (attrs.height === null || attrs.height === undefined) {
-          attrs.height = 100
-        }
+        attrs.width ??= bb.width + bb.x
+        attrs.height ??= bb.height + bb.y
       }
     }
 
-    // Just in case negative numbers are given or
-    // result from the percs calculation
+    // No visible artwork, invalid lengths or artwork behind the origin.
     if (!Number.isFinite(attrs.width) || attrs.width <= 0) {
       attrs.width = 100
     }
