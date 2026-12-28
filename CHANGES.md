@@ -7,19 +7,25 @@
 - Fix: opening a drawing keeps the capitals, shadow, kerning and orientation that a style gives to text.
 - Fix: drawing a star or polygon follows the pointer when the zoom is not 100%.
 - Fix: undo brings back an arrowhead or other marker that was removed or replaced, and removing one keeps it on other shapes that use it.
+- Fix: the position fields show 0 instead of `null` for a shape without a position, work for a `<switch>`, and convert percentages when the unit is not px.
 - Fix: select and hide layers with identical titles independently, keeping their original titles when saving.
 - Fix: opening a drawing keeps CSS transforms with units, such as `style="transform: rotate(45deg)"`.
 - Fix: opening a drawing keeps text on the right side of a path, and text with a path of its own.
+- Fix: switching Layer View off keeps the layers hidden that were hidden before.
 - Fix: copies of a nested SVG keep their position and size when its group is removed.
 - Fix: a drawing inside a `switch`, such as one from Illustrator, can be moved and resized.
 - Fix: Merge Down and Merge All leave layers in place if merging would move artwork behind an intervening `<switch>`.
+- Fix: a new star or polygon uses the dashes, line joins and opacity that are set, like other shapes do.
 - Fix: new shapes go on the selected layer when you switch layers while editing a group.
 - Fix: moving or resizing an image that has no width or height no longer makes it disappear.
 - Fix: aligning a shape and its selection frame use the outline it takes from its group, and no outline when it has none.
+- Fix: deleting a shape also deletes its connectors, and one undo brings them all back.
 - Fix: opening a drawing keeps copies linked to a nested SVG and the shapes inside it.
 - Fix: moving or resizing a shape keeps sizes in `rem`, `vw`, `Q`, `calc()` and other units that the editor doesn't know, instead of writing `NaN`.
 - Fix: opening a drawing keeps arrowheads and other markers from the `marker` shorthand in a style.
+- Fix: the text panel shows the font, size, alignment and spacing text takes from its group or a style sheet, and knows bold text written as `700`.
 - Fix: moving a shape keeps dimensions in `em` and `ex` relative to its own font, even in hidden groups.
+- Fix: the context menu of the canvas closes after choosing a command and with Escape.
 - Fix: opening a drawing keeps the spaces and line breaks of text with a `white-space` style, such as text from Inkscape.
 - Fix: record text and link changes made through the canvas undo manager.
 - Fix: changing text or attributes on one SVG canvas no longer edits another canvas or adds to its undo history.
@@ -30,6 +36,7 @@
 - Fix: pasted SVG groups and shapes keep their own accessible names and descriptions when the originals are removed.
 - Fix: deleting the original selection, group or layer no longer breaks linked shapes, text on a path, gradients, patterns, clips, masks, filters or markers in the copy.
 - Fix: preserve spaces and line breaks in embedded HTML when opening and saving drawings.
+- Fix: duplicating a shape or layer keeps embedded HTML and connects copied labels to their own form controls.
 - Fix: opening a drawing keeps form and inline formatting HTML elements inside a `foreignObject`, instead of keeping only their text (#187).
 - Fix: embedded form controls keep their accessible names and descriptions when a drawing is reopened.
 - Fix: box selection no longer removes artwork that shares an ID with a selection outline. Selecting large drawings is faster and linked shapes stay selected as the box moves.

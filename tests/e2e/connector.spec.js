@@ -100,3 +100,67 @@ test('a connector follows its shape during a document move', async ({ page }) =>
     for (const delta of pair) expect(delta).toBeCloseTo(i === 1 ? 0 : 30, 0)
   }
 })
+
+test('deleting a connected shape deletes its connector, and one undo restores both', async ({ page }) => {
+  const errors = []
+  page.on('pageerror', err => errors.push(err.message))
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
+    <g class="layer"><title>Layer 1</title>
+      <rect id="left" x="100" y="100" width="60" height="60" fill="red"/>
+      <rect id="right" x="300" y="100" width="60" height="60" fill="blue"/>
+    </g>
+  </svg>`)
+  await page.locator('#tool_connect').click()
+  const left = await page.locator('#left').boundingBox()
+  const right = await page.locator('#right').boundingBox()
+  await page.mouse.move(left.x + 30, left.y + 30)
+  await page.mouse.down()
+  await page.mouse.move(right.x + 20, right.y + 30, { steps: 4 })
+  await page.mouse.move(right.x + 30, right.y + 30)
+  await page.mouse.up()
+  const connector = page.locator('#svgcontent polyline')
+  await expect(connector).toHaveAttribute('se:connector', 'left right')
+  await expect.poll(() => page.evaluate(() => (
+    window.svgEditor.svgCanvas.undoMgr.getNextUndoCommandText()
+  ))).toBe('Create polyline')
+
+  await page.locator('#tool_select').click()
+  await page.locator('#left').click()
+  await page.keyboard.press('Delete')
+  await expect(page.locator('#left')).toHaveCount(0)
+  await expect(connector).toHaveCount(0)
+  await expect(page.locator('#right')).toHaveCount(1)
+
+  await page.locator('#tool_undo').click()
+  await expect(page.locator('#left')).toHaveCount(1)
+  await expect(connector).toHaveCount(1)
+
+  // The connector still follows the shape
+  const before = await connector.getAttribute('points')
+  await page.locator('#left').click()
+  await page.keyboard.press('Shift+ArrowDown')
+  await expect(connector).not.toHaveAttribute('points', before)
+  expect(errors).toEqual([])
+})
+
+test('a drawing opens when a shape of a connector is missing', async ({ page }) => {
+  const errors = []
+  page.on('pageerror', err => errors.push(err.message))
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" xmlns:se="http://svg-edit.googlecode.com" width="640" height="480">
+    <g class="layer"><title>Layer 1</title>
+      <polyline id="conn_1" se:connector="gone right" points="160,130 230,130 300,130" fill="none" stroke="black"/>
+      <rect id="right" x="300" y="100" width="60" height="60" fill="blue"/>
+    </g>
+  </svg>`)
+  await expect(page.locator('#right')).toHaveCount(1)
+  await expect(page.locator('se-elix-alert-dialog')).toHaveCount(0)
+
+  await page.locator('#tool_select').click()
+  await page.locator('#right').click()
+  await page.keyboard.press('ArrowDown')
+  await expect(page.locator('#right')).not.toHaveAttribute('y', '100')
+  await expect(page.locator('#conn_1')).toHaveCount(1)
+  expect(errors).toEqual([])
+})
