@@ -145,3 +145,37 @@ test.describe('Convert to path', () => {
     })
   }
 })
+
+test('converted paths keep accessible names, descriptions and visibility after reopening', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="180">
+    <rect id="sign" width="60" height="40" role="img" lang="fr" xml:lang="fr"
+      aria-labelledby="name" aria-describedby="description">
+      <title id="name">Sortie</title><desc id="description">Porte verte</desc>
+    </rect>
+    <circle id="dot" cx="90" cy="60" r="20" aria-label="Stop"/>
+    <rect id="guide" width="20" height="10" visibility="hidden" aria-hidden="true"/>
+  </svg>`)
+  const read = () => page.evaluate(() => {
+    const sign = document.getElementById('sign')
+    const guide = document.getElementById('guide')
+    return [
+      sign.getAttribute('role'), sign.getAttribute('lang'), sign.getAttributeNS('http://www.w3.org/XML/1998/namespace', 'lang'),
+      sign.getAttribute('aria-labelledby'), sign.getAttribute('aria-describedby'),
+      document.getElementById('dot').getAttribute('aria-label'), guide.getAttribute('aria-hidden'), getComputedStyle(guide).visibility
+    ]
+  })
+  const before = await read()
+  expect(before).toEqual(['img', 'fr', 'fr', 'name', 'description', 'Stop', 'true', 'hidden'])
+  await page.evaluate(() => {
+    for (const id of ['sign', 'dot', 'guide']) window.svgEditor.svgCanvas.convertToPath(document.getElementById(id))
+  })
+  await expect(page.locator('#svgcontent path')).toHaveCount(3)
+  expect(await read()).toEqual(before)
+  await page.locator('#tool_undo').click()
+  await expect(page.locator('rect#guide')).toHaveCount(1)
+  await page.locator('#tool_redo').click()
+  await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+  await expect(page.locator('path#sign > #description')).toHaveText('Porte verte')
+  expect(await read()).toEqual(before)
+})

@@ -404,7 +404,7 @@ export const getLocalHrefId = (href) => {
 /**
  * Resolve a local href before assigning new IDs to a tree.
  * @param {string} href - Local fragment including the leading #
- * @param {Element} root - Original tree to check for a literal ID
+ * @param {Element|Set<string>} root - Original tree or its index of literal IDs
  * @returns {string}
  */
 export const resolveHrefId = (href, root) => {
@@ -413,7 +413,8 @@ export const resolveHrefId = (href, root) => {
   // Browsers differ on non-ASCII escapes. Prefer an exact ID when both
   // spellings exist, otherwise try the UTF-8 target before renaming it.
   const raw = href.slice(1)
-  if (!/%[89a-f][0-9a-f]/i.test(raw) || getElement(raw, root)) return raw
+  if (!/%[89a-f][0-9a-f]/i.test(raw)) return raw
+  if (root instanceof Set ? root.has(raw) : getElement(raw, root)) return raw
   try {
     return decodeURIComponent(raw)
   } catch {
@@ -960,8 +961,14 @@ export const convertToPath = (elem, attrs, svgCanvas) => {
 
     batchCmd.addSubCommand(new svgCanvas.history.InsertElementCommand(path))
     path.setAttribute('id', id)
+    // Only the temporary path should be hidden. Restore the shape's own
+    // visibility and accessible name, including links to its title and desc.
     path.removeAttribute('visibility')
-    if (elem.hasAttribute('display')) path.setAttribute('display', elem.getAttribute('display'))
+    for (const { name, value, namespaceURI } of elem.attributes) {
+      if (name.startsWith('aria-') || ['role', 'lang', 'xml:lang', 'visibility', 'display'].includes(name)) {
+        path.setAttributeNS(namespaceURI, name, value)
+      }
+    }
     svgCanvas.addToSelection([path], true)
 
     svgCanvas.addCommandToHistory(batchCmd)
@@ -1271,11 +1278,11 @@ export const getStrokedBBox = (elems, addSVGElementsFromJson, pathActions, digit
 }
 
 // Visibility can be overridden by a child. Display cannot.
-const fitArtwork = element => {
+export const isVisibleArtwork = element => {
   if (!element.getBBox || element.localName === 'clipPath' || !element.matches(visElems + ',switch')) return false
   const style = getComputedStyle(element)
   if (style.display === 'none') return false
-  if (element.matches('g,a')) return Array.from(element.children).some(fitArtwork)
+  if (element.matches('g,a')) return Array.from(element.children).some(isVisibleArtwork)
   return style.visibility === 'visible'
 }
 
@@ -1299,7 +1306,7 @@ const layerBounds = (layer, zoom) => {
       if (getComputedStyle(element).display !== 'none') Array.from(element.children).forEach(include)
       return
     }
-    if (!fitArtwork(element)) return
+    if (!isVisibleArtwork(element)) return
     const local = element.getScreenCTM()
     const box = getBBox(element)
     if (!box || !local) return
@@ -1326,13 +1333,13 @@ const layerBounds = (layer, zoom) => {
  */
 export const getVisibleElements = (parentElement, canvas = svgCanvas) => {
   if (!parentElement) {
-    return getVisibleElements(canvas.getSvgContent(), canvas).filter(fitArtwork).flatMap(element => {
+    return getVisibleElements(canvas.getSvgContent(), canvas).filter(isVisibleArtwork).flatMap(element => {
       if (!element.matches('g.layer')) return [element]
       // Move the whole layer if shifting just its children would leave
       // a transform, clipping path, mask or filter behind.
       const style = getComputedStyle(element)
       if ([style.transform, style.clipPath, style.maskImage, style.filter].some(value => value && value !== 'none')) return [element]
-      return getVisibleElements(element, canvas).filter(fitArtwork)
+      return getVisibleElements(element, canvas).filter(isVisibleArtwork)
     })
   }
 
@@ -1544,12 +1551,14 @@ export const cleanupNewElement = element => {
 export const snapToGrid = (value, canvas = svgCanvas) => {
   const settings = canvas.getSnappingStep ? canvas : svgCanvas
   const unit = settings.getBaseUnit()
-  let stepSize = settings.getSnappingStep()
+  let stepSize = Number(settings.getSnappingStep())
   if (unit !== 'px') {
     stepSize *= getTypeMap()[unit]
   }
-  value = Math.round(value / stepSize) * stepSize
-  return value
+  // An embedded editor can supply a step without opening Preferences.
+  if (!Number.isFinite(stepSize) || stepSize <= 0) return value
+  const snapped = Math.round(value / stepSize) * stepSize
+  return Number.isFinite(snapped) ? snapped : value
 }
 
 /**

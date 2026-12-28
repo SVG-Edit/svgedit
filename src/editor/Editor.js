@@ -20,6 +20,7 @@ import { isMac } from '@svgedit/svgcanvas/common/browser'
 
 import SvgCanvas from '@svgedit/svgcanvas'
 import ConfigObj from './ConfigObj.js'
+import { appendCommand } from './contextmenu.js'
 import EditorStartup from './EditorStartup.js'
 import LeftPanel from './panels/LeftPanel.js'
 import TopPanel from './panels/TopPanel.js'
@@ -855,13 +856,10 @@ class Editor extends EditorStartup {
     if (!zInfo) {
       return
     }
-    const zoomlevel = zInfo.zoom
+    // A shift-click halves the current zoom, even after fitting at 0.1%.
+    const zoomlevel = Math.max(0.001, zInfo.zoom)
     const bb = zInfo.bbox
-
-    if (zoomlevel < 0.001) {
-      this.changeZoom(0.1)
-      return
-    }
+    if (zoomlevel !== zInfo.zoom) this.svgCanvas.setZoom(zoomlevel)
 
     $id('zoom').value = (this.svgCanvas.getZoom() * 100).toFixed(1)
 
@@ -979,7 +977,7 @@ class Editor extends EditorStartup {
    */
   zoomImage (multiplier) {
     const resolution = this.svgCanvas.getResolution()
-    multiplier = multiplier ? resolution.zoom * multiplier : 1
+    multiplier = multiplier ? Math.max(0.001, resolution.zoom * multiplier) : 1
     // setResolution(res.w * multiplier, res.h * multiplier, true);
     $id('zoom').value = (multiplier * 100).toFixed(1)
     this.svgCanvas.setCurrentZoom(multiplier)
@@ -1014,6 +1012,16 @@ class Editor extends EditorStartup {
   pasteInCenter () {
     this.svgCanvas.pasteElements(() => {
       const { workarea } = this
+      // Paste moves shapes in the coordinates of the destination group.
+      // Resolve it here, since the view can change during a clipboard conflict.
+      const parent = this.svgCanvas.getCurrentGroup() || this.svgCanvas.getCurrentDrawing().getCurrentLayer()
+      const matrix = parent?.getScreenCTM()
+      if (matrix && matrix.a * matrix.d !== matrix.b * matrix.c) {
+        const area = workarea.getBoundingClientRect()
+        const center = new DOMPoint(area.x + workarea.clientLeft + workarea.clientWidth / 2,
+          area.y + workarea.clientTop + workarea.clientHeight / 2)
+        return center.matrixTransform(matrix.inverse())
+      }
       const zoom = this.svgCanvas.getZoom()
       const offset = this.svgCanvas.getOffset()
       const origin = this.svgCanvas.getPageOrigin()
@@ -1047,8 +1055,10 @@ class Editor extends EditorStartup {
         const { baseUnit, snappingStep } = this.configObj.curConfig
         const unit = this.svgCanvas.getTypeMap()[baseUnit] || 1
         const multi = this.svgCanvas.getZoom() * snappingStep * unit
-        dx *= multi
-        dy *= multi
+        if (Number.isFinite(multi) && multi > 0) {
+          dx *= multi
+          dy *= multi
+        }
       }
       this.svgCanvas.moveSelectedElements(dx, dy)
     }
@@ -1398,22 +1408,26 @@ class Editor extends EditorStartup {
    */
   loadFromDataURI (str, { noAlert } = {}) {
     return this.ready(() => {
-      let base64 = false
-      let pre = str.match(/^data:image\/svg\+xml;base64,/)
-      if (pre) {
-        base64 = true
-      } else {
-        pre = str.match(/^data:image\/svg\+xml(?:;|;utf8)?,/)
+      try {
+        const header = /^data:image\/svg\+xml(?:;(?:utf8|charset=(?:utf-?8|"utf-8"))?)?(;base64)?,/i.exec(str)
+        if (!header) throw new Error('Invalid SVG data URI')
+        // Percent escapes are allowed in both plain and base64 payloads.
+        const payload = decodeURIComponent(str.slice(header[0].length))
+        this.loadSvgString(header[1] ? decode64(payload) : payload, { noAlert: true })
+      } catch (error) {
+        if (noAlert) throw error
+        seAlert(this.i18next.t('notification.errorLoadingSVG'))
       }
-      if (pre) {
-        pre = pre[0]
-      }
-      const src = str.slice(pre.length)
-      return this.loadSvgString(
-        base64 ? decode64(src) : decodeURIComponent(src),
-        { noAlert }
-      )
     })
+  }
+
+  /**
+   * Add a canvas context menu command after initialization.
+   * @param {module:contextmenu.MenuItem} item
+   * @returns {void}
+   */
+  addContextMenuItem (item) {
+    appendCommand(this.canvMenu, item)
   }
 
   /**

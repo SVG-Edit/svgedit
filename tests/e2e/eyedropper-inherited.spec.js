@@ -60,3 +60,41 @@ test('the eyedropper copies the paint of the drawing, not of the wireframe view'
 
   expect(await look(page.locator('#painted'))).toEqual(expected)
 })
+
+test('the eyedropper colors the arrowhead of a line and can be undone right away', async ({ page }) => {
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
+    <g class="layer"><title>Layer 1</title>
+      <line id="line" x1="50" y1="200" x2="150" y2="200" stroke="#ff0000" stroke-width="8"/>
+      <rect id="sample" x="250" y="50" width="80" height="60" fill="#0000ff" stroke="#00ff00" stroke-width="4"/>
+    </g>
+  </svg>`)
+  await expect(page.locator('#line')).toHaveCount(1)
+  await page.evaluate(() => window.svgEditor.svgCanvas.selectOnly([document.getElementById('line')], true))
+  await page.locator('#end_marker_list_opts').click()
+  await page.locator('#mkr_end_rightarrow').click()
+  const arrow = page.locator('#mkr_end_line path')
+  await expect(arrow).toHaveAttribute('fill', '#ff0000')
+  await page.evaluate(() => {
+    const { svgCanvas, topPanel } = window.svgEditor
+    svgCanvas.clearSelection()
+    svgCanvas.undoMgr.resetUndoStack()
+    topPanel.updateContextPanel()
+  })
+  await expect(page.locator('#tool_undo')).toHaveJSProperty('disabled', true)
+
+  await page.locator('#tool_eyedropper').click()
+  await page.locator('#sample').click()
+  await page.locator('#line').click({ force: true })
+  await expect(page.locator('#line')).toHaveAttribute('stroke', '#00ff00')
+  await expect(arrow).toHaveAttribute('fill', '#00ff00')
+  await expect(arrow).toHaveAttribute('stroke', '#00ff00')
+
+  // A second click changes nothing, so there is still one step to undo
+  await page.locator('#line').click({ force: true })
+  expect(await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.getUndoStackSize())).toBe(1)
+
+  await expect(page.locator('#tool_undo')).toHaveJSProperty('disabled', false)
+  await page.locator('#tool_undo').click()
+  await expect(page.locator('#line')).toHaveAttribute('stroke', '#ff0000')
+  await expect(arrow).toHaveAttribute('fill', '#ff0000')
+})

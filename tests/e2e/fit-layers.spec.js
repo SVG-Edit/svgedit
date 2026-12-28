@@ -194,7 +194,7 @@ for (const [layout, grouped, styled] of [
     const groupedRoad = layout === 'separately grouped'
     const road = '<path id="road" d="M80 120H320" stroke="blue" stroke-width="4"/>'
     const run = '<textPath href="#road" startOffset="12">Bus stop</textPath>'
-    const places = `<text id="station" fill="red" font-size="24"><title>Station</title>
+    const places = `<text id="station" fill="red" font-family="Verdana, Helvetica, Arial" font-size="24"><title>Station</title>
       ${layout === 'linked' ? `<a href="#road">${run}</a>` : run}
     </text><rect x="338" y="102" width="36" height="24" fill="lime"/>`
     await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="490" height="240">
