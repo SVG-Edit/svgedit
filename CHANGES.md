@@ -7,6 +7,7 @@
 - Fix: select and hide layers with identical titles independently, keeping their original titles when saving.
 - Fix: opening a drawing keeps CSS transforms with units, such as `style="transform: rotate(45deg)"`.
 - Fix: copies of a nested SVG keep their position and size when its group is removed.
+- Fix: a drawing inside a `switch`, such as one from Illustrator, can be moved, resized and rotated.
 - Fix: new shapes go on the selected layer when you switch layers while editing a group.
 - Fix: aligning a shape and its selection frame use the outline it takes from its group, and no outline when it has none.
 - Fix: opening a drawing keeps copies linked to a nested SVG and the shapes inside it.
