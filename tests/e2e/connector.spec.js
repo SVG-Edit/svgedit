@@ -165,6 +165,31 @@ test('a drawing opens when a shape of a connector is missing', async ({ page }) 
   expect(errors).toEqual([])
 })
 
+test('a drawing opens when a shape has an ID like a connector', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
+    <g class="layer"><title>Layer 1</title>
+      <rect id="conn_box" x="100" y="100" width="60" height="60" fill="red"/>
+      <rect id="other" x="300" y="100" width="60" height="60" fill="blue"/>
+    </g>
+  </svg>`)
+  const box = page.locator('#conn_box')
+  await expect(box).toHaveCount(1)
+  await expect(page.locator('se-elix-alert-dialog')).toHaveCount(0)
+
+  // It is no connector, so it can be moved and grouped like other shapes
+  const errors = []
+  page.on('pageerror', err => errors.push(err.message))
+  await page.locator('#tool_select').click()
+  await box.click()
+  await page.keyboard.press('ArrowRight')
+  await expect(box).toHaveAttribute('x', '110')
+  await page.locator('#other').click({ modifiers: ['Shift'] })
+  await page.locator('#tool_group_elements').click()
+  await expect(page.locator('#svgcontent g:not(.layer) > rect')).toHaveCount(2)
+  expect(errors).toEqual([])
+})
+
 test('a connector uses the outline and opacity that are set', async ({ page }) => {
   const errors = []
   page.on('pageerror', err => errors.push(err.message))

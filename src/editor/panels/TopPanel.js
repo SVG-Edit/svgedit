@@ -1,7 +1,7 @@
 /* eslint-disable max-len */
 /* globals seAlert */
 
-import { canMatch } from '../selectMatching.js'
+import { canMatch, canMatchWidth } from '../selectMatching.js'
 import { getDrawnStyle } from '../drawnStyle.js'
 import SvgCanvas from '@svgedit/svgcanvas'
 import topPanelHTML from './TopPanel.html'
@@ -241,9 +241,14 @@ class TopPanel {
 
     const isNode = currentMode === 'pathedit'
     const menuItems = document.getElementById('se-cmenu_canvas')
+    const matchable = elem && !isNode && !this.multiselected && canMatch(elem)
     menuItems.setAttribute(
-      elem && !isNode && !this.multiselected && canMatch(elem) ? 'enablemenuitems' : 'disablemenuitems',
+      matchable ? 'enablemenuitems' : 'disablemenuitems',
       '#same_fill,#same_stroke,#same_type'
+    )
+    menuItems.setAttribute(
+      matchable && canMatchWidth(elem) ? 'enablemenuitems' : 'disablemenuitems',
+      '#same_stroke_width'
     )
 
     this.hideTool('selected_panel')
@@ -446,11 +451,11 @@ class TopPanel {
             elem.getAttribute('lengthAdjust') ?? 0
           $id('text').value = this.editor.svgCanvas.getText()
           // text
-        } else if (
-          tagName === 'image' &&
-          this.editor.svgCanvas.getMode() === 'image'
-        ) {
-          this.editor.svgCanvas.setImageURL(this.editor.svgCanvas.getHref(elem))
+        } else if (tagName === 'image') {
+          const url = this.editor.svgCanvas.getHref(elem) ?? ''
+          // The data of an embedded image is too long to edit
+          $id('image_url').value = /^data:/i.test(url) ? '' : url
+          if (this.editor.svgCanvas.getMode() === 'image') this.editor.svgCanvas.setImageURL(url)
           // image
         } else if (tagName === 'g' || tagName === 'use') {
           this.displayTool('container_panel')
