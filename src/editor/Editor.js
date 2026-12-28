@@ -280,7 +280,9 @@ class Editor extends EditorStartup {
       {
         key: ['delete/backspace', true],
         fn: () => {
-          if (this.selectedElement || this.multiselected) {
+          if (this.svgCanvas.getMode() === 'pathedit') {
+            this.svgCanvas.pathActions.deletePathNode()
+          } else if (this.selectedElement || this.multiselected) {
             this.svgCanvas.deleteSelectedElements()
           }
         }
@@ -1064,7 +1066,11 @@ class Editor extends EditorStartup {
         dx *= multi
         dy *= multi
       }
-      this.svgCanvas.moveSelectedElements(dx, dy)
+      if (this.svgCanvas.getMode() === 'pathedit') {
+        this.svgCanvas.pathActions.moveSelectedNodes(dx, dy)
+      } else {
+        this.svgCanvas.moveSelectedElements(dx, dy)
+      }
     }
   }
 

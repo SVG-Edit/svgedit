@@ -1,0 +1,46 @@
+import { test, expect } from './fixtures.js'
+import { setSvgSource, visitAndApproveStorage } from './helpers.js'
+
+const editSecondNode = async (page, attributes = '') => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
+    <g class="layer"><title>Layer 1</title>
+      <path id="shape" d="M60 60L160 60L160 160L60 160z" fill="red" ${attributes}/>
+    </g>
+  </svg>`)
+  await page.locator('#tool_select').click()
+  await page.locator('#shape').dblclick()
+  await expect.poll(() => page.evaluate(() => window.svgEditor.svgCanvas.getMode())).toBe('pathedit')
+  await page.locator('#pathpointgrip_1').click()
+}
+const nodes = (page) => page.locator('#shape').evaluate(elem => elem.getAttribute('d')
+  .match(/-?[\d.]+/g).map(number => Math.round(Number(number))).join(' '))
+const square = '60 60 160 60 160 160 60 160 60 60'
+
+test('Delete removes the selected node of a path', async ({ page }) => {
+  await editSecondNode(page)
+  await page.keyboard.press('Delete')
+  await expect.poll(() => nodes(page)).toBe('60 60 160 160 60 160 60 60')
+  await page.locator('#tool_undo').click()
+  expect(await nodes(page)).toBe(square)
+})
+
+test('the arrow keys move the selected node of a path', async ({ page }) => {
+  await editSecondNode(page)
+  await page.keyboard.press('Shift+ArrowRight')
+  await expect.poll(() => nodes(page)).toMatch(/^60 60 (1[7-9]|2)\d+ 60 160 160 60 160 60 60$/)
+  await page.locator('#tool_undo').click()
+  expect(await nodes(page)).toBe(square)
+})
+
+test('the arrow keys move a node of a rotated and scaled path as seen on the screen', async ({ page }) => {
+  await editSecondNode(page, 'transform="translate(400 0) rotate(90) scale(2)"')
+  const grip = () => page.locator('#pathpointgrip_1').evaluate(elem => {
+    const { x, y } = elem.getBoundingClientRect()
+    return { x: Math.round(x), y: Math.round(y) }
+  })
+  const before = await grip()
+  await page.keyboard.press('ArrowRight')
+  await expect.poll(async () => (await grip()).x).toBeGreaterThan(before.x)
+  expect((await grip()).y).toBe(before.y)
+})

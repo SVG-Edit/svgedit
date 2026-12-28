@@ -1231,6 +1231,23 @@ class PathActions {
   }
 
   /**
+    * Moves the selected nodes. Like for shapes, the distance is on the screen.
+    * @param {Float} dx
+    * @param {Float} dy
+    * @returns {void}
+    */
+  moveSelectedNodes (dx, dy) {
+    if (!path?.selected_pts.length) { return }
+    // A path or its group can be rotated or scaled
+    const start = svgCanvas.getPointFromGrip({ x: 0, y: 0 }, path)
+    const end = svgCanvas.getPointFromGrip({ x: dx, y: dy }, path)
+    path.storeD()
+    path.movePts(end.x - start.x, end.y - start.y)
+    path.update()
+    path.endChanges('Move path point(s)')
+  }
+
+  /**
   * @param {string} attr
   * @param {Float} newValue
   * @returns {void}
