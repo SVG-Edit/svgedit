@@ -307,3 +307,44 @@ test('a late Open failure restores the drawing, history and save target', async 
   await expect(page.locator('#incoming')).toHaveCount(1)
   await expect(page.locator('#kept')).toHaveCount(0)
 })
+
+for (const action of ['New', 'Open']) {
+  test(`a delayed file read cannot replace the drawing after ${action}`, async ({ page }) => {
+    const { title, savedFiles, shortcut } = await openOriginal(page)
+    await setSvgSource(page, '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="20" height="20"/></svg>')
+    await page.evaluate(() => {
+      window.originalFile.getFile = async () => {
+        const file = new File([], 'late.svg', { type: 'image/svg+xml' })
+        file.text = () => new Promise(resolve => {
+          window.finishRead = () => resolve('<svg xmlns="http://www.w3.org/2000/svg"><rect id="late" width="50" height="50"/></svg>')
+        })
+        return file
+      }
+    })
+    await openMainMenu(page)
+    await page.locator('#tool_open').click()
+    await respond(page, 'Ok')
+    await page.waitForFunction(() => typeof window.finishRead === 'function')
+    if (action === 'New') {
+      await shortcut('n')
+      await respond(page, 'Ok')
+    } else {
+      await page.evaluate(() => { window.showOpenFilePicker = async () => [window.newFile] })
+      // The file read can start before the first menu finishes closing.
+      await expect(page.locator('#tool_open')).toBeHidden()
+      await openMainMenu(page)
+      await page.locator('#tool_open').click()
+      await respond(page, 'Ok')
+    }
+    const expectedTitle = action === 'New' ? 'untitled.svg' : 'new.svg'
+    await expect(title).toHaveText(expectedTitle)
+    await setSvgSource(page, '<svg xmlns="http://www.w3.org/2000/svg"><circle id="current" r="20"/></svg>')
+    await page.evaluate(() => window.finishRead())
+    expect.soft(await title.textContent()).toBe(expectedTitle)
+    await expect(page.locator('#late')).toHaveCount(0)
+    await expect(page.locator('#current')).toHaveCount(1)
+    expect(await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.getUndoStackSize())).toBeGreaterThan(0)
+    await shortcut('s')
+    await expect.poll(savedFiles).toEqual(['new.svg'])
+  })
+}

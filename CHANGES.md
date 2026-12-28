@@ -3,6 +3,7 @@
 ## Unreleased
 - Compatibility fix: images with automatic width or height are visible and editable again in Chromium 158.
 - Fix: a setting turned off in the URL, such as `?showRulers=false`, stays off instead of being turned on.
+- Fix: a file that finishes opening late no longer replaces a newer drawing or its save destination.
 - Fix: opening a drawing keeps the inner circle (`fr`) and the color space (`color-interpolation`) of gradients.
 - Fix: duplicating a layer or group keeps links to shapes inside the copy working after the original is deleted.
 - Fix: renaming a shape keeps its fill, stroke and other styles set by ID selectors in the drawing.
