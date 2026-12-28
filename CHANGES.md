@@ -12,6 +12,7 @@
 - Fix: copying a very small rotation from a group to its children keeps the offset from the rotation center.
 - Fix: drawing a star or polygon follows the pointer when the zoom is not 100%.
 - Fix: undo brings back an arrowhead or other marker that was removed or replaced, and removing one keeps it on other shapes that use it.
+- Fix: distributing shapes with room between them keeps the selection in place even when a smaller shape starts inside a larger one.
 - Fix: the position fields show 0 instead of `null` for a shape without a position, work for a `<switch>`, and convert percentages when the unit is not px.
 - Fix: select and hide layers with identical titles independently, keeping their original titles when saving.
 - Fix: a drawing with a shape whose ID starts with `conn_` opens again.
