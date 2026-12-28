@@ -26,6 +26,7 @@
  *    remove some of the restrictions above
  *
 */
+import { getDrawnStyle } from '../../drawnStyle.js'
 
 const name = 'markers'
 
@@ -144,7 +145,7 @@ export default {
     */
     const addMarker = (id, seType, el) => {
       if (seType === '' || seType === 'nomarker') { return undefined }
-      const color = el.getAttribute('stroke')
+      const color = getDrawnStyle(el, 'stroke')
       const strokeWidth = 10
       const refX = 50
       const refY = 50
@@ -285,8 +286,7 @@ export default {
      * @returns {void}
     */
     const colorChanged = (elem) => {
-      const color = elem.getAttribute('stroke')
-      if (!color) { return }
+      const color = getDrawnStyle(elem, 'stroke')
 
       mtypes.forEach((pos) => {
         const marker = getLinked(elem, 'marker-' + pos)
