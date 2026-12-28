@@ -2,6 +2,7 @@
 
 ## Unreleased
 - Fix: opening a drawing keeps the inner circle (`fr`) and the color space (`color-interpolation`) of gradients.
+- Fix: saving an SVG sprite keeps named symbols that other files use.
 - Fix: renaming a shape keeps its fill, stroke and other styles set by ID selectors in the drawing.
 - Fix: opening and saving an SVG keeps the order of mixed right-to-left and left-to-right text that uses `unicode-bidi`.
 - Fix: opening a drawing keeps the capitals, shadow, kerning and orientation that a style gives to text.
