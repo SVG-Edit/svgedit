@@ -43,7 +43,7 @@ const PAINT_ATTRIBUTES = [
  * @type {PlainObject}
  */
 /* eslint-disable max-len */
-const svgGenericWhiteList = ['class', 'color', 'id', 'display', 'transform', 'style']
+const svgGenericWhiteList = ['class', 'color', 'id', 'display', 'transform', 'style', 'lang']
 const svgAndMathMLAttributes = {
   // SVG Elements
   a: ['clip-path', 'clip-rule', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'href', 'mask', 'opacity', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'xlink:href', 'xlink:title'],
@@ -472,7 +472,9 @@ const sanitizeNode = (node, context) => {
        !(attrNsURI === NS.XMLNS && REVERSE_NS[attr.value])) {
         // Special case: allow href attribute even without namespace if it's in the whitelist
         const isHrefAttribute = (attrLocalName === 'href' && allowedAttrs.includes('href'))
-        if (!isHrefAttribute) {
+        // lang and xml:lang have the same local name but may appear together.
+        const isXmlLang = attrLocalName === 'lang' && attrNsURI === NS.XML
+        if (!isHrefAttribute && !isXmlLang) {
           // Bypassing the whitelist to allow se: and oi: prefixes
           // We can add specific namepaces on demand for now.
           // Is there a more appropriate way to do this?
