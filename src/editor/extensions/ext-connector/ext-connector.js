@@ -40,13 +40,22 @@ export default {
     let started = false
     let connections = []
 
+    /**
+     * Any shape can have an ID that starts with `conn_`, so look for the
+     * attribute that names the two shapes.
+     * @returns {Element[]}
+     */
+    const getConnectors = () =>
+      Array.from(svgCanvas.getSvgContent().querySelectorAll('[id^="conn_"]'))
+        .filter(elem => elem.hasAttributeNS(seNs, 'connector'))
+
     // Save the original groupSelectedElements method
     const originalGroupSelectedElements = svgCanvas.groupSelectedElements
 
     // Override the original groupSelectedElements to exclude connectors
     svgCanvas.groupSelectedElements = function (...args) {
       // Remove connectors from selection
-      svgCanvas.removeFromSelection(document.querySelectorAll('[id^="conn_"]'))
+      svgCanvas.removeFromSelection(getConnectors())
 
       // Call the original method
       return originalGroupSelectedElements.apply(this, args)
@@ -256,8 +265,7 @@ export default {
       // Fetch data storage object from svgCanvas
       const dataStorage = svgCanvas.getDataStorage()
 
-      // Query all connector elements (id startss with conn_)
-      const connectors = document.querySelectorAll('[id^="conn_"]')
+      const connectors = getConnectors()
       // Reset connections array
       connections = []
 
@@ -274,7 +282,7 @@ export default {
           // If part is null or undefined, fetch it and store it
           if (!part) {
             part = document.getElementById(
-              connector.attributes['se:connector'].value.split(' ')[i]
+              connector.getAttributeNS(seNs, 'connector').split(' ')[i]
             )
             if (part) {
               dataStorage.put(connector, `c_${pos}`, part.id)
@@ -573,9 +581,7 @@ export default {
         const altStr = `${endId} ${startId}`
 
         // Prevent duplicate connectors
-        const dupe = Array.from(
-          document.querySelectorAll('[id^="conn_"]')
-        ).filter(
+        const dupe = getConnectors().filter(
           conn =>
             conn.getAttributeNS(seNs, 'connector') === connStr ||
             conn.getAttributeNS(seNs, 'connector') === altStr
@@ -617,10 +623,9 @@ export default {
       selectedChanged (opts) {
         // Get necessary data storage and SVG content
         const dataStorage = svgCanvas.getDataStorage()
-        const svgContent = svgCanvas.getSvgContent()
 
         // Exit early if there are no connectors
-        if (!svgContent.querySelectorAll('[id^="conn_"]').length) return
+        if (!getConnectors().length) return
 
         // If the current mode is 'connector', switch to 'select'
         if (svgCanvas.getMode() === 'connector') {
@@ -696,7 +701,7 @@ export default {
         }
 
         // Update connectors based on the current element
-        if (elem?.id.startsWith('conn_')) {
+        if (getConnectors().includes(elem)) {
           const start = getElement(dataStorage.get(elem, 'c_start'))
           updateConnectors([start])
         } else {
