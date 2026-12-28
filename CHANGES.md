@@ -183,6 +183,7 @@
 - Fix (connector): preview new connectors and keep them attached to their shapes during grid-snapped drags.
 - Enhancement: extensions and embedding applications can add commands to the canvas context menu with `editor.addContextMenuItem()`.
 - Enhancement: show just one layer or reveal all layers from the Layers menu. Undo restores the previous visibility in one step.
+- Enhancement: edit the SVG title of a single shape or image in the toolbar’s Label field.
 - Enhancement: right-click an outlined shape to select others with the same stroke width, regardless of color.
 - Enhancement: right-click a shape to select others with the same fill, stroke or type in that layer or group.
 - Fix: finish pending toolbar edits before a canvas click changes the selection.

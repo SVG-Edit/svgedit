@@ -448,13 +448,15 @@ class TopPanel {
           $id('image_url').value = /^data:/i.test(url) ? '' : url
           if (this.editor.svgCanvas.getMode() === 'image') this.editor.svgCanvas.setImageURL(url)
           // image
-        } else if (tagName === 'g' || tagName === 'use') {
-          this.displayTool('container_panel')
-          const title = this.editor.svgCanvas.getTitle()
-          const label = $id('g_title')
-          label.value = title
-          $id('g_title').disabled = tagName === 'use'
         }
+      }
+
+      const canLabel = ['g', 'use', 'image', 'rect', 'circle', 'ellipse', 'line', 'path', 'polygon', 'polyline']
+      if (!isNode && currentMode !== 'pathedit' && canLabel.includes(tagName)) {
+        this.displayTool('container_panel')
+        const label = $id('g_title')
+        label.value = this.editor.svgCanvas.getTitle(elem)
+        label.disabled = tagName === 'use'
       }
       menuItems.setAttribute(
         // A <use> referencing a local <symbol> is how imported SVG content
