@@ -1418,6 +1418,7 @@ class SvgCanvas {
     this.setCurrentLayerPosition = newPos => draw.setCurrentLayerPosition(newPos, this)
     this.indexCurrentLayer = () => draw.indexCurrentLayer(this)
     this.setLayerVisibility = (layerName, bVisible) => draw.setLayerVisibility(layerName, bVisible, this)
+    this.canMoveSelectedToLayer = layerName => draw.canMoveSelectedToLayer(layerName, this)
     this.moveSelectedToLayer = layerName => draw.moveSelectedToLayer(layerName, this)
     this.mergeLayer = hrService => draw.mergeLayer(hrService, this)
     this.mergeAllLayers = hrService => draw.mergeAllLayers(hrService, this)

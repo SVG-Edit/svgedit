@@ -120,17 +120,6 @@ export const copySelectionStyle = (canvas, selected) => {
 export const getSelectionTarget = elem =>
   elem?.tagName === 'a' && elem.childNodes.length === 1 ? elem.firstChild : elem
 
-// Move or delete a single linked shape with its anchor, unless the
-// user is editing inside the link. Ignore formatting and metadata.
-export const linkedObject = (canvas, element) => {
-  const parent = element.parentNode
-  if (parent?.localName !== 'a' || parent === canvas.getCurrentGroup()) return element
-  const single = Array.from(parent.children).every(child =>
-    child === element || child.matches('title,desc,metadata')
-  )
-  return single ? parent : element
-}
-
 /**
  * Adds a list of elements to the selection. The 'selected' handler is then called.
  * @name module:selection.SvgCanvas#addToSelection

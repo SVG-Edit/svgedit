@@ -31,7 +31,7 @@ import {
 } from './math.js'
 import { determinant, keepsLengths, withGradientsInPlace, withStartTransform } from './recalculate.js'
 import { getParents } from '../common/util.js'
-import { copySelectionStyle, linkedObject } from './selection.js'
+import { copySelectionStyle } from './selection.js'
 import { copyNodes } from './copy-elem.js'
 import { createClipboardPayload } from './clipboard.js'
 import { getAutoSizes } from './coords.js'
@@ -689,6 +689,17 @@ const _getNormalDistances = (type, selectedElements, bboxes, minx, maxx, miny, m
   }
 
   return [dx, dy]
+}
+
+// Selection exposes the shape inside a single-object hyperlink. Copy and
+// Cut must agree on the object, including formatted links and edit context.
+const linkedObject = (canvas, element) => {
+  const parent = element.parentNode
+  if (parent?.localName !== 'a' || parent === canvas.getCurrentGroup()) return element
+  const single = Array.from(parent.children).every(child =>
+    child === element || child.matches('title,desc,metadata')
+  )
+  return single ? parent : element
 }
 
 /**

@@ -9,7 +9,6 @@ import Layer from './layer.js'
 import HistoryRecordingService from './historyrecording.js'
 
 import { NS } from './namespaces.js'
-import { linkedObject } from './selection.js'
 import { getElement } from './utilities.js'
 import { copyElem as utilCopyElem, copyNodes } from './copy-elem.js'
 import { getParentsUntil } from '../common/util.js'
@@ -1137,35 +1136,54 @@ export const setLayerVisibility = (layerName, bVisible, canvas = svgCanvas) => {
   return true
 }
 
-/**
- * Moves the selected elements to layerName. If the name is not a valid layer name, then `false`
- * is returned. Otherwise it returns `true`. This is an undo-able action.
- * @function module:draw.moveSelectedToLayer
- * @param {string} layerName - The name of the layer you want to which you want to move the selected elements
- * @returns {boolean} Whether the selected elements were moved to the layer.
- */
-export const moveSelectedToLayer = (layerName, canvas = svgCanvas) => {
-  const { BatchCommand, MoveElementCommand } = canvas.history
-  // find the layer
+// Decide which links can move intact before removing any children.
+// The editor uses the same decision before asking for confirmation.
+const layerMove = (layerName, canvas) => {
   const drawing = canvas.getCurrentDrawing()
   const layer = drawing.getLayerByName(layerName)
-  if (!layer || drawing.isLayerLocked?.(layerName)) {
-    return false
+  if (!layer || drawing.isLayerLocked?.(layerName)) return null
+
+  const elements = canvas.getSelectedElements().filter(Boolean)
+  if (elements.some(el => drawing.isInLockedLayer?.(el))) return null
+  const selected = new Set(elements)
+  const context = canvas.getCurrentGroup()
+  const covered = node => {
+    if (selected.has(node)) return true
+    if (!node.matches('g, a')) return false
+    const artwork = [...node.children].filter(child => !child.matches('title,desc,metadata,style'))
+    return artwork.length > 0 && artwork.every(covered)
   }
 
-  const batchCmd = new BatchCommand('Move Elements to Layer')
-
-  // loop for each selected element and move it
-  const selElems = canvas.getSelectedElements()
-  if (selElems.some(el => el && drawing.isInLockedLayer?.(el))) return false
-  let i = selElems.length
-  while (i--) {
-    if (!selElems[i]) continue
-    const elem = linkedObject(canvas, selElems[i])
-    const oldLayer = elem.parentNode
-    if (!oldLayer || oldLayer === layer) {
-      continue
+  const links = new Map()
+  const roots = new Set()
+  // The selection is front to back. Append in paint order.
+  for (const element of elements.reverse()) {
+    const link = element.closest('a')
+    if (link && !links.has(link)) {
+      links.set(link, !(context && link.contains(context)) && covered(link))
     }
+    const root = links.get(link) ? link : element
+    if (root.parentNode && root.parentNode !== layer) roots.add(root)
+  }
+  return roots.size ? { layer, roots } : null
+}
+
+export const canMoveSelectedToLayer = (layerName, canvas = svgCanvas) => Boolean(layerMove(layerName, canvas))
+
+/**
+ * Moves the selected artwork to another layer in one undo step.
+ * @param {string} layerName - Destination layer
+ * @param {module:draw.DrawCanvasInit} canvas - Canvas that owns the selection
+ * @returns {boolean} Whether any artwork moved
+ */
+export const moveSelectedToLayer = (layerName, canvas = svgCanvas) => {
+  const move = layerMove(layerName, canvas)
+  if (!move) return false
+  const { layer, roots } = move
+  const { BatchCommand, MoveElementCommand } = canvas.history
+  const batchCmd = new BatchCommand('Move Elements to Layer')
+  for (const elem of roots) {
+    const oldLayer = elem.parentNode
     const oldNextSibling = elem.nextSibling
     layer.append(elem)
     batchCmd.addSubCommand(
@@ -1173,10 +1191,6 @@ export const moveSelectedToLayer = (layerName, canvas = svgCanvas) => {
     )
   }
 
-  if (batchCmd.isEmpty()) {
-    warn('moveSelectedToLayer: no elements moved', null, 'draw')
-    return false
-  }
   canvas.addCommandToHistory(batchCmd)
 
   return true
