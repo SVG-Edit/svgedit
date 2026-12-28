@@ -36,6 +36,7 @@
 - Fix: the toolbar shows the stroke width, dashes, joins and opacity a shape takes from its group or a style sheet.
 - Fix: aligning a shape and its selection frame use the outline it takes from its group, and no outline when it has none.
 - Fix: text without a font family or size has the same font and size in the editor as in a browser, and HTML in a `foreignObject` is no longer centered.
+- Fix: connectors stay attached to their own shapes when importing, unlinking, cloning or pasting a grouped diagram.
 - Fix: deleting a shape also deletes its connectors, and one undo brings them all back.
 - Fix: unlinking the last copy of a nested SVG keeps the original drawing and the position of the copy.
 - Fix: opening a drawing keeps copies linked to a nested SVG and the shapes inside it.

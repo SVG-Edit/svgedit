@@ -24,7 +24,7 @@ export const copyElem = (el, getNextId) => copyNodes([el], getNextId, el.ownerSV
  */
 export const copyNodes = (nodes, getNextId, root, onMovingTarget) => {
   const copies = new Map()
-  const links = { hrefs: [], sheets: [], urls: [], labels: [], radioGroups: new Map() }
+  const links = { hrefs: [], sheets: [], urls: [], idRefs: [], radioGroups: new Map() }
   const result = nodes.map(node => node.nodeType === 1
     ? copyTree(node, getNextId, copies, links)
     : node.cloneNode(true))
@@ -36,9 +36,9 @@ export const copyNodes = (nodes, getNextId, root, onMovingTarget) => {
     const value = remapUrlReferences(attr.value, copiedIds)
     if (value !== attr.value) attr.value = value
   }
-  // HTML labels point to one control. ARIA attributes can list several IDs.
+  // HTML labels point to one control. ARIA and connector attributes list IDs.
   const copiedId = id => copies.get(id)?.id ?? id
-  for (const attr of links.labels) {
+  for (const attr of links.idRefs) {
     attr.value = attr.name === 'for' ? copiedId(attr.value) : attr.value.replace(/\S+/g, copiedId)
   }
   const hrefIds = new Map()
@@ -129,11 +129,14 @@ const copyTree = (el, getNextId, copies, links) => {
   Array.from(el.attributes).forEach((attr) => {
     if (attr.namespaceURI) {
       newEl.setAttributeNS(attr.namespaceURI, attr.name, attr.value)
+      if (attr.namespaceURI === NS.SE && attr.localName === 'connector') {
+        links.idRefs.push(newEl.getAttributeNodeNS(NS.SE, 'connector'))
+      }
     } else {
       newEl.setAttribute(attr.name, attr.value)
       const htmlLabel = el.namespaceURI === NS.HTML && el.localName === 'label' && attr.name === 'for'
       if (htmlLabel || attr.name === 'aria-labelledby' || attr.name === 'aria-describedby') {
-        links.labels.push(newEl.getAttributeNode(attr.name))
+        links.idRefs.push(newEl.getAttributeNode(attr.name))
       }
       if (el.namespaceURI === NS.SVG && urlAttributes.has(attr.name) && attr.value.includes('#')) {
         links.urls.push(newEl.getAttributeNode(attr.name))
