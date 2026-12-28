@@ -36,9 +36,10 @@ export const copyNodes = (nodes, getNextId, root, onMovingTarget) => {
     const value = remapUrlReferences(attr.value, copiedIds)
     if (value !== attr.value) attr.value = value
   }
-  // ARIA IDREFs are literal IDs, including across siblings in a copied layer.
+  // HTML labels point to one control. ARIA attributes can list several IDs.
+  const copiedId = id => copies.get(id)?.id ?? id
   for (const attr of links.labels) {
-    attr.value = attr.value.replace(/\S+/g, id => copies.get(id)?.id ?? id)
+    attr.value = attr.name === 'for' ? copiedId(attr.value) : attr.value.replace(/\S+/g, copiedId)
   }
   const reconnect = (attr, mixedText) => {
     if (!attr?.value.startsWith('#')) return
@@ -73,14 +74,16 @@ export const copyNodes = (nodes, getNextId, root, onMovingTarget) => {
 
 const copyTree = (el, getNextId, copies, links) => {
   const ownerDocument = el?.ownerDocument || document
-  // manually create a copy of the element
-  const newEl = ownerDocument.createElementNS(el.namespaceURI, el.nodeName)
+  // In an HTML document, nodeName uppercases HTML tags inside foreignObject.
+  const name = el.namespaceURI === NS.HTML ? el.localName : el.nodeName
+  const newEl = ownerDocument.createElementNS(el.namespaceURI, name)
   Array.from(el.attributes).forEach((attr) => {
     if (attr.namespaceURI) {
       newEl.setAttributeNS(attr.namespaceURI, attr.name, attr.value)
     } else {
       newEl.setAttribute(attr.name, attr.value)
-      if (attr.name === 'aria-labelledby' || attr.name === 'aria-describedby') {
+      const htmlLabel = el.namespaceURI === NS.HTML && el.localName === 'label' && attr.name === 'for'
+      if (htmlLabel || attr.name === 'aria-labelledby' || attr.name === 'aria-describedby') {
         links.labels.push(newEl.getAttributeNode(attr.name))
       }
       if (el.namespaceURI === NS.SVG && urlAttributes.has(attr.name) && attr.value.includes('#')) {

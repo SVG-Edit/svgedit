@@ -75,6 +75,36 @@ test('the copy still paints just the clipped part of a gradient after reopening'
   expect(width).toBe(20)
 })
 
+test('duplicating a layer keeps the embedded HTML after deleting the original and reopening', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">
+    <g class="layer"><title>Original</title>
+      <foreignObject x="10" y="20" width="260" height="150">
+        <div xmlns="http://www.w3.org/1999/xhtml"><h2>Notes</h2><label for="flag">Done</label><input id="flag" type="checkbox"/></div>
+      </foreignObject>
+    </g>
+  </svg>`)
+  await page.evaluate(() => window.svgEditor.svgCanvas.cloneLayer('Copy'))
+  const copy = page.locator('#svgcontent foreignObject').last()
+  const check = async () => {
+    const result = await copy.evaluate(note => {
+      const control = note.querySelector('label')?.control
+      return [note.querySelector('h2')?.textContent, control?.closest('foreignObject') === note]
+    })
+    expect(result).toEqual(['Notes', true])
+  }
+  await check()
+  const saved = await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    canvas.setCurrentLayer('Original')
+    canvas.deleteCurrentLayer()
+    return canvas.getSvgString()
+  })
+  await setSvgSource(page, saved)
+  await expect(page.locator('#svgcontent .layer > title')).toHaveText(['Copy'])
+  await check()
+})
+
 test('a copied layer still renders links to its other children after reopening', async ({ page }) => {
   await visitAndApproveStorage(page)
   await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">
