@@ -5,6 +5,8 @@
  * @copyright 2011 Jeff Schiller
  */
 
+import { addUrlReferences } from './clipboard.js'
+
 let svgCanvas = null
 
 /**
@@ -25,6 +27,36 @@ const getFeGaussianBlurElem = (filterElem) => {
   return filterElem.querySelector('feGaussianBlur') || filterElem.firstElementChild
 }
 
+// A name derived from a shape ID may already belong to an imported
+// definition. Only edit a simple blur used exclusively by this shape.
+const editableBlur = (elem) => {
+  const filter = svgCanvas.getRefElem(elem.getAttribute('filter'))
+  if (filter?.localName !== 'filter' || filter.childElementCount !== 1 ||
+    filter.firstElementChild.localName !== 'feGaussianBlur') return null
+
+  const base = `${elem.id}_blur`
+  if (filter.id !== base && !filter.id.startsWith(`${base}_`)) return null
+
+  const refs = new Map()
+  const content = svgCanvas.getSvgContent()
+  for (const other of content.querySelectorAll('[filter], [style*="url" i], style')) {
+    if (other === elem) continue
+    addUrlReferences(other.getAttribute('filter'), refs)
+    addUrlReferences(other.getAttribute('style'), refs)
+    if (other.localName === 'style') addUrlReferences(other.textContent, refs)
+    if (refs.has(filter.id)) return null
+  }
+  return filter
+}
+
+const freeBlurId = (elem) => {
+  const base = `${elem.id}_blur`
+  let id = base
+  let n = 1
+  while (svgCanvas.getElement(id)) id = `${base}_${n++}`
+  return id
+}
+
 /**
 * Sets the `stdDeviation` blur value on the selected element without being undoable.
 * @function module:svgcanvas.SvgCanvas#setBlurNoUndo
@@ -38,7 +70,7 @@ export const setBlurNoUndo = (val) => {
 
   let filter = svgCanvas.getFilter()
   if (!filter) {
-    filter = svgCanvas.getElement(`${elem.id}_blur`)
+    filter = editableBlur(elem)
   }
 
   if (val === 0) {
@@ -59,14 +91,14 @@ export const setBlurNoUndo = (val) => {
       filter = svgCanvas.addSVGElementsFromJson({
         element: 'filter',
         attr: {
-          id: `${elem.id}_blur`
+          id: freeBlurId(elem)
         }
       })
       filter.append(blurElem)
       svgCanvas.findDefs().append(filter)
     }
 
-    if (svgCanvas.getFilterHidden() || !elem.getAttribute('filter')) {
+    if (svgCanvas.getFilterHidden() || elem.getAttribute('filter') !== `url(#${filter.id})`) {
       svgCanvas.changeSelectedAttributeNoUndo('filter', `url(#${filter.id})`)
       svgCanvas.setFilterHidden(false)
     }
@@ -158,8 +190,7 @@ export const setBlur = (val, complete) => {
   if (!elem) {
     return
   }
-  const elemId = elem.id
-  let filter = svgCanvas.getElement(`${elemId}_blur`)
+  let filter = editableBlur(elem)
   svgCanvas.setFilter(filter)
 
   val = Number(val) || 0
@@ -193,7 +224,7 @@ export const setBlur = (val, complete) => {
     filter = svgCanvas.addSVGElementsFromJson({
       element: 'filter',
       attr: {
-        id: `${elemId}_blur`
+        id: freeBlurId(elem)
       }
     })
     filter.append(newblur)

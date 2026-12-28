@@ -62,6 +62,7 @@
 - Fix: Duplicate Layer keeps the layer’s position, opacity and inherited paint when copying its artwork.
 - Fix: deleting the original selection, group or layer no longer breaks linked shapes, text on a path, gradients, patterns, clips, masks, filters or markers in the copy.
 - Fix: keep filter frequencies and transfer curves when rounding SVG coordinates.
+- Fix: changing a shape’s blur leaves other shapes using the same filter and unrelated definitions with matching IDs intact.
 - Fix: preserve spaces and line breaks in embedded HTML when opening and saving drawings.
 - Fix: duplicating a shape or layer keeps embedded HTML and connects copied labels to their own form controls.
 - Fix: opening a drawing keeps form and inline formatting HTML elements inside a `foreignObject`, instead of keeping only their text (#187).
