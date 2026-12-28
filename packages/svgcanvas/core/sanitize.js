@@ -360,6 +360,7 @@ const styleSheetMatcher = root => {
   const collect = cssRules => {
     for (const rule of cssRules) {
       if (rule.media && globalThis.matchMedia?.(rule.media.mediaText).matches === false) continue
+      if (globalThis.CSSSupportsRule && rule instanceof CSSSupportsRule && !CSS.supports(rule.conditionText)) continue
       if (rule.selectorText && rule.style?.length) rules.push(rule)
       if (rule.cssRules) collect(rule.cssRules)
     }
@@ -399,7 +400,11 @@ const isSameValue = (name, attrValue, value) => {
 }
 
 // Whether a style value can refer to something outside the drawing. An escape can hide the name of a function.
-const hasExternalUrl = value => /\\|(?:image|image-set|src)\(|url\(\s*["']?(?!["'#\s])/i.test(value)
+const hasExternalUrl = value => {
+  const text = value.replace(/\\(?:([\da-f]{1,6})\s?|([^]))/gi, (match, code, character) =>
+    character ?? String.fromCodePoint(Math.min(Number.parseInt(code, 16), 0x10ffff)))
+  return /(?:image|image-set|src)\(|url\([\s"']*(?![\s"'#])/i.test(text)
+}
 
 /**
 * Sanitizes the input node and its children.
@@ -631,11 +636,11 @@ const sanitizeNode = (node, context) => {
     // if the element has attributes pointing to a non-local reference,
     // need to remove the attribute
     ['clip-path', 'fill', 'filter', 'marker-end', 'marker-mid', 'marker-start', 'mask', 'stroke'].forEach((attr) => {
-      let val = node.getAttribute(attr)
+      const val = node.getAttribute(attr)
       if (val) {
-        val = getUrlFromAttr(val)
+        const url = getUrlFromAttr(val)
         // simply check for first character being a '#'
-        if (val && val[0] !== '#') {
+        if ((url && url[0] !== '#') || hasExternalUrl(val)) {
           node.setAttribute(attr, '')
           warn(`attribute ${attr} in element ${node.nodeName} pointing to a non-local reference (${val}) is removed: ${node.outerHTML}`, null, 'sanitize')
           node.removeAttribute(attr)

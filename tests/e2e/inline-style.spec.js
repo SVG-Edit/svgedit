@@ -38,7 +38,8 @@ test.describe('Inline styles in a drawing with a style sheet', () => {
     await page.emulateMedia({ media: 'screen' })
     await setSvgSource(page, drawing(`<style>.other { fill: red } #shape { stroke: red } #shape:hover { fill: red }</style>
       <style media="print">#shape { fill: red }</style>
-      <style>@media print { #shape { fill: red } }</style>`, '<rect id="shape" width="50" height="50" style="fill:blue"/>'))
+      <style>@media print { #shape { fill: red } }</style>
+      <style>@supports (display: unknown) { #shape { fill: red } }</style>`, '<rect id="shape" width="50" height="50" style="fill:blue"/>'))
     const shape = page.locator('#svgcontent #shape')
     await expect(shape).toHaveAttribute('fill', 'blue')
     expect(await shape.evaluate(elem => elem.style.fill)).toBe('')
@@ -57,13 +58,34 @@ test.describe('Inline styles in a drawing with a style sheet', () => {
     const values = {
       fill: String.raw`u\72l(https://example.com/a.svg#b)`,
       filter: String.raw`url(#a) \75 rl(https://example.com/a.svg#b)`,
+      stroke: "url(' https://example.com/a.svg#b')",
       mask: "image-set('https://example.com/a.png' 1x)",
       cursor: "url(#a), url('https://example.com/a.png'), auto"
     }
-    await setSvgSource(page, drawing('<style>rect { fill: red; filter: none; mask: none; cursor: auto }</style>',
+    await setSvgSource(page, drawing('<style>rect { fill: red; filter: none; stroke: red; mask: none; cursor: auto }</style>',
       Object.entries(values).map(([name, value]) => `<rect id="${name}" width="50" height="50" style="${name}:${value}"/>`).join('')))
     expect(await page.locator('#svgcontent rect').evaluateAll(rects => rects.map(({ id, style }) => style.getPropertyValue(id))))
-      .toEqual(['', '', '', ''])
+      .toEqual(['', '', '', '', ''])
+    for (const name of ['fill', 'filter', 'stroke']) await expect(page.locator(`#svgcontent #${name}`)).not.toHaveAttribute(name)
+  })
+
+  test('keep a reference with an escape to a part of the drawing', async ({ page }) => {
+    await setSvgSource(page, drawing('<style>rect { fill: red }</style>', String.raw`
+      <defs><linearGradient id="a.b"><stop stop-color="blue"/></linearGradient></defs>
+      <rect id="shape" width="50" height="50" style="fill:url(#a\.b)"/>`))
+    expect(await page.locator('#svgcontent #shape').evaluate(elem => elem.style.fill)).toContain('#a')
+  })
+
+  test('keep their gradients when the drawing is imported and has IDs like the new ones', async ({ page }) => {
+    const colors = ['blue', 'teal', 'lime', 'pink', 'gold']
+    await page.evaluate(svg => window.svgEditor.svgCanvas.importSvgString(svg), drawing(`
+      <style>rect { fill: red }</style><defs>${colors.map((color, i) =>
+        `<linearGradient id="svg_${i + 1}"><stop stop-color="${color}"/></linearGradient>`).reverse().join('')}</defs>`,
+    colors.map((color, i) => `<rect width="50" height="50" style="fill:url(#svg_${i + 1})"/>`).join('')))
+    expect(await page.locator('#svgcontent symbol rect').evaluateAll(rects => rects.map(rect => {
+      const id = getComputedStyle(rect).fill.match(/#([^"')]+)/)?.[1]
+      return document.getElementById(id)?.firstElementChild.getAttribute('stop-color')
+    }))).toEqual(colors)
   })
 
   test('keep their gradient when the drawing is imported', async ({ page }) => {

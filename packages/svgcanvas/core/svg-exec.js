@@ -1415,9 +1415,6 @@ const remapIds = (canvas, g, onlyId) => {
   for (const style of g.getElementsByTagName('style')) {
     style.textContent = renameIdsInStyleSheet(style.textContent, newIds)
   }
-  for (const elem of g.querySelectorAll('[style*="#"]')) {
-    elem.setAttribute('style', renameIdsInStyleSheet(elem.getAttribute('style'), newIds))
-  }
 }
 
 /**
