@@ -21,6 +21,7 @@ test.beforeEach(async ({ page }) => {
         <text id="inside" x="200" y="120">In a group</text>
       </g>
       <text id="plain" x="20" y="180" font-family="Serif" font-size="24">Plain</text>
+      <g font-weight="400"><text id="bolder" class="heading" font-size="12" x="20" y="240" font-weight="bolder">Bolder</text></g>
     </g>
   </svg>`)
   await expect(page.locator('#styled')).toHaveCount(1)
@@ -51,4 +52,11 @@ test('one click on Bold makes text regular when its group is bold', async ({ pag
   await page.locator('#tool_bold').click()
   await expect(page.locator('#inside')).toHaveCSS('font-weight', '400')
   await expect(page.locator('#tool_bold')).toHaveJSProperty('pressed', false)
+})
+
+test('the text panel shows the drawn style when a class overrides an attribute', async ({ page }) => {
+  await select(page, 'bolder')
+  await expectPanel(page, {
+    font: 'Monospace', size: '44', anchor: 'middle', letters: '3', words: '5', bold: true, italic: true
+  })
 })

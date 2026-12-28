@@ -421,7 +421,7 @@ class TopPanel {
             this.editor.svgCanvas.hasTextDecoration('line-through')
           $id('tool_text_decoration_overline').pressed =
             this.editor.svgCanvas.hasTextDecoration('overline')
-          const fontFamily = elem.getAttribute('font-family') ?? getDrawnStyle(elem, 'font-family')
+          const fontFamily = getDrawnStyle(elem, 'font-family')
           // The browser reports `Serif` as `serif`
           const listedFont = Array.from($id('tool_font_family').$select.options)
             .find(({ value }) => value.toLowerCase() === fontFamily.toLowerCase())
@@ -430,14 +430,11 @@ class TopPanel {
             'value',
             getDrawnStyle(elem, 'text-anchor')
           )
-          $id('font_size').value =
-            elem.getAttribute('font-size') ?? getDrawnStyle(elem, 'font-size')
+          $id('font_size').value = getDrawnStyle(elem, 'font-size')
           $id('tool_letter_spacing').value =
-            elem.getAttribute('letter-spacing') ??
-            (Number.parseFloat(getDrawnStyle(elem, 'letter-spacing')) || 0)
+            Number.parseFloat(getDrawnStyle(elem, 'letter-spacing')) || 0
           $id('tool_word_spacing').value =
-            elem.getAttribute('word-spacing') ??
-            (Number.parseFloat(getDrawnStyle(elem, 'word-spacing')) || 0)
+            Number.parseFloat(getDrawnStyle(elem, 'word-spacing')) || 0
           $id('tool_text_length').value = elem.getAttribute('textLength') ?? 0
           $id('tool_length_adjust').value =
             elem.getAttribute('lengthAdjust') ?? 0

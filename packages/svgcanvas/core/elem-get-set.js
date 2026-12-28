@@ -834,7 +834,7 @@ const applyTextStyle = (canvas, attr, value) => {
  * @returns {string} The style of the text, which it can take from its group or a style sheet
  */
 const getTextStyle = (elem, name) =>
-  elem.getAttribute(name) ?? window.getComputedStyle(elem).getPropertyValue(name)
+  window.getComputedStyle(elem).getPropertyValue(name) || elem.getAttribute(name)
 
 /**
  * Check if all selected text elements are in bold.
