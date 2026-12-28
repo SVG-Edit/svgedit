@@ -76,3 +76,48 @@ test('one undo restores the number of sides and the outline', async ({ page }) =
   await expect(polygon).toHaveAttribute('sides', '6')
   await expect(polygon).toHaveAttribute('points', changed)
 })
+
+test('typing a number of sides that starts with 1 keeps the polygon in place', async ({ page }) => {
+  const polygon = page.locator('#shape')
+  const sides = page.locator('#polySides input')
+  const before = await undoSize(page)
+
+  await sides.click()
+  await page.keyboard.type('12')
+  // The polygon waits for the whole number
+  await expect(polygon).toHaveAttribute('points', squarePoints)
+  await page.keyboard.press('Enter')
+
+  await expect(polygon).toHaveAttribute('sides', '12')
+  const { x, y } = await centerOf(polygon)
+  expect(x).toBeCloseTo(200, 1)
+  expect(y).toBeCloseTo(200, 1)
+  expect(await undoSize(page)).toBe(before + 1)
+})
+
+test('clearing the number of sides leaves the polygon alone', async ({ page }) => {
+  const polygon = page.locator('#shape')
+  const sides = page.locator('#polySides input')
+
+  await sides.click()
+  await page.keyboard.press('Backspace')
+  await expect(sides).toHaveValue('')
+  await page.keyboard.press('Tab')
+
+  await expect(sides).toHaveValue('4')
+  await expect(polygon).toHaveAttribute('points', squarePoints)
+})
+
+test('a polygon keeps its sides when fewer than 3 are typed', async ({ page }) => {
+  const polygon = page.locator('#shape')
+  const sides = page.locator('#polySides input')
+
+  for (const [value, key] of [['1', 'Tab'], ['2', 'Enter']]) {
+    await sides.click()
+    await page.keyboard.type(value)
+    await page.keyboard.press(key)
+    await expect(sides).toHaveValue('4')
+    await expect(polygon).toHaveAttribute('sides', '4')
+    await expect(polygon).toHaveAttribute('points', squarePoints)
+  }
+})
