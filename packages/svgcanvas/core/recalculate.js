@@ -41,6 +41,8 @@ const geometryLimitedElements = new Set([
 
 // Their content would not be mirrored by a new position and size
 const elementsWithContent = new Set(['foreignObject', 'image'])
+// Size of an image without a size of its own or a picture
+const DEFAULT_SIZE = { width: 300, height: 150 }
 
 const isMirrored = (matrix) => matrix.a < 0 || matrix.d < 0
 
@@ -660,18 +662,21 @@ export const recalculateDimensions = (selected, svgCanvas = defaultCanvas) => {
 
   // Collect initial attribute values
   if (attrs.length) {
+    const autoSizes = getAutoSizes(selected)
     attrs.forEach(attr => {
+      if (autoSizes.includes(attr)) return
       // An ellipse takes a missing radius from the other one
       const otherRadius = { rx: 'ry', ry: 'rx' }[attr]
       const source = otherRadius && !selected.hasAttribute(attr) ? otherRadius : attr
       changes[attr] = convertToNum(source, selected.getAttribute(source), undefined, selected)
     })
-    // An image without a width or height takes it from the picture
-    const autoSizes = getAutoSizes(selected)
+    // An image with automatic dimensions takes them from the picture
     if (autoSizes.length) {
       const box = getBBox(selected)
       for (const attr of autoSizes) changes[attr] = box?.[attr] ?? 0
-      sizeIsUnknown = autoSizes.some(attr => !changes[attr])
+      // Chrome reports the default size until the picture is loaded
+      sizeIsUnknown = autoSizes.some(attr => !changes[attr]) ||
+        autoSizes.every(attr => changes[attr] === DEFAULT_SIZE[attr])
     }
   } else if (gsvg) {
     // Special case for GSVG elements

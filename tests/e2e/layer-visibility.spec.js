@@ -109,3 +109,65 @@ test('show all updates the eye even when the hidden layer name is not selectable
   expect(await visibility(page)).toEqual([true, true, true])
   await expect(row.locator('.layervis')).not.toHaveClass(/layerinvis/)
 })
+
+test('switching Layer View off keeps layers hidden that were hidden before', async ({ page }) => {
+  const rows = page.locator('#layerlist tr.layer')
+  const current = await rows.evaluateAll(list => list.findIndex(row => row.classList.contains('layersel')))
+  expect(current).toBe(0)
+  await page.locator('#tool_layerView').click()
+  expect(await visibility(page)).toEqual([false, false, true])
+  await expect(page.locator('#layerlist .layerinvis')).toHaveCount(2)
+  await page.locator('#tool_layerView').click()
+  expect(await visibility(page)).toEqual([true, false, true])
+  await expect(page.locator('#layerlist .layerinvis')).toHaveCount(1)
+  await expect(rows.nth(1).locator('.layervis')).toHaveClass(/layerinvis/)
+
+  // The current layer stays visible, also when it was hidden before
+  await page.locator('#tool_layerView').click()
+  await rows.nth(1).locator('.layername').click()
+  expect(await visibility(page)).toEqual([false, true, false])
+  await page.locator('#tool_layerView').click()
+  expect(await visibility(page)).toEqual([true, true, true])
+})
+
+test('Layer View still knows a hidden layer after it was renamed', async ({ page }) => {
+  await page.locator('#tool_layerView').click()
+  await page.locator('#layerlist .layername').nth(1).click()
+  await page.evaluate(() => {
+    window.svgEditor.svgCanvas.renameCurrentLayer('Renamed')
+    window.svgEditor.layersPanel.populateLayers()
+  })
+  await page.locator('#layerlist .layername').first().click()
+  expect(await visibility(page)).toEqual([false, false, true])
+  for (let i = 0; i < 2; i++) {
+    await page.locator('#tool_layerView').click()
+    expect(await visibility(page)).toEqual([true, false, true])
+    await page.locator('#tool_layerView').click()
+  }
+})
+
+test('Layer View shows the layers it has hidden after an eye icon switched it off', async ({ page }) => {
+  const rows = page.locator('#layerlist tr.layer')
+  await page.locator('#tool_layerView').click()
+  // Hiding the current layer by its eye leaves Layer View
+  await rows.first().locator('.layervis').click()
+  await expect(page.locator('#tool_layerView')).toHaveJSProperty('pressed', false)
+  expect(await visibility(page)).toEqual([false, false, false])
+  await page.locator('#tool_layerView').click()
+  await page.locator('#tool_layerView').click()
+  expect(await visibility(page)).toEqual([true, false, true])
+})
+
+test('Layer View remembers the hidden layers of a drawing that is opened while it is on', async ({ page }) => {
+  await page.locator('#tool_layerView').click()
+  for (const hidden of ['Wires', 'Walls']) {
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">
+      ${['Wires', 'Walls', 'Top'].map(name => `<g class="layer" ${name === hidden ? 'display="none"' : ''}><title>${name}</title>
+        <rect width="20" height="20"/></g>`).join('')}
+    </svg>`)
+    await expect.poll(() => visibility(page)).toEqual([false, false, true])
+    await page.locator('#tool_layerView').click()
+    expect(await visibility(page)).toEqual([hidden !== 'Wires', hidden !== 'Walls', true])
+    await page.locator('#tool_layerView').click()
+  }
+})

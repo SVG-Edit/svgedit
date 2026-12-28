@@ -2,6 +2,7 @@
 /* globals seAlert */
 
 import { canMatch } from '../selectMatching.js'
+import { getDrawnStyle } from '../drawnStyle.js'
 import SvgCanvas from '@svgedit/svgcanvas'
 import topPanelHTML from './TopPanel.html'
 
@@ -287,15 +288,21 @@ class TopPanel {
           let x
           let y
 
-          // Get BBox vals for g, polyline and path
-          if (['g', 'polyline', 'path'].includes(elname)) {
+          // Get BBox vals for elements without an x and y
+          if (['g', 'a', 'switch', 'polyline', 'path'].includes(elname)) {
             const bb = this.editor.svgCanvas.getStrokedBBox([elem])
             if (bb) {
               ;({ x, y } = bb)
             }
           } else {
-            x = elem.getAttribute('x')
-            y = elem.getAttribute('y')
+            x = elem.getAttribute('x') ?? 0
+            y = elem.getAttribute('y') ?? 0
+            if (unit) {
+              // Lengths such as `10%` or `2cm` in user units. Text has a list of them.
+              const toNumber = ({ baseVal }) => (baseVal.numberOfItems ? baseVal.getItem(0) : baseVal).value ?? 0
+              x = toNumber(elem.x)
+              y = toNumber(elem.y)
+            }
           }
 
           if (unit) {
@@ -420,26 +427,30 @@ class TopPanel {
             this.editor.svgCanvas.hasTextDecoration('line-through')
           $id('tool_text_decoration_overline').pressed =
             this.editor.svgCanvas.hasTextDecoration('overline')
-          $id('tool_font_family').value = elem.getAttribute('font-family')
+          const fontFamily = getDrawnStyle(elem, 'font-family')
+          // The browser reports `Serif` as `serif`
+          const listedFont = Array.from($id('tool_font_family').$select.options)
+            .find(({ value }) => value.toLowerCase() === fontFamily.toLowerCase())
+          $id('tool_font_family').value = listedFont?.value ?? fontFamily
           $id('tool_text_anchor').setAttribute(
             'value',
-            elem.getAttribute('text-anchor')
+            getDrawnStyle(elem, 'text-anchor')
           )
-          $id('font_size').value = elem.getAttribute('font-size')
+          $id('font_size').value = getDrawnStyle(elem, 'font-size')
           $id('tool_letter_spacing').value =
-            elem.getAttribute('letter-spacing') ?? 0
+            Number.parseFloat(getDrawnStyle(elem, 'letter-spacing')) || 0
           $id('tool_word_spacing').value =
-            elem.getAttribute('word-spacing') ?? 0
+            Number.parseFloat(getDrawnStyle(elem, 'word-spacing')) || 0
           $id('tool_text_length').value = elem.getAttribute('textLength') ?? 0
           $id('tool_length_adjust').value =
             elem.getAttribute('lengthAdjust') ?? 0
           $id('text').value = this.editor.svgCanvas.getText()
           // text
-        } else if (
-          tagName === 'image' &&
-          this.editor.svgCanvas.getMode() === 'image'
-        ) {
-          this.editor.svgCanvas.setImageURL(this.editor.svgCanvas.getHref(elem))
+        } else if (tagName === 'image') {
+          const url = this.editor.svgCanvas.getHref(elem) ?? ''
+          // The data of an embedded image is too long to edit
+          $id('image_url').value = /^data:/i.test(url) ? '' : url
+          if (this.editor.svgCanvas.getMode() === 'image') this.editor.svgCanvas.setImageURL(url)
           // image
         } else if (tagName === 'g' || tagName === 'use') {
           this.displayTool('container_panel')
