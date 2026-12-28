@@ -13,6 +13,7 @@ import { getElement } from './utilities.js'
 import { copyElem as utilCopyElem } from './copy-elem.js'
 import { getParentsUntil } from '../common/util.js'
 import { warn } from '../common/logger.js'
+import { removeLabelReferences } from './label-references.js'
 
 const visElems =
   'a,circle,ellipse,foreignObject,g,image,line,path,polygon,polyline,rect,svg,text,tspan,use'.split(
@@ -1022,6 +1023,7 @@ export const deleteCurrentLayer = (canvas = svgCanvas) => {
     batchCmd.addSubCommand(
       new RemoveElementCommand(removedLayer, nextSibling, parent)
     )
+    removeLabelReferences(canvas.getSvgContent(), [removedLayer], batchCmd)
     canvas.addCommandToHistory(batchCmd)
     canvas.clearSelection(false, canvas)
     canvas.call('changed', [parent])

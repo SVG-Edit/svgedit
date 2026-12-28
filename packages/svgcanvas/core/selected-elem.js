@@ -6,6 +6,7 @@
  * @copyright 2010 Alexis Deveria, 2010 Jeff Schiller
  */
 
+import { removeLabelReferences } from './label-references.js'
 import { NS } from './namespaces.js'
 import * as hstry from './history.js'
 import { warn, error } from '../common/logger.js'
@@ -620,6 +621,7 @@ const linkedObject = (canvas, element) => {
 const deleteSelectedElements = (svgCanvas) => {
   const selectedElements = svgCanvas.getSelectedElements()
   const batchCmd = new BatchCommand('Delete Elements')
+  const removed = []
   const selectedCopy = [] // selectedElements is being deleted
 
   selectedElements.forEach(selected => {
@@ -631,6 +633,7 @@ const deleteSelectedElements = (svgCanvas) => {
       const elem = linkedObject(svgCanvas, selected)
       const { nextSibling, parentNode: parent } = elem
       elem.remove()
+      removed.push(elem)
       selectedCopy.push(selected) // for the copy
       batchCmd.addSubCommand(new RemoveElementCommand(elem, nextSibling, parent))
     }
@@ -638,6 +641,7 @@ const deleteSelectedElements = (svgCanvas) => {
   svgCanvas.setEmptySelectedElements()
 
   if (!batchCmd.isEmpty()) {
+    removeLabelReferences(svgCanvas.getSvgContent(), removed, batchCmd)
     svgCanvas.addCommandToHistory(batchCmd)
   }
   svgCanvas.call('changed', selectedCopy)
