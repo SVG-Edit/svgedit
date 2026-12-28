@@ -176,9 +176,10 @@ class TopPanel {
 
     // All elements including image and group have opacity
     if (this.selectedElement) {
-      // A new shape fades in, so its attribute comes first
-      const opacPerc =
-        (this.selectedElement.getAttribute('opacity') || getDrawnStyle(this.selectedElement, 'opacity') || 1.0) * 100
+      // While a new shape fades in, only its attribute has the final value
+      const fades = this.selectedElement.getAnimations().length > 0
+      const opacity = (fades && this.selectedElement.getAttribute('opacity')) || getDrawnStyle(this.selectedElement, 'opacity')
+      const opacPerc = (opacity || 1.0) * 100
       $id('opacity').value = opacPerc
       $id('elem_id').value = this.selectedElement.id
       $id('elem_class').value = this.selectedElement.getAttribute('class') ?? ''

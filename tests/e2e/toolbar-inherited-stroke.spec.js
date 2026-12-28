@@ -45,6 +45,23 @@ test('the stroke controls and opacity show the style of a class', async ({ page 
   await expect(page.locator('#opacity')).toHaveJSProperty('value', '100')
 })
 
+test('the opacity is the drawn one when a class overrides the attribute', async ({ page }) => {
+  await page.evaluate(() => document.getElementById('styled').setAttribute('opacity', '0.2'))
+  await select(page, 'styled')
+  await expect(page.locator('#opacity')).toHaveJSProperty('value', '50')
+})
+
+test('the opacity of a new shape is shown while it fades in', async ({ page }) => {
+  await page.locator('#tool_rect').click()
+  await page.mouse.move(500, 400)
+  await page.mouse.down()
+  await page.mouse.move(540, 430, { steps: 3 })
+  await page.mouse.up()
+  await expect(page.locator('#opacity')).toHaveJSProperty('value', '100')
+  await page.waitForTimeout(300)
+  await expect(page.locator('#opacity')).toHaveJSProperty('value', '100')
+})
+
 test('the stroke width shows what a shape takes from its group', async ({ page }) => {
   await select(page, 'inside')
   await expect(page.locator('#stroke_width')).toHaveJSProperty('value', '9')
