@@ -463,6 +463,7 @@ export class Drawing {
     if (index > 0) {
       const name = this.current_layer.getName()
       this.current_layer = this.all_layers[index - 1]
+      this.current_layer.activate()
       this.all_layers.splice(index, 1)
       delete this.layer_map[name]
     }
