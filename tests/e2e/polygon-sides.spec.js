@@ -76,3 +76,36 @@ test('one undo restores the number of sides and the outline', async ({ page }) =
   await expect(polygon).toHaveAttribute('sides', '6')
   await expect(polygon).toHaveAttribute('points', changed)
 })
+
+test('changing the number of sides keeps the size of a resized polygon', async ({ page }) => {
+  const polygon = page.locator('#shape')
+  const sides = page.locator('#polySides input')
+  const size = () => polygon.evaluate((element) => {
+    const { x, y, width, height } = element.getBBox()
+    return [x, y, width, height].map(Math.round)
+  })
+
+  const grip = await page.locator('#selectorGrip_resize_se').boundingBox()
+  const x = grip.x + grip.width / 2
+  const y = grip.y + grip.height / 2
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + 50, y + 25)
+  await page.mouse.move(x + 100, y + 50)
+  await page.mouse.up()
+  await expect.poll(size).toEqual([150, 150, 200, 150])
+
+  // An eight-sided polygon has the same edges on a larger circle, but the
+  // stretch of the outline has to stay the same.
+  await sides.fill('8')
+  await sides.press('Enter')
+  await expect(polygon).toHaveAttribute('sides', '8')
+  const [, , width, height] = await size()
+  expect(width / height).toBeCloseTo(200 / 150, 1)
+  expect(width).toBeGreaterThan(200)
+
+  await sides.fill('4')
+  await sides.press('Enter')
+  await expect(polygon).toHaveAttribute('sides', '4')
+  expect(await size()).toEqual([150, 150, 200, 150])
+})
