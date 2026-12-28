@@ -665,7 +665,7 @@ const findDuplicateGradient = (grad) => {
     }
 
     // The same coordinates paint differently under another transform, unit or spread
-    const sharedAttrs = { gradientTransform: '', gradientUnits: 'objectBoundingBox', spreadMethod: 'pad' }
+    const sharedAttrs = { gradientTransform: '', gradientUnits: 'objectBoundingBox', spreadMethod: 'pad', 'color-interpolation': 'sRGB' }
     if (getHref(grad) !== getHref(og) || Object.entries(sharedAttrs).some(([attr, initial]) => (
       (grad.getAttribute(attr) || initial) !== (og.getAttribute(attr) || initial)
     ))) {
@@ -829,13 +829,24 @@ const applyTextStyle = (canvas, attr, value) => {
 }
 
 /**
+ * @param {Element} elem - A text element
+ * @param {string} name - Name of the property, such as `font-weight`
+ * @returns {string} The style of the text, which it can take from its group or a style sheet
+ */
+const getTextStyle = (elem, name) =>
+  window.getComputedStyle(elem).getPropertyValue(name) || elem.getAttribute(name)
+
+/**
  * Check if all selected text elements are in bold.
  * @function module:svgcanvas.SvgCanvas#getBold
  * @returns {boolean} `true` if all selected elements are bold, `false` otherwise.
  */
 const createGetBold = canvas => () => {
   const textElements = getSelectedTextElements(canvas)
-  return textElements.every(el => el.getAttribute('font-weight') === 'bold')
+  return textElements.every(el => {
+    const weight = getTextStyle(el, 'font-weight')
+    return weight === 'bold' || Number(weight) >= 600
+  })
 }
 
 /**
@@ -911,7 +922,7 @@ const createRemoveTextDecoration = canvas => (value) => {
  */
 const createGetItalic = canvas => () => {
   const textElements = getSelectedTextElements(canvas)
-  return textElements.every(el => el.getAttribute('font-style') === 'italic')
+  return textElements.every(el => getTextStyle(el, 'font-style') === 'italic')
 }
 
 /**
