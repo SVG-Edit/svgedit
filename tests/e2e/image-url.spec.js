@@ -84,3 +84,36 @@ test('a failed first attempt cannot report an error for a successful retry', asy
   })
   await expect(page.locator('se-elix-alert-dialog')).toHaveCount(0)
 })
+
+test('the URL of an image can be typed', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await page.route('**/tile.svg', route => route.fulfill({
+    contentType: 'image/svg+xml',
+    body: '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="32"><rect width="48" height="32"/></svg>'
+  }))
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="360" height="220">
+    <image id="photo" href="./images/logo.svg" x="20" y="20" width="80" height="80"/>
+    <image id="embedded" x="160" y="20" width="80" height="80"
+      href="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"/>
+  </svg>`)
+  const photo = page.locator('#photo')
+  const field = page.locator('#image_url input')
+  await photo.click()
+  await expect(field).toHaveValue('./images/logo.svg')
+
+  await field.click()
+  await page.keyboard.press('ControlOrMeta+a')
+  await page.keyboard.type('/tile.svg')
+  await expect(field).toHaveValue('/tile.svg')
+  // Nothing changes before the URL is complete
+  await expect(photo).toHaveAttribute('href', './images/logo.svg')
+  await page.keyboard.press('Enter')
+  await expect(photo).toHaveAttribute('href', '/tile.svg')
+  await expect(page.locator('se-elix-alert-dialog')).toHaveCount(0)
+
+  await page.locator('#tool_undo').click()
+  await expect(photo).toHaveAttribute('href', './images/logo.svg')
+
+  await page.locator('#embedded').click()
+  await expect(field).toHaveValue('')
+})

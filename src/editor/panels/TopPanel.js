@@ -435,11 +435,11 @@ class TopPanel {
             elem.getAttribute('lengthAdjust') ?? 0
           $id('text').value = this.editor.svgCanvas.getText()
           // text
-        } else if (
-          tagName === 'image' &&
-          this.editor.svgCanvas.getMode() === 'image'
-        ) {
-          this.editor.svgCanvas.setImageURL(this.editor.svgCanvas.getHref(elem))
+        } else if (tagName === 'image') {
+          const url = this.editor.svgCanvas.getHref(elem) ?? ''
+          // The data of an embedded image is too long to edit
+          $id('image_url').value = url.startsWith('data:') ? '' : url
+          if (this.editor.svgCanvas.getMode() === 'image') this.editor.svgCanvas.setImageURL(url)
           // image
         } else if (tagName === 'g' || tagName === 'use') {
           this.displayTool('container_panel')
