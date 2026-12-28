@@ -620,7 +620,14 @@ div.jGraduate_Slider img {
     float: right;
     background-color: darkgrey;
   }
+  #picker:focus-visible, .jGraduate_tabs li:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 1px;
+  }
   #picker {
+    border: 0;
+    padding: 0;
+    cursor: pointer;
     background: var(--input-color);
     height: 23px;
     line-height: 23px;
@@ -637,14 +644,12 @@ div.jGraduate_Slider img {
     bottom: 0;
   }
   </style>
-  <div id="picker">
-      <img src="logo.svg" alt="icon" id="logo">
-      <label for="color" title="" id="label"></label>
-      <div id="block">
-      </div>
-  </div>
-  <!-- hidden div -->
-  <div id="color_picker"></div>
+  <button type="button" id="picker" aria-haspopup="dialog" aria-controls="color_picker" aria-expanded="false">
+      <img src="logo.svg" alt="" id="logo">
+      <span title="" id="label"></span>
+      <span id="block"></span>
+  </button>
+  <div id="color_picker" role="dialog" style="display:none"></div>
 `
 /**
  * @class SeColorPicker
@@ -686,6 +691,9 @@ export class SeColorPicker extends HTMLElement {
   setPaintTooltip () {
     const { type } = this
     if (type === 'fill' || type === 'stroke') {
+      const name = t(`properties.${type}_color`)
+      this.$picker.setAttribute('aria-label', name)
+      this.$color_picker.setAttribute('aria-label', name)
       this.$label.setAttribute('title', t(`ui.pick_${type}_paint_opacity`))
     }
   }
@@ -792,9 +800,12 @@ export class SeColorPicker extends HTMLElement {
     })
   }
 
-  async setJGraduateMethod () {
+  async setJGraduateMethod (keyboard = false) {
     try {
-      const p = await this.jGraduateMethodAsync()
+      const result = this.jGraduateMethodAsync()
+      this.$picker.setAttribute('aria-expanded', 'true')
+      if (keyboard) this.$color_picker.querySelector('[role="tab"][tabindex="0"]')?.focus()
+      const p = await result
       const paint = new jGraduate.Paint(p)
       this.setPaint(paint)
       this.dispatchEvent(new CustomEvent('change', { detail: { paint } }))
@@ -802,6 +813,8 @@ export class SeColorPicker extends HTMLElement {
       // Handle rejection if needed
     } finally {
       this.$color_picker.style.display = 'none'
+      this.$picker.setAttribute('aria-expanded', 'false')
+      if (keyboard) this.$picker.focus()
     }
   }
 
@@ -845,8 +858,20 @@ export class SeColorPicker extends HTMLElement {
    */
   connectedCallback () {
     this.paintBox = new PaintBox(this.$block, this.type)
-    svgEditor.$click(this.$picker, () => {
-      this.setJGraduateMethod()
+    this.$picker.addEventListener('click', event => {
+      this.setJGraduateMethod(event.detail === 0)
+    })
+    this.$color_picker.addEventListener('keydown', event => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      event.stopPropagation()
+      const stopCancel = this.$color_picker.querySelector('.jGraduate_stopPicker input.Cancel')
+      if (stopCancel?.getClientRects().length) {
+        stopCancel.click()
+        return
+      }
+      this.$color_picker.querySelector('.jGraduate_Cancel').click()
+      this.$picker.focus()
     })
   }
 }
