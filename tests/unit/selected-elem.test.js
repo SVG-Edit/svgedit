@@ -57,11 +57,11 @@ describe('selected-elem', () => {
   it('renames ID selectors without changing colors or unrelated selectors', () => {
     const shape = svgCanvas.addSVGElementsFromJson({ element: 'rect', attr: { id: 'fff', width: 40, height: 40 } })
     const style = document.createElementNS(NS.SVG, 'style')
-    style.textContent = '#fff, [id="fff"], #fff2 { fill: #fff }'
+    style.textContent = '#fff, [id="fff"], [id = fff ], [id^=fff], #fff2 { fill: #fff }'
     shape.after(style)
     svgCanvas.changeSelectedAttribute('id', 'panel.1', [shape])
     svgCanvas.changeSelectedAttribute('id', 'label', [shape])
-    expect(style.textContent).toBe('#label, [id="label"], #fff2 { fill: #fff }')
+    expect(style.textContent).toBe('#label, [id="label"], [id = label ], [id^=fff], #fff2 { fill: #fff }')
   })
 
   it('quotes a renamed local link inside both kinds of CSS strings', () => {

@@ -76,7 +76,7 @@ test('a literal destination keeps an ambiguous ASCII fragment unchanged', async 
 test('a shape keeps its ID styles through rename, undo, redo and reopening', async ({ page }) => {
   await visitAndApproveStorage(page)
   await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200">
-    <style>#stop { fill: red } [id="stop"] { stroke: navy }</style>
+    <style>#stop { fill: red } [id="stop"] { stroke: navy } [id=stop] { stroke-width: 4px }</style>
     <rect id="stop" x="20" y="20" width="40" height="40"/>
   </svg>`)
   const rect = page.locator('#svgcontent rect')
@@ -84,6 +84,7 @@ test('a shape keeps its ID styles through rename, undo, redo and reopening', asy
     await expect(rect).toHaveAttribute('id', id)
     await expect(rect).toHaveCSS('fill', 'rgb(255, 0, 0)')
     await expect(rect).toHaveCSS('stroke', 'rgb(0, 0, 128)')
+    await expect(rect).toHaveCSS('stroke-width', '4px')
   }
   await check('stop')
   await rect.click()
