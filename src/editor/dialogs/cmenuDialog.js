@@ -27,9 +27,9 @@ export class SeCMenuDialog extends HTMLElement {
     this.$moveUpLink = this._shadowRoot.querySelector('#se-move-up')
     this.$moveDownLink = this._shadowRoot.querySelector('#se-move-down')
     this.$moveBackLink = this._shadowRoot.querySelector('#se-move-back')
-    this._matchLinks = ['fill', 'stroke', 'type'].map(property => ({
+    this._matchLinks = ['fill', 'stroke', 'stroke_width', 'type'].map(property => ({
       action: 'same_' + property,
-      link: this._shadowRoot.querySelector('#se-same-' + property)
+      link: this._shadowRoot.querySelector('#se-same-' + property.replace('_', '-'))
     }))
     this._menuLinks = new Map([
       ...this._matchLinks.map(({ action, link }) => ['#' + action, link]),
