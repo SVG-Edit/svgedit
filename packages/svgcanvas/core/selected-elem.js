@@ -70,6 +70,23 @@ export const init = canvas => {
   canvas.flipSelectedElements = flipSelectedElements.bind(null, canvas) // Flips selected elements horizontally or vertically
 }
 
+// The layer stacks a link as one object. A group around the selected
+// shape can be part of that object, unless we're editing inside the group.
+const stackingObject = (canvas, element) => {
+  const context = canvas.getCurrentGroup()
+  let node = element
+  while (node.parentNode !== context && node.parentNode?.matches?.('g, a')) {
+    const parent = node.parentNode
+    if (parent.matches('g.layer')) break
+    if (Array.from(parent.children).some(child =>
+      child !== node && !child.matches('title, desc, metadata, style, defs')
+    )) break
+    if (parent.localName === 'a') return parent
+    node = parent
+  }
+  return element
+}
+
 /**
  * Repositions the selected element to the bottom in the DOM to appear on top of
  * other elements.
@@ -81,7 +98,7 @@ export const init = canvas => {
 const moveToTopSelectedElem = svgCanvas => {
   const [selected] = svgCanvas.getSelectedElements()
   if (selected) {
-    const t = selected
+    const t = stackingObject(svgCanvas, selected)
     const oldParent = t.parentNode
     const oldNextSibling = t.nextSibling
     t.parentNode.append(t)
@@ -107,7 +124,7 @@ const moveToTopSelectedElem = svgCanvas => {
 const moveToBottomSelectedElem = svgCanvas => {
   const [selected] = svgCanvas.getSelectedElements()
   if (selected) {
-    let t = selected
+    let t = stackingObject(svgCanvas, selected)
     const oldParent = t.parentNode
     const oldNextSibling = t.nextSibling
     let firstChild = t.parentNode.firstElementChild
@@ -150,12 +167,13 @@ const moveUpDownSelected = (svgCanvas, dir) => {
     return
   }
 
+  const t = stackingObject(svgCanvas, selected)
   svgCanvas.setCurBBoxes([])
   let closest
   let foundCur
   // jQuery sorts this list
   const list = svgCanvas.getIntersectionList(
-    getStrokedBBoxDefaultVisible([selected], svgCanvas), selected
+    getStrokedBBoxDefaultVisible([t], svgCanvas), t
   )
   if (dir === 'Down') {
     list.reverse()
@@ -163,7 +181,7 @@ const moveUpDownSelected = (svgCanvas, dir) => {
 
   Array.prototype.forEach.call(list, el => {
     if (!foundCur) {
-      if (el === selected) {
+      if (el === t) {
         foundCur = true
       }
       return true
@@ -177,7 +195,6 @@ const moveUpDownSelected = (svgCanvas, dir) => {
     return
   }
 
-  const t = selected
   const oldParent = t.parentNode
   const oldNextSibling = t.nextSibling
   if (dir === 'Down') {
