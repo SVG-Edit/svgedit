@@ -283,7 +283,8 @@ const createSetResolution = canvas => (x, y) => {
         const runs = getTextNodes(element).filter(node => node.data.trim() && !node.parentElement.closest('metadata'))
         return runs.length > 0 && runs.every(node => {
           const path = node.parentElement.closest('textPath')
-          return path && sourceMoves(path)
+          // Its own path wins over a linked one
+          return path && !path.hasAttribute('path') && sourceMoves(path)
         })
       }
       // A stylesheet can override the SVG transform. If the attribute had

@@ -64,3 +64,28 @@ test('cloning a path and its label moves the label only once', async ({ page }) 
   expect(copy.x - original.x).toBeCloseTo(20, 1)
   expect(copy.y - original.y).toBeCloseTo(20, 1)
 })
+
+test('text with a path of its own does not follow the shape it links to', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  const open = () => setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400"><g class="layer"><title>Layer 1</title>
+    <path id="curve" d="M60 200h200" stroke="red" fill="none"/>
+    <text id="label" font-size="20"><textPath href="#curve" path="M60 100h200">Hello</textPath></text></g></svg>`)
+  // The text next to the curve, for the originals or the copies
+  const offset = () => page.locator('#svgcontent').evaluate(layer => {
+    const last = name => [...layer.querySelectorAll(name)].at(-1).getBoundingClientRect()
+    return [last('text').x - last('path').x, last('text').y - last('path').y].map(Math.round)
+  })
+  const select = () => page.evaluate(() =>
+    window.svgEditor.svgCanvas.selectOnly(['curve', 'label'].map(id => document.getElementById(id))))
+
+  await open()
+  const before = await offset()
+  await page.evaluate(() => window.svgEditor.svgCanvas.setResolution('fit', 'fit'))
+  expect(await offset()).toEqual(before)
+
+  await open()
+  await select()
+  await page.evaluate(() => window.svgEditor.svgCanvas.cloneSelectedElements(40, 30))
+  await expect(page.locator('#svgcontent text')).toHaveCount(2)
+  expect(await offset()).toEqual(before)
+})
