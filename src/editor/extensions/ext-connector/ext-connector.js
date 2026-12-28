@@ -276,12 +276,14 @@ export default {
             part = document.getElementById(
               connector.attributes['se:connector'].value.split(' ')[i]
             )
-            dataStorage.put(connector, `c_${pos}`, part.id)
-            dataStorage.put(
-              connector,
-              `${pos}_bb`,
-              svgCanvas.getStrokedBBox([part])
-            )
+            if (part) {
+              dataStorage.put(connector, `c_${pos}`, part.id)
+              dataStorage.put(
+                connector,
+                `${pos}_bb`,
+                svgCanvas.getStrokedBBox([part])
+              )
+            }
           } else {
             // If part is already stored, fetch it by ID
             part = document.getElementById(part)
@@ -291,11 +293,12 @@ export default {
           parts.push(part)
         }
 
+        // A shape can be gone, for example with its layer. Leave the connector alone.
+        if (!parts.every(Boolean)) continue
+
         // Loop through the starting and ending elements connected by the connector
         for (let i = 0; i < 2; i++) {
           const cElem = parts[i]
-          // The shape can be gone, for example with its layer
-          if (!cElem) continue
           const parents = svgCanvas.getParents(cElem.parentNode)
 
           // Check if the element is part of a selected group
@@ -393,8 +396,10 @@ export default {
         const conn = element.getAttributeNS(seNs, 'connector')
         if (conn) {
           const connData = conn.split(' ')
-          const sbb = svgCanvas.getStrokedBBox([getElement(connData[0])])
-          const ebb = svgCanvas.getStrokedBBox([getElement(connData[1])])
+          const [start, end] = connData.map(id => getElement(id))
+          // A shape can be missing, for example after its layer was deleted
+          const sbb = start && svgCanvas.getStrokedBBox([start])
+          const ebb = end && svgCanvas.getStrokedBBox([end])
           dataStorage.put(element, 'c_start', connData[0])
           dataStorage.put(element, 'c_end', connData[1])
           dataStorage.put(element, 'start_bb', sbb)
