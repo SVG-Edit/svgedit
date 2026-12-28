@@ -1544,12 +1544,14 @@ export const cleanupNewElement = element => {
 export const snapToGrid = (value, canvas = svgCanvas) => {
   const settings = canvas.getSnappingStep ? canvas : svgCanvas
   const unit = settings.getBaseUnit()
-  let stepSize = settings.getSnappingStep()
+  let stepSize = Number(settings.getSnappingStep())
   if (unit !== 'px') {
     stepSize *= getTypeMap()[unit]
   }
-  value = Math.round(value / stepSize) * stepSize
-  return value
+  // An embedded editor can supply a step without opening Preferences.
+  if (!Number.isFinite(stepSize) || stepSize <= 0) return value
+  const snapped = Math.round(value / stepSize) * stepSize
+  return Number.isFinite(snapped) ? snapped : value
 }
 
 /**

@@ -103,3 +103,27 @@ test('the preferences forget a background URL that was removed', async ({ page }
   await open(page)
   await expect(page.locator('#canvas_bg_url')).toHaveValue('')
 })
+
+test('an invalid snapping step cannot stop or reverse arrow-key movement', async ({ page }) => {
+  const step = page.locator('#grid_snapping_step')
+  await open(page)
+  await page.locator('#grid_snapping_on').check()
+  await step.fill('2.5')
+  await close(page, '#tool_prefs_save')
+  for (const invalid of ['0', '-5', 'abc', '']) {
+    await open(page)
+    await step.fill(invalid)
+    await close(page, '#tool_prefs_save')
+    expect(Number(await page.evaluate(() => window.svgEditor.svgCanvas.getSnappingStep()))).toBe(2.5)
+  }
+  await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    const box = canvas.addSVGElementsFromJson({
+      element: 'rect', attr: { id: 'sample', x: 10, y: 10, width: 20, height: 20 }
+    })
+    canvas.selectOnly([box], true)
+    document.activeElement.blur()
+  })
+  await page.keyboard.press('ArrowRight')
+  expect(await page.locator('#sample').evaluate(box => box.getBBox().x)).toBeCloseTo(12.5)
+})

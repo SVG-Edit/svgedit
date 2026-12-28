@@ -1047,8 +1047,10 @@ class Editor extends EditorStartup {
         const { baseUnit, snappingStep } = this.configObj.curConfig
         const unit = this.svgCanvas.getTypeMap()[baseUnit] || 1
         const multi = this.svgCanvas.getZoom() * snappingStep * unit
-        dx *= multi
-        dy *= multi
+        if (Number.isFinite(multi) && multi > 0) {
+          dx *= multi
+          dy *= multi
+        }
       }
       this.svgCanvas.moveSelectedElements(dx, dy)
     }
