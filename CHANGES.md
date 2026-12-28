@@ -10,6 +10,7 @@
 - Fix: opening a drawing keeps the capitals, shadow, kerning and orientation that a style gives to text.
 - Fix: the URL of an image can be typed again, and the field shows the URL of the selected image.
 - Fix: copying a very small rotation from a group to its children keeps the offset from the rotation center.
+- Fix: fitting a large page or selection uses tenths of a percent so the drawing fits even below 1% zoom.
 - Fix: drawing a star or polygon follows the pointer when the zoom is not 100%.
 - Fix: undo brings back an arrowhead or other marker that was removed or replaced, and removing one keeps it on other shapes that use it.
 - Fix: distributing shapes with room between them keeps the selection in place even when a smaller shape starts inside a larger one.

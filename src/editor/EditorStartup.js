@@ -376,7 +376,8 @@ class EditorStartup {
     this.workarea.addEventListener('wheel', (e) => {
       if (e.altKey) {
         e.preventDefault()
-        this.svgCanvas.setZoom(e.deltaY > 0 ? this.svgCanvas.getZoom() * 0.9 : this.svgCanvas.getZoom() * 1.1, true)
+        const factor = e.deltaY > 0 ? 0.9 : 1.1
+        this.svgCanvas.setZoom(Math.max(0.001, this.svgCanvas.getZoom() * factor), true)
         this.updateCanvas(true)
         $id('zoom').value = (this.svgCanvas.getZoom() * 100).toFixed(1)
       }
