@@ -229,6 +229,7 @@
 - Fix: reopening SVG Source discards cancelled edits. Dynamic sizing waits until edits are applied or undone.
 - Fix: save the visible drawing and page size after undoing or redoing an SVG source edit.
 - Fix: Fit to all content includes artwork across visible layers and skips unused definitions.
+- Fix: fitting the page keeps artwork visible when a style sheet scales a group or layer.
 - Fix: fitting the page keeps text on its path when the path moves.
 - Fix: draw on the new layer after choosing New Image while editing a group.
 - Fix: export shapes outside the group being edited at their own opacity.

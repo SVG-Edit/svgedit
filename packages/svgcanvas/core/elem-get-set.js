@@ -215,13 +215,15 @@ const createSetResolution = canvas => (x, y) => {
     const elements = canvas.getVisibleElements()
     // The layer bounds include CSS transforms that a group's SVG attributes omit.
     const groups = new Map()
-    const bounds = elements.map(el => {
-      if (!el.matches('g, a, switch') || !el.querySelector('textPath')) return el
+    const targets = elements.map(el => {
+      if (!el.matches('g, a, switch')) return el
       const css = getComputedStyle(el).transform
       if (!css || css === 'none') return el
       groups.set(el, css)
       return el.parentElement.matches('g.layer') ? el.parentElement : el
     })
+    // Several transformed groups may share one layer. Measure it once.
+    const bounds = [...new Set(targets)]
     const bbox = canvas.getStrokedBBox(bounds)
     if (!bbox || !Number.isFinite(bbox.width) || !Number.isFinite(bbox.height)) return false
 
