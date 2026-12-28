@@ -153,7 +153,7 @@ export class Selector {
     let parentTransformationMatrix = null
     let currentElt = selected
     while (currentElt.parentNode) {
-      if (currentElt.parentNode && currentElt.parentNode.tagName === 'g' && currentElt.parentNode.transform) {
+      if (['g', 'switch'].includes(currentElt.parentNode?.tagName) && currentElt.parentNode.transform) {
         if (currentElt.parentNode.transform.baseVal.numberOfItems) {
           const parentMatrix = transformListToTransform(getTransformList(currentElt.parentNode)).matrix
           parentTransformationMatrix = parentTransformationMatrix

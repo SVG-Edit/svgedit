@@ -512,7 +512,7 @@ export const updateClipPath = (attr, tx, ty, elem, svgCanvas = defaultCanvas) =>
 export const recalculateDimensions = (selected, svgCanvas = defaultCanvas) => {
   if (!selected) return null
 
-  if (selected.tagName === 'g' || selected.tagName === 'a') {
+  if (['a', 'g', 'switch'].includes(selected.tagName)) {
     const tlist = getTransformList(selected)
     if (!tlist?.numberOfItems) return null
 
