@@ -1353,39 +1353,43 @@ class Editor extends EditorStartup {
    * @param {PlainObject} [opts={}] May contain properties: `cache`, `callback`
    * @param {boolean} [opts.cache]
    * @param {boolean} [opts.noAlert]
-   * @returns {Promise<void>} Resolves to `undefined` or rejects upon bad loading of
-   *   the SVG (or upon failure to parse the loaded string) when `noAlert` is
-   *   enabled
+   * @returns {Promise<string|undefined>} The SVG on success, or undefined
+   *   when superseded or after reporting an error. Rejects on error with noAlert.
    */
   loadFromURL (url, { cache, noAlert } = {}) {
-    return this.ready(() => {
-      return new Promise((resolve, reject) => {
-        fetch(url, { cache: cache ? 'force-cache' : 'no-cache' })
-          .then(async (response) => {
-            if (!response.ok) {
-              if (noAlert) {
-                reject(new Error('URLLoadFail'))
-                return
-              }
-              seAlert(this.i18next.t('notification.URLLoadFail'))
-              resolve()
-              return
-            }
-            const str = await response.text()
-            this.loadSvgString(str, { noAlert })
-            resolve(str)
-          })
-          .catch((error) => {
-            if (noAlert) {
-              reject(new Error('URLLoadFail'))
-              return
-            }
-            seAlert(
-              this.i18next.t('notification.URLLoadFail') + ': \n' + error
-            )
-            resolve()
-          })
-      })
+    return this.ready(async () => {
+      // A later URL can still be downloading. Clear and successful document
+      // replacements also change the drawing without starting another fetch.
+      const request = Symbol('loadFromURL')
+      this.latestURLRequest = request
+      const drawing = this.svgCanvas.getCurrentDrawing()
+      const superseded = () => this.latestURLRequest !== request ||
+        this.svgCanvas.getCurrentDrawing() !== drawing
+
+      let str
+      try {
+        const response = await fetch(url, { cache: cache ? 'force-cache' : 'no-cache' })
+        if (superseded()) return
+        if (response.ok) str = await response.text()
+      } catch (error) {
+        if (superseded()) return
+        if (noAlert) throw new Error('URLLoadFail')
+        seAlert(this.i18next.t('notification.URLLoadFail') + ': \n' + error)
+        return
+      }
+      if (superseded()) return
+      if (str === undefined) {
+        if (noAlert) throw new Error('URLLoadFail')
+        seAlert(this.i18next.t('notification.URLLoadFail'))
+        return
+      }
+      try {
+        this.loadSvgString(str, { noAlert: true })
+        return str
+      } catch (error) {
+        if (noAlert) throw new Error('URLLoadFail', { cause: error })
+        seAlert(this.i18next.t('notification.errorLoadingSVG'))
+      }
     })
   }
 
