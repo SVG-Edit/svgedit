@@ -8,6 +8,7 @@
 
 import { NS } from './namespaces.js'
 import { walkTree } from './utilities.js'
+import { parseOpacity } from './units.js'
 
 /**
  * This class encapsulates the concept of a layer in the drawing. It can be constructed with
@@ -110,8 +111,7 @@ class Layer {
    * @returns {Float} Opacity value.
    */
   getOpacity () {
-    const opacity = this.group_.getAttribute('opacity')
-    return opacity ? Number.parseFloat(opacity) : 1
+    return parseOpacity(this.group_.getAttribute('opacity'))
   }
 
   /**

@@ -107,6 +107,18 @@ export const getTypeMap = () => {
 }
 
 /**
+ * Read an SVG opacity as a fraction, including values written as percentages.
+ * @param {string|null|undefined} value
+ * @returns {number} Opacity between 0 and 1, defaulting to fully opaque.
+ */
+export const parseOpacity = value => {
+  const text = value?.trim()
+  if (!text || !/^[+-]?(?:\d*\.)?\d+(?:e[+-]?\d+)?%?$/i.test(text)) return 1
+  const number = Number.parseFloat(text)
+  return Math.min(Math.max(text.endsWith('%') ? number / 100 : number, 0), 1)
+}
+
+/**
 * @typedef {GenericArray} module:units.CompareNumbers
 * @property {Integer} length 2
 * @property {Float} 0

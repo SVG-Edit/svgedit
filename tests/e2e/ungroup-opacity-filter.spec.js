@@ -124,3 +124,20 @@ test('entering a rotated group does not fade its children', async ({ page }) => 
   await expect(page.locator('#group')).toHaveAttribute('opacity', '0.5')
   await expect(page.locator('#plain')).not.toHaveAttribute('opacity')
 })
+
+test('ungrouping keeps fractional opacity through redo and reopening', async ({ page }) => {
+  await load(page, `<g id="group" opacity="50%">
+    <rect id="faint" width="50" height="50" opacity="0.8%"/>
+    <rect id="other" x="60" width="50" height="50" opacity="0.375"/>
+  </g>`)
+  const values = () => page.locator('#faint, #other').evaluateAll(rects =>
+    rects.map(rect => Number(getComputedStyle(rect).opacity)))
+  await ungroup(page)
+  expect(await values()).toEqual([0.004, 0.1875])
+  await page.locator('#tool_undo').click()
+  await expect(page.locator('#group > #faint')).toHaveAttribute('opacity', '0.8%')
+  await page.locator('#tool_redo').click()
+  expect(await values()).toEqual([0.004, 0.1875])
+  await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+  expect(await values()).toEqual([0.004, 0.1875])
+})

@@ -8,6 +8,7 @@
 import Layer from './layer.js'
 import HistoryRecordingService from './historyrecording.js'
 
+import { parseOpacity } from './units.js'
 import { NS } from './namespaces.js'
 import { getElement } from './utilities.js'
 import { copyElem as utilCopyElem, copyNodes } from './copy-elem.js'
@@ -1304,9 +1305,7 @@ export const setContext = (elem, canvas = svgCanvas) => {
     // Store the original's opacity
     const origOpacity = curthis.getAttribute('opacity')
     dataStorage.put(curthis, 'orig_opac', origOpacity)
-    const parsedOpacity = Number.parseFloat(origOpacity)
-    const opac = Number.isFinite(parsedOpacity) ? parsedOpacity : 1
-    curthis.setAttribute('opacity', opac * 0.33)
+    curthis.setAttribute('opacity', parseOpacity(origOpacity) * 0.33)
     curthis.style.setProperty('pointer-events', 'none')
   })
   disabledByCanvas.set(canvas, siblings)
