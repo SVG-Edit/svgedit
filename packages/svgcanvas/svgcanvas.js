@@ -57,6 +57,7 @@ import {
   encode64,
   decode64,
   getVisibleElements,
+  isVisibleArtwork,
   init as utilsInit,
   getBBox as utilsGetBBox,
   getStrokedBBoxDefaultVisible,
@@ -1105,9 +1106,7 @@ class SvgCanvas {
         ? child.firstElementChild
         : child
       if (!target.getBBox) continue
-      const style = getComputedStyle(target)
-      const visible = style.display !== 'none' && style.visibility === 'visible' &&
-        (target === child || getComputedStyle(child).display !== 'none')
+      const visible = isVisibleArtwork(child)
       const wasSelected = selected.has(target) || selected.has(child)
       // Invert only visible objects. A hidden selection stays as it was.
       if (visible !== wasSelected) remaining.push(selected.has(child) ? child : target)

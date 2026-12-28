@@ -53,6 +53,7 @@
 - Fix: changing text or attributes on one SVG canvas no longer edits another canvas or adds to its undo history.
 - Fix: the eyedropper also colors arrowheads, and its change can be undone right away with the Undo button.
 - Fix: Select All leaves hidden shapes and hidden layers alone, so that deleting the selection does not remove artwork you cannot see.
+- Fix: Select All and the Layers panel include groups with visible children and leave fully hidden groups alone.
 - Fix: drawing and dragging shapes with the mouse uses the correct canvas, grid and undo history when several canvases share a page.
 - Fix: moving a shape with percentage lengths uses the size of its own drawing when several SVG canvases share a page.
 - Fix: ungrouping a selection changes only its own drawing and undo history when a page has multiple SVG canvases.
