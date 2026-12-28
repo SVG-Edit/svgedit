@@ -18,6 +18,7 @@
 - Fix: opening a drawing keeps copies linked to a nested SVG and the shapes inside it.
 - Fix: moving or resizing a shape keeps sizes in `rem`, `vw`, `Q`, `calc()` and other units that the editor doesn't know, instead of writing `NaN`.
 - Fix: opening a drawing keeps arrowheads and other markers from the `marker` shorthand in a style.
+- Fix: typing an ID, class or group label is one undo step, and an ID can start with the ID of another shape.
 - Fix: moving a shape keeps dimensions in `em` and `ex` relative to its own font, even in hidden groups.
 - Fix: opening a drawing keeps the spaces and line breaks of text with a `white-space` style, such as text from Inkscape.
 - Fix: record text and link changes made through the canvas undo manager.

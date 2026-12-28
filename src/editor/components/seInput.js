@@ -186,6 +186,8 @@ export class SEInput extends HTMLElement {
       this.dispatchEvent(this.$event)
     })
     this.$input.addEventListener('keyup', (e) => {
+      // A half typed value is of no use to some fields. They wait for Enter or blur.
+      if (this.hasAttribute('commit') && e.key !== 'Enter') return
       e.preventDefault()
       this.value = e.target.value
       this.dispatchEvent(this.$event)
