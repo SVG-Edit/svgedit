@@ -257,12 +257,10 @@ export default {
       },
       mouseDown (opts) {
         if (svgCanvas.getMode() === 'star') {
-          const fill = svgCanvas.getColor('fill')
-          const stroke = svgCanvas.getColor('stroke')
-          const strokeWidth = svgCanvas.getStrokeWidth()
           started = true
           newFO = svgCanvas.addSVGElementsFromJson({
             element: 'polygon',
+            curStyles: true,
             attr: {
               cx: opts.start_x,
               cy: opts.start_y,
@@ -272,10 +270,7 @@ export default {
               r: 0,
               radialshift: $id('radialShift').value,
               r2: 0,
-              orient: 'point',
-              fill,
-              stroke,
-              'stroke-width': strokeWidth
+              orient: 'point'
             }
           })
           return {
@@ -283,12 +278,10 @@ export default {
           }
         }
         if (svgCanvas.getMode() === 'polygon') {
-          const fill = svgCanvas.getColor('fill')
-          const stroke = svgCanvas.getColor('stroke')
-          const strokeWidth = svgCanvas.getStrokeWidth()
           started = true
           newFO = svgCanvas.addSVGElementsFromJson({
             element: 'polygon',
+            curStyles: true,
             attr: {
               cx: opts.start_x,
               cy: opts.start_y,
@@ -296,10 +289,7 @@ export default {
               shape: 'regularPoly',
               sides: $id('polySides').value,
               orient: 'x',
-              edge: 0,
-              fill,
-              stroke,
-              'stroke-width': strokeWidth
+              edge: 0
             }
           })
 
@@ -318,9 +308,6 @@ export default {
           const cy = Number(newFO.getAttribute('cy'))
           const point = Number(newFO.getAttribute('point'))
           const orient = newFO.getAttribute('orient')
-          const fill = newFO.getAttribute('fill')
-          const stroke = newFO.getAttribute('stroke')
-          const strokeWidth = Number(newFO.getAttribute('stroke-width'))
           const radialshift = Number(newFO.getAttribute('radialshift'))
 
           // The pointer is in screen pixels, the center in drawing units
@@ -367,9 +354,6 @@ export default {
             }
           }
           newFO.setAttribute('points', polyPoints)
-          newFO.setAttribute('fill', fill)
-          newFO.setAttribute('stroke', stroke)
-          newFO.setAttribute('stroke-width', strokeWidth)
           /* const shape = */ newFO.getAttribute('shape')
 
           return {
@@ -381,9 +365,6 @@ export default {
           const cy = Number(newFO.getAttribute('cy'))
           const sides = Number(newFO.getAttribute('sides'))
           // const orient = newFO.getAttribute('orient');
-          const fill = newFO.getAttribute('fill')
-          const stroke = newFO.getAttribute('stroke')
-          const strokeWidth = Number(newFO.getAttribute('stroke-width'))
 
           // The pointer is in screen pixels, the center in drawing units
           const zoom = svgCanvas.getZoom()
@@ -407,9 +388,6 @@ export default {
 
           // const poly = newFO.createElementNS(NS.SVG, 'polygon');
           newFO.setAttribute('points', points)
-          newFO.setAttribute('fill', fill)
-          newFO.setAttribute('stroke', stroke)
-          newFO.setAttribute('stroke-width', strokeWidth)
           return {
             started: true
           }
