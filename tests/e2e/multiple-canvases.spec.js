@@ -765,15 +765,22 @@ test('remapping positioned text converts span offsets in the same viewport as th
   const result = await page.evaluate(() => {
     const a = window.makeCanvas('a', [200, 100])
     a.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">
-      <text x="10%" y="20%">A<tspan x="25%" y="50%">B</tspan></text>
+      <text x="10%" y="20%" font-size="10">A<tspan x="25%" y="50%">B<tspan x="40% 60%" y="70%">CD</tspan></tspan>
+        <tspan font-size="8px">E</tspan><tspan font-size="150%">F</tspan>
+      </text>
     </svg>`)
     const text = a.getSvgContent().querySelector('text')
-    const span = text.querySelector('tspan')
+    const [span, nested, fixed, relative] = text.querySelectorAll('tspan')
     window.makeCanvas('b', [800, 300])
-    a.remapElement(text, { x: 20, y: 20 }, a.getSvgRoot().createSVGMatrix().translate(10, 5))
-    return [text, span].map(node => [node.x.baseVal[0].value, node.y.baseVal[0].value])
+    const matrix = a.getSvgRoot().createSVGMatrix().translate(10, 5).scale(2)
+    a.remapElement(text, { x: 20, y: 20 }, matrix)
+    const values = list => Array.from(list.baseVal, length => length.value)
+    return [text, span, nested, fixed, relative].map(node => [values(node.x), values(node.y), getComputedStyle(node).fontSize])
   })
-  expect(result).toEqual([[30, 25], [60, 55]])
+  expect(result).toEqual([
+    [[50], [45], '20px'], [[110], [105], '20px'], [[170, 250], [145], '20px'],
+    [[], [], '16px'], [[], [], '30px']
+  ])
 })
 
 test('recalculating a selection writes the geometry and undo step to its own canvas', async ({ page }) => {
