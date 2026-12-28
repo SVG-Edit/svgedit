@@ -188,7 +188,8 @@ const addAttributes = (elements, attrs) => {
   for (const element of elements) svgWhiteList_[element] = [...new Set([...svgWhiteList_[element], ...attrs])]
 }
 const containers = ['a', 'g', 'svg', 'switch', 'symbol', 'use']
-const gradientContainers = ['defs', ...containers]
+const resourceContainers = ['clipPath', 'marker', 'mask', 'pattern']
+const gradientContainers = ['defs', ...containers, ...resourceContainers]
 addAttributes(gradientContainers, ['color-interpolation'])
 const textElements = ['text', 'textPath', 'tspan']
 const shapes = ['circle', 'ellipse', 'line', 'path', 'polygon', 'polyline', 'rect']
@@ -204,7 +205,7 @@ addAttributes([...containers, 'circle', 'ellipse', 'rect'], MARKER_ATTRIBUTES)
 // Dashes and text on a path are measured in it
 addAttributes(shapes, ['pathLength'])
 // The shapes in these inherit from them, like the shapes in a group
-addAttributes(['clipPath', 'marker', 'mask', 'pattern'], [
+addAttributes(resourceContainers, [
   ...PAINT_ATTRIBUTES, ...RENDERING_ATTRIBUTES, ...FONT_ATTRIBUTES, ...TEXT_LAYOUT_ATTRIBUTES, 'text-anchor'
 ])
 
@@ -518,6 +519,8 @@ const sanitizeNode = (node, context) => {
           // Now check that this attribute is supported, and do not let a value the
           // browser would ignore replace an existing attribute
           if (allowedAttrs.includes(name) && (valid || !node.hasAttribute(name))) {
+            // Rolling back the inline layer exposes the presentation attribute.
+            if (name === 'color-interpolation' && value.toLowerCase() === 'revert-layer') return
             // CSS turns the root around its center, but the attribute turns it around 0,0,
             // which can move the whole drawing off the page
             if (name === 'transform' && node === context.root && node.localName === 'svg') {
@@ -553,8 +556,8 @@ const sanitizeNode = (node, context) => {
     // The picker and duplicate check read the gradient itself. Keep the
     // inherited value there, so new gradients added to defs stay independent.
     if (gradientContainers.includes(elementName) && node.hasAttribute('color-interpolation')) {
-      const space = node.getAttribute('color-interpolation').trim()
-      const value = ['linearRGB', 'sRGB', 'auto'].find(value => value.toLowerCase() === space.toLowerCase())
+      const space = node.getAttribute('color-interpolation').trim().toLowerCase()
+      const value = ['linearRGB', 'sRGB', 'auto'].find(value => value.toLowerCase() === space)
       if (value || space === 'initial') {
         context = { ...context, gradientSpace: value || 'sRGB' }
       }
@@ -562,7 +565,12 @@ const sanitizeNode = (node, context) => {
     }
     if (context.gradientSpace && (elementName === 'linearGradient' || elementName === 'radialGradient')) {
       const space = node.getAttribute('color-interpolation')?.trim()
-      if (!space || space === 'inherit' || space === 'unset') {
+      const keyword = space?.toLowerCase()
+      // Invalid declarations leave the inherited color in effect. Let the
+      // browser recognize values such as var(--space, sRGB) as well.
+      const valid = space && (globalThis.CSS?.supports?.('color-interpolation', space) ??
+        (['linearrgb', 'srgb', 'auto', 'initial'].includes(keyword) || keyword.startsWith('var(')))
+      if (!valid || ['inherit', 'unset', 'revert', 'revert-layer'].includes(keyword)) {
         node.setAttribute('color-interpolation', context.gradientSpace)
       }
     }

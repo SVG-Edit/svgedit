@@ -134,6 +134,23 @@ test.describe('Export', () => {
     expect(result.pdf).toEqual([null, null, '0.5', null])
   })
 
+  test('saving keeps a gradient used outside its marker', async ({ page }) => {
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">
+      <defs>
+        <marker id="arrow" color-interpolation="linearRGB">
+          <linearGradient id="paint"><stop stop-color="red"/><stop offset="1" stop-color="lime"/></linearGradient>
+        </marker>
+        <marker id="unused"><radialGradient id="spare"/></marker>
+      </defs>
+      <rect width="100" height="100" fill="url(#paint)"/>
+    </svg>`)
+    const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+    expect(saved).not.toContain('id="unused"')
+    expect(saved).toContain('id="paint"')
+    await setSvgSource(page, saved)
+    await expect(page.locator('#svgcontent #paint')).toHaveAttribute('color-interpolation', 'linearRGB')
+  })
+
   test('saving keeps nested SVG artwork in a referenced symbol', async ({ page }) => {
     await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="160">
       <defs>

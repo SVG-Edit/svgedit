@@ -1492,6 +1492,9 @@ const removeUnusedDefElems = (canvas, svgContent) => {
       const { id } = defelem
       if (defelem.localName === 'svg' && hasReferencedAncestor(defelem)) continue
       if (!references.has(id)) {
+        // We visit children first. A gradient still inside an unused marker
+        // or symbol can paint a shape elsewhere in the drawing.
+        if (defelem.querySelector('linearGradient, radialGradient')) continue
         // Only live definitions belong in the undo cache.
         if (svgContent === canvas.getSvgContent()) canvas.setRemovedElements(id, defelem)
         defelem.remove()
