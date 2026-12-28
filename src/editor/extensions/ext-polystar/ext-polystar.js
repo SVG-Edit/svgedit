@@ -194,7 +194,7 @@ export default {
             </se-spin-input>
           </div>
           <div id="polygon_panel">
-            <se-spin-input size="3" id="polySides" min=1 step=1 value=5 label="${label3}" title="${title3}">
+            <se-spin-input size="3" id="polySides" min=3 step=1 value=5 label="${label3}" title="${title3}">
             </se-spin-input>
           </div>
         `
@@ -218,6 +218,8 @@ export default {
           // A fraction would leave a gap in the outline
           const sides = Math.round(event.target.value)
           event.target.value = sides
+          // Typing 12 starts with 1. Such an outline has no area and would lose the size.
+          if (sides < 3) return
           const batchCmd = new BatchCommand('Change polygon sides')
           let i = selElems.length
           while (i--) {
@@ -236,11 +238,27 @@ export default {
               const edg = elem.getAttribute('edge')
               const inradius = (edg / 2) * cot(Math.PI / sides)
               const circumradius = inradius * sec(Math.PI / sides)
+              let firstAxis = { x: circumradius, y: 0 }
+              let secondAxis = { x: 0, y: circumradius }
+              const previousCount = vertices.length
+              if (previousCount > 2 && previousCount === Number(oldSides) && sides > 2) {
+                // Recover both axes from the first two vertices, as resizing or
+                // flipping changes the outline but not the saved edge length.
+                const step = 2 * Math.PI / previousCount
+                const [cos, sin] = [Math.cos(step), Math.sin(step)]
+                const scale = Math.sin(Math.PI / previousCount) / Math.sin(Math.PI / sides)
+                const second = vertices[1]
+                firstAxis = { x: (first.x - cx) * scale, y: (first.y - cy) * scale }
+                secondAxis = {
+                  x: ((second.x - cx) * scale - firstAxis.x * cos) / sin,
+                  y: ((second.y - cy) * scale - firstAxis.y * cos) / sin
+                }
+              }
               let points = ''
               for (let s = 0; sides >= s; s++) {
                 const angle = (2.0 * Math.PI * s) / sides
-                const x = circumradius * Math.cos(angle) + cx
-                const y = circumradius * Math.sin(angle) + cy
+                const x = firstAxis.x * Math.cos(angle) + secondAxis.x * Math.sin(angle) + cx
+                const y = firstAxis.y * Math.cos(angle) + secondAxis.y * Math.sin(angle) + cy
                 points += x + ',' + y + ' '
               }
               elem.setAttribute('sides', sides)
