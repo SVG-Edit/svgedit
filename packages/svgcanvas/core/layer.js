@@ -28,8 +28,10 @@ class Layer {
   *     If no group and svgElem, create a new group element and insert it in the DOM as the last layer.
   * @param {SVGGElement} [svgElem] - The SVG DOM element. If defined, use this to add
   *     a new layer to the document.
+  * @param {object} [options] - Layer creation options.
+  * @param {boolean} [options.preservePointerEvents=false] - Keep the artwork's pointer styles when duplicating a layer.
   */
-  constructor (name, group, svgElem) {
+  constructor (name, group, svgElem, { preservePointerEvents = false } = {}) {
     this.name_ = name
     this.group_ = svgElem ? null : group
 
@@ -45,9 +47,11 @@ class Layer {
     }
 
     addLayerClass(this.group_)
-    walkTree(this.group_, function (e) {
-      e.style.pointerEvents = 'inherit'
-    })
+    if (!preservePointerEvents) {
+      walkTree(this.group_, function (e) {
+        e.style.pointerEvents = 'inherit'
+      })
+    }
 
     this.group_.style.pointerEvents = svgElem ? 'all' : 'none'
   }

@@ -724,10 +724,42 @@ describe('draw.Drawing', function () {
     drawing.identifyLayers()
 
     const clone = drawing.cloneLayer('Copy')
-    assert.equal(clone.getAttribute('fill'), 'url(#' + clone.querySelector('linearGradient').id + ')')
-    assert.equal(clone.getAttribute('aria-labelledby'), clone.querySelector('title').id)
+    const ink = clone.querySelector('linearGradient').id
+    const caption = clone.querySelector('title').id
+    assert.ok(ink && ink !== 'ink')
+    assert.ok(caption && caption !== 'caption')
+    assert.equal(clone.getAttribute('fill'), 'url(#' + ink + ')')
+    assert.equal(clone.getAttribute('aria-labelledby'), caption)
     assert.equal(clone.querySelector('title').textContent, 'Copy')
     assert.equal(original.querySelector('title').textContent, 'Art')
+    cleanupSVG(svg)
+  })
+
+  it('preserves pointer events set on artwork after the layer was identified', function () {
+    const drawing = new draw.Drawing(svg)
+    const original = setupSVGWith3Layers(svg)[2]
+    original.innerHTML = '<title>Art</title><g><rect/></g>'
+    drawing.identifyLayers()
+    original.querySelector('rect').style.pointerEvents = 'none'
+
+    const clone = drawing.cloneLayer('Copy')
+    assert.equal(clone.style.pointerEvents, 'all')
+    assert.equal(clone.querySelector('rect').style.pointerEvents, 'none')
+    cleanupSVG(svg)
+  })
+
+  it('copies processing instructions inside a layer', function () {
+    const drawing = new draw.Drawing(svg)
+    const original = setupSVGWith3Layers(svg)[2]
+    drawing.identifyLayers()
+    const note = original.ownerDocument.createProcessingInstruction('note', 'layer="Art"')
+    original.append(note)
+
+    const clone = drawing.cloneLayer('Copy')
+    assert.equal(clone.lastChild.nodeType, 7)
+    assert.equal(clone.lastChild.target, 'note')
+    assert.equal(clone.lastChild.data, note.data)
+    assert.equal(note.parentNode, original)
     cleanupSVG(svg)
   })
 

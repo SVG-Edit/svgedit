@@ -724,7 +724,7 @@ export class Drawing {
     // Copy the group with its children so layer transforms, paint and local references stay together.
     const currentGroup = this.current_layer.getGroup()
     const group = this.copyElem(currentGroup)
-    const layer = new Layer(name, group)
+    const layer = new Layer(name, group, undefined, { preservePointerEvents: true })
     if (!layer.getTitleElement()) {
       group.prepend(group.ownerDocument.createElementNS(NS.SVG, 'title'))
     }
