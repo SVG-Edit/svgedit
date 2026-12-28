@@ -57,6 +57,13 @@ for (const [name, content] of Object.entries({
   'that is text with a white-space style': '<text id="shape" x="20" y="60" font-size="20" style="white-space:pre">a      b\n   c</text>',
   'that is text with a white-space style on one line': `<text id="shape" x="20" y="60" font-size="20" xml:space="preserve">a      b<tspan x="20" y="90"
     style="white-space:normal">c      d</tspan></text>`,
+  'that is text in capitals': '<g style="text-transform:uppercase"><text id="shape" x="20" y="60" font-size="24">hello <tspan style="text-transform:none">you</tspan></text></g>',
+  'that is text with a shadow': '<text id="shape" x="20" y="60" font-size="24" style="text-shadow:4px 4px red">hello</text>',
+  'that is text without kerning': '<text id="shape" x="20" y="60" font-size="40" style="font-kerning:none">AVAVAV To</text>',
+  'that is text with a font feature': '<text id="shape" x="20" y="60" font-size="40" style="font-feature-settings:&quot;kern&quot; 0">AVAVAV To</text>',
+  'that is upright vertical text': '<text id="shape" x="60" y="20" font-size="20" style="writing-mode:vertical-rl;text-orientation:upright">Hello</text>',
+  'that is HTML in capitals with a shadow': `<foreignObject id="shape" x="20" y="40" width="200" height="120"><div
+    xmlns="http://www.w3.org/1999/xhtml" style="text-transform:uppercase;text-shadow:4px 4px red">hello</div></foreignObject>`,
   'that is HTML with a white-space style': `<foreignObject id="shape" x="20" y="40" width="200" height="120" style="white-space:pre"><div
     xmlns="http://www.w3.org/1999/xhtml">a      b<p style="white-space:pre-wrap">c      d</p><p style="white-space:normal">e      f</p></div></foreignObject>`,
   'with an rx of 0': '<rect id="shape" x="60" y="60" width="90" height="60" rx="0" ry="20"/>',
