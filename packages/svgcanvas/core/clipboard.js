@@ -372,6 +372,8 @@ export const remapJsonReferences = (roots, idMap, source) => {
         if (ariaIdLists.has(attrName)) {
           node.attr[attrName] = attrValue.replace(/\S+/g, id => idMap.get(id) ?? id)
         }
+        // A label of a form field in a foreignObject
+        if (attrName === 'for' && node.element === 'label') node.attr[attrName] = idMap.get(attrValue) ?? attrValue
         if (urlAttributes.has(attrName)) node.attr[attrName] = remapUrlReferences(attrValue, idMap)
       })
 
