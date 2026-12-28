@@ -159,6 +159,10 @@ const copyTree = (el, getNextId, copies, links) => {
       case 4: // cdata section node
         newEl.append(ownerDocument.createTextNode(child.nodeValue ?? ''))
         break
+      case 7: // processing instruction node
+      case 8: // comment node
+        newEl.append(child.cloneNode(true))
+        break
       default:
         break
     }
