@@ -459,21 +459,6 @@ class Editor extends EditorStartup {
         e.preventDefault()
       }
     })
-
-    // Misc additional actions
-
-    // Make 'return' keypress trigger the change event
-    const elements = document.getElementsByClassName('attr_changer')
-    Array.from(elements).forEach(function (element) {
-      element.addEventListener('keydown', function (evt) {
-        evt.currentTarget.dispatchEvent(new Event('change'))
-        evt.preventDefault()
-      })
-    })
-    $id('image_url').addEventListener('keydown', function (evt) {
-      evt.currentTarget.dispatchEvent(new Event('change'))
-      evt.preventDefault()
-    })
   }
 
   // parents() https://stackoverflow.com/a/12981248

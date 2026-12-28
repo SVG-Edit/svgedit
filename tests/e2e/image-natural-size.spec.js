@@ -61,26 +61,34 @@ test.describe('Images that take their size from the picture', () => {
     })
   }
 
-  test('an image that is not loaded keeps the scale of its group', async ({ page }) => {
-    await page.route('https://pictures.example/late.svg', route => route.abort())
-    await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg"><g class="layer"><title>Layer 1</title>
-      <g id="group" transform="scale(2)"><image id="item" x="30" y="20" href="https://pictures.example/late.svg"/></g></g></svg>`)
-    await page.evaluate(href => {
-      const canvas = window.svgEditor.svgCanvas
-      canvas.selectOnly([document.getElementById('group')], true)
-      canvas.ungroupSelectedElement()
-      document.getElementById('item').setAttribute('href', href)
-    }, picture)
-    const corners = () => image(page).evaluate(elem => {
-      const { x, y, width, height } = elem.getBBox()
-      const matrix = elem.closest('.layer').getScreenCTM().inverse().multiply(elem.getScreenCTM())
-      return [[x, y], [x + width, y + height]].map(([x, y]) => {
-        const point = new DOMPoint(x, y).matrixTransform(matrix)
-        return [Math.round(point.x), Math.round(point.y)]
+  for (const [state, respond, event] of [
+    ['failed to load', route => route.abort(), 'requestfailed'],
+    // Chrome gives the image a default size until there is a response
+    ['is still loading', () => {}, 'request']
+  ]) {
+    test(`an image that ${state} keeps the scale of its group`, async ({ page }) => {
+      await page.route('https://pictures.example/late.svg', respond)
+      const requested = page.waitForEvent(event, request => request.url().endsWith('/late.svg'))
+      await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg"><g class="layer"><title>Layer 1</title>
+        <g id="group" transform="scale(2)"><image id="item" x="30" y="20" href="https://pictures.example/late.svg"/></g></g></svg>`)
+      await requested
+      await page.evaluate(href => {
+        const canvas = window.svgEditor.svgCanvas
+        canvas.selectOnly([document.getElementById('group')], true)
+        canvas.ungroupSelectedElement()
+        document.getElementById('item').setAttribute('href', href)
+      }, picture)
+      const corners = () => image(page).evaluate(elem => {
+        const { x, y, width, height } = elem.getBBox()
+        const matrix = elem.closest('.layer').getScreenCTM().inverse().multiply(elem.getScreenCTM())
+        return [[x, y], [x + width, y + height]].map(([x, y]) => {
+          const point = new DOMPoint(x, y).matrixTransform(matrix)
+          return [Math.round(point.x), Math.round(point.y)]
+        })
       })
+      await expect.poll(corners).toEqual([[60, 40], [180, 120]])
     })
-    await expect.poll(corners).toEqual([[60, 40], [180, 120]])
-  })
+  }
 
   for (const [name, attributes, size, corner] of [
     ['no size', '', [null, null], [300, 160]],
