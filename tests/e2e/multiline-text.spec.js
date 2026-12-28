@@ -292,3 +292,28 @@ test.describe('Text with several lines', () => {
     await expect(page.locator('#svgcontent text').last().locator('tspan')).toHaveText(['Hello', 'world'])
   })
 })
+
+test('editing a labelled text keeps line breaks, the accessible name and description', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="300">
+    <text x="40" y="70" font-size="24" id="words" aria-labelledby="station"><title id="station">Platform</title><desc>Northbound</desc><tspan x="40">Next</tspan><tspan x="40" dy="1.2em">Train</tspan></text>
+  </svg>`)
+  await page.locator('#words tspan').first().dblclick()
+  await expect(page.locator('#text')).toHaveValue('Next\nTrain')
+  await page.locator('#text').evaluate(el => el.setSelectionRange(el.value.length, el.value.length))
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('Today')
+  await page.evaluate(() => window.svgEditor.svgCanvas.textActions.toSelectMode(true))
+  const check = async expected => {
+    await expect(page.locator('#words > tspan')).toHaveText(expected)
+    await expect(page.locator('#words > title#station')).toHaveText('Platform')
+    await expect(page.locator('#words > desc')).toHaveText('Northbound')
+    await expect(page.locator('#words')).toHaveAttribute('aria-labelledby', 'station')
+  }
+  await check(['Next', 'Train', 'Today'])
+  await page.locator('#tool_undo').click()
+  await check(['Next', 'Train'])
+  await page.locator('#tool_redo').click()
+  await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+  await check(['Next', 'Train', 'Today'])
+})
