@@ -890,7 +890,6 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
 const createImportSvgString = svgCanvas => (xmlString, preserveDimension, doNotUseExisting, centerOnPage = false) => {
   const { findDefs } = svgCanvas
   const dataStorage = svgCanvas.getDataStorage()
-  let j
   let ts
   let useEl
   try {
@@ -901,7 +900,9 @@ const createImportSvgString = svgCanvas => (xmlString, preserveDimension, doNotU
     let symbol
     if (cachedImport && content.contains(cachedImport.symbol)) {
       symbol = cachedImport.symbol
-      ts = cachedImport.xform
+      // The page may have been resized since the first import.
+      ts = importTransform(svgCanvas, symbol)
+      cachedImport.xform = ts
     } else {
       // convert string into XML document
       const newDoc = text2xml(xmlString)
@@ -918,38 +919,7 @@ const createImportSvgString = svgCanvas => (xmlString, preserveDimension, doNotU
 
       svgCanvas.uniquifyElems(svg)
 
-      const innerw = convertToNum('width', svg.getAttribute('width'), svgCanvas)
-      const innerh = convertToNum('height', svg.getAttribute('height'), svgCanvas)
-      const innervb = svg.getAttribute('viewBox')
-      // if no explicit viewbox, create one out of the width and height
-      const vb = innervb ? innervb.trim().split(/[\s,]+/) : [0, 0, innerw, innerh]
-      for (j = 0; j < 4; ++j) {
-        vb[j] = Number(vb[j])
-      }
-
-      // TODO: properly handle preserveAspectRatio
-      const // canvasw = +svgContent.getAttribute('width'),
-        rawCanvash = Number(content.getAttribute('height'))
-      const canvash =
-        Number.isFinite(rawCanvash) && rawCanvash > 0
-          ? rawCanvash
-          : (Number(svgCanvas.getCurConfig().dimensions?.[1]) || 100)
-      // imported content should be 1/3 of the canvas on its largest dimension
-
-      const vbWidth = vb[2]
-      const vbHeight = vb[3]
-      const importW = Number.isFinite(vbWidth) && vbWidth > 0 ? vbWidth : (innerw > 0 ? innerw : 100)
-      const importH = Number.isFinite(vbHeight) && vbHeight > 0 ? vbHeight : (innerh > 0 ? innerh : 100)
-      const safeImportW = Number.isFinite(importW) && importW > 0 ? importW : 100
-      const safeImportH = Number.isFinite(importH) && importH > 0 ? importH : 100
-      ts =
-        safeImportH > safeImportW
-          ? 'scale(' + canvash / 3 / safeImportH + ')'
-          : 'scale(' + canvash / 3 / safeImportW + ')'
-
-      // Hack to make recalculateDimensions understand how to scale
-      ts = `translate(0) ${ts} translate(0)`
-
+      ts = importTransform(svgCanvas, svg)
       symbol = svgCanvas.getDOMDocument().createElementNS(NS.SVG, 'symbol')
       while (svg.firstChild) {
         const first = svg.firstChild
@@ -1016,6 +986,26 @@ const createImportSvgString = svgCanvas => (xmlString, preserveDimension, doNotU
   // we want to return the element so we can automatically select it
   return useEl
 }
+
+// Scale the displayed viewport to a third of the current page height.
+// A viewBox defines the coordinate system inside it, not the rendered size.
+const importTransform = (canvas, svg) => {
+  const viewBox = svg.getAttribute('viewBox')?.trim().split(/[\s,]+/).map(Number)
+  const dimension = (name, index) => {
+    const length = convertToNum(name, svg.getAttribute(name), canvas)
+    if (Number.isFinite(length) && length > 0) return length
+    const span = viewBox?.[index]
+    return Number.isFinite(span) && span > 0 ? span : 100
+  }
+  const longest = Math.max(dimension('width', 2), dimension('height', 3))
+  const height = Number(canvas.getSvgContent().getAttribute('height'))
+  const pageHeight = Number.isFinite(height) && height > 0
+    ? height
+    : (Number(canvas.getCurConfig().dimensions?.[1]) || 100)
+  // Keep the transform list in the form recalculateDimensions expects.
+  return `translate(0) scale(${pageHeight / 3 / longest}) translate(0)`
+}
+
 /**
  * Function to run when image data is found.
  * @callback module:svgcanvas.ImageEmbeddedCallback
