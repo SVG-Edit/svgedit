@@ -36,3 +36,52 @@ test('unlinking the only copy of a visible nested SVG keeps the original and the
   await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
   await check()
 })
+
+for (const [name, attributes, placement = ''] of [
+  ['a transformed viewport', 'transform="translate(12 5) rotate(12 30 20)"'],
+  ['a rotated instance', 'transform="rotate(8)"', 'transform="rotate(15 100 80)"'],
+  ['a clipped viewport', 'overflow="hidden"'],
+  ['visible overflow', 'overflow="visible"']
+]) {
+  test(`unlinking a nested SVG preserves ${name} and removes the unused definition`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">
+      <defs><g><svg id="badge" x="20" y="10" width="50" height="30" viewBox="0 0 50 30" ${attributes}>
+        <rect x="-10" y="-5" width="70" height="40" fill="teal"/>
+      </svg></g></defs>
+      <g class="layer"><title>Layer 1</title>
+        <use id="copy" href="#badge" x="70" y="50" width="100" height="60" ${placement}/>
+      </g>
+    </svg>`)
+    const difference = () => page.evaluate(async () => {
+      const { svgCanvas } = window.svgEditor
+      const image = new Image()
+      image.src = 'data:image/svg+xml,' + encodeURIComponent(new XMLSerializer().serializeToString(svgCanvas.getSvgContent()))
+      await image.decode()
+      const ctx = new OffscreenCanvas(300, 200).getContext('2d')
+      ctx.drawImage(image, 0, 0)
+      const { data } = ctx.getImageData(0, 0, 300, 200)
+      const before = window.originalPixels
+      window.originalPixels ??= data
+      let count = 0
+      for (let i = 3; i < data.length; i += 4) {
+        if (Math.abs(data[i] - (before?.[i] || 0)) > 50) count++
+      }
+      return count
+    })
+    expect(await difference()).toBeGreaterThan(1000)
+    await page.evaluate(() => {
+      const { svgCanvas } = window.svgEditor
+      svgCanvas.selectOnly([svgCanvas.getElement('copy')], true)
+    })
+    await page.locator('#tool_unlink_use').click()
+    await expect(page.locator('#copy')).toHaveCount(0)
+    expect(await difference()).toBeLessThan(20)
+    await expect(page.locator('#svgcontent #badge')).toHaveCount(0)
+    await page.locator('#tool_undo').click()
+    await expect(page.locator('#copy')).toHaveAttribute('href', '#badge')
+    expect(await difference()).toBe(0)
+    await page.locator('#tool_redo').click()
+    expect(await difference()).toBeLessThan(20)
+  })
+}

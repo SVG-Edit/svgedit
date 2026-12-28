@@ -1483,13 +1483,13 @@ const getUseTransform = (use, symbol) => {
     probe.setAttribute(name, size || '100%')
   }
   use.before(probe)
-  const [useX, useY, width, height] = ['x', 'y', 'width', 'height']
+  const [x, y, width, height] = ['x', 'y', 'width', 'height']
     .map(name => probe[name]?.baseVal.value ?? (Number(probe.getAttribute(name)) || 0))
   probe.remove()
 
-  // A use translates a nested viewport in addition to its own x and y.
-  const x = useX + (symbol.localName === 'svg' ? symbol.x.baseVal.value : 0)
-  const y = useY + (symbol.localName === 'svg' ? symbol.y.baseVal.value : 0)
+  // An SVG keeps its own viewport, including its viewBox and offsets.
+  if (symbol.localName === 'svg') return { transform: `translate(${x},${y})`, viewport: { width, height } }
+
   const [minX, minY, vbWidth, vbHeight] = (symbol.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number)
   if (![vbWidth, vbHeight, width, height].every(length => length > 0)) {
     return { transform: `translate(${x - (minX || 0)},${y - (minY || 0)})`, viewport: { width, height } }
@@ -1573,9 +1573,9 @@ const convertToGroup = (svgCanvas, elem, batchCmd) => {
       return
     }
 
-    // The artwork of a symbol is its children. Any other element, such as a
-    // rectangle or a group, is the artwork itself and stays in the drawing.
-    const isContainer = ['symbol', 'svg'].includes(elem.localName)
+    // A symbol is not drawn on its own. Keep an SVG as a viewport so
+    // its transform, clipping and percentage sizes still apply to its children.
+    const isContainer = elem.localName === 'symbol'
     const artwork = isContainer ? elem.childNodes : [elem]
 
     ts = $elem.getAttribute('transform') || ''
@@ -1610,6 +1610,16 @@ const convertToGroup = (svgCanvas, elem, batchCmd) => {
 
     for (const child of artwork) {
       const clone = child.cloneNode(true)
+      if (child === elem && elem.localName === 'svg') {
+        // Inside a use the SVG rotates about the center of the view box.
+        if (clone.hasAttribute('transform') && !getPresentation(clone, 'transform-origin')) {
+          clone.setAttribute('transform-origin', '50% 50%')
+        }
+        for (const name of ['width', 'height']) {
+          const size = $elem.getAttribute(name)
+          if (size && size !== 'auto') clone.setAttribute(name, size)
+        }
+      }
       if (clone.nodeType === 1 && clone.matches(visibleElements)) {
         for (const [name, value] of paint) {
           const ownValue = clone.getAttribute(name)?.trim().toLowerCase()
@@ -1618,7 +1628,14 @@ const convertToGroup = (svgCanvas, elem, batchCmd) => {
           }
         }
       }
-      g.append(clone)
+      if (elem.localName === 'svg' && $elem.hasAttribute('transform')) {
+        // The instance and the viewport can have different rotation centers.
+        const wrapper = svgCanvas.getDOMDocument().createElementNS(NS.SVG, 'g')
+        wrapper.append(clone)
+        g.append(wrapper)
+      } else {
+        g.append(clone)
+      }
     }
 
     // A symbol can mix its own paint with definitions from the drawing.
@@ -1677,7 +1694,7 @@ const convertToGroup = (svgCanvas, elem, batchCmd) => {
 
     if (parent) {
       // A nested SVG on the canvas is artwork even without a single use.
-      if (!hasMore && (elem.localName === 'symbol' || (elem.localName === 'svg' && parent.localName === 'defs'))) {
+      if (!hasMore && (isContainer || (elem.localName === 'svg' && elem.closest('defs')))) {
         const { nextSibling } = elem
         elem.remove()
         batchCmd.addSubCommand(
@@ -1695,6 +1712,8 @@ const convertToGroup = (svgCanvas, elem, batchCmd) => {
     // recalculate dimensions on the top-level children so that unnecessary transforms
     // are removed
     withGradientsInPlace(() => walkTreePost(g, n => {
+      // The cloned viewport already positions its artwork. Flattening its transform changes the rotation center.
+      if (elem.localName === 'svg') return
       // The transform of a gradient is paint, not a redundant transform on the geometry
       if (/^(linear|radial)Gradient$/.test(n.localName)) return
       try {
