@@ -77,6 +77,7 @@
 - Fix: keep the role, accessible name and description of SVG drawings and preserve `aria-hidden` on decorative icons.
 - Fix: keep the language of multilingual text when opening and saving SVGs.
 - Fix: bring a linked shape forward or send it backward along with its hyperlink.
+- Fix: Bring to Front, Send to Back, Move Up and Move Down act on the full selection and undo in one step.
 - Fix: cloning linked and unlinked shapes together keeps them in the same stacking order.
 - Fix: keep undo and redo attached to the replacement when cloning a parent element.
 - Fix: undo the color and opacity together after using the fill or stroke picker.
