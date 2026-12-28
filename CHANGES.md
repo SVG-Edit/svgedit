@@ -6,6 +6,7 @@
 - Fix: undo brings back an arrowhead or other marker that was removed or replaced, and removing one keeps it on other shapes that use it.
 - Fix: select and hide layers with identical titles independently, keeping their original titles when saving.
 - Fix: opening a drawing keeps CSS transforms with units, such as `style="transform: rotate(45deg)"`.
+- Fix: opening a drawing keeps text on the right side of a path, and text with a path of its own.
 - Fix: copies of a nested SVG keep their position and size when its group is removed.
 - Fix: new shapes go on the selected layer when you switch layers while editing a group.
 - Fix: aligning a shape and its selection frame use the outline it takes from its group, and no outline when it has none.
