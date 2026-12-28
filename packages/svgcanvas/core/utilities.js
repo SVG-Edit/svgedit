@@ -1214,7 +1214,7 @@ export const getStrokedBBox = (elems, addSVGElementsFromJson, pathActions, digit
 
   // A layer's bounds already include the strokes on its visible children.
   const isLayer = elem => elem.parentNode === elem.ownerSVGElement && elem.matches?.('g.layer') && typeof elem.getScreenCTM === 'function'
-  const measure = elem => isLayer(elem) ? layerBounds(elem, zoom) : getBBoxWithTransform(elem, addSVGElementsFromJson, pathActions, zoom)
+  const measure = elem => isLayer(elem) ? getPageBounds(elem, zoom, screenToPage(elem)) : getBBoxWithTransform(elem, addSVGElementsFromJson, pathActions, zoom)
   const padding = elem => isLayer(elem) ? { x: 0, y: 0 } : getStrokeOffsetAtZoom(elem, zoom)
   let fullBb
   elems.forEach(elem => {
@@ -1279,9 +1279,9 @@ const fitArtwork = element => {
   return style.visibility === 'visible'
 }
 
-// Native group bounds include hidden geometry. Measure the visible shapes in
-// page coordinates, including the layer's CSS or SVG transform.
-const layerBounds = (layer, zoom) => {
+// Include the layer's own CSS or SVG transform when mapping screen coordinates
+// back to the page.
+export const screenToPage = layer => {
   // A nested SVG's screen matrix may describe the viewport rather than
   // its content. Compare the children to their own layer instead.
   const screen = layer.getScreenCTM()
@@ -1289,7 +1289,13 @@ const layerBounds = (layer, zoom) => {
   const style = getComputedStyle(layer)
   const [x, y] = style.transformOrigin.split(' ').map(parseFloat)
   const transform = style.transform === 'none' ? new DOMMatrix() : new DOMMatrix(style.transform)
-  const inverse = new DOMMatrix().translate(x, y).multiply(transform).translate(-x, -y).multiply(screen.inverse())
+  return new DOMMatrix().translate(x, y).multiply(transform).translate(-x, -y).multiply(screen.inverse())
+}
+
+// Native group bounds include hidden geometry. Measure the visible shapes in
+// page coordinates, including their strokes.
+export const getPageBounds = (root, zoom, inverse) => {
+  if (!inverse) return null
   let left = Infinity
   let top = Infinity
   let right = -Infinity
@@ -1311,7 +1317,7 @@ const layerBounds = (layer, zoom) => {
     right = Math.max(right, bounds.x + bounds.width + stroke.x)
     bottom = Math.max(bottom, bounds.y + bounds.height + stroke.y)
   }
-  include(layer)
+  include(root)
   return left === Infinity ? null : { x: left, y: top, width: right - left, height: bottom - top }
 }
 
