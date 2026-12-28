@@ -30,6 +30,7 @@
 - Fix: new shapes go on the selected layer when you switch layers while editing a group.
 - Fix: pasting a `foreignObject` keeps the HTML in it visible.
 - Fix: moving or resizing an image that has no width or height no longer makes it disappear.
+- Fix: the toolbar shows the stroke width, dashes, joins and opacity a shape takes from its group or a style sheet.
 - Fix: aligning a shape and its selection frame use the outline it takes from its group, and no outline when it has none.
 - Fix: text without a font family or size has the same font and size in the editor as in a browser, and HTML in a `foreignObject` is no longer centered.
 - Fix: deleting a shape also deletes its connectors, and one undo brings them all back.

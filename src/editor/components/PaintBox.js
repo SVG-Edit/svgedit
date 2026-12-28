@@ -1,9 +1,5 @@
 import { jGraduate } from './jgraduate/jQuery.jGraduate.js'
-import { getDrawnStyle, withoutWireframe } from '../drawnStyle.js'
-
-// What can have a paint in a group, and where it isn't drawn itself
-const PAINTED = 'path, rect, circle, ellipse, line, polyline, polygon, text, tspan, textPath'
-const NOT_DRAWN = 'defs, clipPath, mask, marker, pattern, symbol'
+import { getDrawnShapes, getDrawnStyle, withoutWireframe } from '../drawnStyle.js'
 
 /**
  * @param {Element} elem
@@ -140,8 +136,8 @@ class PaintBox {
         return null
       case 'g':
       case 'a': {
-        const shapes = [...selectedElement.querySelectorAll(PAINTED)]
-          .filter(shape => !shape.closest(NOT_DRAWN) && !(type === 'fill' && shape.tagName === 'line'))
+        const shapes = getDrawnShapes(selectedElement)
+          .filter(shape => !(type === 'fill' && shape.tagName === 'line'))
         let common
         const agree = withoutWireframe(selectedElement, () => shapes.every(shape => {
           const paint = getDrawnPaint(shape, type)
