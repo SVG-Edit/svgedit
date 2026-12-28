@@ -25,6 +25,7 @@
 - Fix: keep the fill, outline and clipping of artwork inside a switch.
 - Fix: Merge Down and Merge All leave layers in place if merging would move artwork behind an intervening `<switch>`.
 - Fix: a new star or polygon uses the dashes, line joins and opacity that are set, like other shapes do.
+- Fix: clicking a shape with its own pointer events on a locked or inactive layer no longer throws an error.
 - Fix: new shapes go on the selected layer when you switch layers while editing a group.
 - Fix: moving or resizing an image that has no width or height no longer makes it disappear.
 - Fix: aligning a shape and its selection frame use the outline it takes from its group, and no outline when it has none.
