@@ -726,6 +726,63 @@ test('rotation reads and updates only the requested selection and its grips', as
   expect([result.undone, result.redone]).toEqual([0, 90])
 })
 
+test('a move keeps percentage geometry relative to the canvas being edited', async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const a = window.makeCanvas('a', [200, 100])
+    const tile = a.addSVGElementsFromJson({
+      element: 'rect', attr: { id: 'tile', x: '10%', y: '20%', width: '25%', height: '50%' }
+    })
+    const box = () => {
+      const { x, y, width, height } = tile.getBBox()
+      return [x, y, width, height].map(Math.round)
+    }
+    const before = box()
+    const b = window.makeCanvas('b', [800, 300])
+    a.selectOnly([tile], true)
+    a.moveSelectedElements(10, 5)
+    const moved = box()
+    a.undoMgr.undo()
+    const undone = box()
+    a.undoMgr.redo()
+    return [before, moved, undone, box(), b.undoMgr.getUndoStackSize()]
+  })
+  expect(result).toEqual([[20, 20, 50, 50], [30, 25, 50, 50], [20, 20, 50, 50], [30, 25, 50, 50], 0])
+})
+
+test('instance length helpers default to their own size, unit and precision', async ({ page }) => {
+  const values = await page.evaluate(() => {
+    const a = window.makeCanvas('a', [200, 100], 'in')
+    a.setSvgOption('round_digits', 2)
+    const b = window.makeCanvas('b', [800, 300])
+    b.setSvgOption('round_digits', 0)
+    const read = canvas => [canvas.convertToNum('x', '25%'), canvas.convertToNum('y', '50%'), canvas.convertUnit(120)]
+    return [read(a), read(b), a.convertUnit(120, 'px'), a.convertUnit(120, 'in', 1), a.convertToNum('x', '25%', b)]
+  })
+  expect(values).toEqual([[50, 50, 1.25], [200, 150, 120], 120, 1.3, 200])
+})
+
+test('remapping positioned text converts span offsets in the same viewport as the parent', async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const a = window.makeCanvas('a', [200, 100])
+    a.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">
+      <text x="10%" y="20%" font-size="10">A<tspan x="25%" y="50%">B<tspan x="40% 60%" y="70%">CD</tspan></tspan>
+        <tspan font-size="8px">E</tspan><tspan font-size="150%">F</tspan>
+      </text>
+    </svg>`)
+    const text = a.getSvgContent().querySelector('text')
+    const [span, nested, fixed, relative] = text.querySelectorAll('tspan')
+    window.makeCanvas('b', [800, 300])
+    const matrix = a.getSvgRoot().createSVGMatrix().translate(10, 5).scale(2)
+    a.remapElement(text, { x: 20, y: 20 }, matrix)
+    const values = list => Array.from(list.baseVal, length => length.value)
+    return [text, span, nested, fixed, relative].map(node => [values(node.x), values(node.y), getComputedStyle(node).fontSize])
+  })
+  expect(result).toEqual([
+    [[50], [45], '20px'], [[110], [105], '20px'], [[170, 250], [145], '20px'],
+    [[], [], '16px'], [[], [], '30px']
+  ])
+})
+
 test('recalculating a selection writes the geometry and undo step to its own canvas', async ({ page }) => {
   const result = await page.evaluate(() => {
     const a = window.makeCanvas('a', [160, 100])

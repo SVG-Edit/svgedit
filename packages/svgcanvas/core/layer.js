@@ -158,7 +158,8 @@ class Layer {
    * @returns {string|null} The new name if changed; otherwise, null.
    */
   setName (name, hrService) {
-    // now change the underlying title element contents
+    // Reject empty names before changing the title or the layer lookup.
+    if (!name || !name.trim()) return null
     const title = this.getTitleElement()
     if (title) {
       // A duplicate layer's display name may differ from its saved title.
@@ -171,7 +172,12 @@ class Layer {
       }
       return this.name_
     }
-    return null
+    const created = this.group_.ownerDocument.createElementNS(NS.SVG, 'title')
+    created.textContent = name
+    this.group_.prepend(created)
+    this.name_ = name
+    if (hrService) hrService.insertElement(created)
+    return this.name_
   }
 
   /**
