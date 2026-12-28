@@ -272,3 +272,14 @@ for (const [name, paint] of Object.entries({
     expect(await render(page, await save(page))).toBe(expected)
   })
 }
+
+test('a pattern in explicitly hidden defs stays hidden after saving and reopening', async ({ page }) => {
+  const source = wrap(`<defs display="none">${tile}</defs>
+    <rect width="120" height="80" fill="url(#tile)"/>`)
+  const expected = await render(page, source)
+  await setSvgSource(page, source)
+  const saved = await save(page)
+  expect(await render(page, saved)).toBe(expected)
+  await setSvgSource(page, saved)
+  expect(await render(page, await save(page))).toBe(expected)
+})

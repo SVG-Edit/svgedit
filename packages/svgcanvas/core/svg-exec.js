@@ -716,7 +716,10 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
     if (isGecko()) {
       let target
       for (const paint of content.querySelectorAll('linearGradient, radialGradient, pattern')) {
-        if (paint.closest('defs') && !paint.closest('[display="none"]')) continue
+        // Hidden layers can supply paint, but explicitly hidden definitions
+        // must not become visible as a side effect of moving them.
+        if (paint.closest('defs[display="none"]')) continue
+        if (paint.closest('defs') && !paint.closest('g[display="none"]')) continue
         if (!target) {
           target = content.ownerDocument.createElementNS(NS.SVG, 'defs')
           content.prepend(target)
