@@ -231,7 +231,11 @@ export class SeCMenuDialog extends HTMLElement {
         current.$dialog.style.display = 'none'
       }
     }
+    const onKeyDownHandler = (e) => {
+      if (e.key === 'Escape') current.$dialog.style.display = 'none'
+    }
     const onMenuClickHandler = (e, action) => {
+      current.$dialog.style.display = 'none'
       const triggerEvent = new CustomEvent('change', {
         detail: {
           trigger: action
@@ -241,6 +245,7 @@ export class SeCMenuDialog extends HTMLElement {
     }
     this._workarea.addEventListener('contextmenu', onMenuOpenHandler)
     this._workarea.addEventListener('mousedown', onMenuCloseHandler)
+    document.addEventListener('keydown', onKeyDownHandler)
     for (const { action, link } of this._matchLinks) {
       svgEditor.$click(link, evt => onMenuClickHandler(evt, action))
     }
