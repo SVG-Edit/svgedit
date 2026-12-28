@@ -13,7 +13,7 @@ import { warn } from '../common/logger.js'
 const REVERSE_NS = getReverseNS()
 const FONT_ATTRIBUTES = ['font-family', 'font-size', 'font-stretch', 'font-style', 'font-variant', 'font-weight']
 // How text is laid out. Like the font, text inherits most of these from the elements around it.
-const TEXT_LAYOUT_ATTRIBUTES = ['direction', 'dominant-baseline', 'letter-spacing', 'text-decoration', 'word-spacing', 'writing-mode']
+const TEXT_LAYOUT_ATTRIBUTES = ['direction', 'dominant-baseline', 'letter-spacing', 'text-decoration', 'unicode-bidi', 'word-spacing', 'writing-mode']
 // An imported SVG becomes a symbol when saved.
 const ACCESSIBILITY_ATTRIBUTES = ['aria-describedby', 'aria-hidden', 'aria-label', 'aria-labelledby', 'role']
 const MARKER_ATTRIBUTES = ['marker-end', 'marker-mid', 'marker-start']
@@ -41,7 +41,7 @@ const PAINT_ATTRIBUTES = [
  */
 /* eslint-disable max-len */
 const svgGenericWhiteList = ['class', 'color', 'id', 'display', 'transform', 'style']
-const svgWhiteList_ = {
+const svgAndMathMLAttributes = {
   // SVG Elements
   a: ['clip-path', 'clip-rule', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'href', 'mask', 'opacity', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'xlink:href', 'xlink:title'],
   circle: ['clip-path', 'clip-rule', 'cx', 'cy', 'enable-background', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'mask', 'opacity', 'r', 'requiredFeatures', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage'],
@@ -136,9 +136,11 @@ const svgWhiteList_ = {
   munder: [],
   munderover: [],
   none: [],
-  semantics: [],
+  semantics: []
+}
 
-  // HTML Elements for use in a foreignObject
+// HTML elements for use in a foreignObject
+const htmlAttributes = {
   div: [],
   p: [],
   li: [],
@@ -178,6 +180,7 @@ const svgWhiteList_ = {
   label: ['for']
 }
 
+const svgWhiteList_ = { ...svgAndMathMLAttributes, ...htmlAttributes }
 const addAttributes = (elements, attrs) => {
   for (const element of elements) svgWhiteList_[element] = [...new Set([...svgWhiteList_[element], ...attrs])]
 }
@@ -188,6 +191,7 @@ const graphics = [...shapes, 'foreignObject', 'image']
 addAttributes([...containers, ...textElements, ...graphics], [...RENDERING_ATTRIBUTES, ...ACCESSIBILITY_ATTRIBUTES])
 addAttributes(['a', 'g', 'svg', 'switch', 'use', ...textElements, ...graphics], ['transform-origin'])
 addAttributes([...containers, ...textElements], [...FONT_ATTRIBUTES, ...TEXT_LAYOUT_ATTRIBUTES, 'text-anchor'])
+addAttributes(['foreignObject', ...Object.keys(htmlAttributes)], ['unicode-bidi'])
 // Lengths such as 2em or 3ex depend on the element's own font.
 addAttributes(graphics, FONT_ATTRIBUTES)
 // SVG 2 allows markers on every shape, even though not every browser draws them
@@ -474,8 +478,8 @@ const sanitizeNode = (node, context) => {
         const declarations = parseStyleDeclarations(attr.value)
         node.removeAttribute('style')
         declarations.forEach(({ value, valid, important }, name) => {
-          // Keep inline priority over competing vector-effect rules in the drawing.
-          if (name === 'vector-effect' && allowedAttrs.includes(name) && valid) {
+          // A presentation attribute would lose to competing rules in the drawing.
+          if ((name === 'vector-effect' || name === 'unicode-bidi') && allowedAttrs.includes(name) && valid) {
             node.style.setProperty(name, value, important ? 'important' : '')
             return
           }
