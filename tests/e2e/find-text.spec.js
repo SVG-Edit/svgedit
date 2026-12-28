@@ -127,13 +127,16 @@ test('clearing a whole line keeps later labels in place through undo and reopeni
   expect(await y()).toBeCloseTo(before)
 })
 
-for (const [name, lines] of [
+for (const [name, lines, next = '24'] of [
+  ['a smaller font on the removed line', '<tspan x="20" font-size="12" dy="1.5em">Bus</tspan>'],
+  ['a percentage offset on the next line', '<tspan x="20" dy="24">Bus</tspan>', '10%'],
+  ['styled em spacing', '<tspan x="20" dy="1.2em" fill="blue">Bus</tspan>', '1.2em'],
   ['numeric spacing', '<tspan x="20" dy="24">Bus</tspan>'],
   ['two styled lines', '<tspan x="20" dy="12px" fill="red">Bus</tspan><tspan x="20" dy="18">Bus</tspan>']
 ]) {
   test(`clearing imported text with ${name} preserves the next baseline`, async ({ page }) => {
     await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">
-      <text id="routes" x="20" y="30" font-size="20"><tspan x="20">North</tspan>${lines}<tspan x="20" dy="24">South</tspan></text>
+      <text id="routes" x="20" y="30" font-size="20"><tspan x="20">North</tspan>${lines}<tspan x="20" dy="${next}">South</tspan></text>
     </svg>`)
     const routes = page.locator('#routes')
     const south = routes.locator('tspan').last()
@@ -145,9 +148,11 @@ for (const [name, lines] of [
     await dialog.getByRole('button', { name: 'Replace checked' }).click()
     await expect(routes).toHaveText('NorthSouth')
     expect(await y()).toBeCloseTo(before)
+    if (next.endsWith('em')) await expect(south).toHaveAttribute('dy', /em$/)
+    if (next.endsWith('%')) await expect(south).toHaveAttribute('dy', /%$/)
     await page.locator('#tool_undo').click()
     await expect(routes).toHaveText(original)
-    await expect(south).toHaveAttribute('dy', '24')
+    await expect(south).toHaveAttribute('dy', next)
     expect(await y()).toBeCloseTo(before)
     await page.locator('#tool_redo').click()
     await expect(routes).toHaveText('NorthSouth')
