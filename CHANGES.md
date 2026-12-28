@@ -29,6 +29,7 @@
 - Fix: touch screens use larger handles for resizing and rotating a selection.
 - Fix: a drawing inside a `switch`, such as one from Illustrator, can be moved and resized.
 - Fix: keep the fill, outline and clipping of artwork inside a switch.
+- Fix: merging layers keeps their transforms, opacity, inherited paint and ID references on the original artwork.
 - Fix: Merge Down and Merge All leave layers in place if merging would move artwork behind an intervening `<switch>`.
 - Fix: a new star or polygon uses the dashes, line joins and opacity that are set, like other shapes do.
 - Fix: clicking a shape with its own pointer events on a locked or inactive layer no longer throws an error.

@@ -9,7 +9,7 @@ import Layer from './layer.js'
 import HistoryRecordingService from './historyrecording.js'
 
 import { NS } from './namespaces.js'
-import { getElement } from './utilities.js'
+import { getElement, getHref, resolveHrefId } from './utilities.js'
 import { copyElem as utilCopyElem } from './copy-elem.js'
 import { getParentsUntil } from '../common/util.js'
 import { warn } from '../common/logger.js'
@@ -24,6 +24,42 @@ const visElems =
 const hasArtwork = el => el.localName === 'g'
   ? Array.from(el.children).some(hasArtwork)
   : el.localName === 'switch' || visElems.includes(el.localName)
+
+// Keep a linked copy scoped to its original artwork. In documents with
+// style sheets an ID can also affect descendants through CSS selectors.
+const hasLayerReference = group => {
+  if (!group.id) return false
+  const root = group.parentNode
+  if (root.querySelector('style')) return true
+  return Array.from(root.querySelectorAll('use')).some(use => {
+    const href = getHref(use)
+    return href?.startsWith('#') && resolveHrefId(href, root) === group.id
+  })
+}
+
+// Flattening a transformed or styled layer would change its children. A
+// styled destination would also apply its own paint to incoming artwork.
+// Ignore the pointer-events bookkeeping that Layer adds to every group.
+const needsGroup = group =>
+  group.classList.length > 1 ||
+  Array.from(group.style).some(name => name !== 'pointer-events') ||
+  Array.from(group.attributes).some(attr => !['class', 'style', 'id'].includes(attr.name)) ||
+  hasLayerReference(group)
+
+const keepAsGroup = (group, destination, history) => {
+  // Removing a root layer refreshes the layer list during redo. A move
+  // into a nested group alone would leave the old layer in the list.
+  history.removeElement(group, group.nextSibling, group.parentNode)
+  const previous = { class: group.getAttribute('class'), style: group.getAttribute('style') }
+  group.classList.remove(Layer.CLASS_NAME)
+  if (!group.classList.length) group.removeAttribute('class')
+  group.style.pointerEvents = 'inherit'
+  destination.append(group)
+  // Undo must restore the layer class before moving the group back to
+  // the root, where layer discovery would otherwise treat it as an orphan.
+  history.insertElement(group)
+  history.changeElement(group, previous)
+}
 
 // A switch can paint between layers without being a layer itself. Moving
 // the upper layer's children into the lower one would put them behind it.
@@ -444,25 +480,34 @@ export class Drawing {
 
     hrService.startBatchCommand('Merge Layer')
 
-    const layerNextSibling = currentGroup.nextSibling
-    hrService.removeElement(currentGroup, layerNextSibling, this.svgElem_)
-
-    while (currentGroup.firstChild) {
-      const child = currentGroup.firstChild
-      if (child.localName === 'title') {
-        hrService.removeElement(child, child.nextSibling, currentGroup)
-        child.remove()
-        continue
-      }
-      const oldNextSibling = child.nextSibling
-      prevGroup.append(child)
-      hrService.moveElement(child, oldNextSibling, currentGroup)
-    }
-
-    // Remove current layer's group
-    this.current_layer.removeGroup()
-    // Remove the current layer and set the previous layer as the new current layer
     const index = this.indexCurrentLayer()
+    let destination = prevGroup
+    if (needsGroup(prevGroup)) {
+      const name = this.all_layers[index - 1].getName()
+      const layer = new Layer(name, prevGroup, this.svgElem_)
+      destination = layer.getGroup()
+      hrService.insertElement(destination)
+      keepAsGroup(prevGroup, destination, hrService)
+      this.all_layers[index - 1] = this.layer_map[name] = layer
+    }
+    if (needsGroup(currentGroup)) {
+      keepAsGroup(currentGroup, destination, hrService)
+    } else {
+      hrService.removeElement(currentGroup, currentGroup.nextSibling, this.svgElem_)
+      while (currentGroup.firstChild) {
+        const child = currentGroup.firstChild
+        const oldNextSibling = child.nextSibling
+        if (child.localName === 'title') {
+          hrService.removeElement(child, oldNextSibling, currentGroup)
+          child.remove()
+        } else {
+          destination.append(child)
+          hrService.moveElement(child, oldNextSibling, currentGroup)
+        }
+      }
+      this.current_layer.removeGroup()
+    }
+    // Remove the current layer and set the previous layer as the new current layer
     if (index > 0) {
       const name = this.current_layer.getName()
       this.current_layer = this.all_layers[index - 1]
