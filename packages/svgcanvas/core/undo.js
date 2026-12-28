@@ -140,7 +140,9 @@ export const ffClone = (elem, svgCanvas = activeCanvas) => {
   return clone
 }
 
-// Local links, uses and text paths must follow their target in one history step.
+const escapeCssChar = c => '\\' + c.codePointAt(0).toString(16) + ' '
+
+// Local links, uses, text paths and styles must follow their target in one history step.
 const renameElement = (svgCanvas, elem, newId, recordHistory) => {
   const oldId = elem.id
   if (oldId === newId) return
@@ -188,7 +190,7 @@ const renameElement = (svgCanvas, elem, newId, recordHistory) => {
       }
       if (previous.href) {
         // An exact href selector contains a quoted CSS string, not an identifier.
-        const quoted = newHref.slice(1).replace(/["'\\\f]/g, c => '\\' + c.charCodeAt(0).toString(16) + ' ')
+        const quoted = newHref.slice(1).replace(/["'\\\f]/g, escapeCssChar)
         hrefs.set(previous.href.slice(1), quoted)
       }
       setHref(ref, newHref)
@@ -199,16 +201,14 @@ const renameElement = (svgCanvas, elem, newId, recordHistory) => {
         batch.notifySubcommands = false
       }
     }
-    // Exact href selectors match the spelling in the attribute, including
-    // percent escapes. Keep unrelated ID selectors and literal strings intact.
-    if (hrefs.size) {
-      for (const style of content.querySelectorAll('style')) {
-        const css = style.textContent
-        const updated = remapStyleSelectors(css, new Map(), hrefs)
-        if (updated === css) continue
-        style.textContent = updated
-        batch?.addSubCommand(new hstry.ChangeElementCommand(style, { '#text': css }))
-      }
+    // ID selectors use the literal ID, while href selectors match the encoded fragment.
+    const ids = new Map([[oldId, elem.id.replace(/^[\d-]|[^\w-]/gu, escapeCssChar)]])
+    for (const style of content.querySelectorAll('style')) {
+      const css = style.textContent
+      const updated = remapStyleSelectors(css, ids, hrefs)
+      if (updated === css) continue
+      style.textContent = updated
+      batch?.addSubCommand(new hstry.ChangeElementCommand(style, { '#text': css }))
     }
     // ARIA references are lists of plain IDs, including on the outer SVG.
     // A new ID containing a separator cannot be expressed as a single token.
