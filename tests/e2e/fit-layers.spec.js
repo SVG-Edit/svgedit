@@ -238,3 +238,39 @@ for (const [layout, grouped, styled] of [
     expect(await artwork()).toEqual(fitted)
   })
 }
+
+const photo = '<rect x="40" y="30" width="30" height="20"/>'
+for (const [name, drawing] of [
+  ['layer', `<g class="layer photo"><title>Photo</title>${photo}</g>`],
+  ['group', `<g class="layer"><title>Photo</title><g class="photo">${photo}</g></g>`]
+]) {
+  test(`fitting keeps artwork on the page in a ${name} scaled by a style sheet`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="300">
+      <style>.photo { transform: scale(2) }</style>
+      ${drawing}
+    </svg>`)
+    const read = () => page.evaluate(async () => {
+      const image = new Image()
+      image.src = 'data:image/svg+xml,' + encodeURIComponent(window.svgEditor.svgCanvas.getSvgString())
+      await image.decode()
+      const bitmap = document.createElement('canvas')
+      bitmap.width = image.width
+      bitmap.height = image.height
+      const ctx = bitmap.getContext('2d')
+      ctx.drawImage(image, 0, 0)
+      const alpha = (x, y) => ctx.getImageData(x, y, 1, 1).data[3]
+      return [image.width, image.height, alpha(0, 0), alpha(59, 39), alpha(80, 60)]
+    })
+    const before = [800, 300, 0, 0, 255]
+    const fitted = [60, 40, 255, 255, 0]
+    expect(await read()).toEqual(before)
+    await page.evaluate(() => window.svgEditor.svgCanvas.setResolution('fit'))
+    expect(await read()).toEqual(fitted)
+    await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.undo())
+    expect(await read()).toEqual(before)
+    await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.redo())
+    await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+    expect(await read()).toEqual(fitted)
+  })
+}
