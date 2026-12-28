@@ -117,6 +117,7 @@ class TextActions {
       this.#cursor = document.createElementNS(NS.SVG, 'line')
       assignAttributes(this.#cursor, {
         id: 'text_cursor',
+        'pointer-events': 'none',
         stroke: '#333',
         'stroke-width': 1
       })
@@ -419,12 +420,12 @@ class TextActions {
     const mouseY = ept.y * zoom
     const pt = this.#screenToPt(mouseX, mouseY)
 
-    const index = this.#getIndexFromPoint(pt.x, pt.y)
+    // The nearest caret can already be in the next word when there is no space.
+    const index = this.#drawnChars[this.#curtext.getCharNumAtPosition(pt)] ?? this.#getIndexFromPoint(pt.x, pt.y)
     const str = getTextValue(this.#curtext)
-    const first = str.slice(0, index).replace(/[a-z\d]+$/i, '').length
-    const m = str.slice(index).match(/^[a-z\d]+/i)
-    const last = (m ? m[0].length : 0) + index
-    this.#setSelection(first, last)
+    const word = new Intl.Segmenter(undefined, { granularity: 'word' }).segment(str).containing(index)
+    // Firefox can report isWordLike=false for Chinese and combining marks.
+    if (word && /[\p{L}\p{N}]/u.test(word.segment)) this.#setSelection(word.index, word.index + word.segment.length)
 
     // Set tripleclick
     this.canvas.$click(evt.target, this.#selectAll)
