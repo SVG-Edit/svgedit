@@ -95,14 +95,12 @@ test('changing the number of sides keeps the size of a resized polygon', async (
   await page.mouse.up()
   await expect.poll(size).toEqual([150, 150, 200, 150])
 
-  // An eight-sided polygon has the same edges on a larger circle, but the
-  // stretch of the outline has to stay the same.
+  // With edges of the same length, eight corners are on a circle that is
+  // sin(180° / 4) / sin(180° / 8) = 1.848 times as large
   await sides.fill('8')
   await sides.press('Enter')
   await expect(polygon).toHaveAttribute('sides', '8')
-  const [, , width, height] = await size()
-  expect(width / height).toBeCloseTo(200 / 150, 1)
-  expect(width).toBeGreaterThan(200)
+  expect(await size()).toEqual([65, 86, 370, 277])
 
   await sides.fill('4')
   await sides.press('Enter')
