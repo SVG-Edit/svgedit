@@ -105,14 +105,14 @@ export const getRotationCenterFromRotateTransform = (transform) => {
     return { x: transform.cx, y: transform.cy }
   }
 
+  // Only a whole turn has no unique center. Even a tiny rotation can
+  // translate a shape by several pixels when its center is far away.
+  if (transform.angle % 360 === 0) return { x: 0, y: 0 }
+
   const angle = transform.angle * Math.PI / 180
   const cos = Math.cos(angle)
   const sin = Math.sin(angle)
   const det = (1 - cos) * (1 - cos) + sin * sin
-
-  if (Math.abs(det) < NEAR_ZERO) {
-    return { x: 0, y: 0 }
-  }
 
   const { e, f } = transform.matrix
   return {
