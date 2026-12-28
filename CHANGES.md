@@ -68,6 +68,7 @@
 - Fix: pasted SVG groups and shapes keep their own accessible names and descriptions when the originals are removed.
 - Fix: Duplicate Layer keeps the layer’s position, opacity and inherited paint when copying its artwork.
 - Fix: deleting the original selection, group or layer no longer breaks linked shapes, text on a path, gradients, patterns, clips, masks, filters or markers in the copy.
+- Fix: shape tools and Paste from the canvas menu place artwork at the pointer when the current layer, a background layer or the group being edited is scaled or translated.
 - Fix: keep filter frequencies and transfer curves when rounding SVG coordinates.
 - Fix: preserve spaces and line breaks in embedded HTML when opening and saving drawings.
 - Fix: duplicating a shape or layer keeps embedded HTML and connects copied labels to their own form controls.
