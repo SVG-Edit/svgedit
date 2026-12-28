@@ -318,6 +318,40 @@ test.describe('Group transform preservation', () => {
     expect(Math.abs(path3BoxAfter.y - path3Box.y)).toBeLessThan(2)
   })
 
+  test('a small rotation keeps its center through ungroup, redo and save', async ({ page }) => {
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+      <g class="layer"><title>Layer 1</title>
+        <g id="tilt" transform="rotate(1e-9 1e11 0)">
+          <text id="sample" x="70" y="80">sample</text>
+        </g>
+      </g>
+    </svg>`)
+
+    const offset = id => page.locator(id).evaluate(elem => elem.transform.baseVal.getItem(0).matrix.f)
+    const before = await offset('#tilt')
+    expect(before).toBeCloseTo(-1.7453, 2)
+    await page.evaluate(() => {
+      const { svgCanvas } = window.svgEditor
+      svgCanvas.selectOnly([svgCanvas.getElement('tilt')], true)
+      svgCanvas.ungroupSelectedElement()
+    })
+    await expect(page.locator('#tilt')).toHaveCount(0)
+    expect(await offset('#sample')).toBeCloseTo(before, 2)
+
+    await page.locator('#tool_undo').click()
+    expect(await offset('#tilt')).toBeCloseTo(before, 2)
+    await page.locator('#tool_redo').click()
+    await expect(page.locator('#tilt')).toHaveCount(0)
+    expect(await offset('#sample')).toBeCloseTo(before, 2)
+
+    const savedOffset = await page.evaluate(() => {
+      const saved = window.svgEditor.svgCanvas.getSvgString()
+      const doc = new DOMParser().parseFromString(saved, 'image/svg+xml')
+      return doc.getElementById('sample').transform.baseVal.getItem(0).matrix.f
+    })
+    expect(savedOffset).toBeCloseTo(before, 2)
+  })
+
   test('ungroup preserves a rotation preceded by a child translation', async ({ page }) => {
     await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480">
       <g id="rotatedGroup" transform="rotate(45,180,160)">

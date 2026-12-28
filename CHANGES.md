@@ -1,16 +1,20 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
+- Fix: a setting turned off in the URL, such as `?showRulers=false`, stays off instead of being turned on.
 - Fix: opening a drawing keeps the inner circle (`fr`) and the color space (`color-interpolation`) of gradients.
 - Fix: renaming a shape keeps its fill, stroke and other styles set by ID selectors in the drawing.
+- Fix: PNG and PDF exports no longer report missing dashed lines, blur or embedded HTML that the browser renders.
 - Fix: opening and saving an SVG keeps the order of mixed right-to-left and left-to-right text that uses `unicode-bidi`.
 - Fix: opening a drawing keeps the capitals, shadow, kerning and orientation that a style gives to text.
 - Fix: the URL of an image can be typed again, and the field shows the URL of the selected image.
+- Fix: copying a very small rotation from a group to its children keeps the offset from the rotation center.
 - Fix: drawing a star or polygon follows the pointer when the zoom is not 100%.
 - Fix: undo brings back an arrowhead or other marker that was removed or replaced, and removing one keeps it on other shapes that use it.
 - Fix: the position fields show 0 instead of `null` for a shape without a position, work for a `<switch>`, and convert percentages when the unit is not px.
 - Fix: select and hide layers with identical titles independently, keeping their original titles when saving.
 - Fix: a drawing with a shape whose ID starts with `conn_` opens again.
+- Fix: use a layer's own title instead of a shape's tooltip and allow untitled layers to be renamed and restored with Undo.
 - Fix: opening a drawing keeps CSS transforms with units, such as `style="transform: rotate(45deg)"`.
 - Fix: switching Layer View off keeps the layers hidden that were hidden before.
 - Fix: copies of a nested SVG keep their position and size when its group is removed.
@@ -36,6 +40,7 @@
 - Fix: changing text or attributes on one SVG canvas no longer edits another canvas or adds to its undo history.
 - Fix: Select All leaves hidden shapes and hidden layers alone, so that deleting the selection does not remove artwork you cannot see.
 - Fix: drawing and dragging shapes with the mouse uses the correct canvas, grid and undo history when several canvases share a page.
+- Fix: moving a shape with percentage lengths uses the size of its own drawing when several SVG canvases share a page.
 - Fix: ungrouping a selection changes only its own drawing and undo history when a page has multiple SVG canvases.
 - Fix: local SVG hyperlinks follow a renamed destination through undo and redo.
 - Fix: renaming a shape keeps local `use` instances linked to it, including after undo and redo.
@@ -45,6 +50,7 @@
 - Fix: preserve spaces and line breaks in embedded HTML when opening and saving drawings.
 - Fix: duplicating a shape or layer keeps embedded HTML and connects copied labels to their own form controls.
 - Fix: opening a drawing keeps form and inline formatting HTML elements inside a `foreignObject`, instead of keeping only their text (#187).
+- Fix: keep list numbering and empty boolean attributes on embedded HTML controls.
 - Fix: embedded form controls keep their accessible names and descriptions when a drawing is reopened.
 - Fix: box selection no longer removes artwork that shares an ID with a selection outline. Selecting large drawings is faster and linked shapes stay selected as the box moves.
 - Feature: add or edit the SVG description in Document Properties.
@@ -141,6 +147,7 @@
 - Fix: opening a drawing keeps hidden shapes hidden, and keeps letter spacing, underlines, small caps, text on a path and other text and outline styles.
 - Fix (connector): preview new connectors and keep them attached to their shapes during grid-snapped drags.
 - Enhancement: show just one layer or reveal all layers from the Layers menu. Undo restores the previous visibility in one step.
+- Enhancement: right-click an outlined shape to select others with the same stroke width, regardless of color.
 - Enhancement: right-click a shape to select others with the same fill, stroke or type in that layer or group.
 - Fix: finish pending toolbar edits before a canvas click changes the selection.
 - Fix: move and edit shapes with a gradient whose ID contains a colon or starts with a digit.
@@ -209,6 +216,7 @@
 - Fix: keep drop shadows, lighting, blend modes and other filter settings when opening and saving SVG files.
 - Fix: keep gradients, filters and markers that only a style sheet refers to when saving, as in files from Illustrator.
 - Testing (UI): collect Playwright coverage from embedded editors.
+- Testing (UI): rebuild the Playwright preview after canvas changes, source deletions or incomplete builds.
 - Testing (CI): run the browser tests of pull requests in Firefox too.
 - Fix: point the React sample package to its built module and check entry files before publishing.
 - Docs: show how to load the sample React extension and serve extension assets (#1088).
