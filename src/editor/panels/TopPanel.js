@@ -673,7 +673,9 @@ class TopPanel {
   attrChanger (e) {
     const attr = e.target.getAttribute('data-attr')
     let val = e.target.value
-    const valid = isValidUnit(attr, val, this.selectedElement)
+    // Shapes with a negative size are not drawn
+    const valid = isValidUnit(attr, val, this.selectedElement) &&
+      !(['width', 'height', 'r', 'rx', 'ry'].includes(attr) && Number.parseFloat(val) < 0)
 
     if (!valid) {
       e.target.value = this.selectedElement.getAttribute(attr)

@@ -30,6 +30,7 @@
 - Fix: aligning a shape and its selection frame use the outline it takes from its group, and no outline when it has none.
 - Fix: deleting a shape also deletes its connectors, and one undo brings them all back.
 - Fix: opening a drawing keeps copies linked to a nested SVG and the shapes inside it.
+- Fix: the size fields no longer accept a negative radius, width or height, which made the shape disappear.
 - Fix: moving or resizing a shape keeps sizes in `rem`, `vw`, `Q`, `calc()` and other units that the editor doesn't know, instead of writing `NaN`.
 - Fix: opening a drawing keeps arrowheads and other markers from the `marker` shorthand in a style.
 - Fix: typing an ID, class or group label is one undo step, and an ID can start with the ID of another shape.
