@@ -25,21 +25,20 @@ test('Delete removes the selected node of a path', async ({ page }) => {
   expect(await nodes(page)).toBe(square)
 })
 
-test('the arrow keys move the selected node of a path', async ({ page }) => {
-  await editSecondNode(page)
-  const moved = distance => page.evaluate(distance => {
-    const { svgCanvas, configObj } = window.svgEditor
-    configObj.curConfig.gridSnapping = false
-    return `60 60 ${Math.round(160 + distance / svgCanvas.getZoom())} 60 160 160 60 160 60 60`
-  }, distance)
-  for (const [key, distance] of [['ArrowRight', 1], ['Shift+ArrowRight', 10]]) {
-    const expected = await moved(distance)
+for (const [key, distance] of [['ArrowRight', 1], ['Shift+ArrowRight', 10]]) {
+  test(`${key} moves the selected node of a path by ${distance}`, async ({ page }) => {
+    await editSecondNode(page)
+    const x = await page.evaluate(distance => {
+      const { svgCanvas, configObj } = window.svgEditor
+      configObj.curConfig.gridSnapping = false
+      return Math.round(160 + distance / svgCanvas.getZoom())
+    }, distance)
     await page.keyboard.press(key)
-    await expect.poll(() => nodes(page)).toBe(expected)
+    await expect.poll(() => nodes(page)).toBe(`60 60 ${x} 60 160 160 60 160 60 60`)
     await page.locator('#tool_undo').click()
     expect(await nodes(page)).toBe(square)
-  }
-})
+  })
+}
 
 test('the arrow keys move a node of a rotated and scaled path as seen on the screen', async ({ page }) => {
   await editSecondNode(page, 'transform="translate(400 0) rotate(90) scale(2)"')
