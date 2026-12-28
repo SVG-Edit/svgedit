@@ -65,6 +65,7 @@
 - Fix: changing the number of sides keeps the size and proportions of a polygon that was resized.
 - Fix: moving a linked shape to another layer keeps its hyperlink and the paint and transform set on the link.
 - Fix: local SVG hyperlinks follow a renamed destination through undo and redo.
+- Fix: grouping a selection keeps a titled hyperlink around its artwork, including when the link contains several selected shapes.
 - Fix: saving and unlinking copies with escaped IDs keep the artwork shown in the drawing.
 - Fix: renaming a shape keeps local `use` instances linked to it, including after undo and redo.
 - Fix: renaming a path keeps the text laid out along it, including after undo and redo.

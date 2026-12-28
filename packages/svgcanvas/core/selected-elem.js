@@ -8,6 +8,7 @@
 
 import { removeLabelReferences } from './label-references.js'
 import { NS } from './namespaces.js'
+import { selectionRoots } from './draw.js'
 import * as hstry from './history.js'
 import { warn, error } from '../common/logger.js'
 import {
@@ -871,7 +872,7 @@ const copySelectedElements = (svgCanvas) => {
  * @returns {void}
  */
 const groupSelectedElements = (svgCanvas, type, urlArg) => {
-  const selectedElements = svgCanvas.getSelectedElements()
+  const selectedElements = svgCanvas.getSelectedElements().filter(Boolean)
   if (!type) {
     type = 'g'
   }
@@ -891,6 +892,7 @@ const groupSelectedElements = (svgCanvas, type, urlArg) => {
     }
   }
 
+  const roots = type === 'g' ? selectionRoots(selectedElements, svgCanvas) : selectedElements
   const batchCmd = new BatchCommand(cmdStr)
 
   // create and insert the group element
@@ -906,14 +908,9 @@ const groupSelectedElements = (svgCanvas, type, urlArg) => {
   batchCmd.addSubCommand(new InsertElementCommand(g))
 
   // now move all children into the group
-  let i = selectedElements.length
-  while (i--) {
-    let elem = selectedElements[i]
-    if (!elem) {
-      continue
-    }
-
+  for (let elem of roots.reverse()) {
     if (
+      type === 'a' &&
       elem.parentNode.tagName === 'a' &&
       elem.parentNode.childNodes.length === 1
     ) {
