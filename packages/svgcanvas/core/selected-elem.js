@@ -14,6 +14,7 @@ import {
   setHref,
   getHref,
   getLocalHrefId,
+  resolveHrefId,
   getVisibleElements,
   isVisibleArtwork,
   findDefs,
@@ -1438,7 +1439,8 @@ const resolvePercentages = (svgCanvas, root, { width, height }) => {
   for (const elem of [root, ...root.querySelectorAll('*')]) {
     if (elem.matches(ownPercentages)) continue
     // Without a size, a nested viewport is as large as the one around it
-    const target = elem.localName === 'use' ? svgCanvas.getSvgContent().getElementById(getHref(elem)?.slice(1)) : elem
+    const href = elem.localName === 'use' && getHref(elem)
+    const target = href && href.startsWith('#') ? svgCanvas.getElement(resolveHrefId(href, svgCanvas.getSvgContent())) : elem
     if (['svg', 'symbol'].includes(target?.localName)) {
       for (const name of ['width', 'height']) {
         const size = [elem, target].map(source => source.getAttribute(name)).find(Boolean)
@@ -1664,7 +1666,7 @@ const ungroupSelectedElement = (svgCanvas, g = svgCanvas.getSelectedElements()[0
       warn('Unexpected <use> without local reference:', g, 'selected-elem')
       return
     }
-    const symbol = svgCanvas.getElement(href.slice(1))
+    const symbol = svgCanvas.getElement(resolveHrefId(href, svgCanvas.getSvgContent()))
     if (!symbol) {
       warn('Unexpected <use> without resolved reference:', g, 'selected-elem')
       return
