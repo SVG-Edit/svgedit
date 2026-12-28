@@ -67,6 +67,27 @@ export default {
       return cmd
     }
 
+    // Save the original deleteSelectedElements method
+    const originalDeleteSelectedElements = svgCanvas.deleteSelectedElements
+
+    // Override the original deleteSelectedElements to delete the connectors of
+    // the shapes with them, so that one undo brings everything back
+    svgCanvas.deleteSelectedElements = function (...args) {
+      const selected = svgCanvas.getSelectedElements().filter(Boolean)
+      const connectors = Array.from(
+        svgCanvas.getSvgContent().querySelectorAll('[id^="conn_"]')
+      ).filter(connector => {
+        const ids = connector.getAttributeNS(seNs, 'connector')?.split(' ') ?? []
+        return !selected.includes(connector) && ids.some(id => {
+          const shape = getElement(id)
+          return shape && selected.some(elem => elem.contains(shape))
+        })
+      })
+      if (connectors.length) svgCanvas.addToSelection(connectors)
+
+      return originalDeleteSelectedElements.apply(this, args)
+    }
+
     /**
      * getBBintersect
      * @param {Float} x
@@ -273,7 +294,9 @@ export default {
         // Loop through the starting and ending elements connected by the connector
         for (let i = 0; i < 2; i++) {
           const cElem = parts[i]
-          const parents = svgCanvas.getParents(cElem?.parentNode)
+          // The shape can be gone, for example with its layer
+          if (!cElem) continue
+          const parents = svgCanvas.getParents(cElem.parentNode)
 
           // Check if the element is part of a selected group
           for (const el of parents) {
@@ -281,12 +304,6 @@ export default {
               addThis = true
               break
             }
-          }
-
-          // If element is missing or parent is null, remove the connector
-          if (!cElem || !cElem.parentNode) {
-            connector.remove()
-            continue
           }
 
           // If element is in the selection or part of a selected group
