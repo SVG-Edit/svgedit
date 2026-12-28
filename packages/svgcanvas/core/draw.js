@@ -9,6 +9,7 @@ import Layer from './layer.js'
 import HistoryRecordingService from './historyrecording.js'
 
 import { NS } from './namespaces.js'
+import { linkedObject } from './selection.js'
 import { getElement } from './utilities.js'
 import { copyElem as utilCopyElem, copyNodes } from './copy-elem.js'
 import { getParentsUntil } from '../common/util.js'
@@ -1159,9 +1160,10 @@ export const moveSelectedToLayer = (layerName, canvas = svgCanvas) => {
   if (selElems.some(el => el && drawing.isInLockedLayer?.(el))) return false
   let i = selElems.length
   while (i--) {
-    const elem = selElems[i]
-    const oldLayer = elem?.parentNode
-    if (!elem || !oldLayer || oldLayer === layer) {
+    if (!selElems[i]) continue
+    const elem = linkedObject(canvas, selElems[i])
+    const oldLayer = elem.parentNode
+    if (!oldLayer || oldLayer === layer) {
       continue
     }
     const oldNextSibling = elem.nextSibling
