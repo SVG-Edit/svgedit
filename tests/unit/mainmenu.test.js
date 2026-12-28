@@ -64,6 +64,7 @@ describe('MainMenu', () => {
       rulers: { display: vi.fn(), updateRulers: vi.fn() },
       setBackground: vi.fn(),
       updateCanvas: vi.fn(),
+      topPanel: { updateContextPanel: vi.fn() },
       customExportPDF: false,
       customExportImage: false
     }

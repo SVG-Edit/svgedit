@@ -113,6 +113,8 @@ class MainMenu {
     this.editor.configObj.curConfig.baseUnit = baseunit
     this.editor.svgCanvas.setConfig(this.editor.configObj.curConfig)
     this.editor.updateCanvas()
+    // The fields of the selected shape show the new unit
+    this.editor.topPanel.updateContextPanel()
     this.hidePreferences()
   }
 

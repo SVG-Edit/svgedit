@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.js'
-import { openMainMenu, visitAndApproveStorage } from './helpers.js'
+import { openMainMenu, setSvgSource, visitAndApproveStorage } from './helpers.js'
 
 const open = async page => {
   await openMainMenu(page)
@@ -49,6 +49,19 @@ test('the grid gets the color and unit of the preferences at once', async ({ pag
   expect(await gridColor(page)).toEqual([255, 0, 0])
   await open(page)
   await expect(page.locator('#grid_color')).toHaveValue('#f00')
+})
+
+test('the fields of the selected shape change to the unit of the preferences', async ({ page }) => {
+  await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
+    <g class="layer"><title>Layer 1</title><rect id="shape" x="48" y="48" width="192" height="96" rx="24"/></g></svg>`)
+  await page.evaluate(() => window.svgEditor.svgCanvas.selectOnly([document.getElementById('shape')], true))
+  await expect(page.locator('#rect_rx input')).toHaveValue('24')
+
+  await open(page)
+  await page.locator('#base_unit').selectOption('in')
+  await close(page, '#tool_prefs_save')
+  await expect(page.locator('#rect_width input')).toHaveValue('2')
+  await expect(page.locator('#rect_rx input')).toHaveValue('0.25')
 })
 
 test('the preferences hide and show the rulers', async ({ page }) => {
