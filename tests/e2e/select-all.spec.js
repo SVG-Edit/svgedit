@@ -33,3 +33,16 @@ test('select all selects nothing in a hidden layer', async ({ page }) => {
   await page.keyboard.press('Delete')
   await expect(page.locator('#svgcontent .layer > :not(title)')).toHaveCount(3)
 })
+
+test('select all reports only the new selection', async ({ page }) => {
+  await page.locator('#first').click()
+  const reported = await page.evaluate(() => {
+    const { svgCanvas } = window.svgEditor
+    const counts = []
+    const report = svgCanvas.bind('selected', (win, elems) => counts.push(elems.filter(Boolean).length))
+    svgCanvas.selectAllInCurrentLayer()
+    svgCanvas.bind('selected', report)
+    return counts
+  })
+  expect(reported).toEqual([2])
+})
