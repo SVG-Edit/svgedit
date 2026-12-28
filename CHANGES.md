@@ -83,6 +83,7 @@
 - Fix: resizing a plain rectangle that was already scaled keeps its outline thickness while dragging and after release (#404).
 - Fix: an ellipse with only one radius no longer disappears when it is moved, flipped, resized or ungrouped.
 - Fix: shapes inside a nested SVG keep their size when their percentages are read, for example when moving them.
+- Fix: SVG data URLs with a UTF-8 charset load from the source parameter and the editor API.
 - Fix: keep print and dark mode styles conditional when opening and saving SVGs (#1294).
 - Fix: opening a drawing keeps alpha masks (`mask-type`), which Figma uses in its SVG exports.
 - Fix: opening a drawing keeps the fill, outline and text style of masks, clip paths, markers and patterns, which their shapes inherit, and markers that show what is outside of them (`overflow`).
