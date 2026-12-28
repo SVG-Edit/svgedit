@@ -53,6 +53,19 @@ test.describe('Inline styles in a drawing with a style sheet', () => {
     await expect(shape).not.toHaveAttribute('fill')
   })
 
+  test('keep no reference that is written in another way', async ({ page }) => {
+    const values = {
+      fill: String.raw`u\72l(https://example.com/a.svg#b)`,
+      filter: String.raw`url(#a) \75 rl(https://example.com/a.svg#b)`,
+      mask: "image-set('https://example.com/a.png' 1x)",
+      cursor: "url(#a), url('https://example.com/a.png'), auto"
+    }
+    await setSvgSource(page, drawing('<style>rect { fill: red; filter: none; mask: none; cursor: auto }</style>',
+      Object.entries(values).map(([name, value]) => `<rect id="${name}" width="50" height="50" style="${name}:${value}"/>`).join('')))
+    expect(await page.locator('#svgcontent rect').evaluateAll(rects => rects.map(({ id, style }) => style.getPropertyValue(id))))
+      .toEqual(['', '', '', ''])
+  })
+
   test('keep their gradient when the drawing is imported', async ({ page }) => {
     await page.evaluate(svg => window.svgEditor.svgCanvas.importSvgString(svg), drawing(`
       <style>rect { fill: red }</style>

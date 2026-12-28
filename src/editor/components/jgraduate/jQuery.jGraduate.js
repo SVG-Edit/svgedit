@@ -747,6 +747,9 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
         curGradient.setAttribute(attr, centered[attr])
       }
     }
+    // The circle that the gradient starts from grows with the radius
+    const fr = read('fr', 0)
+    if (fr && old.r) curGradient.setAttribute('fr', fr * centered.r / old.r)
     writeRadialTransform(centered.cx, centered.cy)
   }
 

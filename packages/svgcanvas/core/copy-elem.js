@@ -1,5 +1,9 @@
-import { preventClickDefault } from './utilities.js'
+import { preventClickDefault, resolveHrefId } from './utilities.js'
+import { remapUrlReferences, urlAttributes } from './clipboard.js'
 import dataStorage from './dataStorage.js'
+import { NS } from './namespaces.js'
+
+const hrefElements = new Set(['use', 'textPath', 'linearGradient', 'radialGradient', 'pattern', 'filter'])
 
 /**
  * Create a clone of an element, updating its ID and its children's IDs when needed.
@@ -8,26 +12,124 @@ import dataStorage from './dataStorage.js'
  * @param {module:utilities.GetNextID} getNextId - The getter of the next unique ID.
  * @returns {Element} The cloned element
  */
-export const copyElem = (el, getNextId) => {
+export const copyElem = (el, getNextId) => copyNodes([el], getNextId, el.ownerSVGElement || el)[0]
+
+/**
+ * Copy related nodes together so links can point across siblings in a layer.
+ * @param {Node[]} nodes - Nodes to copy, in paint order
+ * @param {module:utilities.GetNextID} getNextId - The getter of the next unique ID.
+ * @param {Element} root - The original SVG or subtree
+ * @param {function(Element):void} [onMovingTarget] - Adjust instances of independently moved roots.
+ * @returns {Node[]}
+ */
+export const copyNodes = (nodes, getNextId, root, onMovingTarget) => {
+  const copies = new Map()
+  const links = { hrefs: [], urls: [], labels: [], radioGroups: new Map() }
+  const result = nodes.map(node => node.nodeType === 1
+    ? copyTree(node, getNextId, copies, links)
+    : node.cloneNode(true))
+
+  // A reference can precede its target. Leave links outside the copy alone.
+  const copiedTarget = href => copies.get(resolveHrefId(href, root))
+  const copiedIds = { get: id => copiedTarget('#' + id)?.id }
+  for (const attr of links.urls) {
+    const value = remapUrlReferences(attr.value, copiedIds)
+    if (value !== attr.value) attr.value = value
+  }
+  // HTML labels point to one control. ARIA attributes can list several IDs.
+  const copiedId = id => copies.get(id)?.id ?? id
+  for (const attr of links.labels) {
+    attr.value = attr.name === 'for' ? copiedId(attr.value) : attr.value.replace(/\S+/g, copiedId)
+  }
+  const reconnect = (attr, mixedText) => {
+    if (!attr?.value.startsWith('#')) return
+    const target = copiedTarget(attr.value)
+    // A transform on mixed text would also shift the parts off the path.
+    if (mixedText && target && !target.parentNode) return
+    if (target) attr.value = '#' + target.id
+    return target
+  }
+  for (const link of links.hrefs) {
+    const href = link.getAttributeNode('href')
+    const text = link.localName === 'textPath' && link.parentElement
+    const mixedText = onMovingTarget && text && text.childNodes.length > 1
+    const current = reconnect(href, mixedText)
+    const legacy = reconnect(link.getAttributeNodeNS(NS.XLINK, 'href'), mixedText)
+    // Both spellings survive a save, but href takes precedence for editing.
+    const target = href ? current : legacy
+    if (!target) continue
+    // Only the roots are still detached. Children move with their parent.
+    if (!target.parentNode && text) onMovingTarget?.(text)
+    if (link.localName !== 'use') continue
+    if (!target.parentNode) onMovingTarget?.(link)
+    dataStorage.put(link, 'ref', target)
+    if (target.localName === 'symbol' || target.localName === 'svg') {
+      dataStorage.put(link, 'symbol', target)
+    } else {
+      dataStorage.remove(link, 'symbol')
+    }
+  }
+  return result
+}
+
+// A drawing's controls have no form owner. A shared radio name would let
+// inserting the copy uncheck the original, even across separate layers.
+const copyControlState = (el, copy, links) => {
+  if (el.localName === 'input') {
+    if (el.type === 'radio' && el.name) {
+      if (!links.radioGroups.has(el.name)) {
+        links.radioNames ??= new Set(Array.from(el.getRootNode().querySelectorAll('input[name]'), input => input.name))
+        let name = 'radio-' + copy.id
+        while (links.radioNames.has(name)) name += '-'
+        links.radioNames.add(name)
+        links.radioGroups.set(el.name, name)
+      }
+      copy.name = links.radioGroups.get(el.name)
+    }
+    if (el.type === 'checkbox' || el.type === 'radio') copy.checked = el.checked
+    else if (el.type !== 'password' && el.type !== 'file') copy.value = el.value
+  } else if (el.localName === 'textarea') {
+    copy.value = el.value
+  } else if (el.localName === 'select') {
+    // Appending options can select the first one. Restore the selection last.
+    Array.from(el.options).forEach((option, i) => {
+      copy.options[i].selected = option.selected
+    })
+  }
+}
+
+const copyTree = (el, getNextId, copies, links) => {
   const ownerDocument = el?.ownerDocument || document
-  // manually create a copy of the element
-  const newEl = ownerDocument.createElementNS(el.namespaceURI, el.nodeName)
+  // In an HTML document, nodeName uppercases HTML tags inside foreignObject.
+  const name = el.namespaceURI === NS.HTML ? el.localName : el.nodeName
+  const newEl = ownerDocument.createElementNS(el.namespaceURI, name)
   Array.from(el.attributes).forEach((attr) => {
     if (attr.namespaceURI) {
       newEl.setAttributeNS(attr.namespaceURI, attr.name, attr.value)
     } else {
       newEl.setAttribute(attr.name, attr.value)
+      const htmlLabel = el.namespaceURI === NS.HTML && el.localName === 'label' && attr.name === 'for'
+      if (htmlLabel || attr.name === 'aria-labelledby' || attr.name === 'aria-describedby') {
+        links.labels.push(newEl.getAttributeNode(attr.name))
+      }
+      if (el.namespaceURI === NS.SVG && urlAttributes.has(attr.name) && attr.value.includes('#')) {
+        links.urls.push(newEl.getAttributeNode(attr.name))
+      }
     }
   })
   // set the copied element's new id
   newEl.removeAttribute('id')
   newEl.id = getNextId()
+  if (el.id) copies.set(el.id, newEl)
+  if (el.namespaceURI === NS.SVG && hrefElements.has(el.localName)) {
+    links.hrefs.push(newEl)
+  }
 
   // now create copies of all children
   el.childNodes.forEach((child) => {
     switch (child.nodeType) {
       case 1: // element node
-        newEl.append(copyElem(child, getNextId))
+        newEl.append(copyTree(child, getNextId, copies, links))
         break
       case 3: // text node
       case 4: // cdata section node
@@ -37,6 +139,8 @@ export const copyElem = (el, getNextId) => {
         break
     }
   })
+
+  if (el.namespaceURI === NS.HTML) copyControlState(el, newEl, links)
 
   if (dataStorage.has(el, 'gsvg')) {
     const firstChild = newEl.firstElementChild || newEl.firstChild

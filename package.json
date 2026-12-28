@@ -38,7 +38,8 @@
     "remark": "remark -q -f .",
     "version-bump": "node scripts/version-bump.mjs",
     "release": "node scripts/publish.mjs",
-    "test-build": "run-s test build-docs build"
+    "check:packages": "node scripts/check-packages.mjs",
+    "test-build": "run-s test build-docs build check:packages"
   },
   "repository": {
     "type": "git",

@@ -15,6 +15,11 @@ describe('sanitize', function () {
   const parseFilter = (content) => svg.appendChild(document.importNode(
     new DOMParser().parseFromString(`<filter xmlns="${NS.SVG}">${content}</filter>`, 'text/xml').documentElement, true
   ))
+  const parseForeignObject = (content) => svg.appendChild(document.importNode(
+    new DOMParser().parseFromString(
+      `<foreignObject xmlns="${NS.SVG}" width="320" height="200"><div xmlns="http://www.w3.org/1999/xhtml">${content}</div></foreignObject>`,
+      'text/xml').documentElement, true
+  ))
 
   beforeEach(() => {
     originalWarn = console.warn
@@ -43,8 +48,9 @@ describe('sanitize', function () {
 
     assert.equal(rect.getAttribute('stroke'), 'blue')
     assert.equal(rect.getAttribute('stroke-width'), '40')
-    assert.equal(rect.hasAttribute('style'), false)
-    assert.equal(rect.hasAttribute('vector-effect'), false)
+    assert.equal(rect.style.getPropertyValue('vector-effect'), 'non-scaling-stroke')
+    assert.equal(rect.style.getPropertyValue('stroke'), '')
+    assert.equal(rect.style.getPropertyValue('stroke-width'), '')
   })
 
   it.each([
@@ -56,7 +62,11 @@ describe('sanitize', function () {
     ['ignores empty values', 'fill:blue;fill:', { fill: 'blue' }],
     ['ignores an unclosed comment', 'fill:blue;/* stroke:green', { fill: 'blue', stroke: null }],
     ['keeps comment markers inside quotes', 'font-family:"a/*b*/c"', { 'font-family': '"a/*b*/c"' }],
-    ['keeps separators inside quotes', 'font-family:"a;b:c",serif;fill:blue', { 'font-family': '"a;b:c",serif', fill: 'blue' }]
+    ['keeps separators inside quotes', 'font-family:"a;b:c",serif;fill:blue', { 'font-family': '"a;b:c",serif', fill: 'blue' }],
+    ['splits a font shorthand', 'font:bold 40px serif', { font: null, 'font-family': 'serif', 'font-size': '40px', 'font-style': 'normal', 'font-weight': 'bold' }],
+    ['lets a later declaration win over a font shorthand', 'font:40px serif;font-weight:bold', { 'font-size': '40px', 'font-weight': 'bold' }],
+    ['lets a font shorthand win over an earlier declaration', 'font-weight:bold;font:40px serif', { 'font-size': '40px', 'font-weight': 'normal' }],
+    ['ignores a font shorthand that is not valid', 'font-size:20px;font:bold', { 'font-size': '20px', 'font-weight': null }]
   ])('sanitizeSvg() %s when converting style', function (_, style, expected) {
     const text = createSvgElement('text')
     text.setAttribute('style', style)
@@ -67,6 +77,31 @@ describe('sanitize', function () {
       assert.equal(text.getAttribute(name), value)
     })
     assert.equal(text.hasAttribute('style'), false)
+  })
+
+  it.each([
+    ['gives every marker the value of the shorthand', 'marker:url(#a)', { marker: null, 'marker-start': 'url(#a)', 'marker-mid': 'url(#a)', 'marker-end': 'url(#a)' }],
+    ['lets a later marker win over the shorthand', 'marker:url(#a);marker-end:none', { 'marker-start': 'url(#a)', 'marker-end': 'none' }],
+    ['lets the shorthand win over an earlier marker', 'marker-end:url(#b);marker:none', { 'marker-start': 'none', 'marker-end': 'none' }],
+    ['ignores a shorthand that is not valid', 'marker-end:url(#b);marker:arrow', { 'marker-start': null, 'marker-end': 'url(#b)' }]
+  ])('sanitizeSvg() %s', function (_, style, expected) {
+    vi.stubGlobal('CSS', { supports: (_, value) => value !== 'arrow' })
+    try {
+      const path = createSvgElement('path')
+      path.setAttribute('style', style)
+      const defs = createSvgElement('defs')
+      for (const id of ['a', 'b']) {
+        const marker = createSvgElement('marker')
+        marker.id = id
+        defs.append(marker)
+      }
+      svg.append(defs, path)
+      sanitize.sanitizeSvg(path)
+
+      Object.entries(expected).forEach(([name, value]) => assert.equal(path.getAttribute(name), value))
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it.each([
@@ -385,18 +420,21 @@ describe('sanitize', function () {
     const kept = {
       circle: { 'marker-start': 'url(#dot)', pathLength: '100' },
       ellipse: { 'marker-mid': 'url(#dot)', pathLength: '100' },
-      line: { pathLength: '100' },
-      mask: { 'mask-type': 'alpha' },
+      line: { 'font-size': '24', pathLength: '100' },
+      clipPath: { 'clip-path': 'url(#clip)', 'clip-rule': 'evenodd' },
+      marker: { fill: 'red', overflow: 'visible', stroke: 'none' },
+      mask: { fill: 'white', 'mask-type': 'alpha', stroke: 'black' },
+      pattern: { fill: 'red', stroke: 'blue', 'stroke-width': '3' },
       path: { pathLength: '100' },
       polygon: { pathLength: '100' },
       polyline: { pathLength: '100' },
       rect: { 'marker-end': 'url(#dot)', pathLength: '100', 'paint-order': 'stroke', 'shape-rendering': 'crispEdges', visibility: 'hidden' },
-      image: { visibility: 'hidden' },
-      foreignObject: { visibility: 'hidden' },
-      use: { 'marker-mid': 'url(#dot)', 'paint-order': 'stroke', visibility: 'hidden' },
-      g: { direction: 'rtl', 'font-variant': 'small-caps', 'letter-spacing': '6', 'marker-start': 'url(#dot)', visibility: 'hidden' },
+      image: { 'font-size': '20', 'image-rendering': 'pixelated', visibility: 'hidden' },
+      foreignObject: { 'clip-path': 'url(#clip)', filter: 'url(#blur)', 'font-family': 'monospace', mask: 'url(#mask)', visibility: 'hidden' },
+      use: { 'marker-mid': 'url(#dot)', opacity: '0.5', 'paint-order': 'stroke', visibility: 'hidden' },
+      g: { direction: 'rtl', 'dominant-baseline': 'hanging', 'font-variant': 'small-caps', 'image-rendering': 'pixelated', 'letter-spacing': '6', 'marker-start': 'url(#dot)', visibility: 'hidden' },
       a: { 'font-size': '20', 'text-anchor': 'middle', 'text-decoration': 'underline' },
-      text: { dx: '20', dy: '10', 'font-variant': 'small-caps', rotate: '30', 'writing-mode': 'vertical-rl' },
+      text: { dx: '20', dy: '10', 'font-variant': 'small-caps', rotate: '30', 'text-rendering': 'geometricPrecision', 'unicode-bidi': 'embed', 'writing-mode': 'vertical-rl' },
       tspan: { 'baseline-shift': 'super', 'letter-spacing': '6', 'paint-order': 'stroke', 'text-decoration': 'underline', 'word-spacing': '4' },
       textPath: { 'clip-path': 'url(#clip)', fill: 'red', filter: 'url(#blur)', mask: 'url(#mask)', opacity: '0.5', 'font-size': '20', 'font-weight': 'bold', 'letter-spacing': '6', stroke: 'blue', 'text-anchor': 'end', textLength: '60' }
     }
@@ -412,6 +450,32 @@ describe('sanitize', function () {
     }
   })
 
+  it('keeps inline unicode-bidi and its priority over a presentation attribute', function () {
+    const span = svg.appendChild(createSvgElement('tspan'))
+    span.setAttribute('unicode-bidi', 'normal')
+    span.setAttribute('style', 'unicode-bidi:isolate !important;unicode-bidi:embed')
+
+    sanitize.sanitizeSvg(span)
+
+    assert.equal(span.getAttribute('unicode-bidi'), 'normal')
+    assert.equal(span.style.getPropertyValue('unicode-bidi'), 'isolate')
+    assert.equal(span.style.getPropertyPriority('unicode-bidi'), 'important')
+  })
+
+  it('keeps unicode-bidi on a foreignObject and its embedded HTML', function () {
+    const panel = parseForeignObject('<span unicode-bidi="embed" style="unicode-bidi:isolate">123 שלום</span>')
+    panel.setAttribute('unicode-bidi', 'isolate')
+    panel.setAttribute('style', 'unicode-bidi:plaintext')
+
+    sanitize.sanitizeSvg(panel)
+
+    assert.equal(panel.getAttribute('unicode-bidi'), 'isolate')
+    assert.equal(panel.style.getPropertyValue('unicode-bidi'), 'plaintext')
+    const span = panel.querySelector('span')
+    assert.equal(span.getAttribute('unicode-bidi'), 'embed')
+    assert.equal(span.style.getPropertyValue('unicode-bidi'), 'isolate')
+  })
+
   it('sanitizeSvg() keeps how a style attribute draws text', function () {
     const tspan = createSvgElement('tspan')
     tspan.setAttribute('style', 'letter-spacing:6px;visibility:hidden')
@@ -423,6 +487,17 @@ describe('sanitize', function () {
     assert.equal(tspan.hasAttribute('style'), false)
   })
 
+  it.each(['url( #ink )', 'url( "#ink" ) red', "URL(\n'#ink' )"])('keeps local paint %s with space inside url()', function (paint) {
+    const rect = svg.appendChild(createSvgElement('rect'))
+    rect.setAttribute('fill', paint)
+    rect.setAttribute('stroke', 'url( "other.svg#ink" )')
+
+    sanitize.sanitizeSvg(rect)
+
+    assert.equal(rect.getAttribute('fill'), paint)
+    assert.isFalse(rect.hasAttribute('stroke'))
+  })
+
   it('sanitizeSvg() removes a marker of another file from a group', function () {
     const g = createSvgElement('g')
     g.setAttribute('marker-end', 'url(https://example.com/a.svg#dot)')
@@ -432,5 +507,172 @@ describe('sanitize', function () {
     sanitize.sanitizeSvg(g)
     assert.equal(g.hasAttribute('marker-end'), false)
     assert.equal(g.hasAttribute('marker-start'), false)
+  })
+
+  it('keeps explicit accessible names on embedded controls', function () {
+    const panel = parseForeignObject(
+      '<input aria-label="Email"/><textarea aria-label="Notes"/><select aria-label="Country"/><button aria-label="Send"/>'
+    )
+    sanitize.sanitizeSvg(panel)
+    const controls = panel.firstElementChild.children
+    assert.deepEqual(Array.from(controls, (control) => control.getAttribute('aria-label')), ['Email', 'Notes', 'Country', 'Send'])
+  })
+
+  it('keeps label and description references on embedded controls', function () {
+    const refs = 'aria-labelledby="label period" aria-describedby="help"'
+    const panel = parseForeignObject(
+      `<input ${refs}/><textarea ${refs}/><select ${refs}/><button ${refs}>Go</button>`
+    )
+    sanitize.sanitizeSvg(panel)
+    const controls = panel.firstElementChild.children
+    assert.equal(controls.length, 4)
+    for (const control of controls) {
+      assert.equal(control.getAttribute('aria-labelledby'), 'label period')
+      assert.equal(control.getAttribute('aria-describedby'), 'help')
+    }
+  })
+
+  it('sanitizeSvg() keeps inline formatting and form elements in a foreignObject', function () {
+    const foreignObject = parseForeignObject(
+      '<p>Order <b>one</b> <strong>two</strong> <em>three</em> <i>four</i> <u>five</u> ' +
+      '<s>six</s> <small>seven</small> H<sub>2</sub>O x<sup>2</sup> <code>code</code></p>' +
+      '<blockquote>quoted</blockquote>' +
+      '<label for="name">Name</label>' +
+      '<input id="name" name="name" type="text" value="Ada" placeholder="Your name"/>' +
+      '<input name="agree" type="checkbox" checked="checked" disabled="disabled"/>' +
+      '<textarea name="notes" rows="3" cols="20" placeholder="Notes">hello</textarea>' +
+      '<select name="choice"><option value="a">A</option><option value="b" selected="selected">B</option></select>' +
+      '<button type="button" disabled="disabled">Send</button>'
+    )
+
+    sanitize.sanitizeSvg(foreignObject)
+
+    const div = foreignObject.firstElementChild
+    assert.deepEqual(
+      [...div.querySelectorAll('b, strong, em, i, u, s, small, sub, sup, code, blockquote')].map(({ localName, textContent }) => [localName, textContent]),
+      [['b', 'one'], ['strong', 'two'], ['em', 'three'], ['i', 'four'], ['u', 'five'],
+        ['s', 'six'], ['small', 'seven'], ['sub', '2'], ['sup', '2'], ['code', 'code'],
+        ['blockquote', 'quoted']]
+    )
+    assert.equal(div.querySelector('label').getAttribute('for'), 'name')
+    const [name, agree] = div.querySelectorAll('input')
+    assert.deepEqual(
+      [name.getAttribute('type'), name.getAttribute('value'), name.getAttribute('placeholder')],
+      ['text', 'Ada', 'Your name']
+    )
+    assert.deepEqual(
+      [agree.getAttribute('type'), agree.hasAttribute('checked'), agree.hasAttribute('disabled')],
+      ['checkbox', true, true]
+    )
+    const textarea = div.querySelector('textarea')
+    assert.deepEqual(
+      [textarea.getAttribute('rows'), textarea.getAttribute('cols'), textarea.getAttribute('placeholder'), textarea.textContent],
+      ['3', '20', 'Notes', 'hello']
+    )
+    const options = div.querySelectorAll('option')
+    assert.deepEqual([...options].map((option) => [option.getAttribute('value'), option.hasAttribute('selected')]),
+      [['a', false], ['b', true]])
+    const button = div.querySelector('button')
+    assert.deepEqual([button.getAttribute('type'), button.hasAttribute('disabled'), button.textContent],
+      ['button', true, 'Send'])
+  })
+
+  it('sanitizeSvg() still removes handlers and active attributes from HTML in a foreignObject', function () {
+    const foreignObject = parseForeignObject(
+      '<b onclick="alert(1)">bold</b>' +
+      '<input type="text" value="x" onclick="alert(1)" formaction="https://example.com/"/>' +
+      '<input type="file"/>' +
+      '<input type="image" src="https://example.com/button.png"/>' +
+      '<button type="submit" formaction="https://example.com/">Go</button>' +
+      '<button>Implicit submit</button>' +
+      '<input type="submit" value="Send"/>' +
+      '<input type="reset" value="Clear"/>' +
+      '<button type="reset">Reset</button>' +
+      '<form action="https://example.com/"><input type="text" value="inside"/></form>'
+    )
+
+    sanitize.sanitizeSvg(foreignObject)
+
+    const div = foreignObject.firstElementChild
+    assert.equal(div.querySelector('b').hasAttribute('onclick'), false)
+    const inputs = div.querySelectorAll('input')
+    assert.equal(inputs.length, 6)
+    assert.equal(inputs[0].hasAttribute('onclick'), false)
+    assert.equal(inputs[0].hasAttribute('formaction'), false)
+    // File and image inputs act on the reader, so they lose their type
+    assert.equal(inputs[1].hasAttribute('type'), false)
+    assert.equal(inputs[2].hasAttribute('type'), false)
+    assert.equal(inputs[2].hasAttribute('src'), false)
+    assert.equal(div.querySelector('button').hasAttribute('formaction'), false)
+    // Submit/reset controls must not act on a host form around the drawing
+    assert.deepEqual([...div.querySelectorAll('button')].map(b => b.getAttribute('type')),
+      ['button', 'button', 'button'])
+    assert.deepEqual([inputs[3].getAttribute('type'), inputs[4].getAttribute('type')],
+      ['button', 'button'])
+    assert.equal(div.querySelector('form'), null)
+    assert.equal(inputs[5].getAttribute('value'), 'inside')
+  })
+  it('sanitizeSvg() keeps drawing controls out of a host form', function () {
+    const host = document.createElement('form')
+    host.id = 'host-form'
+    container.append(host)
+    host.append(svg)
+    const foreignObject = parseForeignObject(
+      '<input name="name" type="text" value="Ada" form="host-form"/>' +
+      '<textarea name="notes">hello</textarea>' +
+      '<select name="choice" multiple="multiple"><option value="a" selected="selected">A</option>' +
+      '<option value="b" selected="selected">B</option></select>' +
+      '<button type="submit">Go</button>'
+    )
+
+    sanitize.sanitizeSvg(foreignObject)
+
+    const div = foreignObject.firstElementChild
+    for (const control of div.querySelectorAll('input, textarea, select, button')) {
+      assert.equal(control.form, null, `${control.localName} must not belong to the host form`)
+    }
+    const select = div.querySelector('select')
+    assert.equal(select.hasAttribute('multiple'), true)
+    assert.deepEqual([...select.selectedOptions].map(o => o.value), ['a', 'b'])
+  })
+
+  it('syncFormControlState() writes live edits into attributes and text', function () {
+    const foreignObject = parseForeignObject(
+      '<input name="name" type="text" value="Ada"/>' +
+      '<input name="agree" type="checkbox" checked="checked"/>' +
+      '<textarea name="notes">hello</textarea>' +
+      '<select name="choice" multiple="multiple"><option value="a" selected="selected">A</option>' +
+      '<option value="b">B</option></select>'
+    )
+    sanitize.sanitizeSvg(foreignObject)
+    const div = foreignObject.firstElementChild
+    const [name, agree] = div.querySelectorAll('input')
+    name.value = 'Grace'
+    agree.checked = false
+    div.querySelector('textarea').value = 'edited'
+    const options = div.querySelectorAll('option')
+    options[0].selected = false
+    options[1].selected = true
+
+    sanitize.syncFormControlState(foreignObject)
+
+    assert.equal(name.getAttribute('value'), 'Grace')
+    assert.equal(agree.hasAttribute('checked'), false)
+    assert.equal(div.querySelector('textarea').textContent, 'edited')
+    assert.deepEqual([...options].map(o => o.hasAttribute('selected')), [false, true])
+  })
+  it('syncFormControlState() never writes a typed password into the drawing', function () {
+    const foreignObject = parseForeignObject(
+      '<input name="pw" type="password" value="authored"/>' +
+      '<input name="name" type="text" value="Ada"/>'
+    )
+    sanitize.sanitizeSvg(foreignObject)
+    const [pw, name] = foreignObject.querySelectorAll('input')
+    pw.value = 'typed-secret'
+    name.value = 'Grace'
+    sanitize.syncFormControlState(foreignObject)
+    assert.equal(pw.hasAttribute('value'), false)
+    assert.equal(new XMLSerializer().serializeToString(foreignObject).includes('typed-secret'), false)
+    assert.equal(name.getAttribute('value'), 'Grace')
   })
 })

@@ -13,16 +13,28 @@ import { warn } from '../common/logger.js'
 const REVERSE_NS = getReverseNS()
 const FONT_ATTRIBUTES = ['font-family', 'font-size', 'font-stretch', 'font-style', 'font-variant', 'font-weight']
 // How text is laid out. Like the font, text inherits most of these from the elements around it.
-const TEXT_LAYOUT_ATTRIBUTES = ['direction', 'letter-spacing', 'text-decoration', 'word-spacing', 'writing-mode']
+const TEXT_LAYOUT_ATTRIBUTES = ['direction', 'dominant-baseline', 'letter-spacing', 'text-decoration', 'unicode-bidi', 'word-spacing', 'writing-mode']
 // An imported SVG becomes a symbol when saved.
 const ACCESSIBILITY_ATTRIBUTES = ['aria-describedby', 'aria-hidden', 'aria-label', 'aria-labelledby', 'role']
 const MARKER_ATTRIBUTES = ['marker-end', 'marker-mid', 'marker-start']
 // How any drawn element is rendered
-const RENDERING_ATTRIBUTES = ['paint-order', 'shape-rendering', 'visibility']
+const RENDERING_ATTRIBUTES = ['image-rendering', 'paint-order', 'shape-rendering', 'text-rendering', 'vector-effect', 'visibility']
+// Opening a drawing writes these into the transform
+const TRANSFORM_PROPERTIES = ['transform-origin', 'transform-box']
 // How a drawn element blends with what is behind it. These exist in CSS only, so they stay in the style.
 const BLENDING_PROPERTIES = ['isolation', 'mix-blend-mode']
+// Properties of text that stay in the style, because Chrome ignores them as attributes.
+// `xml:space` can't stand in for `white-space`: it turns line breaks into spaces.
+const TEXT_STYLE_PROPERTIES = [
+  'white-space', 'font-feature-settings', 'font-kerning', 'font-variation-settings', 'text-orientation',
+  'text-shadow', 'text-transform'
+]
 // Attributes that every filter primitive accepts
 const FILTER_PRIMITIVE_ATTRIBUTES = ['color-interpolation-filters', 'height', 'result', 'width', 'x', 'y']
+const PAINT_ATTRIBUTES = [
+  'clip-rule', 'fill', 'fill-opacity', 'fill-rule', 'stroke', 'stroke-dasharray', 'stroke-dashoffset',
+  'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width'
+]
 
 // Todo: Split out into core attributes, presentation attributes, etc. so consistent
 /**
@@ -31,12 +43,12 @@ const FILTER_PRIMITIVE_ATTRIBUTES = ['color-interpolation-filters', 'height', 'r
  * @type {PlainObject}
  */
 /* eslint-disable max-len */
-const svgGenericWhiteList = ['class', 'color', 'id', 'display', 'transform', 'style']
-const svgWhiteList_ = {
+const svgGenericWhiteList = ['class', 'color', 'id', 'display', 'transform', 'style', 'lang']
+const svgAndMathMLAttributes = {
   // SVG Elements
   a: ['clip-path', 'clip-rule', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'href', 'mask', 'opacity', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'xlink:href', 'xlink:title'],
   circle: ['clip-path', 'clip-rule', 'cx', 'cy', 'enable-background', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'mask', 'opacity', 'r', 'requiredFeatures', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage'],
-  clipPath: ['clipPathUnits'],
+  clipPath: ['clip-path', 'clipPathUnits'],
   defs: [],
   desc: [],
   ellipse: ['clip-path', 'clip-rule', 'cx', 'cy', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'mask', 'opacity', 'requiredFeatures', 'rx', 'ry', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage'],
@@ -50,7 +62,7 @@ const svgWhiteList_ = {
   feMorphology: [...FILTER_PRIMITIVE_ATTRIBUTES, 'in', 'operator', 'radius'],
   feOffset: [...FILTER_PRIMITIVE_ATTRIBUTES, 'dx', 'in', 'dy'],
   filter: ['color-interpolation-filters', 'filterRes', 'filterUnits', 'height', 'href', 'primitiveUnits', 'requiredFeatures', 'width', 'x', 'xlink:href', 'y'],
-  foreignObject: ['font-size', 'height', 'opacity', 'requiredFeatures', 'width', 'x', 'y'],
+  foreignObject: ['clip-path', 'filter', 'height', 'mask', 'opacity', 'requiredFeatures', 'width', 'x', 'y'],
   g: [...FONT_ATTRIBUTES, 'clip-path', 'clip-rule', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'mask', 'opacity', 'requiredFeatures', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'text-anchor'],
   image: [
     'clip-path', 'clip-rule', 'filter', 'height', 'mask', 'opacity',
@@ -58,15 +70,15 @@ const svgWhiteList_ = {
     'width', 'x', 'href', 'xlink:href', 'xlink:title', 'y'
   ],
   line: ['clip-path', 'clip-rule', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'marker-end', 'marker-mid', 'marker-start', 'mask', 'opacity', 'requiredFeatures', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'x1', 'x2', 'y1', 'y2'],
-  linearGradient: ['gradientTransform', 'gradientUnits', 'requiredFeatures', 'spreadMethod', 'systemLanguage', 'x1', 'x2', 'href', 'xlink:href', 'y1', 'y2'],
-  marker: ['markerHeight', 'markerUnits', 'markerWidth', 'orient', 'preserveAspectRatio', 'refX', 'refY', 'se_type', 'systemLanguage', 'viewBox'],
+  linearGradient: ['color-interpolation', 'gradientTransform', 'gradientUnits', 'requiredFeatures', 'spreadMethod', 'systemLanguage', 'x1', 'x2', 'href', 'xlink:href', 'y1', 'y2'],
+  marker: ['markerHeight', 'markerUnits', 'markerWidth', 'orient', 'overflow', 'preserveAspectRatio', 'refX', 'refY', 'se_type', 'systemLanguage', 'viewBox'],
   mask: ['height', 'mask-type', 'maskContentUnits', 'maskUnits', 'width', 'x', 'y'],
   metadata: [],
   path: ['clip-path', 'clip-rule', 'd', 'enable-background', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'marker-end', 'marker-mid', 'marker-start', 'mask', 'opacity', 'requiredFeatures', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage'],
   pattern: ['height', 'overflow', 'patternContentUnits', 'patternTransform', 'patternUnits', 'preserveAspectRatio', 'requiredFeatures', 'systemLanguage', 'viewBox', 'width', 'x', 'href', 'xlink:href', 'y'],
   polygon: ['clip-path', 'clip-rule', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'marker-end', 'marker-mid', 'marker-start', 'mask', 'opacity', 'points', 'requiredFeatures', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'sides', 'shape', 'edge', 'point', 'starRadiusMultiplier', 'r', 'radialshift', 'r2', 'orient', 'cx', 'cy'],
   polyline: ['clip-path', 'clip-rule', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'marker-end', 'marker-mid', 'marker-start', 'mask', 'opacity', 'points', 'requiredFeatures', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'se:connector'],
-  radialGradient: ['cx', 'cy', 'fx', 'fy', 'gradientTransform', 'gradientUnits', 'r', 'requiredFeatures', 'spreadMethod', 'systemLanguage', 'href', 'xlink:href'],
+  radialGradient: ['color-interpolation', 'cx', 'cy', 'fr', 'fx', 'fy', 'gradientTransform', 'gradientUnits', 'r', 'requiredFeatures', 'spreadMethod', 'systemLanguage', 'href', 'xlink:href'],
   rect: ['clip-path', 'clip-rule', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'height', 'mask', 'opacity', 'requiredFeatures', 'rx', 'ry', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'width', 'x', 'y'],
   stop: ['offset', 'requiredFeatures', 'stop-opacity', 'systemLanguage', 'stop-color', 'gradientUnits', 'gradientTransform'],
   style: ['media', 'type'],
@@ -77,7 +89,7 @@ const svgWhiteList_ = {
   textPath: ['clip-path', 'dominant-baseline', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'href', 'lengthAdjust', 'mask', 'method', 'opacity', 'requiredFeatures', 'spacing', 'startOffset', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'textLength', 'xlink:href'],
   title: [],
   tspan: [...FONT_ATTRIBUTES, 'clip-path', 'clip-rule', 'dx', 'dy', 'alignment-baseline', 'baseline-shift', 'dominant-baseline', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'mask', 'opacity', 'requiredFeatures', 'rotate', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'text-anchor', 'textLength', 'lengthAdjust', 'x', 'xml:space', 'y'],
-  use: ['clip-path', 'clip-rule', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'height', 'href', 'mask', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'width', 'x', 'xlink:href', 'y', 'overflow'],
+  use: ['clip-path', 'clip-rule', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'height', 'href', 'mask', 'opacity', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'width', 'x', 'xlink:href', 'y', 'overflow'],
   // Filter Primitives
   feComponentTransfer: [...FILTER_PRIMITIVE_ATTRIBUTES, 'in'],
   feFuncR: ['type', 'tableValues', 'slope', 'intercept', 'amplitude', 'exponent', 'offset'],
@@ -127,9 +139,11 @@ const svgWhiteList_ = {
   munder: [],
   munderover: [],
   none: [],
-  semantics: [],
+  semantics: []
+}
 
-  // HTML Elements for use in a foreignObject
+// HTML elements for use in a foreignObject
+const htmlAttributes = {
   div: [],
   p: [],
   li: [],
@@ -144,23 +158,57 @@ const svgWhiteList_ = {
   h3: [],
   h4: [],
   h5: [],
-  h6: []
+  h6: [],
+  b: [],
+  strong: [],
+  em: [],
+  i: [],
+  u: [],
+  s: [],
+  small: [],
+  sub: [],
+  sup: [],
+  code: [],
+  blockquote: [],
+  // Form elements keep only the attributes they need to be shown and filled
+  // in. There is no form element, and no action, formaction or src, so a
+  // drawing cannot submit anything or load a resource through them. The
+  // form attribute is kept only so sanitizeNode can point it at no form:
+  // a drawing embedded in a host page form must not join that form.
+  input: ['checked', 'disabled', 'form', 'name', 'placeholder', 'type', 'value'],
+  button: ['disabled', 'form', 'type'],
+  textarea: ['cols', 'disabled', 'form', 'name', 'placeholder', 'rows'],
+  select: ['disabled', 'form', 'multiple', 'name'],
+  option: ['selected', 'value'],
+  label: ['for']
 }
 
+const svgWhiteList_ = { ...svgAndMathMLAttributes, ...htmlAttributes }
 const addAttributes = (elements, attrs) => {
   for (const element of elements) svgWhiteList_[element] = [...new Set([...svgWhiteList_[element], ...attrs])]
 }
 const containers = ['a', 'g', 'svg', 'switch', 'symbol', 'use']
 const textElements = ['text', 'textPath', 'tspan']
-addAttributes([
-  ...containers, ...textElements,
-  'circle', 'ellipse', 'foreignObject', 'image', 'line', 'path', 'polygon', 'polyline', 'rect'
-], RENDERING_ATTRIBUTES)
+const shapes = ['circle', 'ellipse', 'line', 'path', 'polygon', 'polyline', 'rect']
+const graphics = [...shapes, 'foreignObject', 'image']
+addAttributes([...containers, ...textElements, ...graphics], [...RENDERING_ATTRIBUTES, ...ACCESSIBILITY_ATTRIBUTES])
+addAttributes(['a', 'g', 'svg', 'switch', 'use', ...textElements, ...graphics], ['transform-origin'])
 addAttributes([...containers, ...textElements], [...FONT_ATTRIBUTES, ...TEXT_LAYOUT_ATTRIBUTES, 'text-anchor'])
+addAttributes(['foreignObject', ...Object.keys(htmlAttributes)], ['unicode-bidi'])
+// Lengths such as 2em or 3ex depend on the element's own font.
+addAttributes(graphics, FONT_ATTRIBUTES)
 // SVG 2 allows markers on every shape, even though not every browser draws them
 addAttributes([...containers, 'circle', 'ellipse', 'rect'], MARKER_ATTRIBUTES)
 // Dashes and text on a path are measured in it
-addAttributes(['circle', 'ellipse', 'line', 'path', 'polygon', 'polyline', 'rect'], ['pathLength'])
+addAttributes(shapes, ['pathLength'])
+// The chosen child inherits paint from its switch. The switch clips and composites it as a group.
+addAttributes(['switch'], [...PAINT_ATTRIBUTES, 'clip-path', 'filter', 'mask', 'opacity'])
+// The shapes in these inherit from them, like the shapes in a group
+addAttributes(['clipPath', 'marker', 'mask', 'pattern'], [
+  ...PAINT_ATTRIBUTES, ...RENDERING_ATTRIBUTES, ...FONT_ATTRIBUTES, ...TEXT_LAYOUT_ATTRIBUTES, 'text-anchor'
+])
+
+addAttributes(['button', 'input', 'select', 'textarea'], ['aria-label', 'aria-labelledby', 'aria-describedby'])
 
 // add generic attributes to all elements of the whitelist
 for (const [element, attrs] of Object.entries(svgWhiteList_)) {
@@ -224,6 +272,28 @@ const splitDeclarations = (style) => {
 }
 
 /**
+ * SVG has no `font` attribute, so the shorthand is split into the attributes that exist.
+ * @param {string} value
+ * @returns {Array<[string, string]>} The name and value of each, none if the browser doesn't understand the shorthand
+ */
+const splitFontShorthand = (value) => {
+  const { style } = document.createElement('span')
+  style.font = value
+  return FONT_ATTRIBUTES.map(name => [name, style.getPropertyValue(name)]).filter(([, longhand]) => longhand)
+}
+
+/**
+ * SVG has no `marker` attribute either. The shorthand is the same marker for the start, middle and end.
+ * @param {string} value
+ * @returns {Array<[string, string]>} The name and value of each, none if the browser doesn't understand the shorthand
+ */
+const splitMarkerShorthand = (value) => (globalThis.CSS?.supports?.('marker', value) ?? true)
+  ? MARKER_ATTRIBUTES.map(name => [name, value])
+  : []
+
+const SHORTHANDS = { font: splitFontShorthand, marker: splitMarkerShorthand }
+
+/**
  * Resolves an inline style to one value per property, following the CSS cascade:
  * later declarations win, unless an earlier one is `!important`. The `!important`
  * flag is dropped because it is not valid in a presentation attribute.
@@ -233,15 +303,7 @@ const splitDeclarations = (style) => {
 const parseStyleDeclarations = (style) => {
   const isValid = (name, value) => globalThis.CSS?.supports?.(name, value) ?? true
   const declarations = new Map()
-  splitDeclarations(style).forEach((declaration) => {
-    const colon = declaration.indexOf(':')
-    if (colon === -1) return
-    const name = declaration.slice(0, colon).trim().toLowerCase()
-    const rawValue = declaration.slice(colon + 1).trim()
-    const value = rawValue.replace(/\s*!\s*important$/i, '')
-    if (!name || !value) return
-
-    const important = value !== rawValue
+  const declare = (name, value, important) => {
     const valid = isValid(name, value)
     const previous = declarations.get(name)
     if (previous) {
@@ -250,8 +312,44 @@ const parseStyleDeclarations = (style) => {
       if (previous.valid === valid && previous.important && !important) return
     }
     declarations.set(name, { value, important, valid })
+  }
+  splitDeclarations(style).forEach((declaration) => {
+    const colon = declaration.indexOf(':')
+    if (colon === -1) return
+    const name = declaration.slice(0, colon).trim().toLowerCase()
+    const rawValue = declaration.slice(colon + 1).trim()
+    const value = rawValue.replace(/\s*!\s*important$/i, '')
+    if (!name || !value) return
+
+    const longhands = Object.hasOwn(SHORTHANDS, name) ? SHORTHANDS[name](value) : [[name, value]]
+    longhands.forEach(([longhand, longhandValue]) => declare(longhand, longhandValue, value !== rawValue))
   })
   return declarations
+}
+
+const SVG_TRANSFORM = /^(?:(?:matrix|translate|scale|rotate|skewX|skewY)\([\d.,eE+\s-]+\)[\s,]*)+$/
+
+/**
+ * CSS transforms need units and have functions that the `transform` attribute does not know.
+ * @param {string} value - The value of the CSS property
+ * @returns {string|null} The value for the attribute, `null` if there is no such value
+ */
+const toTransformAttribute = (value) => {
+  if (/^(?:none|initial|unset|revert|revert-layer)$/i.test(value)) return ''
+  // Keep the functions where possible, so that the editor still shows the angle of a rotation
+  const plain = value.replace(/(\d)(?:px|deg)\b/gi, '$1')
+  if (SVG_TRANSFORM.test(plain)) return plain
+  if (!globalThis.DOMMatrix) return null
+  try {
+    // Not `is2D`, because Firefox says that `rotateZ()` and `translate3d(x, y, 0)` are not flat
+    const { a, b, c, d, e, f, m13, m14, m23, m24, m31, m32, m33, m34, m43, m44 } = new DOMMatrix(value)
+    if ([m13, m14, m23, m24, m31, m32, m34, m43].some(Boolean) || m33 !== 1 || m44 !== 1) return null
+    // Not rounded, because a small scale can belong to a large shape
+    return `matrix(${[a, b, c, d, e, f].join(' ')})`
+  } catch {
+    // The size of the element decides what a percentage means
+    return null
+  }
 }
 
 // An SVG being opened has no active stylesheets yet. Parse their rules once, only
@@ -300,8 +398,8 @@ const isSameValue = (name, attrValue, value) => {
   return before === after
 }
 
-// Whether a style value refers to something outside the drawing
-const hasExternalUrl = value => /url\(\s*["']?(?!["'#\s])/i.test(value)
+// Whether a style value can refer to something outside the drawing. An escape can hide the name of a function.
+const hasExternalUrl = value => /\\|(?:image|image-set|src)\(|url\(\s*["']?(?!["'#\s])/i.test(value)
 
 /**
 * Sanitizes the input node and its children.
@@ -314,12 +412,44 @@ export const sanitizeSvg = (node) => {
   sanitizeNode(node, { root: node })
 }
 
+/**
+ * Writes the live state of retained form controls back into the attributes
+ * and text that serialization reads, so edits made after opening a drawing
+ * survive saving and reopening it.
+ * @function module:sanitize.syncFormControlState
+ * @param {Element} root - The drawing element to check, controls included
+ * @returns {void}
+ */
+export const syncFormControlState = (root) => {
+  const controls = root.querySelectorAll?.('input, textarea, option') ?? []
+  for (const control of controls) {
+    if (control.namespaceURI !== NS.HTML) continue
+    if (control.localName === 'textarea') {
+      control.textContent = control.value
+    } else if (control.localName === 'option') {
+      // Empty boolean attributes are dropped by the serializer
+      if (control.selected) control.setAttribute('selected', 'selected')
+      else control.removeAttribute('selected')
+    } else {
+      // A file input value is a fake path, never the chosen file, and a
+      // typed password must never be persisted into the saved drawing:
+      // drop any value attribute instead of syncing the live one.
+      if (control.type === 'password') control.removeAttribute('value')
+      else if (control.type !== 'file') control.setAttribute('value', control.value)
+      if (control.type === 'checkbox' || control.type === 'radio') {
+        if (control.checked) control.setAttribute('checked', 'checked')
+        else control.removeAttribute('checked')
+      }
+    }
+  }
+}
+
 const sanitizeNode = (node, context) => {
   // Cleanup text nodes
   if (node.nodeType === 3) { // 3 === TEXT_NODE
     // Spaces between spans matter in both SVG text and embedded HTML.
     const parent = node.parentElement
-    if (parent?.namespaceURI !== NS.HTML && !parent?.closest('text')) {
+    if (parent?.namespaceURI !== NS.HTML && parent?.localName !== 'foreignObject' && !parent?.closest('text')) {
       node.nodeValue = node.nodeValue.trim()
     }
     // Remove if empty
@@ -341,8 +471,11 @@ const sanitizeNode = (node, context) => {
     return
   }
 
-  const allowedAttrs = svgWhiteList_[node.nodeName]
-  const allowedAttrsNS = svgWhiteListNS_[node.nodeName]
+  // HTML elements in a live document report an upper-case nodeName, while
+  // the same elements in an XML document keep the case they were written in.
+  const elementName = node.namespaceURI === NS.HTML ? node.localName : node.nodeName
+  const allowedAttrs = svgWhiteList_[elementName]
+  const allowedAttrsNS = svgWhiteListNS_[elementName]
   // if this element is supported, sanitize it
   if (typeof allowedAttrs !== 'undefined') {
     const seAttrs = []
@@ -350,6 +483,8 @@ const sanitizeNode = (node, context) => {
     while (i--) {
       // if the attribute is not in our whitelist, then remove it
       const attr = node.attributes.item(i)
+      // A style that says `transform: none` also removes the attribute
+      if (!attr) continue
       const attrName = attr.nodeName
       const attrLocalName = attr.localName
       const attrNsURI = attr.namespaceURI
@@ -359,7 +494,9 @@ const sanitizeNode = (node, context) => {
        !(attrNsURI === NS.XMLNS && REVERSE_NS[attr.value])) {
         // Special case: allow href attribute even without namespace if it's in the whitelist
         const isHrefAttribute = (attrLocalName === 'href' && allowedAttrs.includes('href'))
-        if (!isHrefAttribute) {
+        // lang and xml:lang have the same local name but may appear together.
+        const isXmlLang = attrLocalName === 'lang' && attrNsURI === NS.XML
+        if (!isHrefAttribute && !isXmlLang) {
           // Bypassing the whitelist to allow se: and oi: prefixes
           // We can add specific namepaces on demand for now.
           // Is there a more appropriate way to do this?
@@ -379,8 +516,22 @@ const sanitizeNode = (node, context) => {
         const declarations = parseStyleDeclarations(attr.value)
         node.removeAttribute('style')
         declarations.forEach(({ value, valid, important }, name) => {
+          // A presentation attribute would lose to competing rules in the drawing.
+          if ((name === 'vector-effect' || name === 'unicode-bidi') && allowedAttrs.includes(name) && valid) {
+            node.style.setProperty(name, value, important ? 'important' : '')
+            return
+          }
+          if (TRANSFORM_PROPERTIES.includes(name) && allowedAttrs.includes('transform-origin')) {
+            node.style.setProperty(name, value, important ? 'important' : '')
+            return
+          }
+          const embeddedHtml = node.namespaceURI === NS.HTML && node.closest('foreignObject')
+          if (TEXT_STYLE_PROPERTIES.includes(name) && valid &&
+            (allowedAttrs.includes('letter-spacing') || ['a', 'defs', 'foreignObject', 'switch'].includes(elementName) || embeddedHtml)) {
+            node.style.setProperty(name, value, important ? 'important' : '')
+            return
+          }
           if (BLENDING_PROPERTIES.includes(name)) {
-            const embeddedHtml = node.namespaceURI === NS.HTML && node.closest('foreignObject')
             if (valid && (allowedAttrs.includes('visibility') || embeddedHtml)) {
               node.style.setProperty(name, value, important ? 'important' : '')
             }
@@ -389,6 +540,12 @@ const sanitizeNode = (node, context) => {
           // Now check that this attribute is supported, and do not let a value the
           // browser would ignore replace an existing attribute
           if (allowedAttrs.includes(name) && (valid || !node.hasAttribute(name))) {
+            // CSS turns the root around its center, but the attribute turns it around 0,0,
+            // which can move the whole drawing off the page
+            if (name === 'transform' && node === context.root && node.localName === 'svg') {
+              warn(`transform ${value} of the drawing itself is not supported and is removed`, null, 'sanitize')
+              return
+            }
             // Keep the inline override only where a stylesheet would win on reopen.
             // Otherwise the editor needs an editable SVG transform attribute.
             if (name === 'transform' && important && valid && /^matrix\([\d.,eE+\s-]+\)$/.test(value)) {
@@ -397,6 +554,17 @@ const sanitizeNode = (node, context) => {
                 node.style.setProperty(name, value, 'important')
                 return
               }
+            }
+            if (name === 'transform' && valid) {
+              const transform = toTransformAttribute(value)
+              if (transform === null) {
+                warn(`transform ${value} in element ${node.nodeName} is not supported and is removed`, null, 'sanitize')
+              } else if (transform) {
+                node.setAttribute(name, transform)
+              } else {
+                node.removeAttribute(name)
+              }
+              return
             }
             // A style sheet has priority over the attribute, but not over the inline style
             if (name !== 'transform' && valid && !hasExternalUrl(value)) {
@@ -474,6 +642,27 @@ const sanitizeNode = (node, context) => {
         }
       }
     })
+
+    // A file or image input acts on whoever opens the drawing, so it keeps
+    // the element but loses the type that makes it active.
+    const controlType = (node.getAttribute('type') || '').toLowerCase()
+    if (elementName === 'input' && ['file', 'image'].includes(controlType)) {
+      warn(`attribute type in element ${node.nodeName} is removed: ${node.outerHTML}`, null, 'sanitize')
+      node.removeAttribute('type')
+    }
+    // Submit and reset controls would act on a form around the drawing in
+    // the host page, and a button without a type submits by default. They
+    // keep their look and label as plain buttons. Pointing form at an id
+    // no form has also keeps every retained control out of a host form, so
+    // Enter in a text field cannot submit it and named controls add no
+    // fields to it.
+    if (['input', 'button', 'textarea', 'select'].includes(elementName)) {
+      node.setAttribute('form', 'svgedit-no-form')
+      if ((elementName === 'input' && ['submit', 'reset'].includes(controlType)) ||
+        (elementName === 'button' && controlType !== 'button')) {
+        node.setAttribute('type', 'button')
+      }
+    }
 
     // recurse to children
     i = node.childNodes.length

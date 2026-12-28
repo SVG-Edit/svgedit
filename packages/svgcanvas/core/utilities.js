@@ -358,25 +358,15 @@ export const walkTreePost = (elem, cbFn) => {
  * @returns {string|null} String with just the URL, like "someFile.svg#foo"
  */
 export const getUrlFromAttr = (attrVal) => {
-  attrVal = attrVal?.trim()
-  // CSS function names are case-insensitive
-  const head = attrVal?.slice(0, 5).toLowerCase()
-  if (!head?.startsWith('url(')) return null
+  attrVal = attrVal?.replace(/^[\t\n\f\r ]+/, '')
+  if (attrVal?.slice(0, 4).toLowerCase() !== 'url(') return null
 
-  const patterns = [
-    { start: 'url("', end: '"', offset: 5 },
-    { start: "url('", end: "'", offset: 5 },
-    { start: 'url(', end: ')', offset: 4 }
-  ]
-
-  for (const { start, end, offset } of patterns) {
-    if (head.startsWith(start)) {
-      const endIndex = attrVal.indexOf(end, offset + 1)
-      return endIndex > 0 ? attrVal.substring(offset, endIndex) : null
-    }
-  }
-
-  return null
+  // CSS permits whitespace around the URL, including before its opening quote.
+  const value = attrVal.slice(4).replace(/^[\t\n\f\r ]+/, '')
+  const quote = value[0] === '"' || value[0] === "'" ? value[0] : ''
+  const end = value.indexOf(quote || ')', quote.length)
+  if (end < 0) return null
+  return quote ? value.slice(1, end) : value.slice(0, end).replace(/[\t\n\f\r ]+$/, '')
 }
 
 /**
@@ -409,6 +399,26 @@ export const getLocalHrefId = (href) => {
   if (!href?.startsWith('#') || /%[89a-f][0-9a-f]/i.test(href)) return null
   if (/[\t\r\n]/.test(href) || href.charCodeAt(href.length - 1) <= 0x20) return null
   return href.slice(1).replace(/%([0-7][0-9a-f])/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+}
+
+/**
+ * Resolve a local href before assigning new IDs to a tree.
+ * @param {string} href - Local fragment including the leading #
+ * @param {Element} root - Original tree to check for a literal ID
+ * @returns {string}
+ */
+export const resolveHrefId = (href, root) => {
+  const local = getLocalHrefId(href)
+  if (local !== null) return local
+  // Browsers differ on non-ASCII escapes. Prefer an exact ID when both
+  // spellings exist, otherwise try the UTF-8 target before renaming it.
+  const raw = href.slice(1)
+  if (!/%[89a-f][0-9a-f]/i.test(raw) || getElement(raw, root)) return raw
+  try {
+    return decodeURIComponent(raw)
+  } catch {
+    return raw
+  }
 }
 
 /**
@@ -550,6 +560,7 @@ export const getBBox = (elem) => {
       break
     case 'path':
     case 'g':
+    case 'switch':
     case 'a':
       if (selected.getBBox) {
         ret = selected.getBBox()
@@ -860,7 +871,7 @@ export const getBBoxOfElementAsPath = (
   }
 
   // Get the correct BBox of the new path, then discard it
-  pathActions.resetOrientation(path)
+  pathActions.resetOrientation(path, false)
   let bb = false
   try {
     bb = path.getBBox()
@@ -1021,12 +1032,14 @@ const bBoxCanBeOptimizedOverNativeGetBBox = (angle, hasAMatrixTransform) => {
  * @param {Element} elem - The DOM element to be converted
  * @param {module:utilities.EditorContext#addSVGElementsFromJson} addSVGElementsFromJson - Function to add the path element to the current layer. See canvas.addSVGElementsFromJson
  * @param {module:path.pathActions} pathActions - If a transform exists, pathActions.resetOrientation() is used. See: canvas.pathActions.
+ * @param {Float} [zoom] - Include fixed child outlines at this zoom
  * @returns {module:utilities.BBoxObject|module:math.TransformedBox|DOMRect|null} A single bounding box object
  */
 export const getBBoxWithTransform = (
   elem,
   addSVGElementsFromJson,
-  pathActions
+  pathActions,
+  zoom
 ) => {
   // TODO: Fix issue with rotated groups. Currently they work
   // fine in FF, but not in other browsers (same problem mentioned
@@ -1040,6 +1053,7 @@ export const getBBoxWithTransform = (
   const hasMatrixXForm = hasMatrixTransform(tlist)
   const { matrix } = transformListToTransform(tlist)
   const hasTransform = !isIdentity(matrix)
+  if (zoom && elem.localName === 'g') bb = groupStrokeBounds(elem, bb, matrix, zoom)
 
   if (hasTransform) {
     let goodBb = false
@@ -1081,6 +1095,25 @@ export const getBBoxWithTransform = (
   return bb
 }
 
+const noStroke = ['image', 'foreignObject', 'title', 'desc', 'metadata', 'defs']
+
+/**
+ * The width of the outline that an element is drawn with. A group doesn't draw its
+ * stroke itself, so it counts only as far as its shapes use it.
+ * @param {Element} elem
+ * @returns {Float}
+ */
+const getStrokeWidth = (elem) => {
+  // The browser knows a stroke that comes from a group, and the default width
+  const style = window.getComputedStyle(elem)
+  const width = style.getPropertyValue('stroke-width')
+  const sw = width.endsWith('%') ? 0 : parseFloat(width)
+  const hasStroke = !['', 'none'].includes(style.getPropertyValue('stroke')) && !noStroke.includes(elem.tagName)
+  if (!sw || !hasStroke) return 0
+  if (!['g', 'a', 'svg'].includes(elem.tagName)) return sw
+  return Math.min(sw, Math.max(0, ...Array.from(elem.children, getStrokeWidth)))
+}
+
 /**
  * How far the outline of an element reaches past its shape. A transform scales
  * the outline too.
@@ -1092,10 +1125,68 @@ export const getBBoxWithTransform = (
  * horizontal line. The calculated BBox extends way beyond left and right sides.
  */
 export const getStrokeOffset = (elem, matrix = transformListToTransform(getTransformList(elem)).matrix) => {
-  const sw = elem.getAttribute('stroke-width')
-  if (isNaN(sw) || elem.getAttribute('stroke') === 'none') return { x: 0, y: 0 }
+  const sw = getStrokeWidth(elem)
+  if (!sw) return { x: 0, y: 0 }
   const { a, b, c, d } = matrix
   return { x: sw / 2 * Math.hypot(a, c), y: sw / 2 * Math.hypot(b, d) }
+}
+
+// Only the computed style accounts for both stylesheet and inline overrides.
+const fixedStrokeRadius = elem => {
+  const style = getComputedStyle(elem)
+  if (style.vectorEffect !== 'non-scaling-stroke' || style.stroke === 'none') return 0
+  return style.strokeWidth.endsWith('px') ? parseFloat(style.strokeWidth) / 2 : 0
+}
+
+/**
+ * Include fixed-width strokes at the edges of a group. Child geometry is
+ * measured in the group's coordinates, so only the radius needs the inverse
+ * scale of the group and the zoom.
+ * @param {SVGGElement} group
+ * @param {DOMRect} box
+ * @param {SVGMatrix} matrix
+ * @param {Float} zoom
+ * @returns {object}
+ */
+export const groupStrokeBounds = (group, box, matrix, zoom) => {
+  const scaleX = Math.hypot(matrix.a, matrix.b) * zoom
+  const scaleY = Math.hypot(matrix.c, matrix.d) * zoom
+  if (!scaleX || !scaleY || !Number.isFinite(zoom)) return box
+  let { x, y } = box
+  let right = x + box.width
+  let bottom = y + box.height
+  let inverse
+  for (const child of group.querySelectorAll('rect, circle, ellipse, line, path, polygon, polyline, text')) {
+    const radius = fixedStrokeRadius(child)
+    if (!radius || child.closest('defs, symbol, clipPath, mask, marker, pattern') || !child.getClientRects().length) continue
+    if (!inverse) {
+      const screen = group.getScreenCTM()
+      if (!screen || screen.a * screen.d === screen.b * screen.c) return box
+      inverse = screen.inverse()
+    }
+    const local = inverse.multiply(child.getScreenCTM())
+    const bb = child.getBBox()
+    const bounds = transformBox(bb.x, bb.y, bb.width, bb.height, local).aabox
+    x = Math.min(x, bounds.x - radius / scaleX)
+    y = Math.min(y, bounds.y - radius / scaleY)
+    right = Math.max(right, bounds.x + bounds.width + radius / scaleX)
+    bottom = Math.max(bottom, bounds.y + bounds.height + radius / scaleY)
+  }
+  return { x, y, width: right - x, height: bottom - y }
+}
+
+/**
+ * Measure an outline in drawing units at the current zoom. A non-scaling
+ * stroke is painted in screen pixels, independent of the shape's transform.
+ * @param {Element} elem
+ * @param {Float} zoom
+ * @param {SVGMatrix} [matrix]
+ * @returns {{x: Float, y: Float}}
+ */
+export const getStrokeOffsetAtZoom = (elem, zoom, matrix) => {
+  const radius = fixedStrokeRadius(elem)
+  if (radius) return { x: radius / zoom, y: radius / zoom }
+  return getStrokeOffset(elem, matrix)
 }
 
 /**
@@ -1113,13 +1204,18 @@ export const getStrokeOffset = (elem, matrix = transformListToTransform(getTrans
  * @param {module:utilities.EditorContext#addSVGElementsFromJson} addSVGElementsFromJson - Function to add the path element to the current layer. See canvas.addSVGElementsFromJson
  * @param {module:path.pathActions} pathActions - If a transform exists, pathActions.resetOrientation() is used. See: canvas.pathActions.
  * @param {Integer} [digits] - Rounding precision of the drawing
+ * @param {Float} [zoom] - Screen pixels per drawing unit
  * @returns {module:utilities.BBoxObject|module:math.TransformedBox|DOMRect} A single bounding box object
  */
-export const getStrokedBBox = (elems, addSVGElementsFromJson, pathActions, digits) => {
+export const getStrokedBBox = (elems, addSVGElementsFromJson, pathActions, digits, zoom = 1) => {
   if (!elems || !elems.length) {
     return false
   }
 
+  // A layer's bounds already include the strokes on its visible children.
+  const isLayer = elem => elem.parentNode === elem.ownerSVGElement && elem.matches?.('g.layer') && typeof elem.getScreenCTM === 'function'
+  const measure = elem => isLayer(elem) ? layerBounds(elem, zoom) : getBBoxWithTransform(elem, addSVGElementsFromJson, pathActions, zoom)
+  const padding = elem => isLayer(elem) ? { x: 0, y: 0 } : getStrokeOffsetAtZoom(elem, zoom)
   let fullBb
   elems.forEach(elem => {
     if (fullBb) {
@@ -1128,7 +1224,7 @@ export const getStrokedBBox = (elems, addSVGElementsFromJson, pathActions, digit
     if (!elem.parentNode) {
       return
     }
-    fullBb = getBBoxWithTransform(elem, addSVGElementsFromJson, pathActions)
+    fullBb = measure(elem)
   })
 
   // This shouldn't ever happen...
@@ -1146,20 +1242,16 @@ export const getStrokedBBox = (elems, addSVGElementsFromJson, pathActions, digit
 
   // If only one elem, don't call the potentially slow getBBoxWithTransform method again.
   if (elems.length === 1) {
-    const offset = getStrokeOffset(elems[0])
+    const offset = padding(elems[0])
     minX -= offset.x
     minY -= offset.y
     maxX += offset.x
     maxY += offset.y
   } else {
     elems.forEach(elem => {
-      const curBb = getBBoxWithTransform(
-        elem,
-        addSVGElementsFromJson,
-        pathActions
-      )
+      const curBb = measure(elem)
       if (curBb) {
-        const offset = getStrokeOffset(elem)
+        const offset = padding(elem)
         minX = Math.min(minX, curBb.x - offset.x)
         minY = Math.min(minY, curBb.y - offset.y)
         // TODO: The old code had this test for max, but not min. I suspect this test should be for both min and max
@@ -1178,43 +1270,73 @@ export const getStrokedBBox = (elems, addSVGElementsFromJson, pathActions, digit
   return fullBb
 }
 
+// Visibility can be overridden by a child. Display cannot.
+const fitArtwork = element => {
+  if (!element.getBBox || element.localName === 'clipPath' || !element.matches(visElems + ',switch')) return false
+  const style = getComputedStyle(element)
+  if (style.display === 'none') return false
+  if (element.matches('g,a')) return Array.from(element.children).some(fitArtwork)
+  return style.visibility === 'visible'
+}
+
+// Native group bounds include hidden geometry. Measure the visible shapes in
+// page coordinates, including the layer's CSS or SVG transform.
+const layerBounds = (layer, zoom) => {
+  // A nested SVG's screen matrix may describe the viewport rather than
+  // its content. Compare the children to their own layer instead.
+  const screen = layer.getScreenCTM()
+  if (!screen || screen.a * screen.d === screen.b * screen.c) return null
+  const style = getComputedStyle(layer)
+  const [x, y] = style.transformOrigin.split(' ').map(parseFloat)
+  const transform = style.transform === 'none' ? new DOMMatrix() : new DOMMatrix(style.transform)
+  const inverse = new DOMMatrix().translate(x, y).multiply(transform).translate(-x, -y).multiply(screen.inverse())
+  let left = Infinity
+  let top = Infinity
+  let right = -Infinity
+  let bottom = -Infinity
+  const include = element => {
+    if (element.matches('g,a')) {
+      if (getComputedStyle(element).display !== 'none') Array.from(element.children).forEach(include)
+      return
+    }
+    if (!fitArtwork(element)) return
+    const local = element.getScreenCTM()
+    const box = getBBox(element)
+    if (!box || !local) return
+    const matrix = inverse.multiply(local)
+    const bounds = transformBox(box.x, box.y, box.width, box.height, matrix).aabox
+    const stroke = getStrokeOffsetAtZoom(element, zoom, matrix)
+    left = Math.min(left, bounds.x - stroke.x)
+    top = Math.min(top, bounds.y - stroke.y)
+    right = Math.max(right, bounds.x + bounds.width + stroke.x)
+    bottom = Math.max(bottom, bounds.y + bounds.height + stroke.y)
+  }
+  include(layer)
+  return left === Infinity ? null : { x: left, y: top, width: right - left, height: bottom - top }
+}
+
 /**
  * Get all elements that have a BBox (excludes `<defs>`, `<title>`, etc).
  * Note that 0-opacity, off-screen etc elements are still considered "visible"
  * for this function.
  * @function module:utilities.getVisibleElements
- * @param {Element} parentElement - The parent DOM element to search within
+ * @param {Element} [parentElement] - Search direct children, or all visible layers if omitted
+ * @param {module:svgcanvas.SvgCanvas} [canvas]
  * @returns {Element[]} All "visible" elements.
  */
 export const getVisibleElements = (parentElement, canvas = svgCanvas) => {
   if (!parentElement) {
-    const svgContent = canvas.getSvgContent()
-    for (let i = 0; i < svgContent.children.length; i++) {
-      if (svgContent.children[i].getBBox) {
-        const bbox = svgContent.children[i].getBBox()
-        if (
-          bbox.width !== 0 &&
-          bbox.height !== 0 &&
-          bbox.width !== 0 &&
-          bbox.height !== 0
-        ) {
-          parentElement = svgContent.children[i]
-          break
-        }
-      }
-    }
-  }
-
-  const contentElems = []
-  if (parentElement) {
-    const children = parentElement.children
-    // eslint-disable-next-line array-callback-return
-    Array.from(children, elem => {
-      if (elem.getBBox) {
-        contentElems.push(elem)
-      }
+    return getVisibleElements(canvas.getSvgContent(), canvas).filter(fitArtwork).flatMap(element => {
+      if (!element.matches('g.layer')) return [element]
+      // Move the whole layer if shifting just its children would leave
+      // a transform, clipping path, mask or filter behind.
+      const style = getComputedStyle(element)
+      if ([style.transform, style.clipPath, style.maskImage, style.filter].some(value => value && value !== 'none')) return [element]
+      return getVisibleElements(element, canvas).filter(fitArtwork)
     })
   }
+
+  const contentElems = Array.from(parentElement.children).filter(elem => elem.getBBox)
   return contentElems.reverse()
 }
 
@@ -1222,9 +1344,11 @@ export const getVisibleElements = (parentElement, canvas = svgCanvas) => {
  * Get the bounding box for one or more stroked and/or transformed elements.
  * @function module:utilities.getStrokedBBoxDefaultVisible
  * @param {Element[]} elems - Array with DOM elements to check
+ * @param {module:svgcanvas.SvgCanvas} [canvas]
+ * @param {Float} [zoom] - Zoom at which to measure fixed strokes
  * @returns {module:utilities.BBoxObject} A single bounding box object
  */
-export const getStrokedBBoxDefaultVisible = (elems, canvas = svgCanvas) => {
+export const getStrokedBBoxDefaultVisible = (elems, canvas = svgCanvas, zoom = canvas.getZoom()) => {
   if (!elems) {
     elems = getVisibleElements(undefined, canvas)
   }
@@ -1236,7 +1360,7 @@ export const getStrokedBBoxDefaultVisible = (elems, canvas = svgCanvas) => {
     return path
   }
   return getStrokedBBox(elems, canvas === svgCanvas ? canvas.addSVGElementsFromJson : createPath,
-    canvas.pathActions, canvas.getRoundDigits())
+    canvas.pathActions, canvas.getRoundDigits(), zoom)
 }
 
 /**

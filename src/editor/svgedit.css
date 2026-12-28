@@ -144,10 +144,32 @@ hr {
   overflow-wrap: anywhere;
 }
 
+#layer_search {
+  margin: 4px 1px 2px;
+  width: 168px;
+  box-sizing: border-box;
+  user-select: text;
+}
+
+#layer_search_status {
+  color: white;
+  width: 168px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#layer_rows {
+  position: relative;
+  max-height: 30vh;
+  width: 188px;
+  overflow: auto;
+}
+
 #layerlist {
   margin: 1px;
   padding: 0;
-  width: 132px;
+  width: 168px;
   border-collapse: collapse;
   border: 1px solid var(--border-color);
   background-color: #FFFFFF;
@@ -162,6 +184,31 @@ hr {
 #layerlist tr.layersel {
   border: 1px solid var(--border-color);
   background-color: #CCCCCC;
+}
+
+#layerlist td.layerlock {
+  width: 26px;
+}
+
+#layerlist .layerlock button {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  padding: 3px;
+}
+
+#layerlist .layerlock button::before {
+  content: attr(data-icon);
+}
+
+#layerlist .layerlock button:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+#layerlist td.lockedname {
+  color: #555;
+  cursor: default;
 }
 
 #layerlist td.layervis {
@@ -183,7 +230,15 @@ hr {
 }
 
 #layerlist td.layername {
+  overflow-wrap: anywhere;
   cursor: pointer;
+}
+
+#layerlist td.layername.layer-match {
+  background: #ffea99;
+  color: #222;
+  outline: 1px solid #895600;
+  outline-offset: -1px;
 }
 
 #layerlist td.layername:hover {

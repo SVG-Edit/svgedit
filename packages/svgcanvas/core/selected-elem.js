@@ -12,8 +12,8 @@ import { warn, error } from '../common/logger.js'
 import {
   getStrokedBBoxDefaultVisible,
   setHref,
-  getElement,
   getHref,
+  getLocalHrefId,
   getVisibleElements,
   findDefs,
   getRefElem,
@@ -29,9 +29,10 @@ import {
   getTransformList,
   getRotationCenterFromRotateTransform
 } from './math.js'
-import { determinant, keepsLengths, recalculateDimensions, withStartTransform } from './recalculate.js'
+import { determinant, keepsLengths, withGradientsInPlace, withStartTransform } from './recalculate.js'
 import { getParents } from '../common/util.js'
 import { copySelectionStyle } from './selection.js'
+import { copyNodes } from './copy-elem.js'
 import { createClipboardPayload } from './clipboard.js'
 
 const {
@@ -42,30 +43,27 @@ const {
   ChangeElementCommand
 } = hstry
 
-let svgCanvas = null
-
 /**
  * @function module:selected-elem.init
- * @param {module:selected-elem.elementContext} elementContext
+ * @param {module:svgcanvas.SvgCanvas} canvas
  * @returns {void}
  */
 export const init = canvas => {
-  svgCanvas = canvas
   canvas.copySelectedElements = () => copySelectedElements(canvas)
-  svgCanvas.groupSelectedElements = groupSelectedElements // Wraps all the selected elements in a group (`g`) element.
-  svgCanvas.pushGroupProperties = pushGroupProperty // Pushes all appropriate parent group properties down to its children
-  svgCanvas.ungroupSelectedElement = ungroupSelectedElement // Unwraps all the elements in a selected group (`g`) element
-  svgCanvas.moveToTopSelectedElement = moveToTopSelectedElem // Repositions the selected element to the bottom in the DOM to appear on top
-  svgCanvas.moveToBottomSelectedElement = moveToBottomSelectedElem // Repositions the selected element to the top in the DOM to appear under other elements
-  svgCanvas.moveUpDownSelected = moveUpDownSelected // Moves the select element up or down the stack, based on the visibly
+  canvas.groupSelectedElements = groupSelectedElements.bind(null, canvas) // Wraps all the selected elements in a group (`g`) element.
+  canvas.pushGroupProperties = pushGroupProperty.bind(null, canvas) // Pushes all appropriate parent group properties down to its children
+  canvas.ungroupSelectedElement = ungroupSelectedElement.bind(null, canvas) // Unwraps all the elements in a selected group (`g`) element
+  canvas.moveToTopSelectedElement = moveToTopSelectedElem.bind(null, canvas) // Repositions the selected element to the bottom in the DOM to appear on top
+  canvas.moveToBottomSelectedElement = moveToBottomSelectedElem.bind(null, canvas) // Repositions the selected element to the top in the DOM to appear under other elements
+  canvas.moveUpDownSelected = moveUpDownSelected.bind(null, canvas) // Moves the select element up or down the stack, based on the visibly
   canvas.moveSelectedElements = moveOnCanvas.bind(null, canvas) // Moves selected elements on the X/Y axis.
   canvas.moveSelectedElementsInDocument = (dx, dy, undoable = true) => moveInDocument(canvas, dx, dy, undoable)
   canvas.cloneSelectedElements = cloneSelectedElements.bind(null, canvas) // Create deep DOM copies (clones) of all selected elements and move them slightly
   canvas.alignSelectedElements = alignSelectedElements.bind(null, canvas) // Aligns selected elements.
   canvas.updateCanvas = createUpdateCanvas(canvas)
-  svgCanvas.cycleElement = cycleElement // Select the next/previous element within the current layer.
+  canvas.cycleElement = cycleElement.bind(null, canvas) // Select the next/previous element within the current layer.
   canvas.deleteSelectedElements = () => deleteSelectedElements(canvas) // Removes all selected elements from the DOM and adds the change to the history
-  svgCanvas.getElementSize = getElementSize // Gets the width and height of an element, without its stroke
+  canvas.getElementSize = getElementSize // Gets the width and height of an element, without its stroke
   canvas.setSelectedElementSize = setSelectedElementSize.bind(null, canvas) // Sets the width and height of the selected element
   canvas.flipSelectedElements = flipSelectedElements.bind(null, canvas) // Flips selected elements horizontally or vertically
 }
@@ -74,10 +72,11 @@ export const init = canvas => {
  * Repositions the selected element to the bottom in the DOM to appear on top of
  * other elements.
  * @function module:selected-elem.SvgCanvas#moveToTopSelectedElem
+ * @param {module:svgcanvas.SvgCanvas} svgCanvas
  * @fires module:selected-elem.SvgCanvas#event:changed
  * @returns {void}
  */
-const moveToTopSelectedElem = () => {
+const moveToTopSelectedElem = svgCanvas => {
   const [selected] = svgCanvas.getSelectedElements()
   if (selected) {
     const t = selected
@@ -99,10 +98,11 @@ const moveToTopSelectedElem = () => {
  * Repositions the selected element to the top in the DOM to appear under
  * other elements.
  * @function module:selected-elem.SvgCanvas#moveToBottomSelectedElement
+ * @param {module:svgcanvas.SvgCanvas} svgCanvas
  * @fires module:selected-elem.SvgCanvas#event:changed
  * @returns {void}
  */
-const moveToBottomSelectedElem = () => {
+const moveToBottomSelectedElem = svgCanvas => {
   const [selected] = svgCanvas.getSelectedElements()
   if (selected) {
     let t = selected
@@ -136,11 +136,12 @@ const moveToBottomSelectedElem = () => {
  * Moves the select element up or down the stack, based on the visibly
  * intersecting elements.
  * @function module:selected-elem.SvgCanvas#moveUpDownSelected
+ * @param {module:svgcanvas.SvgCanvas} svgCanvas
  * @param {"Up"|"Down"} dir - String that's either 'Up' or 'Down'
  * @fires module:selected-elem.SvgCanvas#event:changed
  * @returns {void}
  */
-const moveUpDownSelected = dir => {
+const moveUpDownSelected = (svgCanvas, dir) => {
   const selectedElements = svgCanvas.getSelectedElements()
   const selected = selectedElements[0]
   if (!selected) {
@@ -152,7 +153,7 @@ const moveUpDownSelected = dir => {
   let foundCur
   // jQuery sorts this list
   const list = svgCanvas.getIntersectionList(
-    getStrokedBBoxDefaultVisible([selected])
+    getStrokedBBoxDefaultVisible([selected], svgCanvas), selected
   )
   if (dir === 'Down') {
     list.reverse()
@@ -378,57 +379,33 @@ const finishMove = (canvas, selectedElements, batchCmd, undoable) => {
  * @returns {void}
  */
 const cloneSelectedElements = (svgCanvas, x, y) => {
-  const selectedElements = svgCanvas.getSelectedElements()
-  const currentGroup = svgCanvas.getCurrentGroup()
-  let i
-  let elem
   const batchCmd = new BatchCommand('Clone Elements')
-  // find all the elements selected (stop at first null)
-  const len = selectedElements.length
-
-  const index = el => {
-    if (!el) return -1
-    let i = 0
-    let current = el
-    do {
-      i++
-      current = current.previousElementSibling
-    } while (current)
-    return i
-  }
-
-  /**
-   * Sorts an array numerically and ascending.
-   * @param {Element} a
-   * @param {Element} b
-   * @returns {Integer}
-   */
-  const sortfunction = (a, b) => {
-    return index(b) - index(a)
-  }
-  selectedElements.sort(sortfunction)
-  for (i = 0; i < len; ++i) {
-    elem = selectedElements[i]
-    if (!elem) {
-      break
-    }
-  }
-  // use slice to quickly get the subset of elements we need
-  const copiedElements = selectedElements.slice(0, i)
+  // A shape inside a link can be selected alongside a sibling of the link.
+  // Their positions within their own parents don't tell us which paints first.
+  const originals = svgCanvas.getSelectedElements().filter(Boolean)
+  originals.sort((a, b) => {
+    if (a === b) return 0
+    return a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1
+  })
   svgCanvas.clearSelection(true)
-  // note that we loop in the reverse way because of the way elements are added
-  // to the selectedElements array (top-first)
+
   const drawing = svgCanvas.getDrawing()
-  i = copiedElements.length
-  while (i--) {
-    // clone each element and replace it within copiedElements
-    elem = copiedElements[i] = drawing.copyElem(copiedElements[i])
-    ;(currentGroup || drawing.getCurrentLayer()).append(elem)
-    batchCmd.addSubCommand(new InsertElementCommand(elem))
+  const parent = svgCanvas.getCurrentGroup() || drawing.getCurrentLayer()
+  const zoom = svgCanvas.getZoom()
+  const copies = copyNodes(originals, () => drawing.getNextId(), svgCanvas.getSvgContent(), instance => {
+    // The target moves with the selection. Cancel that extra translation
+    // inside the instance's own transform, including when it is scaled.
+    const shift = svgCanvas.getSvgRoot().createSVGTransform()
+    shift.setTranslate(-x / zoom, -y / zoom)
+    getTransformList(instance).appendItem(shift)
+  })
+  for (const copy of copies) {
+    parent.append(copy)
+    batchCmd.addSubCommand(new InsertElementCommand(copy))
   }
 
   if (!batchCmd.isEmpty()) {
-    svgCanvas.addToSelection(copiedElements.reverse()) // Need to reverse for correct selection-adding
+    svgCanvas.addToSelection(copies)
     svgCanvas.moveSelectedElements(x, y, false)
     svgCanvas.addCommandToHistory(batchCmd)
   }
@@ -713,6 +690,17 @@ const _getNormalDistances = (type, selectedElements, bboxes, minx, maxx, miny, m
   return [dx, dy]
 }
 
+// Selection exposes the shape inside a single-object hyperlink. Copy and
+// Cut must agree on the object, including formatted links and edit context.
+const linkedObject = (canvas, element) => {
+  const parent = element.parentNode
+  if (parent?.localName !== 'a' || parent === canvas.getCurrentGroup()) return element
+  const single = Array.from(parent.children).every(child =>
+    child === element || child.matches('title,desc,metadata')
+  )
+  return single ? parent : element
+}
+
 /**
  * Removes all selected elements from the DOM and adds the change to the
  * history stack.
@@ -727,20 +715,13 @@ const deleteSelectedElements = (svgCanvas) => {
 
   selectedElements.forEach(selected => {
     if (selected) {
-      let parent = selected.parentNode
-      let t = selected
       // this will unselect the element and remove the selectedOutline
-      svgCanvas.gettingSelectorManager().releaseSelector(t)
+      svgCanvas.gettingSelectorManager().releaseSelector(selected)
       // Remove the path if present.
-      svgCanvas.removePath_(t.id)
-      // Get the parent if it's a single-child anchor
-      if (parent.tagName === 'a' && parent.childNodes.length === 1) {
-        t = parent
-        parent = parent.parentNode
-      }
-      const { nextSibling } = t
-      t.remove()
-      const elem = t
+      svgCanvas.removePath_(selected.id)
+      const elem = linkedObject(svgCanvas, selected)
+      const { nextSibling, parentNode: parent } = elem
+      elem.remove()
       selectedCopy.push(selected) // for the copy
       batchCmd.addSubCommand(new RemoveElementCommand(elem, nextSibling, parent))
     }
@@ -888,6 +869,52 @@ const setSelectedElementSize = (svgCanvas, width, height) => {
   return true
 }
 
+// Copy just the selected branches of a link. Keep one wrapper even when
+// several of its descendants are selected, but never nest a link when
+// editing inside that same anchor.
+const linkedClipboardRoots = (canvas, selection) => {
+  const context = canvas.getCurrentGroup()
+  const links = new Map()
+  const roots = new Set()
+  for (const element of selection) {
+    const link = element.closest('a')
+    if (!link || (context && link.contains(context))) {
+      roots.add(element)
+      continue
+    }
+    roots.add(link)
+    if (!links.has(link)) links.set(link, new Set())
+    links.get(link).add(element)
+  }
+  return Array.from(roots, root => {
+    const selected = links.get(root)
+    if (!selected) return root
+    const branch = element => {
+      if (selected.has(element) || element.matches('title, desc, metadata, style')) return element.cloneNode(true)
+      const copy = element.cloneNode(false)
+      for (const child of element.children) {
+        if (child.matches('title, desc, metadata, style') || [...selected].some(item => child.contains(item))) {
+          copy.append(branch(child))
+        }
+      }
+      return copy
+    }
+    const copy = branch(root)
+    // A paste outside the original group no longer inherits its paint.
+    for (const name of ['fill', 'stroke', 'stroke-width', 'fill-opacity', 'stroke-opacity', 'color']) {
+      if (!isInherited(getPresentation(root, name))) continue
+      for (let parent = root.parentElement; parent && parent !== canvas.getSvgContent(); parent = parent.parentElement) {
+        const value = getPresentation(parent, name)
+        if (!isInherited(value)) {
+          copy.setAttribute(name, value)
+          break
+        }
+      }
+    }
+    return copy
+  })
+}
+
 /**
  * Remembers the current selected elements on the clipboard.
  * @function module:selected-elem.SvgCanvas#copySelectedElements
@@ -895,7 +922,8 @@ const setSelectedElementSize = (svgCanvas, width, height) => {
  */
 const copySelectedElements = (svgCanvas) => {
   const selectedElements = svgCanvas.getSelectedElements().filter(Boolean)
-  const data = JSON.stringify(createClipboardPayload(svgCanvas, selectedElements))
+  const roots = linkedClipboardRoots(svgCanvas, selectedElements)
+  const data = JSON.stringify(createClipboardPayload(svgCanvas, roots))
   svgCanvas.setClipboardData(data)
   svgCanvas.call('clipboardChanged')
   svgCanvas.flashStorage()
@@ -904,11 +932,12 @@ const copySelectedElements = (svgCanvas) => {
 /**
  * Wraps all the selected elements in a group (`g`) element.
  * @function module:selected-elem.SvgCanvas#groupSelectedElements
+ * @param {module:svgcanvas.SvgCanvas} svgCanvas
  * @param {"a"|"g"} [type="g"] - type of element to group into, defaults to `<g>`
  * @param {string} [urlArg]
  * @returns {void}
  */
-const groupSelectedElements = (type, urlArg) => {
+const groupSelectedElements = (svgCanvas, type, urlArg) => {
   const selectedElements = svgCanvas.getSelectedElements()
   if (!type) {
     type = 'g'
@@ -977,10 +1006,11 @@ const groupSelectedElements = (type, urlArg) => {
  * Whether a shape would look different if its scale or skew became part of its
  * position and size. An outline, dashes, markers, rounded corners, a pattern and
  * a filter would not scale with it, and a circle would not become an ellipse.
+ * @param {module:svgcanvas.SvgCanvas} svgCanvas
  * @param {Element} elem
  * @returns {boolean}
  */
-const needsScale = elem => {
+const needsScale = (svgCanvas, elem) => {
   if (!elem.matches('circle, ellipse, line, path, polygon, polyline, rect')) return false
   const matrix = transformListToTransform(getTransformList(elem)).matrix
   // Nothing is left to see of a shape that is scaled to zero
@@ -989,26 +1019,27 @@ const needsScale = elem => {
   const style = getComputedStyle(elem)
   if (elem.localName === 'rect' && [style.rx, style.ry].some(radius => Number.parseFloat(radius) > 0)) return true
   if ([style.filter, style.markerStart, style.markerMid, style.markerEnd].some(value => value && value !== 'none')) return true
-  if ([style.fill, style.stroke].some(paint => getRefElem(paint)?.localName === 'pattern')) return true
+  if ([style.fill, style.stroke].some(paint => getRefElem(paint, svgCanvas.getSvgRoot())?.localName === 'pattern')) return true
   return style.stroke !== 'none' && Number.parseFloat(style.strokeWidth) > 0
 }
 
 /**
  * Normalizes a child after a parent group's transform has been pushed onto it.
+ * @param {module:svgcanvas.SvgCanvas} svgCanvas
  * @param {Element} elem
  * @param {string|null} oldTransform
  * @param {BatchCommand} batchCmd
  * @param {boolean} undoable
  * @returns {void}
  */
-const normalizePushedGroupChild = (elem, oldTransform, batchCmd, undoable) => {
+const normalizePushedGroupChild = (svgCanvas, elem, oldTransform, batchCmd, undoable) => {
   const oldTransformValue = oldTransform || ''
   // Starting from the current transform makes this a change that keeps the scale
-  const keepScale = needsScale(elem)
+  const keepScale = needsScale(svgCanvas, elem)
   let cmd = withStartTransform(
     svgCanvas,
     keepScale ? elem.getAttribute('transform') : oldTransformValue,
-    () => recalculateDimensions(elem)
+    () => svgCanvas.recalculateDimensions(elem)
   )
 
   if ((!cmd || keepScale) && (elem.getAttribute('transform') || '') !== oldTransformValue) {
@@ -1020,7 +1051,7 @@ const normalizePushedGroupChild = (elem, oldTransform, batchCmd, undoable) => {
   }
 }
 
-const clonePushedGroupTransform = xform => {
+const clonePushedGroupTransform = (svgCanvas, xform) => {
   const clone = svgCanvas.getSvgRoot().createSVGTransform()
 
   if (xform.type === SVGTransform.SVG_TRANSFORM_ROTATE) {
@@ -1037,11 +1068,11 @@ const clonePushedGroupTransform = xform => {
 const inheritedAttributes = [
   'clip-rule', 'color', 'direction', 'dominant-baseline', 'fill', 'fill-opacity',
   'fill-rule', 'font-family', 'font-size', 'font-stretch', 'font-style',
-  'font-variant', 'font-weight', 'letter-spacing', 'marker-end', 'marker-mid',
-  'marker-start', 'paint-order', 'shape-rendering', 'stroke', 'stroke-dasharray',
-  'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin',
-  'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'text-anchor',
-  'visibility', 'word-spacing', 'writing-mode'
+  'font-variant', 'font-weight', 'image-rendering', 'letter-spacing',
+  'marker-end', 'marker-mid', 'marker-start', 'paint-order', 'shape-rendering',
+  'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap',
+  'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width',
+  'text-anchor', 'text-rendering', 'visibility', 'word-spacing', 'writing-mode'
 ]
 
 const isInherited = value => !value || /^(inherit|unset)$/i.test(value)
@@ -1076,9 +1107,9 @@ const getDeviation = filter => {
   return [x, y]
 }
 
-const appendToDefs = (elem, batchCmd) => {
+const appendToDefs = (svgCanvas, elem, batchCmd) => {
   const isNew = !svgCanvas.getSvgContent().getElementsByTagNameNS(NS.SVG, 'defs').length
-  const defs = findDefs()
+  const defs = findDefs(svgCanvas.getSvgContent())
   if (isNew) batchCmd.addSubCommand(new InsertElementCommand(defs))
   defs.append(elem)
   batchCmd.addSubCommand(new InsertElementCommand(elem))
@@ -1087,14 +1118,15 @@ const appendToDefs = (elem, batchCmd) => {
 /**
  * Gives the children of a group that is about to be removed its opacity and
  * filter, which they do not inherit.
+ * @param {module:svgcanvas.SvgCanvas} svgCanvas
  * @param {SVGAElement|SVGGElement} g
  * @param {BatchCommand} batchCmd - History for the entire ungroup operation
  * @returns {void}
  */
-const pushOpacityAndFilter = (g, batchCmd) => {
+const pushOpacityAndFilter = (svgCanvas, g, batchCmd) => {
   const opacity = getOpacityValue(g)
   const filterUrl = getPresentation(g, 'filter')
-  const groupFilter = filterUrl ? getRefElem(filterUrl) : null
+  const groupFilter = filterUrl ? getRefElem(filterUrl, svgCanvas.getSvgRoot()) : null
   const groupBlur = getDeviation(groupFilter)
 
   const setPresentation = (elem, name, value) => {
@@ -1117,7 +1149,7 @@ const pushOpacityAndFilter = (g, batchCmd) => {
     if (groupFilter) {
       // Work on a copy, as other elements can use the same filter
       const ownFilterUrl = getPresentation(elem, 'filter')
-      const ownFilter = ownFilterUrl ? getRefElem(ownFilterUrl) : null
+      const ownFilter = ownFilterUrl ? getRefElem(ownFilterUrl, svgCanvas.getSvgRoot()) : null
       const ownBlur = getDeviation(ownFilter)
       const hasOwnBlur = ownBlur.some(Boolean)
       const copy = svgCanvas.getDrawing().copyElem(hasOwnBlur ? ownFilter : groupFilter)
@@ -1128,7 +1160,7 @@ const pushOpacityAndFilter = (g, batchCmd) => {
       }
       const id = `${elem.id}_${hasOwnBlur || groupBlur.some(Boolean) ? 'blur' : 'filter'}`
       if (elem.id && !elem.ownerDocument.getElementById(id)) copy.id = id
-      appendToDefs(copy, batchCmd)
+      appendToDefs(svgCanvas, copy, batchCmd)
       setPresentation(elem, 'filter', `url(#${copy.id})`)
     }
   }
@@ -1137,12 +1169,13 @@ const pushOpacityAndFilter = (g, batchCmd) => {
 /**
  * A mask is limited to an area around the element that uses it, by default.
  * Returns a mask with the area of the group, for the use on its children.
+ * @param {module:svgcanvas.SvgCanvas} svgCanvas
  * @param {SVGMaskElement} mask
  * @param {SVGAElement|SVGGElement} g
  * @param {BatchCommand} batchCmd
  * @returns {SVGMaskElement}
  */
-const getMaskWithGroupArea = (mask, g, batchCmd) => {
+const getMaskWithGroupArea = (svgCanvas, mask, g, batchCmd) => {
   if (mask.getAttribute('maskUnits') === 'userSpaceOnUse') return mask
   const copy = svgCanvas.getDrawing().copyElem(mask)
   const box = g.getBBox()
@@ -1154,7 +1187,7 @@ const getMaskWithGroupArea = (mask, g, batchCmd) => {
     copy.setAttribute(name, start + part * size)
   }
   copy.setAttribute('maskUnits', 'userSpaceOnUse')
-  appendToDefs(copy, batchCmd)
+  appendToDefs(svgCanvas, copy, batchCmd)
   return copy
 }
 
@@ -1164,20 +1197,33 @@ const getClip = (elem, name) => {
   return value && value !== 'none' ? value : null
 }
 
+// Keep a property outside a child's own coordinate system.
+const wrapChild = (svgCanvas, elem, batchCmd) => {
+  const wrapper = svgCanvas.getDOMDocument().createElementNS(NS.SVG, 'g')
+  wrapper.id = svgCanvas.getNextId()
+  const { nextSibling, parentNode } = elem
+  elem.before(wrapper)
+  batchCmd.addSubCommand(new InsertElementCommand(wrapper))
+  wrapper.append(elem)
+  batchCmd.addSubCommand(new MoveElementCommand(elem, nextSibling, parentNode))
+  return wrapper
+}
+
 /**
  * Gives the children of a group that is about to be removed its clip path or
  * mask. One in units of the group is left out, as it has another size on a child.
  * So are basic shapes, several masks and references to another file.
+ * @param {module:svgcanvas.SvgCanvas} svgCanvas
  * @param {SVGAElement|SVGGElement} g
  * @param {'clip-path'|'mask'} name
  * @param {BatchCommand} batchCmd - History for the entire ungroup operation
  * @returns {void}
  */
-const pushClip = (g, name, batchCmd) => {
+const pushClip = (svgCanvas, g, name, batchCmd) => {
   const value = getClip(g, name)
-  let ref = /^url\(["']?#[^"')]+["']?\)$/.test(value) ? getRefElem(value) : null
+  let ref = /^url\(["']?#[^"')]+["']?\)$/.test(value) ? getRefElem(value, svgCanvas.getSvgRoot()) : null
   if (!ref || ref.getAttribute(name === 'mask' ? 'maskContentUnits' : 'clipPathUnits') === 'objectBoundingBox') return
-  if (name === 'mask') ref = getMaskWithGroupArea(ref, g, batchCmd)
+  if (name === 'mask') ref = getMaskWithGroupArea(svgCanvas, ref, g, batchCmd)
 
   for (const elem of [...g.children]) {
     if (isNotDrawn(elem) || isDefinition(elem)) continue
@@ -1191,13 +1237,7 @@ const pushClip = (g, name, batchCmd) => {
     // The clip of the group is in the coordinates of the group. A child with its own
     // coordinates or clip gets a group around it, so that it keeps both.
     if (elem.hasAttribute('transform') || hasOwnClip || isOverridden || elem.localName === 'svg') {
-      target = svgCanvas.getDOMDocument().createElementNS(NS.SVG, 'g')
-      target.id = svgCanvas.getNextId()
-      const { nextSibling } = elem
-      elem.before(target)
-      batchCmd.addSubCommand(new InsertElementCommand(target))
-      target.append(elem)
-      batchCmd.addSubCommand(new MoveElementCommand(elem, nextSibling, g))
+      target = wrapChild(svgCanvas, elem, batchCmd)
     }
     const oldValue = target.getAttribute(name)
     target.setAttribute(name, `url(#${ref.id})`)
@@ -1250,15 +1290,51 @@ const pushInheritedStyle = (g, batchCmd) => {
 }
 
 /**
+ * A child that gets the transform of its group shows it in every `<use>` of the
+ * child as well. This takes it out again, so the instances stay in place.
+ * @param {module:svgcanvas.SvgCanvas} svgCanvas
+ * @param {Element[]} targets - The children that got the transform
+ * @param {DOMMatrix|SVGMatrix} matrix - The transform of the group
+ * @param {BatchCommand} batchCmd
+ * @returns {void}
+ */
+const keepInstancesInPlace = (svgCanvas, targets, matrix, batchCmd) => {
+  const ids = new Set(targets.filter(({ id }) => id).map(({ id }) => id))
+  if (!ids.size || !determinant(matrix)) return
+
+  for (const use of svgCanvas.getSvgContent().getElementsByTagNameNS(NS.SVG, 'use')) {
+    if (!ids.has(getLocalHrefId(getHref(use)))) continue
+    const transform = use.getAttribute('transform')
+    const [x, y] = ['x', 'y'].map(name => use.getAttribute(name))
+    const [left, top] = ['x', 'y'].map(name => use[name]?.baseVal.value ?? (Number(use.getAttribute(name)) || 0))
+    const position = svgCanvas.getSvgRoot().createSVGMatrix().translate(left, top)
+    const placed = matrixMultiply(transformListToTransform(getTransformList(use)).matrix, position, matrix.inverse())
+    const isMoved = [placed.a - 1, placed.b, placed.c, placed.d - 1].every(value => Math.abs(value) < 1e-6)
+    // A place in other units, such as a percentage, stays as it is
+    if (isMoved && !isNaN(x) && !isNaN(y)) {
+      use.removeAttribute('transform')
+      use.setAttribute('x', placed.e)
+      use.setAttribute('y', placed.f)
+    } else {
+      const { a, b, c, d, e, f } = matrixMultiply(placed, position.inverse())
+      if (isMoved && !e && !f) use.removeAttribute('transform')
+      else use.setAttribute('transform', `matrix(${[a, b, c, d, e, f].join(' ')})`)
+    }
+    batchCmd.addSubCommand(new ChangeElementCommand(use, { transform, x, y }))
+  }
+}
+
+/**
  * Pushes the transform of a group down to its children, then removes it from
  * the group. For an undoable change, when the group itself is about to be
  * removed, its opacity and filter are pushed as well.
  * @function module:selected-elem.SvgCanvas#pushGroupProperty
+ * @param {module:svgcanvas.SvgCanvas} svgCanvas
  * @param {SVGAElement|SVGGElement} g
  * @param {boolean} undoable
  * @returns {BatchCommand|void}
  */
-const pushGroupProperty = (g, undoable) => {
+const pushGroupProperty = (svgCanvas, g, undoable) => {
   const children = g.childNodes
   const len = children.length
   const xform = g.getAttribute('transform')
@@ -1266,14 +1342,17 @@ const pushGroupProperty = (g, undoable) => {
   const glist = getTransformList(g)
 
   const batchCmd = new BatchCommand('Push group properties')
+  const matrix = transformListToTransform(glist).matrix
+  const moved = []
 
   // A group that is only being entered stays in place and keeps its own opacity, filter and clip
   if (undoable) {
-    pushOpacityAndFilter(g, batchCmd)
-    pushClip(g, 'mask', batchCmd)
-    pushClip(g, 'clip-path', batchCmd)
+    pushOpacityAndFilter(svgCanvas, g, batchCmd)
+    pushClip(svgCanvas, g, 'mask', batchCmd)
+    pushClip(svgCanvas, g, 'clip-path', batchCmd)
   }
 
+  let linkedIds
   for (let i = 0; i < len; i++) {
     const elem = children[i]
 
@@ -1285,8 +1364,29 @@ const pushGroupProperty = (g, undoable) => {
     // into geometry. Its x/y offsets remain relative to the parent transform.
     if (elem.localName === 'svg' && xform) {
       const transform = elem.getAttribute('transform')
+      if (elem.id) {
+        linkedIds ??= new Set([...svgCanvas.getSvgContent().getElementsByTagNameNS(NS.SVG, 'use')]
+          .map(use => getLocalHrefId(getHref(use))))
+        if (linkedIds.has(elem.id)) {
+          const { transformOrigin, transformBox } = getComputedStyle(elem)
+          // A rotation or skew and its inverse restore the pixels, but expand
+          // the axis-aligned selection box twice. Also keep the group transform
+          // separate if there is no inverse or the SVG has a pivot of its own.
+          if (matrix.b || matrix.c || !determinant(matrix) || transform ||
+            transformOrigin !== '0px 0px' || transformBox !== 'view-box') {
+            if (!undoable && g.childElementCount === 1) return
+            wrapChild(svgCanvas, elem, batchCmd).setAttribute('transform', xform)
+            continue
+          }
+          // Inside a use the viewport can otherwise scale about its center.
+          const origin = elem.getAttribute('transform-origin')
+          elem.setAttribute('transform-origin', '0 0')
+          if (undoable) batchCmd.addSubCommand(new ChangeElementCommand(elem, { 'transform-origin': origin }))
+        }
+      }
       elem.setAttribute('transform', transform ? xform + ' ' + transform : xform)
       if (undoable) batchCmd.addSubCommand(new ChangeElementCommand(elem, { transform }))
+      moved.push(elem)
       continue
     }
 
@@ -1308,11 +1408,14 @@ const pushGroupProperty = (g, undoable) => {
       // Prepend the parent transforms in order before normalizing the result.
       // Preserve the order of the child transformations during composition.
       for (let j = glist.numberOfItems - 1; j >= 0; j--) {
-        chtlist.insertItemBefore(clonePushedGroupTransform(glist.getItem(j)), 0)
+        chtlist.insertItemBefore(clonePushedGroupTransform(svgCanvas, glist.getItem(j)), 0)
       }
-      normalizePushedGroupChild(elem, oldxform, batchCmd, undoable)
+      normalizePushedGroupChild(svgCanvas, elem, oldxform, batchCmd, undoable)
+      moved.push(elem)
     }
   }
+
+  keepInstancesInPlace(svgCanvas, moved, matrix, batchCmd)
 
   // remove transform and make it undo-able
   if (xform) {
@@ -1404,11 +1507,12 @@ const ownPercentages = [
 /**
  * Artwork that leaves its symbol also leaves the viewport that its percentages
  * refer to, so this replaces them with numbers.
+ * @param {module:svgcanvas.SvgCanvas} svgCanvas
  * @param {Element} root The group with the copied artwork, not in the drawing yet
  * @param {{width: Float, height: Float}} viewport
  * @returns {void}
  */
-const resolvePercentages = (root, { width, height }) => {
+const resolvePercentages = (svgCanvas, root, { width, height }) => {
   const container = { getWidth: () => width, getHeight: () => height }
   for (const elem of [root, ...root.querySelectorAll('*')]) {
     if (elem.matches(ownPercentages)) continue
@@ -1435,12 +1539,13 @@ const resolvePercentages = (root, { width, height }) => {
 /**
  * Converts a linked `<use>` element to a group.
  * @function module:selected-elem.SvgCanvas#convertToGroup
+ * @param {module:svgcanvas.SvgCanvas} svgCanvas
  * @param {Element} elem
  * @param {BatchCommand} batchCmd - History for the entire ungroup operation
  * @fires module:selected-elem.SvgCanvas#event:selected
  * @returns {Element|null|void}
  */
-const convertToGroup = (elem, batchCmd) => {
+const convertToGroup = (svgCanvas, elem, batchCmd) => {
   const $elem = elem
   let ts
   const dataStorage = svgCanvas.getDataStorage()
@@ -1535,7 +1640,7 @@ const convertToGroup = (elem, batchCmd) => {
       const value = !paint.has(name) && styleOf(name)
       if (value) g.setAttribute(name, value)
     }
-    if (isContainer) resolvePercentages(g, viewport)
+    if (isContainer) resolvePercentages(svgCanvas, g, viewport)
     const opacity = styled.reduce((product, source) => product * getOpacityValue(source), 1)
     if (opacity !== 1) g.setAttribute('opacity', opacity)
     const filter = styleOf('filter')
@@ -1572,19 +1677,19 @@ const convertToGroup = (elem, batchCmd) => {
 
     // recalculate dimensions on the top-level children so that unnecessary transforms
     // are removed
-    walkTreePost(g, n => {
+    withGradientsInPlace(() => walkTreePost(g, n => {
       // The transform of a gradient is paint, not a redundant transform on the geometry
       if (/^(linear|radial)Gradient$/.test(n.localName)) return
       try {
         withStartTransform(
           svgCanvas,
-          needsScale(n) ? n.getAttribute('transform') : svgCanvas.getStartTransform(),
-          () => recalculateDimensions(n)
+          needsScale(svgCanvas, n) ? n.getAttribute('transform') : svgCanvas.getStartTransform(),
+          () => svgCanvas.recalculateDimensions(n)
         )
       } catch (e) {
         error('Error recalculating dimensions', e, 'selected-elem')
       }
-    })
+    }))
 
     // Give ID for any visible element missing one
     const visElems = g.querySelectorAll(svgCanvas.getVisElems())
@@ -1596,7 +1701,7 @@ const convertToGroup = (elem, batchCmd) => {
 
     svgCanvas.selectOnly([g])
 
-    const cm = pushGroupProperty(g, true)
+    const cm = withGradientsInPlace(() => pushGroupProperty(svgCanvas, g, true))
     if (cm) {
       batchCmd.addSubCommand(cm)
     }
@@ -1616,10 +1721,11 @@ const convertToGroup = (elem, batchCmd) => {
  * Unwraps all the elements in a selected group (`g`) element. This requires
  * significant recalculations to apply group's transforms, etc. to its children.
  * @function module:selected-elem.SvgCanvas#ungroupSelectedElement
+ * @param {module:svgcanvas.SvgCanvas} svgCanvas
  * @param {Element} [g] - The element to ungroup, the selected one by default
  * @returns {void}
  */
-const ungroupSelectedElement = (g = svgCanvas.getSelectedElements()[0]) => {
+const ungroupSelectedElement = (svgCanvas, g = svgCanvas.getSelectedElements()[0]) => {
   const dataStorage = svgCanvas.getDataStorage()
   if (!g) {
     return
@@ -1628,7 +1734,7 @@ const ungroupSelectedElement = (g = svgCanvas.getSelectedElements()[0]) => {
   // Nested SVG wrappers are already groups. Moving their children below
   // keeps the SVG viewport intact and lets Undo restore the original wrapper.
   if (dataStorage.has(g, 'symbol')) {
-    g = convertToGroup(g, batchCmd)
+    g = convertToGroup(svgCanvas, g, batchCmd)
     if (!g) { return }
   } else if (g.tagName === 'use') {
     // Somehow doesn't have data set, so retrieve
@@ -1637,14 +1743,14 @@ const ungroupSelectedElement = (g = svgCanvas.getSelectedElements()[0]) => {
       warn('Unexpected <use> without local reference:', g, 'selected-elem')
       return
     }
-    const symbol = getElement(href.slice(1))
+    const symbol = svgCanvas.getElement(href.slice(1))
     if (!symbol) {
       warn('Unexpected <use> without resolved reference:', g, 'selected-elem')
       return
     }
     dataStorage.put(g, 'symbol', symbol)
     dataStorage.put(g, 'ref', symbol)
-    g = convertToGroup(g, batchCmd)
+    g = convertToGroup(svgCanvas, g, batchCmd)
     if (!g) { return }
   }
   const parentsA = getParents(g.parentNode, 'a')
@@ -1656,7 +1762,7 @@ const ungroupSelectedElement = (g = svgCanvas.getSelectedElements()[0]) => {
   if (g.tagName === 'g' || g.tagName === 'a') {
     // Before the transform, which can be written into the size of a shape
     pushInheritedStyle(g, batchCmd)
-    const cmd = pushGroupProperty(g, true)
+    const cmd = pushGroupProperty(svgCanvas, g, true)
     if (cmd) {
       batchCmd.addSubCommand(cmd)
     }
@@ -1786,14 +1892,14 @@ const createUpdateCanvas = canvas => (w, h) => {
  * @fires module:svgcanvas.SvgCanvas#event:selected
  * @returns {void}
  */
-const cycleElement = next => {
-  const selectedElements = svgCanvas.getSelectedElements()
-  const currentGroup = svgCanvas.getCurrentGroup()
+const cycleElement = (canvas, next) => {
+  const selectedElements = canvas.getSelectedElements()
+  const currentGroup = canvas.getCurrentGroup()
   let num
   const curElem = selectedElements[0]
   let elem = false
   const allElems = getVisibleElements(
-    currentGroup || svgCanvas.getCurrentDrawing().getCurrentLayer()
+    currentGroup || canvas.getCurrentDrawing().getCurrentLayer(), canvas
   )
   if (!allElems.length) {
     return
@@ -1817,7 +1923,7 @@ const cycleElement = next => {
     }
   }
   if (!elem) return
-  copySelectionStyle(svgCanvas, elem)
-  svgCanvas.selectOnly([elem], true)
-  svgCanvas.call('selected', selectedElements)
+  copySelectionStyle(canvas, elem)
+  canvas.selectOnly([elem], true)
+  canvas.call('selected', selectedElements)
 }
