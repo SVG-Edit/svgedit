@@ -127,6 +127,7 @@ export default {
     connector_no_arrow: 'No freccia',
     fitToContent: 'Adatta al contenuto',
     fit_to_all: 'Adatta a tutti i contenuti',
+    fit_to_width: 'Adatta alla larghezza della pagina',
     fit_to_canvas: "Adatta all'area di disegno",
     fit_to_layer_content: 'Adatta al contenuto del livello',
     fit_to_sel: 'Adatta alla selezione',
@@ -219,6 +220,7 @@ export default {
   },
   config: {
     image_props: 'Proprietà Immagine',
+    doc_description: 'Descrizione',
     doc_title: 'Titolo',
     doc_dims: "Dimensioni dell'area di disegno",
     included_images: 'Immagini incluse',

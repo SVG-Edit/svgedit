@@ -192,7 +192,7 @@ const pasteInSameDocument = (svgCanvas, clipboardElements, type, x, y) => {
   let elements = clipboardElements
   const batchCmd = new BatchCommand('Paste elements')
   /** @type {module:svgcanvas.ChangedIDs} */
-  const changedIDs = {}
+  const changedIDs = Object.create(null)
 
   const checkIDs = (element) => {
     if (element.attr?.id) {
@@ -203,7 +203,7 @@ const pasteInSameDocument = (svgCanvas, clipboardElements, type, x, y) => {
   }
   elements.forEach((element) => checkIDs(element))
 
-  remapJsonReferences(elements, new Map(Object.entries(changedIDs)))
+  remapJsonReferences(elements, new Map(Object.entries(changedIDs)), svgCanvas.getSvgContent())
 
   elements = runIdUpdatedExtensions(svgCanvas, elements, changedIDs)
   if (!elements.length) return

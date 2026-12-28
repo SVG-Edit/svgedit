@@ -402,6 +402,27 @@ export const getLocalHrefId = (href) => {
 }
 
 /**
+ * Resolve a local href before assigning new IDs to a tree.
+ * @param {string} href - Local fragment including the leading #
+ * @param {Element|Set<string>} root - Original tree or its index of literal IDs
+ * @returns {string}
+ */
+export const resolveHrefId = (href, root) => {
+  const local = getLocalHrefId(href)
+  if (local !== null) return local
+  // Browsers differ on non-ASCII escapes. Prefer an exact ID when both
+  // spellings exist, otherwise try the UTF-8 target before renaming it.
+  const raw = href.slice(1)
+  if (!/%[89a-f][0-9a-f]/i.test(raw)) return raw
+  if (root instanceof Set ? root.has(raw) : getElement(raw, root)) return raw
+  try {
+    return decodeURIComponent(raw)
+  } catch {
+    return raw
+  }
+}
+
+/**
  * @function module:utilities.findDefs
  * @returns {SVGDefsElement} The document's `<defs>` element, creating it first if necessary
  */
@@ -540,6 +561,7 @@ export const getBBox = (elem) => {
       break
     case 'path':
     case 'g':
+    case 'switch':
     case 'a':
       if (selected.getBBox) {
         ret = selected.getBBox()
@@ -850,7 +872,7 @@ export const getBBoxOfElementAsPath = (
   }
 
   // Get the correct BBox of the new path, then discard it
-  pathActions.resetOrientation(path)
+  pathActions.resetOrientation(path, false)
   let bb = false
   try {
     bb = path.getBBox()
@@ -939,8 +961,14 @@ export const convertToPath = (elem, attrs, svgCanvas) => {
 
     batchCmd.addSubCommand(new svgCanvas.history.InsertElementCommand(path))
     path.setAttribute('id', id)
+    // Only the temporary path should be hidden. Restore the shape's own
+    // visibility and accessible name, including links to its title and desc.
     path.removeAttribute('visibility')
-    if (elem.hasAttribute('display')) path.setAttribute('display', elem.getAttribute('display'))
+    for (const { name, value, namespaceURI } of elem.attributes) {
+      if (name.startsWith('aria-') || ['role', 'lang', 'xml:lang', 'visibility', 'display'].includes(name)) {
+        path.setAttributeNS(namespaceURI, name, value)
+      }
+    }
     svgCanvas.addToSelection([path], true)
 
     svgCanvas.addCommandToHistory(batchCmd)
@@ -1191,6 +1219,10 @@ export const getStrokedBBox = (elems, addSVGElementsFromJson, pathActions, digit
     return false
   }
 
+  // A layer's bounds already include the strokes on its visible children.
+  const isLayer = elem => elem.parentNode === elem.ownerSVGElement && elem.matches?.('g.layer') && typeof elem.getScreenCTM === 'function'
+  const measure = elem => isLayer(elem) ? layerBounds(elem, zoom) : getBBoxWithTransform(elem, addSVGElementsFromJson, pathActions, zoom)
+  const padding = elem => isLayer(elem) ? { x: 0, y: 0 } : getStrokeOffsetAtZoom(elem, zoom)
   let fullBb
   elems.forEach(elem => {
     if (fullBb) {
@@ -1199,7 +1231,7 @@ export const getStrokedBBox = (elems, addSVGElementsFromJson, pathActions, digit
     if (!elem.parentNode) {
       return
     }
-    fullBb = getBBoxWithTransform(elem, addSVGElementsFromJson, pathActions, zoom)
+    fullBb = measure(elem)
   })
 
   // This shouldn't ever happen...
@@ -1217,21 +1249,16 @@ export const getStrokedBBox = (elems, addSVGElementsFromJson, pathActions, digit
 
   // If only one elem, don't call the potentially slow getBBoxWithTransform method again.
   if (elems.length === 1) {
-    const offset = getStrokeOffsetAtZoom(elems[0], zoom)
+    const offset = padding(elems[0])
     minX -= offset.x
     minY -= offset.y
     maxX += offset.x
     maxY += offset.y
   } else {
     elems.forEach(elem => {
-      const curBb = getBBoxWithTransform(
-        elem,
-        addSVGElementsFromJson,
-        pathActions,
-        zoom
-      )
+      const curBb = measure(elem)
       if (curBb) {
-        const offset = getStrokeOffsetAtZoom(elem, zoom)
+        const offset = padding(elem)
         minX = Math.min(minX, curBb.x - offset.x)
         minY = Math.min(minY, curBb.y - offset.y)
         // TODO: The old code had this test for max, but not min. I suspect this test should be for both min and max
@@ -1250,43 +1277,73 @@ export const getStrokedBBox = (elems, addSVGElementsFromJson, pathActions, digit
   return fullBb
 }
 
+// Visibility can be overridden by a child. Display cannot.
+export const isVisibleArtwork = element => {
+  if (!element.getBBox || element.localName === 'clipPath' || !element.matches(visElems + ',switch')) return false
+  const style = getComputedStyle(element)
+  if (style.display === 'none') return false
+  if (element.matches('g,a')) return Array.from(element.children).some(isVisibleArtwork)
+  return style.visibility === 'visible'
+}
+
+// Native group bounds include hidden geometry. Measure the visible shapes in
+// page coordinates, including the layer's CSS or SVG transform.
+const layerBounds = (layer, zoom) => {
+  // A nested SVG's screen matrix may describe the viewport rather than
+  // its content. Compare the children to their own layer instead.
+  const screen = layer.getScreenCTM()
+  if (!screen || screen.a * screen.d === screen.b * screen.c) return null
+  const style = getComputedStyle(layer)
+  const [x, y] = style.transformOrigin.split(' ').map(parseFloat)
+  const transform = style.transform === 'none' ? new DOMMatrix() : new DOMMatrix(style.transform)
+  const inverse = new DOMMatrix().translate(x, y).multiply(transform).translate(-x, -y).multiply(screen.inverse())
+  let left = Infinity
+  let top = Infinity
+  let right = -Infinity
+  let bottom = -Infinity
+  const include = element => {
+    if (element.matches('g,a')) {
+      if (getComputedStyle(element).display !== 'none') Array.from(element.children).forEach(include)
+      return
+    }
+    if (!isVisibleArtwork(element)) return
+    const local = element.getScreenCTM()
+    const box = getBBox(element)
+    if (!box || !local) return
+    const matrix = inverse.multiply(local)
+    const bounds = transformBox(box.x, box.y, box.width, box.height, matrix).aabox
+    const stroke = getStrokeOffsetAtZoom(element, zoom, matrix)
+    left = Math.min(left, bounds.x - stroke.x)
+    top = Math.min(top, bounds.y - stroke.y)
+    right = Math.max(right, bounds.x + bounds.width + stroke.x)
+    bottom = Math.max(bottom, bounds.y + bounds.height + stroke.y)
+  }
+  include(layer)
+  return left === Infinity ? null : { x: left, y: top, width: right - left, height: bottom - top }
+}
+
 /**
  * Get all elements that have a BBox (excludes `<defs>`, `<title>`, etc).
  * Note that 0-opacity, off-screen etc elements are still considered "visible"
  * for this function.
  * @function module:utilities.getVisibleElements
- * @param {Element} parentElement - The parent DOM element to search within
+ * @param {Element} [parentElement] - Search direct children, or all visible layers if omitted
+ * @param {module:svgcanvas.SvgCanvas} [canvas]
  * @returns {Element[]} All "visible" elements.
  */
 export const getVisibleElements = (parentElement, canvas = svgCanvas) => {
   if (!parentElement) {
-    const svgContent = canvas.getSvgContent()
-    for (let i = 0; i < svgContent.children.length; i++) {
-      if (svgContent.children[i].getBBox) {
-        const bbox = svgContent.children[i].getBBox()
-        if (
-          bbox.width !== 0 &&
-          bbox.height !== 0 &&
-          bbox.width !== 0 &&
-          bbox.height !== 0
-        ) {
-          parentElement = svgContent.children[i]
-          break
-        }
-      }
-    }
-  }
-
-  const contentElems = []
-  if (parentElement) {
-    const children = parentElement.children
-    // eslint-disable-next-line array-callback-return
-    Array.from(children, elem => {
-      if (elem.getBBox) {
-        contentElems.push(elem)
-      }
+    return getVisibleElements(canvas.getSvgContent(), canvas).filter(isVisibleArtwork).flatMap(element => {
+      if (!element.matches('g.layer')) return [element]
+      // Move the whole layer if shifting just its children would leave
+      // a transform, clipping path, mask or filter behind.
+      const style = getComputedStyle(element)
+      if ([style.transform, style.clipPath, style.maskImage, style.filter].some(value => value && value !== 'none')) return [element]
+      return getVisibleElements(element, canvas).filter(isVisibleArtwork)
     })
   }
+
+  const contentElems = Array.from(parentElement.children).filter(elem => elem.getBBox)
   return contentElems.reverse()
 }
 
@@ -1494,12 +1551,14 @@ export const cleanupNewElement = element => {
 export const snapToGrid = (value, canvas = svgCanvas) => {
   const settings = canvas.getSnappingStep ? canvas : svgCanvas
   const unit = settings.getBaseUnit()
-  let stepSize = settings.getSnappingStep()
+  let stepSize = Number(settings.getSnappingStep())
   if (unit !== 'px') {
     stepSize *= getTypeMap()[unit]
   }
-  value = Math.round(value / stepSize) * stepSize
-  return value
+  // An embedded editor can supply a step without opening Preferences.
+  if (!Number.isFinite(stepSize) || stepSize <= 0) return value
+  const snapped = Math.round(value / stepSize) * stepSize
+  return Number.isFinite(snapped) ? snapped : value
 }
 
 /**

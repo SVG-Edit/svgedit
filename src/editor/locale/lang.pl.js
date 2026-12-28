@@ -220,6 +220,7 @@ export default {
   },
   config: {
     image_props: 'Własciwości obrazu',
+    doc_description: 'Opis',
     doc_title: 'Tytuł',
     doc_dims: 'Wymiary pola roboczego',
     included_images: 'Dołączone obrazy',

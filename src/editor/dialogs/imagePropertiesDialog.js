@@ -1,8 +1,6 @@
-import SvgCanvas from '@svgedit/svgcanvas'
+import { isValidPageLength } from '../pageSize.js'
 /* globals svgEditor */
 import imagePropertiesDialogHTML from './imagePropertiesDialog.html'
-
-const { isValidUnit } = SvgCanvas
 
 const template = document.createElement('template')
 template.innerHTML = imagePropertiesDialogHTML
@@ -23,6 +21,7 @@ export class SeImgPropDialog extends HTMLElement {
     this.$cancelBtn = this._shadowRoot.querySelector('#tool_docprops_cancel')
     this.$resolution = this._shadowRoot.querySelector('#resolution')
     this.$canvasTitle = this._shadowRoot.querySelector('#canvas_title')
+    this.$canvasDescription = this._shadowRoot.querySelector('#canvas_description')
     this.$canvasWidth = this._shadowRoot.querySelector('#canvas_width')
     this.$canvasHeight = this._shadowRoot.querySelector('#canvas_height')
     this.$imageOptEmbed = this._shadowRoot.querySelector('#image_embed')
@@ -39,6 +38,7 @@ export class SeImgPropDialog extends HTMLElement {
     this.setAttribute('common-ok', i18next.t('common.ok'))
     this.setAttribute('common-cancel', i18next.t('common.cancel'))
     this.setAttribute('config-image_props', i18next.t('config.image_props'))
+    this._shadowRoot.querySelector('#svginfo_description').textContent = i18next.t('config.doc_description')
     this.setAttribute('config-doc_title', i18next.t('config.doc_title'))
     this.setAttribute('config-doc_dims', i18next.t('config.doc_dims'))
     this.setAttribute('common-width', i18next.t('common.width'))
@@ -55,7 +55,7 @@ export class SeImgPropDialog extends HTMLElement {
    * @returns {any} observed
    */
   static get observedAttributes () {
-    return ['title', 'width', 'height', 'save', 'dialog', 'embed', 'common-ok',
+    return ['title', 'description', 'width', 'height', 'save', 'dialog', 'embed', 'common-ok',
       'common-cancel', 'config-image_props', 'config-doc_title', 'config-doc_dims',
       'common-width', 'common-height', 'config-select_predefined',
       'tools-fit-to-content', 'config-included_images', 'config-image_opt_embed',
@@ -75,6 +75,9 @@ export class SeImgPropDialog extends HTMLElement {
     switch (name) {
       case 'title':
         this.$canvasTitle.value = newValue
+        break
+      case 'description':
+        this.$canvasDescription.value = newValue
         break
       case 'width':
         if (newValue === 'fit') {
@@ -100,7 +103,7 @@ export class SeImgPropDialog extends HTMLElement {
         if (this.eventlisten) {
           if (newValue === 'open') {
             // Changes that were cancelled are still in the fields
-            for (const attr of ['title', 'width', 'height', 'save']) {
+            for (const attr of ['title', 'description', 'width', 'height', 'save']) {
               if (this.hasAttribute(attr)) this.attributeChangedCallback(attr, null, this.getAttribute(attr))
             }
             this.$canvasWidth.parentElement.classList.remove('error')
@@ -300,23 +303,20 @@ export class SeImgPropDialog extends HTMLElement {
       }
     }
     const onSaveHandler = () => {
-      const w = this.$canvasWidth.value
-      const h = this.$canvasHeight.value
-      if (w !== 'fit' && !isValidUnit('width', w)) {
-        this.$canvasWidth.parentElement.classList.add('error')
-      } else {
-        this.$canvasWidth.parentElement.classList.remove('error')
-      }
-      if (h !== 'fit' && !isValidUnit('height', h)) {
-        this.$canvasHeight.parentElement.classList.add('error')
-      } else {
-        this.$canvasHeight.parentElement.classList.remove('error')
-      }
+      // The displayed dimensions may be rounded in the selected unit.
+      // Keep the exact resolution for each field that was left alone.
+      const size = svgEditor.svgCanvas.getResolution()
+      const w = this.$canvasWidth.value === this.width ? size.w : this.$canvasWidth.value
+      const h = this.$canvasHeight.value === this.height ? size.h : this.$canvasHeight.value
+      const fit = w === 'fit' && h === 'fit'
+      this.$canvasWidth.parentElement.classList.toggle('error', !fit && !isValidPageLength('width', w, svgEditor.svgCanvas))
+      this.$canvasHeight.parentElement.classList.toggle('error', !fit && !isValidPageLength('height', h, svgEditor.svgCanvas))
       const closeEvent = new CustomEvent('change', {
         detail: {
           title: this.$canvasTitle.value,
-          w: this.$canvasWidth.value,
-          h: this.$canvasHeight.value,
+          description: this.$canvasDescription.value,
+          w,
+          h,
           save: this.$imageOptRef.checked ? 'ref' : 'embed',
           dialog: 'close'
         }

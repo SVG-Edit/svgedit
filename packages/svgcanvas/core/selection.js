@@ -25,7 +25,6 @@ import {
 } from './math.js'
 import { withStartTransform } from './recalculate.js'
 import * as hstry from './history.js'
-import { getClosest } from '../common/util.js'
 
 const { BatchCommand, ChangeElementCommand } = hstry
 const TRANSFORM_GEOMETRY_ATTRS = [
@@ -117,6 +116,10 @@ export const copySelectionStyle = (canvas, selected) => {
   return paintChanged
 }
 
+// A link around a single shape selects the shape, not the wrapper.
+export const getSelectionTarget = elem =>
+  elem?.tagName === 'a' && elem.childNodes.length === 1 ? elem.firstChild : elem
+
 /**
  * Adds a list of elements to the selection. The 'selected' handler is then called.
  * @name module:selection.SvgCanvas#addToSelection
@@ -128,21 +131,19 @@ const addToSelectionMethod = (canvas, elemsToAdd, showGrips) => {
   if (!elemsToAdd.length) {
     return
   }
-  const bboxes = new Map()
-  if (elemsToAdd.length > 1) {
-    for (let i = elemsToAdd.length - 1; i >= 0; i--) {
-      let elem = elemsToAdd[i]
-      if (!elem || !elem.getBBox) {
-        continue
-      }
-      if (elem.tagName === 'a' && elem.childNodes.length === 1) {
-        elem = elem.firstChild
-      }
-      if (!selectedElements.includes(elem) && !bboxes.has(elem)) {
-        bboxes.set(elem, getBBox(elem))
-      }
+  // Measure new shapes before drawing any outlines. The map also keeps
+  // duplicate entries (including a link and its child) out of the selection.
+  const selected = new Set(selectedElements)
+  const additions = new Map()
+  const drawing = canvas.getCurrentDrawing?.()
+  for (let i = elemsToAdd.length - 1; i >= 0; i--) {
+    const elem = getSelectionTarget(elemsToAdd[i])
+    if (!elem?.getBBox || drawing?.isInLockedLayer?.(elem)) continue
+    if (!selected.has(elem) && !additions.has(elem)) {
+      additions.set(elem, elemsToAdd.length > 1 ? getBBox(elem) : undefined)
     }
   }
+
   // find the first null in our selectedElements array
 
   let firstNull = 0
@@ -153,33 +154,15 @@ const addToSelectionMethod = (canvas, elemsToAdd, showGrips) => {
     ++firstNull
   }
 
-  // now add each element consecutively
-  let i = elemsToAdd.length
-  while (i--) {
-    let elem = elemsToAdd[i]
-    if (!elem || !elem.getBBox) {
-      continue
-    }
-
-    if (elem.tagName === 'a' && elem.childNodes.length === 1) {
-      // Make "a" element's child be the selected element
-      elem = elem.firstChild
-    }
-
-    // if it's not already there, add it
-    if (!selectedElements.includes(elem)) {
-      selectedElements[firstNull] = elem
-
-      // only the first selectedBBoxes element is ever used in the codebase these days
-      // if (j === 0) selectedBBoxes[0] = utilsGetBBox(elem);
-      firstNull++
-      const sel = canvas.selectorManager.requestSelector(elem, bboxes.get(elem))
-
-      if (selectedElements.length > 1) {
-        sel.showGrips(false)
-      }
+  const outlines = additions.size > 1 ? document.createDocumentFragment() : undefined
+  for (const [elem, bbox] of additions) {
+    selectedElements[firstNull++] = elem
+    const sel = canvas.selectorManager.requestSelector(elem, bbox, outlines)
+    if (selectedElements.length > 1) {
+      sel.showGrips(false)
     }
   }
+  if (outlines?.firstChild) canvas.selectorManager.selectorParentGroup.append(outlines)
   if (!selectedElements.length) {
     return
   }
@@ -256,21 +239,17 @@ const getMouseTargetMethod = (canvas, evt) => {
   }
 
   // If it's a selection grip, return the grip parent
-  if (getClosest(mouseTarget.parentNode, '#selectorParentGroup')) {
-    // While we could instead have just returned mouseTarget,
-    // this makes it easier to indentify as being a selector grip
-    return canvas.selectorManager.selectorParentGroup
-  }
+  const overlay = canvas.selectorManager.selectorParentGroup
+  if (overlay.contains(mouseTarget)) return overlay
 
-  while (
-    !mouseTarget?.parentNode?.isSameNode(
-      canvas.getCurrentGroup() || currentLayer
-    )
-  ) {
+  const parent = canvas.getCurrentGroup() || currentLayer
+  while (mouseTarget.parentNode) {
+    if (mouseTarget.parentNode === parent) return mouseTarget
     mouseTarget = mouseTarget.parentNode
   }
 
-  return mouseTarget
+  // A shape outside the active layer or group can have its own pointer-events.
+  return svgRoot
 }
 /**
  * @typedef {module:svgcanvas.ExtensionMouseDownStatus|module:svgcanvas.ExtensionMouseUpStatus|module:svgcanvas.ExtensionIDsUpdatedStatus|module:locale.ExtensionLocaleData[]|void} module:svgcanvas.ExtensionStatus

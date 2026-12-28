@@ -1,6 +1,8 @@
 /* eslint-disable max-len */
 /* globals seAlert */
 
+import { canMatch, canMatchWidth } from '../selectMatching.js'
+import { getDrawnShapes, getDrawnStyle } from '../drawnStyle.js'
 import SvgCanvas from '@svgedit/svgcanvas'
 import topPanelHTML from './TopPanel.html'
 
@@ -128,8 +130,6 @@ class TopPanel {
    * @returns {void}
    */
   update () {
-    let i
-    let len
     // set title
     $qa('#title_panel > p')[0].textContent = this.editor.title
     if (this.selectedElement) {
@@ -141,19 +141,10 @@ class TopPanel {
         case 'g':
         case 'a': {
           // Look for common styles
-          const childs = this.selectedElement.getElementsByTagName('*')
-          let gWidth = null
-          for (i = 0, len = childs.length; i < len; i++) {
-            const swidth = childs[i].getAttribute('stroke-width')
+          const widths = new Set(getDrawnShapes(this.selectedElement)
+            .map(shape => getDrawnStyle(shape, 'stroke-width')))
 
-            if (i === 0) {
-              gWidth = swidth
-            } else if (gWidth !== swidth) {
-              gWidth = null
-            }
-          }
-
-          $id('stroke_width').value = gWidth === null ? '' : gWidth
+          $id('stroke_width').value = widths.size === 1 ? [...widths][0] : ''
           this.editor.bottomPanel.updateColorpickers(false)
           break
         }
@@ -161,20 +152,20 @@ class TopPanel {
           this.editor.bottomPanel.updateColorpickers(false)
 
           $id('stroke_width').value =
-            this.selectedElement.getAttribute('stroke-width') || 1
+            getDrawnStyle(this.selectedElement, 'stroke-width') || 1
           $id('stroke_style').value =
-            this.selectedElement.getAttribute('stroke-dasharray') || 'none'
+            getDrawnStyle(this.selectedElement, 'stroke-dasharray').replace(/, /g, ',') || 'none'
           $id('stroke_style').setAttribute('value', $id('stroke_style').value)
 
           let attr =
-            this.selectedElement.getAttribute('stroke-linejoin') || 'miter'
+            getDrawnStyle(this.selectedElement, 'stroke-linejoin') || 'miter'
 
           if ($id('linejoin_' + attr)) {
             this.setStrokeOpt($id('linejoin_' + attr))
             $id('stroke_linejoin').setAttribute('value', attr)
           }
 
-          attr = this.selectedElement.getAttribute('stroke-linecap') || 'butt'
+          attr = getDrawnStyle(this.selectedElement, 'stroke-linecap') || 'butt'
           if ($id('linecap_' + attr)) {
             this.setStrokeOpt($id('linecap_' + attr))
             $id('stroke_linecap').setAttribute('value', attr)
@@ -185,8 +176,10 @@ class TopPanel {
 
     // All elements including image and group have opacity
     if (this.selectedElement) {
-      const opacPerc =
-        (this.selectedElement.getAttribute('opacity') || 1.0) * 100
+      // While a new shape fades in, only its attribute has the final value
+      const fades = this.selectedElement.getAnimations().length > 0
+      const opacity = (fades && this.selectedElement.getAttribute('opacity')) || getDrawnStyle(this.selectedElement, 'opacity')
+      const opacPerc = (opacity || 1.0) * 100
       $id('opacity').value = opacPerc
       $id('elem_id').value = this.selectedElement.id
       $id('elem_class').value = this.selectedElement.getAttribute('class') ?? ''
@@ -239,6 +232,16 @@ class TopPanel {
 
     const isNode = currentMode === 'pathedit'
     const menuItems = document.getElementById('se-cmenu_canvas')
+    const matchable = elem && !isNode && !this.multiselected && canMatch(elem)
+    menuItems.setAttribute(
+      matchable ? 'enablemenuitems' : 'disablemenuitems',
+      '#same_fill,#same_stroke,#same_type'
+    )
+    menuItems.setAttribute(
+      matchable && canMatchWidth(elem) ? 'enablemenuitems' : 'disablemenuitems',
+      '#same_stroke_width'
+    )
+
     this.hideTool('selected_panel')
     this.hideTool('multiselected_panel')
     this.hideTool('g_panel')
@@ -281,15 +284,21 @@ class TopPanel {
           let x
           let y
 
-          // Get BBox vals for g, polyline and path
-          if (['g', 'polyline', 'path'].includes(elname)) {
+          // Get BBox vals for elements without an x and y
+          if (['g', 'a', 'switch', 'polyline', 'path'].includes(elname)) {
             const bb = this.editor.svgCanvas.getStrokedBBox([elem])
             if (bb) {
               ;({ x, y } = bb)
             }
           } else {
-            x = elem.getAttribute('x')
-            y = elem.getAttribute('y')
+            x = elem.getAttribute('x') ?? 0
+            y = elem.getAttribute('y') ?? 0
+            if (unit) {
+              // Lengths such as `10%` or `2cm` in user units. Text has a list of them.
+              const toNumber = ({ baseVal }) => (baseVal.numberOfItems ? baseVal.getItem(0) : baseVal).value ?? 0
+              x = toNumber(elem.x)
+              y = toNumber(elem.y)
+            }
           }
 
           if (unit) {
@@ -414,26 +423,30 @@ class TopPanel {
             this.editor.svgCanvas.hasTextDecoration('line-through')
           $id('tool_text_decoration_overline').pressed =
             this.editor.svgCanvas.hasTextDecoration('overline')
-          $id('tool_font_family').value = elem.getAttribute('font-family')
+          const fontFamily = getDrawnStyle(elem, 'font-family')
+          // The browser reports `Serif` as `serif`
+          const listedFont = Array.from($id('tool_font_family').$select.options)
+            .find(({ value }) => value.toLowerCase() === fontFamily.toLowerCase())
+          $id('tool_font_family').value = listedFont?.value ?? fontFamily
           $id('tool_text_anchor').setAttribute(
             'value',
-            elem.getAttribute('text-anchor')
+            getDrawnStyle(elem, 'text-anchor')
           )
-          $id('font_size').value = elem.getAttribute('font-size')
+          $id('font_size').value = getDrawnStyle(elem, 'font-size')
           $id('tool_letter_spacing').value =
-            elem.getAttribute('letter-spacing') ?? 0
+            Number.parseFloat(getDrawnStyle(elem, 'letter-spacing')) || 0
           $id('tool_word_spacing').value =
-            elem.getAttribute('word-spacing') ?? 0
+            Number.parseFloat(getDrawnStyle(elem, 'word-spacing')) || 0
           $id('tool_text_length').value = elem.getAttribute('textLength') ?? 0
           $id('tool_length_adjust').value =
             elem.getAttribute('lengthAdjust') ?? 0
           $id('text').value = this.editor.svgCanvas.getText()
           // text
-        } else if (
-          tagName === 'image' &&
-          this.editor.svgCanvas.getMode() === 'image'
-        ) {
-          this.editor.svgCanvas.setImageURL(this.editor.svgCanvas.getHref(elem))
+        } else if (tagName === 'image') {
+          const url = this.editor.svgCanvas.getHref(elem) ?? ''
+          // The data of an embedded image is too long to edit
+          $id('image_url').value = /^data:/i.test(url) ? '' : url
+          if (this.editor.svgCanvas.getMode() === 'image') this.editor.svgCanvas.setImageURL(url)
           // image
         } else if (tagName === 'g' || tagName === 'use') {
           this.displayTool('container_panel')
@@ -570,7 +583,9 @@ class TopPanel {
    * @type {module}
    */
   changeRectRadius (e) {
-    this.editor.svgCanvas.setRectRadius(e.target.value)
+    // The field shows the radius in the unit of the rulers
+    const { baseUnit } = this.editor.configObj.curConfig
+    this.editor.svgCanvas.setRectRadius(e.target.value * getTypeMap()[baseUnit])
   }
 
   /**
@@ -649,7 +664,9 @@ class TopPanel {
   attrChanger (e) {
     const attr = e.target.getAttribute('data-attr')
     let val = e.target.value
-    const valid = isValidUnit(attr, val, this.selectedElement)
+    // Shapes with a negative size are not drawn
+    const valid = isValidUnit(attr, val, this.selectedElement) &&
+      !(['width', 'height', 'r', 'rx', 'ry'].includes(attr) && Number.parseFloat(val) < 0)
 
     if (!valid) {
       e.target.value = this.selectedElement.getAttribute(attr)

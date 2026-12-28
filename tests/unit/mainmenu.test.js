@@ -45,6 +45,9 @@ describe('MainMenu', () => {
     }
     const svgCanvas = {
       setDocumentTitle: vi.fn(),
+      setDocumentDescription: vi.fn(),
+      getDocumentDescription: vi.fn(() => 'Map of the park'),
+      convertToNum: (_attr, value) => Number(value),
       setResolution: vi.fn().mockReturnValue(true),
       getResolution: vi.fn(() => ({ w: 120, h: 80 })),
       getDocumentTitle: vi.fn(() => 'Doc'),
@@ -62,6 +65,7 @@ describe('MainMenu', () => {
       rulers: { display: vi.fn(), updateRulers: vi.fn() },
       setBackground: vi.fn(),
       updateCanvas: vi.fn(),
+      topPanel: { updateContextPanel: vi.fn() },
       customExportPDF: false,
       customExportImage: false
     }
@@ -82,11 +86,12 @@ describe('MainMenu', () => {
   it('saves document properties and hides the dialog', () => {
     editor.docprops = true
     const result = menu.saveDocProperties({
-      detail: { title: 'Demo', w: '200', h: '100', save: 'layer' }
+      detail: { title: 'Demo', description: 'Trail map', w: '200', h: '100', save: 'layer' }
     })
 
     expect(result).toBe(true)
     expect(editor.svgCanvas.setDocumentTitle).toHaveBeenCalledWith('Demo')
+    expect(editor.svgCanvas.setDocumentDescription).toHaveBeenCalledWith('Trail map')
     expect(editor.svgCanvas.setResolution).toHaveBeenCalledWith('200', '100')
     expect(editor.updateCanvas).toHaveBeenCalled()
     expect(prefStore.img_save).toBe('layer')
@@ -134,6 +139,7 @@ describe('MainMenu', () => {
     expect(dialog.getAttribute('width')).toBe('120cm')
     expect(dialog.getAttribute('height')).toBe('80cm')
     expect(dialog.getAttribute('title')).toBe('Doc')
+    expect(dialog.getAttribute('description')).toBe('Map of the park')
 
     editor.svgCanvas.getResolution.mockClear()
     menu.showDocProperties()

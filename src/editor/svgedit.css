@@ -56,12 +56,30 @@
   left: 0;
 }
 
+/* Chromium 158 treats an SVG image's auto attribute as zero, but honors
+   the CSS value. Keep specificity at zero so drawing styles still win. */
+:where(#svgcontent image[width="auto" i]) {
+  width: auto;
+}
+
+:where(#svgcontent image[height="auto" i]) {
+  height: auto;
+}
+
 #workarea {
   grid-area: workarea;
   background-color: #A0A0A0;
   border: 1px solid var(--border-color);
   overflow: auto;
   text-align: center;
+}
+
+/* Artwork without a font of its own looks as in a browser, not like the editor */
+#svgcanvas > #svgroot {
+  direction: ltr;
+  font-family: initial;
+  font-size: initial;
+  text-align: start;
 }
 
 #svgcanvas {
@@ -144,10 +162,32 @@ hr {
   overflow-wrap: anywhere;
 }
 
+#layer_search {
+  margin: 4px 1px 2px;
+  width: 168px;
+  box-sizing: border-box;
+  user-select: text;
+}
+
+#layer_search_status {
+  color: white;
+  width: 168px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#layer_rows {
+  position: relative;
+  max-height: 30vh;
+  width: 188px;
+  overflow: auto;
+}
+
 #layerlist {
   margin: 1px;
   padding: 0;
-  width: 132px;
+  width: 168px;
   border-collapse: collapse;
   border: 1px solid var(--border-color);
   background-color: #FFFFFF;
@@ -162,6 +202,31 @@ hr {
 #layerlist tr.layersel {
   border: 1px solid var(--border-color);
   background-color: #CCCCCC;
+}
+
+#layerlist td.layerlock {
+  width: 26px;
+}
+
+#layerlist .layerlock button {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  padding: 3px;
+}
+
+#layerlist .layerlock button::before {
+  content: attr(data-icon);
+}
+
+#layerlist .layerlock button:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+#layerlist td.lockedname {
+  color: #555;
+  cursor: default;
 }
 
 #layerlist td.layervis {
@@ -183,7 +248,15 @@ hr {
 }
 
 #layerlist td.layername {
+  overflow-wrap: anywhere;
   cursor: pointer;
+}
+
+#layerlist td.layername.layer-match {
+  background: #ffea99;
+  color: #222;
+  outline: 1px solid #895600;
+  outline-offset: -1px;
 }
 
 #layerlist td.layername:hover {

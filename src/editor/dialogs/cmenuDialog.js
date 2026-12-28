@@ -27,7 +27,12 @@ export class SeCMenuDialog extends HTMLElement {
     this.$moveUpLink = this._shadowRoot.querySelector('#se-move-up')
     this.$moveDownLink = this._shadowRoot.querySelector('#se-move-down')
     this.$moveBackLink = this._shadowRoot.querySelector('#se-move-back')
+    this._matchLinks = ['fill', 'stroke', 'stroke_width', 'type'].map(property => ({
+      action: 'same_' + property,
+      link: this._shadowRoot.querySelector('#se-same-' + property.replace('_', '-'))
+    }))
     this._menuLinks = new Map([
+      ...this._matchLinks.map(({ action, link }) => ['#' + action, link]),
       ['#cut', this.$cutLink],
       ['#copy', this.$copyLink],
       ['#paste', this.$pasteLink],
@@ -48,6 +53,9 @@ export class SeCMenuDialog extends HTMLElement {
    * @returns {void}
    */
   init (i18next) {
+    for (const { action, link } of this._matchLinks) {
+      link.textContent = i18next.t('tools.' + action)
+    }
     this.setAttribute('tools-cut', i18next.t('tools.cut'))
     this.setAttribute('tools-copy', i18next.t('tools.copy'))
     this.setAttribute('tools-paste', i18next.t('tools.paste'))
@@ -210,29 +218,27 @@ export class SeCMenuDialog extends HTMLElement {
     const current = this
     const onMenuOpenHandler = (e) => {
       e.preventDefault()
-      // Detect mouse position
-      let x = e.pageX
-      let y = e.pageY
-
-      const xOff = screen.width - 250 // menu width
-      const yOff = screen.height - (276 + 150) // menu height + bottom panel height and scroll bar
-
-      if (x > xOff) {
-        x = xOff
-      }
-      if (y > yOff) {
-        y = yOff
-      }
-      current.$dialog.style.top = y + 'px'
-      current.$dialog.style.left = x + 'px'
-      current.$dialog.style.display = 'block'
+      // Measure the translated menu, including any extension commands.
+      const menu = current.$dialog
+      menu.style.display = 'block'
+      const x = Math.max(0, Math.min(e.clientX, window.innerWidth - menu.offsetWidth))
+      const y = Math.max(0, Math.min(e.clientY, window.innerHeight - menu.offsetHeight))
+      menu.style.left = (x + window.scrollX) + 'px'
+      menu.style.top = (y + window.scrollY) + 'px'
     }
     const onMenuCloseHandler = (e) => {
       if (e.button !== 2) {
         current.$dialog.style.display = 'none'
       }
     }
+    const onKeyDownHandler = (e) => {
+      if (e.key !== 'Escape' || current.$dialog.style.display !== 'block') return
+      current.$dialog.style.display = 'none'
+      // Escape also leaves the current tool. It should do one thing at a time.
+      e.stopPropagation()
+    }
     const onMenuClickHandler = (e, action) => {
+      current.$dialog.style.display = 'none'
       const triggerEvent = new CustomEvent('change', {
         detail: {
           trigger: action
@@ -242,6 +248,10 @@ export class SeCMenuDialog extends HTMLElement {
     }
     this._workarea.addEventListener('contextmenu', onMenuOpenHandler)
     this._workarea.addEventListener('mousedown', onMenuCloseHandler)
+    document.addEventListener('keydown', onKeyDownHandler, { capture: true })
+    for (const { action, link } of this._matchLinks) {
+      svgEditor.$click(link, evt => onMenuClickHandler(evt, action))
+    }
     svgEditor.$click(this.$cutLink, (evt) => onMenuClickHandler(evt, 'cut'))
     svgEditor.$click(this.$copyLink, (evt) => onMenuClickHandler(evt, 'copy'))
     svgEditor.$click(this.$pasteLink, (evt) => onMenuClickHandler(evt, 'paste'))
