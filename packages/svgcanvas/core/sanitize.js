@@ -492,7 +492,7 @@ const sanitizeNode = (node, context) => {
           }
           const embeddedHtml = node.namespaceURI === NS.HTML && node.closest('foreignObject')
           if (TEXT_STYLE_PROPERTIES.includes(name) && valid &&
-            (allowedAttrs.includes('letter-spacing') || elementName === 'foreignObject' || embeddedHtml)) {
+            (allowedAttrs.includes('letter-spacing') || ['a', 'defs', 'foreignObject', 'switch'].includes(elementName) || embeddedHtml)) {
             node.style.setProperty(name, value, important ? 'important' : '')
             return
           }
