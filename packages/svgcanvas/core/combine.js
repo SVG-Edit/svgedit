@@ -15,7 +15,7 @@ import {
 } from 'path-bool'
 import { NS } from './namespaces.js'
 import { getGradientAttribute } from './coords.js'
-import { copyGradient, reorientGrads } from './path.js'
+import { reorientGrads } from './path.js'
 import { findDefs, getBBox, getHref, getLocalHrefId, getPathDFromElement, getRefElem } from './utilities.js'
 
 const operations = {
@@ -178,33 +178,15 @@ const keepGradients = (canvas, path, from) => {
   const to = getBBox(path)
   if (['x', 'y', 'width', 'height'].every(name => Math.abs(from[name] - to[name]) < 1e-3)) return []
 
-  return ['fill', 'stroke'].flatMap(type => {
-    const root = canvas.getSvgRoot()
-    const grad = getRefElem(getComputedStyle(path).getPropertyValue(type), root)
-    if (!/^(linear|radial)Gradient$/.test(grad?.localName)) return []
-    if (getGradientAttribute(grad, 'gradientUnits', root) === 'userSpaceOnUse') return []
-
-    if (grad.localName === 'linearGradient') {
-      path.setAttribute(type, `url(#${grad.id})`)
-      reorientGrads(path, root.createSVGMatrix(), from, [type], canvas)
-    } else {
-      const copy = copyGradient(canvas, grad)
-      const matrix = [
-        from.width / to.width, 0, 0, from.height / to.height, (from.x - to.x) / to.width, (from.y - to.y) / to.height
-      ]
-      const transform = getGradientAttribute(grad, 'gradientTransform', root) ?? ''
-      copy.setAttribute('gradientTransform', `matrix(${matrix.map(toText).join(' ')}) ${transform}`.trim())
-      findDefs(canvas.getSvgContent()).append(copy)
-      path.setAttribute(type, `url(#${copy.id})`)
-    }
-
-    const copy = getRefElem(path.getAttribute(type), root)
-    // The paint can also come from a style, which is stronger than the attribute
-    if (getRefElem(getComputedStyle(path).getPropertyValue(type), root) !== copy) {
-      path.style.setProperty(type, `url(#${copy.id})`)
-    }
-    return [copy]
+  const root = canvas.getSvgRoot()
+  const getPaint = type => getRefElem(getComputedStyle(path).getPropertyValue(type), root)
+  const types = ['fill', 'stroke'].filter(type => {
+    const paint = getPaint(type)
+    return /^(linear|radial)Gradient$/.test(paint?.localName) &&
+      getGradientAttribute(paint, 'gradientUnits', root) !== 'userSpaceOnUse'
   })
+  reorientGrads(path, root.createSVGMatrix(), from, types, canvas)
+  return types.map(getPaint)
 }
 
 /**

@@ -269,7 +269,7 @@ export const getPointFromGripMethod = (pt, pth) => {
 export const getGripContainerMethod = () => {
   let c = getElement('pathpointgrip_container')
   if (!c) {
-    const parentElement = getElement('selectorParentGroup')
+    const parentElement = svgCanvas.selectorManager.selectorParentGroup
     c = document.createElementNS(NS.SVG, 'g')
     parentElement.append(c)
     c.id = 'pathpointgrip_container'
@@ -1000,7 +1000,9 @@ export class Path {
       this.show(y)
     })
     if (y) {
-      this.selectPt(this.first_seg.index)
+      // A point (M ... Z) has no grip. Another sub-path may still have nodes.
+      const first = this.first_seg ?? this.segs.find(seg => seg.ptgrip)
+      if (first) this.selectPt(first.index)
     }
     return this
   }

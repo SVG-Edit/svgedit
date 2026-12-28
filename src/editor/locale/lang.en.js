@@ -121,12 +121,22 @@ export default {
     jgraduate_reflect: 'Reflect',
     jgraduate_repeat: 'Repeat'
   },
+  findText: {
+    name: 'Find and Replace Text',
+    find: 'Find',
+    with: 'Replace with',
+    exact: 'Match case',
+    limit: 'Preview too large. Narrow the search or shorten the replacement.',
+    matches: 'Matching text runs',
+    replace: 'Replace checked'
+  },
   tools: {
     main_menu: 'Main Menu',
     bkgnd_color_opac: 'Change background color/opacity',
     connector_no_arrow: 'No arrow',
     fitToContent: 'Fit to Content',
     fit_to_all: 'Fit to all content',
+    fit_to_width: 'Fit to page width',
     fit_to_canvas: 'Fit to canvas',
     fit_to_layer_content: 'Fit to layer content',
     fit_to_sel: 'Fit to selection',
@@ -193,6 +203,9 @@ export default {
     cut: 'Cut',
     copy: 'Copy',
     paste: 'Paste',
+    same_fill: 'Select same fill',
+    same_stroke: 'Select same stroke',
+    same_type: 'Select same type',
     paste_in_place: 'Paste in Place',
     delete: 'Delete',
     group: 'Group',
@@ -209,7 +222,12 @@ export default {
   layers: {
     layer: 'Layer',
     layers: 'Layers',
+    find: 'Find layer',
+    find_help: 'Use ↑ and ↓ to browse matches, Enter to select and Esc to clear.',
+    no_match: 'No matching layers',
     del: 'Delete Layer',
+    lock: 'Lock layer',
+    unlock: 'Unlock layer',
     move_down: 'Move Layer Down',
     new: 'New Layer',
     rename: 'Rename Layer',
@@ -217,11 +235,14 @@ export default {
     dupe: 'Duplicate Layer...',
     merge_down: 'Merge Down',
     merge_all: 'Merge All',
+    show_only: 'Show Only This Layer',
+    show_all: 'Show All Layers',
     move_elems_to: 'Move elements to:',
     move_selected: 'Move selected elements to a different layer'
   },
   config: {
     image_props: 'Image Properties',
+    doc_description: 'Description',
     doc_title: 'Title:',
     doc_dims: 'Canvas Dimensions',
     included_images: 'Included Images',
@@ -296,6 +317,7 @@ export default {
   },
   notification: {
     invalidAttrValGiven: 'Invalid value given',
+    unlockToFit: 'Unlock the affected layers before fitting the page to the artwork.',
     noContentToFitTo: 'No content to fit to',
     combineFailed: 'The outline of a selected shape could not be read, so the shapes are not changed.',
     combineNothingLeft: 'Nothing would be left of the selected shapes, so they are not changed.',

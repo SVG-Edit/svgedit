@@ -219,6 +219,7 @@ export default {
   },
   config: {
     image_props: 'Ôfbieldingseigenskippen',
+    doc_description: 'Beskriuwing',
     doc_title: 'Titel',
     doc_dims: 'Kanvasgrutte',
     included_images: 'Ynslúten ôfbieldingen',

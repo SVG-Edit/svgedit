@@ -323,8 +323,10 @@ export default {
           const strokeWidth = Number(newFO.getAttribute('stroke-width'))
           const radialshift = Number(newFO.getAttribute('radialshift'))
 
-          let x = opts.mouse_x
-          let y = opts.mouse_y
+          // The pointer is in screen pixels, the center in drawing units
+          const zoom = svgCanvas.getZoom()
+          let x = opts.mouse_x / zoom
+          let y = opts.mouse_y / zoom
 
           const circumradius =
             Math.sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy)) / 1.5
@@ -383,8 +385,10 @@ export default {
           const stroke = newFO.getAttribute('stroke')
           const strokeWidth = Number(newFO.getAttribute('stroke-width'))
 
-          let x = opts.mouse_x
-          let y = opts.mouse_y
+          // The pointer is in screen pixels, the center in drawing units
+          const zoom = svgCanvas.getZoom()
+          let x = opts.mouse_x / zoom
+          let y = opts.mouse_y / zoom
 
           const edg =
             Math.sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy)) / 1.5

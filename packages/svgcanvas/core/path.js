@@ -566,26 +566,9 @@ export const clearData = () => {
 
 const userSpace = { x: 0, y: 0, width: 1, height: 1 }
 
-/**
-* Copy a gradient. When its stops have an ID or can have their look from a style
-* sheet, the copy takes them from the original, so that the rules still apply.
-* @function module:path.copyGradient
-* @param {module:svgcanvas.SvgCanvas} canvas - The canvas that the gradient is in
-* @param {SVGGradientElement} grad
-* @returns {SVGGradientElement} The copy, which is not in the drawing yet
-*/
-export const copyGradient = (canvas, grad) => {
-  const isLinked = grad.childElementCount > 0 &&
-    Boolean(grad.querySelector('[id]') || canvas.getSvgContent().querySelector('style'))
-  const copy = grad.cloneNode(!isLinked)
-  copy.id = canvas.getNextId()
-  if (isLinked) setHref(copy, `#${grad.id}`)
-  return copy
-}
-
 // Making public for mocking
 /**
-* Turn the linear gradients of an element along with its shape, when a matrix has
+* Turn the gradients of an element along with its shape, when a matrix has
 * been written into the shape.
 * @function module:path.reorientGrads
 * @param {Element} elem
@@ -597,14 +580,16 @@ export const copyGradient = (canvas, grad) => {
 * @returns {void}
 */
 export const reorientGrads = (elem, m, oldBox = utilsGetBBox(elem), types = ['fill', 'stroke'], canvas = svgCanvas) => {
-  const paints = types.filter(type => elem.getAttribute(type)?.startsWith('url('))
+  const root = canvas.getSvgRoot()
+  const style = getComputedStyle(elem)
+  const paints = types.filter(type => style[type]?.startsWith('url('))
   if (!paints.length) return
   const newBox = utilsGetBBox(elem)
-  const root = canvas.getSvgRoot()
 
   for (const type of paints) {
-    const grad = getRefElem(elem.getAttribute(type), root)
-    if (grad?.tagName !== 'linearGradient') continue
+    const grad = getRefElem(style[type], root)
+    const radial = grad?.tagName === 'radialGradient'
+    if (!radial && grad?.tagName !== 'linearGradient') continue
 
     // A gradient takes what it doesn't have itself from the one that it refers to
     const read = name => getGradientAttribute(grad, name, root)
@@ -614,14 +599,10 @@ export const reorientGrads = (elem, m, oldBox = utilsGetBBox(elem), types = ['fi
     // A gradient in fractions doesn't paint on a shape without an area
     if (!from.width || !from.height || !to.width || !to.height) continue
 
-    const coord = (name, fallback) => {
-      const value = read(name)?.trim() || fallback
-      // Percentages are those of the viewport that the shape is in
-      if (inUserSpace) return convertToNum(name, value, undefined, elem)
-      return Number.parseFloat(value) / (value.endsWith('%') ? 100 : 1)
-    }
-    const [x1, y1, x2, y2] = [coord('x1', '0'), coord('y1', '0'), coord('x2', '100%'), coord('y2', '0')]
-    const newgrad = copyGradient(canvas, grad)
+    // Share the stops so their IDs stay unique and style rules still match.
+    // A copy without children already links to the original stops.
+    const newgrad = grad.cloneNode(false)
+    if (grad.childElementCount) setHref(newgrad, `#${grad.id}`)
     newgrad.setAttribute('gradientTransform', read('gradientTransform') ?? '')
     const gradMatrix = transformListToTransform(getTransformList(newgrad)).matrix
 
@@ -631,28 +612,52 @@ export const reorientGrads = (elem, m, oldBox = utilsGetBBox(elem), types = ['fi
       const pt = transformPoint(from.x + from.width * old.x, from.y + from.height * old.y, m)
       return { x: (pt.x - to.x) / to.width, y: (pt.y - to.y) / to.height }
     }
-    const start = remap(x1, y1)
-    const end = remap(x2, y2)
+    if (radial) {
+      // A circle in the old bounds can become an ellipse in the new ones.
+      // Map its coordinate system, including the focus and any existing transform.
+      const origin = remap(0, 0)
+      const x = remap(1, 0)
+      const y = remap(0, 1)
+      const matrix = [x.x - origin.x, x.y - origin.y, y.x - origin.x, y.y - origin.y, origin.x, origin.y]
+      newgrad.setAttribute('gradientTransform', `matrix(${matrix.join(' ')})`)
+    } else {
+      const coord = (name, fallback) => {
+        const value = read(name)?.trim() || fallback
+        // Percentages are those of the viewport that the shape is in
+        if (inUserSpace) return convertToNum(name, value, undefined, elem)
+        return Number.parseFloat(value) / (value.endsWith('%') ? 100 : 1)
+      }
+      const [x1, y1, x2, y2] = [coord('x1', '0'), coord('y1', '0'), coord('x2', '100%'), coord('y2', '0')]
+      const start = remap(x1, y1)
+      const end = remap(x2, y2)
 
-    // Each color is a line across the gradient. When the bounds aren't square,
-    // these lines can become slanted, so move the end along its line until the
-    // gradient is at right angles to them again.
-    const side = remap(x1 - (y2 - y1), y1 + (x2 - x1))
-    const across = { x: side.x - start.x, y: side.y - start.y }
-    const length = across.x ** 2 + across.y ** 2
-    const shift = length && ((end.x - start.x) * across.x + (end.y - start.y) * across.y) / length
+      // Each color is a line across the gradient. When the bounds aren't square,
+      // these lines can become slanted, so move the end along its line until the
+      // gradient is at right angles to them again.
+      const side = remap(x1 - (y2 - y1), y1 + (x2 - x1))
+      const across = { x: side.x - start.x, y: side.y - start.y }
+      const length = across.x ** 2 + across.y ** 2
+      const shift = length && ((end.x - start.x) * across.x + (end.y - start.y) * across.y) / length
 
-    newgrad.removeAttribute('gradientTransform')
-    // Without one of its own, it would take the transform that is now in its coordinates
-    if (getGradientAttribute(newgrad, 'gradientTransform', root)) {
-      newgrad.setAttribute('gradientTransform', 'translate(0 0)')
+      newgrad.removeAttribute('gradientTransform')
+      // Without one of its own, it would take the transform that is now in its coordinates
+      if (getGradientAttribute(newgrad, 'gradientTransform', root)) {
+        newgrad.setAttribute('gradientTransform', 'translate(0 0)')
+      }
+      newgrad.setAttribute('x1', start.x)
+      newgrad.setAttribute('y1', start.y)
+      newgrad.setAttribute('x2', end.x - shift * across.x)
+      newgrad.setAttribute('y2', end.y - shift * across.y)
     }
-    newgrad.setAttribute('x1', start.x)
-    newgrad.setAttribute('y1', start.y)
-    newgrad.setAttribute('x2', end.x - shift * across.x)
-    newgrad.setAttribute('y2', end.y - shift * across.y)
+    newgrad.id = canvas.getNextId()
     findDefs(canvas.getSvgContent()).append(newgrad)
-    elem.setAttribute(type, `url(#${newgrad.id})`)
+    const url = `url(#${newgrad.id})`
+    elem.setAttribute(type, url)
+    // A style rule can still override the presentation attribute.
+    for (const priority of ['', 'important']) {
+      if (getRefElem(getComputedStyle(elem)[type], root) === newgrad) break
+      elem.style.setProperty(type, url, priority)
+    }
   }
 }
 

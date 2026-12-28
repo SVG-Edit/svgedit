@@ -1,6 +1,7 @@
 /* eslint-disable max-len */
 /* globals seAlert */
 
+import { canMatch } from '../selectMatching.js'
 import SvgCanvas from '@svgedit/svgcanvas'
 import topPanelHTML from './TopPanel.html'
 
@@ -239,6 +240,11 @@ class TopPanel {
 
     const isNode = currentMode === 'pathedit'
     const menuItems = document.getElementById('se-cmenu_canvas')
+    menuItems.setAttribute(
+      elem && !isNode && !this.multiselected && canMatch(elem) ? 'enablemenuitems' : 'disablemenuitems',
+      '#same_fill,#same_stroke,#same_type'
+    )
+
     this.hideTool('selected_panel')
     this.hideTool('multiselected_panel')
     this.hideTool('combine_panel')
