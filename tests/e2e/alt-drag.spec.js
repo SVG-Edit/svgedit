@@ -52,3 +52,22 @@ test('drawing with Alt does not copy the selected shape', async ({ page }) => {
   await expect(page.locator('#svgcontent line')).toHaveCount(1)
   expect(await places(page)).toEqual(['blue 150 50', 'red 50 50'])
 })
+
+test('a click with Alt does not copy the shape', async ({ page }) => {
+  const before = await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.getUndoStackSize())
+  await page.locator('#first').click({ modifiers: ['Alt'] })
+  await page.locator('#first').click({ modifiers: ['Alt'] })
+  expect(await places(page)).toEqual(['blue 150 50', 'red 50 50'])
+  expect(await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.getUndoStackSize())).toBe(before)
+})
+
+test('dragging with Alt and Shift keeps all copies selected', async ({ page }) => {
+  await page.locator('#first').click()
+  await page.locator('#second').click({ modifiers: ['Shift'] })
+  await page.keyboard.down('Shift')
+  await press(page, [180, 80], [180, 280])
+  await page.keyboard.up('Shift')
+  await expect.poll(() => places(page)).toHaveLength(4)
+  expect(await page.evaluate(() => window.svgEditor.svgCanvas.getSelectedElements()
+    .map(elem => elem.getAttribute('fill')).sort())).toEqual(['blue', 'red'])
+})

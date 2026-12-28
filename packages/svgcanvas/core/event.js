@@ -29,6 +29,8 @@ const {
 
 let svgCanvas = null
 let moveSelectionThresholdReached = false
+// Alt was held when the pointer went down, so dragging moves a copy
+let cloneOnDrag = false
 
 // Only an untransformed child can use its parent's axes for the grip delta.
 // Capture them before adding the temporary resize transforms. A link wrapper
@@ -272,7 +274,7 @@ const mouseMoveEvent = (evt) => {
 
   evt.preventDefault()
 
-  const selectedElements = svgCanvas.getSelectedElements()
+  let selectedElements = svgCanvas.getSelectedElements()
   const zoom = svgCanvas.getZoom()
   const svgRoot = svgCanvas.getSvgRoot()
   const selected = selectedElements[0]
@@ -335,6 +337,11 @@ const mouseMoveEvent = (evt) => {
           }
           selectionDelta = { x: dx, y: dy }
           moveSelectionThresholdReached = true
+          if (cloneOnDrag) {
+            cloneOnDrag = false
+            svgCanvas.cloneSelectedElements(0, 0)
+            selectedElements = svgCanvas.getSelectedElements()
+          }
           if (!svgCanvas.hasDragStartTransform) {
             beginDragTransform(svgRoot, selectedElements)
           }
@@ -1291,10 +1298,7 @@ const mouseDownEvent = (evt) => {
         }
         // else if it's a path, go into pathedit mode in mouseup
 
-        if (evt.altKey && !rightClick) { // drag a copy of the selection
-          svgCanvas.cloneSelectedElements(0, 0)
-          svgCanvas.setJustSelected(svgCanvas.getSelectedElements()[0])
-        }
+        cloneOnDrag = evt.altKey
 
         // Note: Dummy transform insertion moved to mouseMove to avoid triggering
         // recalculateDimensions on simple clicks. The dummy transform is only needed
