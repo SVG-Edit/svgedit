@@ -411,9 +411,6 @@ export default {
         const svgContent = svgCanvas.getSvgContent()
         const { event: e, start_x: startX, start_y: startY } = opts
         const mode = svgCanvas.getMode()
-        const {
-          curConfig: { initStroke }
-        } = svgEditor.configObj
 
         if (mode === 'connector') {
           // Return if the line is already started
@@ -442,19 +439,11 @@ export default {
             // Create a new polyline element
             curLine = addSVGElementsFromJson({
               element: 'polyline',
+              curStyles: true,
               attr: {
                 id: 'conn_' + svgCanvas.getNextId(),
                 points: `${x},${y} ${x},${y} ${startX},${startY}`,
-                stroke:
-                  initStroke.color === 'none'
-                    ? 'none'
-                    : `#${initStroke.color}`,
-                'stroke-width':
-                  !startElem.stroke_width || startElem.stroke_width === 0
-                    ? initStroke.width
-                    : startElem.stroke_width,
                 fill: 'none',
-                opacity: initStroke.opacity,
                 style: 'pointer-events:none'
               }
             })
@@ -578,7 +567,7 @@ export default {
         dataStorage.put(curLine, 'c_end', endId)
         dataStorage.put(curLine, 'end_bb', bb)
         curLine.setAttributeNS(seNs, 'se:connector', connStr)
-        curLine.setAttribute('opacity', 1)
+        curLine.setAttribute('opacity', svgCanvas.getOpacity())
 
         // Finalize the connector
         svgCanvas.addToSelection([curLine])
@@ -705,7 +694,7 @@ export default {
       toolButtonStateUpdate (opts) {
         const button = document.getElementById('tool_connect')
         if (opts.nostroke && button.pressed === true) {
-          svgEditor.clickSelect()
+          svgEditor.leftPanel.clickSelect()
         }
         button.disabled = opts.nostroke
       }
