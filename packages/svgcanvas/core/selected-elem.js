@@ -1707,25 +1707,27 @@ const convertToGroup = (svgCanvas, elem, batchCmd) => {
     svgCanvas.setUseData(g)
 
     const finishPaint = []
-    svgCanvas.convertGradients(g, g, finishPaint)
+    // A cloned SVG keeps its viewport. Flattening it would shift the rotation
+    // center and resolve percentage gradients against the outer drawing.
+    if (elem.localName !== 'svg') {
+      svgCanvas.convertGradients(g, g, finishPaint)
 
-    // recalculate dimensions on the top-level children so that unnecessary transforms
-    // are removed
-    withGradientsInPlace(() => walkTreePost(g, n => {
-      // The cloned viewport already positions its artwork. Flattening its transform changes the rotation center.
-      if (elem.localName === 'svg') return
-      // The transform of a gradient is paint, not a redundant transform on the geometry
-      if (/^(linear|radial)Gradient$/.test(n.localName)) return
-      try {
-        withStartTransform(
-          svgCanvas,
-          needsScale(svgCanvas, n) ? n.getAttribute('transform') : svgCanvas.getStartTransform(),
-          () => svgCanvas.recalculateDimensions(n)
-        )
-      } catch (e) {
-        error('Error recalculating dimensions', e, 'selected-elem')
-      }
-    }))
+      // recalculate dimensions on the top-level children so that unnecessary transforms
+      // are removed
+      withGradientsInPlace(() => walkTreePost(g, n => {
+        // The transform of a gradient is paint, not a redundant transform on the geometry
+        if (/^(linear|radial)Gradient$/.test(n.localName)) return
+        try {
+          withStartTransform(
+            svgCanvas,
+            needsScale(svgCanvas, n) ? n.getAttribute('transform') : svgCanvas.getStartTransform(),
+            () => svgCanvas.recalculateDimensions(n)
+          )
+        } catch (e) {
+          error('Error recalculating dimensions', e, 'selected-elem')
+        }
+      }))
+    }
 
     // Give ID for any visible element missing one
     const visElems = g.querySelectorAll(svgCanvas.getVisElems())

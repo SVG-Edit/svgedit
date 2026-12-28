@@ -47,7 +47,10 @@ for (const [name, attributes, placement = ''] of [
     await visitAndApproveStorage(page)
     await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">
       <defs><g><svg id="badge" x="20" y="10" width="50" height="30" viewBox="0 0 50 30" ${attributes}>
-        <rect x="-10" y="-5" width="70" height="40" fill="teal"/>
+        <linearGradient id="fade" gradientUnits="userSpaceOnUse" x2="100%">
+          <stop stop-color="red"/><stop offset="1" stop-color="blue"/>
+        </linearGradient>
+        <rect x="-10" y="-5" width="70" height="40" fill="url(#fade)"/>
       </svg></g></defs>
       <g class="layer"><title>Layer 1</title>
         <use id="copy" href="#badge" x="70" y="50" width="100" height="60" ${placement}/>
@@ -64,8 +67,8 @@ for (const [name, attributes, placement = ''] of [
       const before = window.originalPixels
       window.originalPixels ??= data
       let count = 0
-      for (let i = 3; i < data.length; i += 4) {
-        if (Math.abs(data[i] - (before?.[i] || 0)) > 50) count++
+      for (let i = 0; i < data.length; i += 4) {
+        if ([0, 1, 2, 3].some(c => Math.abs(data[i + c] - (before?.[i + c] || 0)) > 50)) count++
       }
       return count
     })
