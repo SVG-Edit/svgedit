@@ -35,6 +35,7 @@
 - Fix: moving a shape keeps dimensions in `em` and `ex` relative to its own font, even in hidden groups.
 - Fix: the context menu of the canvas closes after choosing a command and with Escape.
 - Fix: opening a drawing keeps the spaces and line breaks of text with a `white-space` style, such as text from Inkscape.
+- Fix: opening and saving a drawing keeps the `xml:space` settings that text inherits from SVG groups.
 - Fix: ungrouping, moving or resizing an image without a size while its picture is loading no longer gives it a wrong size.
 - Fix: record text and link changes made through the canvas undo manager.
 - Fix: changing text or attributes on one SVG canvas no longer edits another canvas or adds to its undo history.
