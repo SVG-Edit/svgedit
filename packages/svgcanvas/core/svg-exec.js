@@ -1116,6 +1116,22 @@ const convertImagesToBase64 = async svgElement => {
   await Promise.all(promises)
 }
 
+// A browser can decode a subpixel SVG as an empty image before drawImage
+// gets a chance to scale it. Map the whole page to the backing pixels on
+// the copy only. The document and the PDF page keep their exact dimensions.
+const sizeExportImage = (canvas, copy, { w, h }) => {
+  const width = Math.ceil(w)
+  const height = Math.ceil(h)
+  if (width !== w || height !== h) {
+    const { x, y } = canvas.getPageOrigin()
+    copy.setAttribute('width', width)
+    copy.setAttribute('height', height)
+    copy.setAttribute('viewBox', `${x} ${y} ${w} ${h}`)
+    copy.setAttribute('preserveAspectRatio', 'none')
+  }
+  return { width, height }
+}
+
 const renderExportImage = async (svg, source, render) => {
   const hasHtml = svg.querySelector('foreignObject')
   const url = URL.createObjectURL(new Blob([source], { type: 'image/svg+xml;charset=utf-8' }))
@@ -1162,7 +1178,7 @@ const createRasterExport = svgCanvas => (
     const mimeType = `image/${type.toLowerCase()}`
     const { issues, issueCodes } = getIssues(svgCanvas)
     const svgClone = copyWithoutDimming(svgCanvas)
-    const { w: width, h: height } = svgCanvas.getResolution()
+    const { width, height } = sizeExportImage(svgCanvas, svgClone, svgCanvas.getResolution())
 
     convertImagesToBase64(svgClone)
       .then(() => {
@@ -1240,17 +1256,18 @@ const createExportPDF = svgCanvas => (
     const orientation = res.w > res.h ? 'landscape' : 'portrait'
     const unit = 'pt'
     const svgElement = copyWithoutDimming(svgCanvas)
+    const { width, height } = sizeExportImage(svgCanvas, svgElement, res)
 
     convertImagesToBase64(svgElement)
       .then(() => {
         const svgData = new XMLSerializer().serializeToString(svgElement)
         const canvas = document.createElement('canvas')
         const ctx = canvas.getContext('2d')
-        canvas.width = res.w
-        canvas.height = res.h
+        canvas.width = width
+        canvas.height = height
 
         return renderExportImage(svgElement, svgData, img => {
-          ctx.drawImage(img, 0, 0, res.w, res.h)
+          ctx.drawImage(img, 0, 0, width, height)
 
           const imgData = canvas.toDataURL('image/png')
           const doc = new JsPDF({ orientation, unit, format: [res.w, res.h] })
