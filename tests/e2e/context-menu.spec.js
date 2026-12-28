@@ -75,3 +75,27 @@ test('Space runs the focused menu command and Tab dismisses the menu', async ({ 
   await expect(page.locator('#cmenu_canvas')).toBeHidden()
   await expect(page.locator('#svgcontent rect')).toHaveCount(2)
 })
+
+test('Escape immediately releases focus from the hidden menu', async ({ page }) => {
+  const stayedInMenu = await page.locator('#cmenu_canvas').evaluate(menu => {
+    const root = menu.getRootNode()
+    root.activeElement.dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'Escape', bubbles: true, composed: true, cancelable: true
+    }))
+    // Check before the browser gets a chance to move focus during layout.
+    return Boolean(root.activeElement)
+  })
+  expect(stayedInMenu).toBe(false)
+  await expect(page.locator('#cmenu_canvas')).toBeHidden()
+})
+
+test('Shift+F10 also works from a focused work area and restores focus there', async ({ page }) => {
+  await page.keyboard.press('Escape')
+  const workarea = page.locator('#workarea')
+  await workarea.evaluate(el => { el.tabIndex = 0 })
+  await workarea.focus()
+  await page.keyboard.press('Shift+F10')
+  await expect(page.locator('#se-cut')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(workarea).toBeFocused()
+})

@@ -241,6 +241,9 @@ export class SeCMenuDialog extends HTMLElement {
       openMenu(e.clientX, e.clientY)
     }
     const closeMenu = () => {
+      // Hiding the menu may only release focus on the next layout. Until
+      // then a second keyboard shortcut would still target a hidden link.
+      current._shadowRoot.activeElement?.blur()
       menu.style.display = 'none'
       previousFocus?.focus({ preventScroll: true })
     }
@@ -249,9 +252,10 @@ export class SeCMenuDialog extends HTMLElement {
     }
     const onKeyDownHandler = e => {
       if (menu.style.display !== 'block') {
-        if (e.target !== document.body || !(e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) return
-        const selected = svgEditor.svgCanvas.getSelectedElements()[0]
-        if (!selected) return
+        if (!(e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) return
+        const canvas = svgEditor.svgCanvas
+        const selected = canvas.getSelectedElements()[0]
+        if (!selected || ![document.body, current._workarea, canvas.getDOMContainer(), selected].includes(e.target)) return
         e.preventDefault()
         const box = selected.getBoundingClientRect()
         openMenu(box.left, box.bottom)
