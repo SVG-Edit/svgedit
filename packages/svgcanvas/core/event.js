@@ -1207,10 +1207,6 @@ const mouseDownEvent = (evt) => {
 
   const rightClick = (evt.button === 2)
 
-  if (evt.altKey) { // duplicate when dragging
-    svgCanvas.cloneSelectedElements(0, 0)
-  }
-
   // Get screenCTM from the first child group of svgcontent
   // Note: svgcontent itself has x/y offset attributes, so we use its first child
   const svgContent = $id('svgcontent')
@@ -1294,6 +1290,11 @@ const mouseDownEvent = (evt) => {
           svgCanvas.pathActions.clear()
         }
         // else if it's a path, go into pathedit mode in mouseup
+
+        if (evt.altKey && !rightClick) { // drag a copy of the selection
+          svgCanvas.cloneSelectedElements(0, 0)
+          svgCanvas.setJustSelected(svgCanvas.getSelectedElements()[0])
+        }
 
         // Note: Dummy transform insertion moved to mouseMove to avoid triggering
         // recalculateDimensions on simple clicks. The dummy transform is only needed
