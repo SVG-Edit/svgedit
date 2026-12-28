@@ -1078,15 +1078,11 @@ class SvgCanvas {
    * @returns {void}
    */
   selectAllInCurrentLayer () {
-    const currentLayer = this.getCurrentDrawing().getCurrentLayer()
-    if (currentLayer) {
-      this.currentMode = 'select'
-      if (this.currentGroup) {
-        this.selectOnly(this.currentGroup.children)
-      } else {
-        this.selectOnly(currentLayer.children)
-      }
-    }
+    if (!this.getCurrentDrawing().getCurrentLayer()) return
+    this.currentMode = 'select'
+    // Hidden shapes stay out, so that deleting or moving everything leaves them alone
+    this.clearSelection()
+    this.invertSelection()
   }
 
   /**
