@@ -459,21 +459,6 @@ class Editor extends EditorStartup {
         e.preventDefault()
       }
     })
-
-    // Misc additional actions
-
-    // Make 'return' keypress trigger the change event
-    const elements = document.getElementsByClassName('attr_changer')
-    Array.from(elements).forEach(function (element) {
-      element.addEventListener('keydown', function (evt) {
-        evt.currentTarget.dispatchEvent(new Event('change'))
-        evt.preventDefault()
-      })
-    })
-    $id('image_url').addEventListener('keydown', function (evt) {
-      evt.currentTarget.dispatchEvent(new Event('change'))
-      evt.preventDefault()
-    })
   }
 
   // parents() https://stackoverflow.com/a/12981248
@@ -910,30 +895,31 @@ class Editor extends EditorStartup {
    */
   contextChanged (win, context) {
     this.layersPanel.populateObjects(context)
-    let linkStr = ''
-    if (context) {
-      let str = ''
-      linkStr =
-        '<a href="#" data-root="y">' +
-        this.svgCanvas.getCurrentDrawing().getCurrentLayerName() +
-        '</a>'
-      const parentsUntil = getParentsUntil(context, '#svgcontent')
-      parentsUntil.forEach(function (parent) {
-        if (parent.id) {
-          str += ' > ' + parent.id
-          linkStr +=
-            parent !== context
-              ? ` > <a href="#">${parent.id}</a>`
-              : ` > ${parent.id}`
-        }
-      })
-
-      this.curContext = str
-    } else {
+    const panel = $id('cur_context_panel')
+    panel.replaceChildren()
+    panel.style.display = context ? 'block' : 'none'
+    if (!context) {
       this.curContext = null
+      return
     }
-    $id('cur_context_panel').style.display = context ? 'block' : 'none'
-    $id('cur_context_panel').innerHTML = linkStr
+    // Layer names and group IDs are text from the drawing.
+    const appendLink = name => {
+      const link = document.createElement('a')
+      link.href = '#'
+      link.textContent = name
+      panel.append(link)
+      return link
+    }
+    appendLink(this.svgCanvas.getCurrentDrawing().getCurrentLayerName()).dataset.root = 'y'
+    let str = ''
+    for (const parent of getParentsUntil(context, '#svgcontent')) {
+      if (!parent.id) continue
+      str += ' > ' + parent.id
+      panel.append(' > ')
+      if (parent === context) panel.append(parent.id)
+      else appendLink(parent.id)
+    }
+    this.curContext = str
   }
 
   /**
@@ -1273,18 +1259,15 @@ class Editor extends EditorStartup {
     this.configObj.pref('lang', lang)
     const $editDialog = $id('se-edit-prefs')
     $editDialog.setAttribute('lang', lang)
-    const oldLayerName = $id('#layerlist')
-      ? $id('#layerlist').querySelector('tr.layersel td.layername').textContent
-      : ''
-    const renameLayer =
-      oldLayerName === this.i18next.t('notification.common.layer') + ' 1'
+    // A generated label on an untitled layer is only for the panel.
+    const layer = this.svgCanvas.getCurrentDrawing()?.getCurrentLayer()
+    const currentTitle = layer?.querySelector(':scope > title')?.textContent
+    const renameLayer = currentTitle === this.i18next.t('notification.common.layer') + ' 1'
 
-    this.setTitles()
-
-    if (renameLayer) {
-      this.svgCanvas.renameCurrentLayer(
-        this.i18next.t('notification.common.layer') + ' 1'
-      )
+    this.setTitles?.()
+    const translatedTitle = this.i18next.t('notification.common.layer') + ' 1'
+    if (renameLayer && translatedTitle !== currentTitle) {
+      this.svgCanvas.renameCurrentLayer(translatedTitle)
       this.layersPanel.populateLayers()
     }
 
