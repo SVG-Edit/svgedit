@@ -44,6 +44,16 @@ const {
   BatchCommand
 } = history
 
+// Filter coefficients and frequencies are not drawing coordinates. Rounding
+// a small baseFrequency to zero, for example, removes the texture entirely.
+const filterParameters = new Set([
+  'amplitude', 'baseFrequency', 'bias', 'diffuseConstant', 'divisor', 'exponent',
+  'intercept', 'k1', 'k2', 'k3', 'k4', 'kernelMatrix', 'kernelUnitLength',
+  'offset', 'radius', 'scale', 'seed', 'slope', 'specularConstant', 'specularExponent',
+  'stdDeviation', 'surfaceScale', 'azimuth', 'elevation', 'limitingConeAngle',
+  'tableValues', 'values'
+])
+
 // Rounding an ID like "001" to "1" can point a <use> at a different shape.
 const nameAttributes = new Set(['id', 'class', 'href', 'target', 'viewTarget', 'in', 'in2', 'result'])
 const opacityAttributes = new Set(['opacity', 'fill-opacity', 'stroke-opacity', 'stop-opacity', 'flood-opacity'])
@@ -270,7 +280,7 @@ const createSvgToString = canvas => (elem, indent) => {
 
         // only serialize attributes we don't use internally
         if (
-          attrVal !== '' &&
+          (attrVal !== '' || attr.localName === 'lang') &&
           !attrNames.includes(attr.localName) &&
           (!attr.namespaceURI || nsMap[attr.namespaceURI])
         ) {
@@ -298,6 +308,12 @@ const createSvgToString = canvas => (elem, indent) => {
           : attr.value)
         // The prefix of an element is not saved, so its default namespace has to be its own
         if (attr.nodeName === 'xmlns' && [NS.HTML, NS.MATH].includes(elem.namespaceURI)) attrVal = elem.namespaceURI
+        // HTML boolean attributes are true even with an empty value. Spell them
+        // out so they survive the omission of empty values below.
+        if (elem.namespaceURI === NS.HTML && attrVal === '' &&
+          ['checked', 'disabled', 'multiple', 'reversed', 'selected'].includes(attr.localName)) {
+          attrVal = attr.localName
+        }
         const isDataAttr = /^data-/i.test(attr.localName)
         // remove bogus attributes added by Gecko
         if (mozAttrs.includes(attr.localName)) {
@@ -312,7 +328,8 @@ const createSvgToString = canvas => (elem, indent) => {
           }
         }
 
-        if (attrVal !== '') {
+        // An empty language tag explicitly stops inheritance from the parent.
+        if (attrVal !== '' || attr.localName === 'lang') {
           if (attr.localName === 'class' && attrVal.startsWith('se_')) {
             continue
           }
@@ -324,6 +341,7 @@ const createSvgToString = canvas => (elem, indent) => {
           const preserveValue = isDataAttr || elem.namespaceURI === NS.HTML ||
             nameAttributes.has(attr.localName) || attr.localName.startsWith('aria-') ||
             opacityAttributes.has(attr.localName) ||
+            (elem.localName.startsWith('fe') && filterParameters.has(attr.localName)) ||
             (elem.localName === 'stop' && attr.localName === 'offset')
           if (!preserveValue && !isNaN(attrVal) && !isNaN(parseFloat(attrVal))) {
             attrVal = shortFloat(attrVal, elemDigits)
@@ -1056,34 +1074,16 @@ const createEmbedImage = canvas => src => {
  * @returns {module:svgcanvas.IssuesAndCodes}
  */
 const getIssues = svgCanvas => {
-  const uiStrings = svgCanvas.getUIStrings()
-  // remove the selected outline before serializing
+  // Remove the selected outline before serializing.
   svgCanvas.clearSelection()
 
-  // Check for known CanVG issues
-  const issues = []
-  const issueCodes = []
-
-  // Selector and notice
-  const issueList = {
-    feGaussianBlur: uiStrings.NoBlur,
-    foreignObject: uiStrings.NoforeignObject,
-    '[stroke-dasharray]': uiStrings.NoDashArray
+  // PNG and PDF use the browser's SVG renderer, which draws dashed lines,
+  // blur and embedded HTML. The old CanVG warnings no longer apply.
+  if (!('font' in (globalThis.CanvasRenderingContext2D?.prototype ?? {})) &&
+    svgCanvas.getSvgContent().querySelector('text')) {
+    return { issues: [svgCanvas.getUIStrings().NoText], issueCodes: ['text'] }
   }
-  const content = svgCanvas.getSvgContent()
-
-  // An embedded editor need not have an HTML canvas on the page.
-  if (!('font' in (globalThis.CanvasRenderingContext2D?.prototype ?? {}))) {
-    issueList.text = uiStrings.NoText
-  }
-
-  for (const [sel, descr] of Object.entries(issueList)) {
-    if (content.querySelectorAll(sel).length) {
-      issueCodes.push(sel)
-      issues.push(descr)
-    }
-  }
-  return { issues, issueCodes }
+  return { issues: [], issueCodes: [] }
 }
 /**
  * @typedef {PlainObject} module:svgcanvas.ImageedResults
@@ -1091,7 +1091,7 @@ const getIssues = svgCanvas => {
  * @property {string} bloburl May be the empty string
  * @property {string} svg The SVG contents as a string
  * @property {string[]} issues The localization messages of `issueCodes`
- * @property {module:svgcanvas.IssueCode[]} issueCodes CanVG issues found with the SVG
+ * @property {module:svgcanvas.IssueCode[]} issueCodes Rendering issues found with the SVG
  * @property {"PNG"|"JPEG"|"BMP"|"WEBP"|"ICO"} type The chosen image type
  * @property {"image/png"|"image/jpeg"|"image/bmp"|"image/webp"} mimeType The image MIME type
  * @property {Float} quality A decimal between 0 and 1 (for use with JPEG or WEBP)

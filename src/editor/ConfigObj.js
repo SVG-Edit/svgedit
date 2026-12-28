@@ -294,6 +294,13 @@ export default class ConfigObj {
           }
         })
 
+      // Every URL value is a string, and the string 'false' would turn a setting on
+      Object.entries(this.urldata).forEach(([key, val]) => {
+        if (typeof this.defaultConfig[key] === 'boolean' && ['true', 'false'].includes(val)) {
+          this.urldata[key] = val === 'true'
+        }
+      })
+
       // Note: `source` and `url` (as with `storagePrompt` later) are not
       //  set on config but are used below
       this.setConfig(this.urldata, { overwrite: false })
