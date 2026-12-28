@@ -128,6 +128,38 @@ describe('copyElem', () => {
     expect(group.outerHTML).toBe(original)
   })
 
+  it('distinguishes modern and XLink selectors when reconnecting a copied link', () => {
+    const group = document.createElementNS(NS_SVG, 'g')
+    group.innerHTML = `<style>@namespace xlink url(http://www.w3.org/1999/xlink);
+      a[xlink|href="#target"] { fill: red } a[href="#target"] { stroke: blue }</style>
+      <a/><circle id="target"/>`
+    group.querySelector('a').setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', '#target')
+    const copy = copyElem(group, buildIdGenerator())
+    const id = copy.querySelector('circle').id
+    expect(copy.querySelector('style').textContent).toContain(`a[xlink|href="#${id}"]`)
+    expect(copy.querySelector('style').textContent).toContain('a[href="#target"]')
+  })
+
+  it('keeps a selector matching both an unchanged anchor and a remapped instance', () => {
+    const root = document.createElementNS(NS_SVG, 'svg')
+    root.innerHTML = `<circle id="%73top"/><g>
+      <style>[href="#%73top"] { fill: red }</style>
+      <a href="#%73top"/><use href="#%73top"/><rect id="stop"/>
+    </g>`
+    const copy = copyElem(root.querySelector('g'), buildIdGenerator())
+    const selector = copy.querySelector('style').textContent.split('{')[0].trim()
+    expect(copy.querySelector('a').getAttribute('href')).toBe('#%73top')
+    expect(copy.querySelector('use').getAttribute('href')).toBe('#' + copy.querySelector('rect').id)
+    expect([...copy.querySelectorAll(selector)]).toEqual([...copy.querySelectorAll('a,use')])
+  })
+
+  it('reconnects a style inside copied HTML to its own field', () => {
+    const note = document.createElementNS(NS_SVG, 'foreignObject')
+    note.innerHTML = '<div><style>#field { color: red }</style><input id="field"/></div>'
+    const copy = copyElem(note, buildIdGenerator())
+    expect(copy.querySelector('style').textContent).toBe('#' + copy.querySelector('input').id + ' { color: red }')
+  })
+
   it('resolves forward links and cached targets within the copy', () => {
     const group = document.createElementNS(NS_SVG, 'g')
     group.innerHTML = `<use/><text><textPath href="#%63urve">Hello</textPath></text>

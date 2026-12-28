@@ -42,6 +42,7 @@ export const copyNodes = (nodes, getNextId, root, onMovingTarget) => {
     attr.value = attr.name === 'for' ? copiedId(attr.value) : attr.value.replace(/\S+/g, copiedId)
   }
   const hrefIds = new Map()
+  const xlinkIds = new Map()
   const reconnect = (attr, mixedText) => {
     if (!attr?.value.startsWith('#')) return
     const fragment = attr.value.slice(1)
@@ -49,13 +50,17 @@ export const copyNodes = (nodes, getNextId, root, onMovingTarget) => {
     // Do not redirect it to a decoded match if that literal exists outside the copy.
     const literal = attr.ownerElement.localName === 'a' && fragment.includes('%') &&
       (copies.has(fragment) || getElement(fragment, root))
-    const target = literal ? copies.get(fragment) : copiedTarget(attr.value)
+    let target = literal ? copies.get(fragment) : copiedTarget(attr.value)
     // A transform on mixed text would also shift the parts off the path.
-    if (mixedText && target && !target.parentNode) return
-    if (target) {
-      hrefIds.set(fragment, target.id)
-      attr.value = '#' + target.id
+    if (mixedText && target && !target.parentNode) target = undefined
+    if (links.sheets.length) {
+      // One spelling can match an anchor to a literal ID outside the copy
+      // and a use pointing at the decoded ID inside it. Keep both matches.
+      const ids = attr.namespaceURI === NS.XLINK ? xlinkIds : hrefIds
+      if (!ids.has(fragment)) ids.set(fragment, new Set())
+      ids.get(fragment).add(target?.id ?? fragment)
     }
+    if (target) attr.value = '#' + target.id
     return target
   }
   for (const link of links.hrefs) {
@@ -83,7 +88,7 @@ export const copyNodes = (nodes, getNextId, root, onMovingTarget) => {
   const ids = { get: id => copies.get(id)?.id }
   for (const sheet of links.sheets) {
     const css = sheet.textContent
-    const updated = remapStyleSelectors(css, ids, hrefIds)
+    const updated = remapStyleSelectors(css, ids, hrefIds, xlinkIds)
     if (updated !== css) sheet.textContent = updated
   }
   return result
@@ -142,7 +147,7 @@ const copyTree = (el, getNextId, copies, links) => {
     links.hrefs.push(newEl)
   }
 
-  if (el.namespaceURI === NS.SVG && el.localName === 'style') links.sheets.push(newEl)
+  if (el.localName === 'style' && [NS.SVG, NS.HTML].includes(el.namespaceURI)) links.sheets.push(newEl)
 
   // now create copies of all children
   el.childNodes.forEach((child) => {
