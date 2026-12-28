@@ -70,6 +70,7 @@
 - Fix: duplicating a shape or layer keeps embedded HTML and connects copied labels to their own form controls.
 - Fix: opening a drawing keeps form and inline formatting HTML elements inside a `foreignObject`, instead of keeping only their text (#187).
 - Fix: keep list numbering and empty boolean attributes on embedded HTML controls.
+- Fix: importing a drawing uses its displayed size and the current page height, including after a page resize.
 - Fix: embedded form controls keep their accessible names and descriptions when a drawing is reopened.
 - Fix: box selection no longer removes artwork that shares an ID with a selection outline. Selecting large drawings is faster and linked shapes stay selected as the box moves.
 - Feature: add or edit the SVG description in Document Properties.
