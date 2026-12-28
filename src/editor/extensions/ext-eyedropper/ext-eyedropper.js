@@ -187,6 +187,8 @@ export default {
               }
 
               addToHistory(new ChangeElementCommand(target, changes))
+              // Updates the Undo button and the color of arrowheads
+              svgCanvas.call('changed', [target])
             } else {
               getStyle({ elems: [target] })
             }

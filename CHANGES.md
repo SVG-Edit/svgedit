@@ -21,6 +21,7 @@
 - Fix: opening a drawing keeps the spaces and line breaks of text with a `white-space` style, such as text from Inkscape.
 - Fix: record text and link changes made through the canvas undo manager.
 - Fix: changing text or attributes on one SVG canvas no longer edits another canvas or adds to its undo history.
+- Fix: the eyedropper also colors arrowheads, and its change can be undone right away with the Undo button.
 - Fix: ungrouping a selection changes only its own drawing and undo history when a page has multiple SVG canvases.
 - Fix: local SVG hyperlinks follow a renamed destination through undo and redo.
 - Fix: renaming a shape keeps local `use` instances linked to it, including after undo and redo.
