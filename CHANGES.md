@@ -50,6 +50,7 @@
 - Fix: local SVG hyperlinks follow a renamed destination through undo and redo.
 - Fix: renaming a shape keeps local `use` instances linked to it, including after undo and redo.
 - Fix: renaming a path keeps the text laid out along it, including after undo and redo.
+- Fix: keyboard paste centres shapes in the visible area even inside a transformed layer or group.
 - Fix: pasted SVG groups and shapes keep their own accessible names and descriptions when the originals are removed.
 - Fix: deleting the original selection, group or layer no longer breaks linked shapes, text on a path, gradients, patterns, clips, masks, filters or markers in the copy.
 - Fix: keep filter frequencies and transfer curves when rounding SVG coordinates.

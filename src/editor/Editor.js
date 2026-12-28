@@ -1014,6 +1014,16 @@ class Editor extends EditorStartup {
   pasteInCenter () {
     this.svgCanvas.pasteElements(() => {
       const { workarea } = this
+      // Paste moves shapes in the coordinates of the destination group.
+      // Resolve it here, since the view can change during a clipboard conflict.
+      const parent = this.svgCanvas.getCurrentGroup() || this.svgCanvas.getCurrentDrawing().getCurrentLayer()
+      const matrix = parent?.getScreenCTM()
+      if (matrix && matrix.a * matrix.d !== matrix.b * matrix.c) {
+        const area = workarea.getBoundingClientRect()
+        const center = new DOMPoint(area.x + workarea.clientLeft + workarea.clientWidth / 2,
+          area.y + workarea.clientTop + workarea.clientHeight / 2)
+        return center.matrixTransform(matrix.inverse())
+      }
       const zoom = this.svgCanvas.getZoom()
       const offset = this.svgCanvas.getOffset()
       const origin = this.svgCanvas.getPageOrigin()
