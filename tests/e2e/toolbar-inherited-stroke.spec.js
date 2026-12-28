@@ -52,10 +52,11 @@ test('the opacity is the drawn one when a class overrides the attribute', async 
 })
 
 test('the opacity of a new shape is shown while it fades in', async ({ page }) => {
-  await page.locator('#tool_rect').click()
-  await page.mouse.move(500, 400)
+  await page.evaluate(() => window.svgEditor.svgCanvas.setMode('rect'))
+  const { x, y } = await page.locator('#other').boundingBox()
+  await page.mouse.move(x + 100, y + 100)
   await page.mouse.down()
-  await page.mouse.move(540, 430, { steps: 3 })
+  await page.mouse.move(x + 140, y + 130, { steps: 3 })
   await page.mouse.up()
   await expect(page.locator('#opacity')).toHaveJSProperty('value', '100')
   await page.waitForTimeout(300)
