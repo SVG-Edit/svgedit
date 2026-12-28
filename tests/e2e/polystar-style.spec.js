@@ -6,6 +6,8 @@ for (const tool of ['star', 'polygon']) {
     await visitAndApproveStorage(page)
     await page.evaluate(() => {
       const { svgCanvas } = window.svgEditor
+      svgCanvas.setColor('fill', '#00ffff')
+      svgCanvas.setColor('stroke', '#0000ff')
       svgCanvas.setPaintOpacity('fill', 0.3)
       svgCanvas.setPaintOpacity('stroke', 0.6)
       svgCanvas.setStrokeAttr('stroke-dasharray', '5,5')
@@ -26,9 +28,9 @@ for (const tool of ['star', 'polygon']) {
 
     const shape = page.locator('#svgcontent polygon')
     await expect(shape).toHaveAttribute('opacity', '0.5')
-    await expect(shape).toHaveAttribute('fill', '#FF0000')
+    await expect(shape).toHaveAttribute('fill', '#00ffff')
     await expect(shape).toHaveAttribute('fill-opacity', '0.3')
-    await expect(shape).toHaveAttribute('stroke', '#000000')
+    await expect(shape).toHaveAttribute('stroke', '#0000ff')
     await expect(shape).toHaveAttribute('stroke-opacity', '0.6')
     await expect(shape).toHaveAttribute('stroke-width', '8')
     await expect(shape).toHaveAttribute('stroke-dasharray', '5,5')
