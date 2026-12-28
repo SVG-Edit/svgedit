@@ -253,11 +253,19 @@ const combineSelectedElements = (canvas, operation) => {
     batchCmd.addSubCommand(new RemoveElementCommand(elem, nextSibling, parentNode))
   }
   const linkedIds = getLinkedIds(canvas)
-  for (const elem of elems) {
-    canvas.removePath_(elem.id)
+  // Linked copies of an `a` that only has removed shapes need all of it
+  const removed = new Set(elems.map(elem => {
+    const { parentNode } = elem
+    return parentNode.localName === 'a' && linkedIds.has(parentNode.id) &&
+      [...parentNode.childNodes].every(node => elems.includes(node))
+      ? parentNode
+      : elem
+  }))
+  for (const { id } of elems) canvas.removePath_(id)
+  for (const elem of removed) {
     const { nextSibling, parentNode } = elem
     if (elem !== bottom && linkedIds.has(elem.id)) {
-      // A linked copy of the shape still needs it
+      // A linked copy still needs it
       const content = canvas.getSvgContent()
       const isNew = !content.getElementsByTagNameNS(NS.SVG, 'defs').length
       const defs = findDefs(content)

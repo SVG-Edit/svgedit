@@ -159,6 +159,32 @@ test.describe('Combine shapes', () => {
     expect(await copy()).toEqual([250, 150, 100, 100])
   })
 
+  for (const operation of ['union', 'subtract', 'intersect', 'exclude']) {
+    test(`keeps linked copies of a link around the shapes after ${operation}`, async ({ page }) => {
+      await open(page, squares.replace(/(<rect id="b".*)$/, '<a id="hot" href="https://example.com">$1' +
+        '<rect id="c" x="180" y="180" width="100" height="100"/></a>') +
+        '<use id="copy" href="#hot" x="200"/><use id="copy-b" href="#b" y="200"/>')
+      const copies = () => page.evaluate(() => ['copy', 'copy-b'].map(id => {
+        const { x, y, width, height } = window.svgEditor.svgCanvas.getElement(id).getBBox()
+        return [x, y, width, height]
+      }))
+      const before = [[350, 150, 130, 130], [150, 350, 100, 100]]
+      expect(await copies()).toEqual(before)
+      await select(page, ['a', 'b', 'c'])
+      await combine(page, operation)
+      expect(await ids(page)).toEqual(['a', 'other', 'copy', 'copy-b'])
+      expect(await copies()).toEqual(before)
+      await page.locator('#tool_undo').click()
+      expect(await ids(page)).toEqual(['a', 'other', 'hot', 'copy', 'copy-b'])
+      expect(await copies()).toEqual(before)
+      await page.locator('#tool_redo').click()
+      expect(await copies()).toEqual(before)
+
+      await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+      expect(await copies()).toEqual(before)
+    })
+  }
+
   test('keeps the look from a style sheet and the size of dashes', async ({ page }) => {
     await open(page, '<style>rect { fill: rgb(1, 2, 3); stroke-width: 7px }</style>' +
       '<rect id="a" x="100" y="100" width="100" height="100" stroke="#000" stroke-dasharray="10" pathLength="100"/>' +
