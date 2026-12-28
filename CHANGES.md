@@ -174,6 +174,7 @@
 - Fix: keep the focal point of a radial gradient when breaking a symbol link.
 - Fix: opening a drawing keeps hidden shapes hidden, and keeps letter spacing, underlines, small caps, text on a path and other text and outline styles.
 - Fix (connector): preview new connectors and keep them attached to their shapes during grid-snapped drags.
+- Enhancement: extensions and embedding applications can add commands to the canvas context menu with `editor.addContextMenuItem()`.
 - Enhancement: show just one layer or reveal all layers from the Layers menu. Undo restores the previous visibility in one step.
 - Enhancement: right-click an outlined shape to select others with the same stroke width, regardless of color.
 - Enhancement: right-click a shape to select others with the same fill, stroke or type in that layer or group.
