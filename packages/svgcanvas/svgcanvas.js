@@ -1389,8 +1389,9 @@ class SvgCanvas {
     this.matrixMultiply = matrixMultiply
     this.hasMatrixTransform = hasMatrixTransform
     this.transformListToTransform = transformListToTransform
-    this.convertToNum = convertToNum
-    this.convertUnit = convertUnit
+    // Use this drawing even after another canvas has initialized the units module.
+    this.convertToNum = (attr, val, container = this, elem) => convertToNum(attr, val, container, elem)
+    this.convertUnit = (val, unit, digits = this.getRoundDigits()) => convertUnit(val, unit || this.getBaseUnit(), digits)
     this.findDefs = () => findDefs(this.svgContent)
     this.getUrlFromAttr = getUrlFromAttr
     this.getHref = getHref
