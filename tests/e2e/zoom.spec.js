@@ -74,14 +74,23 @@ test.describe('Zoom tool', () => {
     await expect(page.locator('#zoom input')).toHaveValue('0.1')
   })
 
-  test('fit to canvas reaches 0.1% on a tall drawing', async ({ page }) => {
+  test('fit to canvas and width stop at 0.1% even when the page is larger', async ({ page }) => {
     await page.evaluate(() => {
       const { svgCanvas, workarea } = window.svgEditor
       svgCanvas.setResolution(500, workarea.clientHeight * 800)
     })
     await chooseZoom(page, 'canvas')
     expect(await readZoom(page)).toBe(0.001)
-    await expect(page.locator('#zoom input')).toHaveValue('0.1')
+    await page.evaluate(() => {
+      const { svgCanvas, workarea } = window.svgEditor
+      svgCanvas.setResolution(workarea.clientWidth * 1200, 500)
+    })
+    for (const preset of ['canvas', 'width']) {
+      await chooseZoom(page, '50')
+      await chooseZoom(page, preset)
+      expect(await readZoom(page)).toBe(0.001)
+      await expect(page.locator('#zoom input')).toHaveValue('0.1')
+    }
   })
 
   for (const fixed of [false, true]) {
@@ -94,11 +103,13 @@ test.describe('Zoom tool', () => {
         const canvas = window.svgEditor.svgCanvas
         canvas.selectOnly([rect], true)
         const { zoom, bbox } = canvas.setBBoxZoom('selection', 200, 200)
-        return { zoom, width: bbox.width * zoom }
+        const minimum = canvas.setBBoxZoom('selection', 10, 200)?.zoom
+        return { zoom, width: bbox.width * zoom, minimum }
       })
       // 170px are available after padding. A fixed outline consumes 10px at any zoom.
       expect(fit.zoom).toBe(0.016)
       expect(fit.width).toBeLessThanOrEqual(170)
+      expect(fit.minimum).toBe(0.001)
     })
   }
 

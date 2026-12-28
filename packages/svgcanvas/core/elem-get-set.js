@@ -422,7 +422,8 @@ const setBBoxZoomMethod = (val, editorW, editorH) => {
     const width = editorW * spacer * steps
     const height = editorH * spacer * steps
     const fitSteps = box => Math.floor(Math.min(width / box.width, height / box.height))
-    let zoom = fitSteps(bb) / steps
+    // When even the minimum clips, show as much as the editor permits.
+    let zoom = Math.max(1, fitSteps(bb)) / steps
     // Fixed outlines occupy the same pixels at every zoom. Find the largest
     // fitting zoom without changing the live view on each step.
     const fixed = node => getComputedStyle(node).vectorEffect === 'non-scaling-stroke'
@@ -438,8 +439,7 @@ const setBBoxZoomMethod = (val, editorW, editorH) => {
         if (bounds.width * step <= width && bounds.height * step <= height) min = step
         else max = step - 1
       }
-      if (!min) return undefined
-      zoom = min / steps
+      zoom = Math.max(1, min) / steps
       bb = measure(zoom)
     }
     if (!Number.isFinite(zoom) || zoom <= 0) return undefined
