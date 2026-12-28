@@ -21,7 +21,12 @@ test('the canvas menu closes after choosing a command', async ({ page }) => {
   await expect(page.locator('#cmenu_canvas')).toBeHidden()
 })
 
-test('Escape closes the canvas menu', async ({ page }) => {
+test('Escape closes the canvas menu before it leaves the current tool', async ({ page }) => {
+  const mode = () => page.evaluate(() => window.svgEditor.svgCanvas.getMode())
+  await page.evaluate(() => window.svgEditor.svgCanvas.setMode('rect'))
   await page.keyboard.press('Escape')
   await expect(page.locator('#cmenu_canvas')).toBeHidden()
+  expect(await mode()).toBe('rect')
+  await page.keyboard.press('Escape')
+  expect(await mode()).toBe('select')
 })
