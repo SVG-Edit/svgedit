@@ -23,7 +23,9 @@ test.describe('Images that take their size from the picture', () => {
   for (const [name, attributes, size] of [
     ['no size', '', [60, 40]],
     ['only a width', 'width="120"', [120, 80]],
-    ['only a height', 'height="20"', [30, 20]]
+    ['only a height', 'height="20"', [30, 20]],
+    ['an automatic width', 'width="auto" height="40"', [60, 40]],
+    ['an automatic height', 'width="60" height="auto"', [60, 40]]
   ]) {
     test(`an image with ${name} keeps its size when it is dragged`, async ({ page }) => {
       await open(page, attributes, size)
@@ -40,19 +42,24 @@ test.describe('Images that take their size from the picture', () => {
     })
   }
 
-  test('an image without a size can be resized', async ({ page }) => {
-    await open(page)
-    const handle = await page.locator('#selectorGrip_resize_se').boundingBox()
-    const [x, y] = [handle.x + handle.width / 2, handle.y + handle.height / 2]
-    await page.mouse.move(x, y)
-    await page.mouse.down()
-    await page.mouse.move(x + 60, y + 40, { steps: 4 })
-    await page.mouse.up()
-    expect(await box(page)).toEqual([100, 80, 120, 80])
-    await page.locator('#tool_undo').click()
-    expect(await box(page)).toEqual([100, 80, 60, 40])
-    await expect(image(page)).not.toHaveAttribute('width')
-  })
+  for (const [name, attributes, sizes] of [
+    ['without a size', '', [null, null]],
+    ['with automatic dimensions', 'width="auto" height="auto"', ['auto', 'auto']]
+  ]) {
+    test(`an image ${name} can be resized`, async ({ page }) => {
+      await open(page, attributes)
+      const handle = await page.locator('#selectorGrip_resize_se').boundingBox()
+      const [x, y] = [handle.x + handle.width / 2, handle.y + handle.height / 2]
+      await page.mouse.move(x, y)
+      await page.mouse.down()
+      await page.mouse.move(x + 60, y + 40, { steps: 4 })
+      await page.mouse.up()
+      expect(await box(page)).toEqual([100, 80, 120, 80])
+      await page.locator('#tool_undo').click()
+      expect(await box(page)).toEqual([100, 80, 60, 40])
+      expect(await image(page).evaluate(elem => ['width', 'height'].map(name => elem.getAttribute(name)))).toEqual(sizes)
+    })
+  }
 
   test('an image that is not loaded keeps the scale of its group', async ({ page }) => {
     await page.route('https://pictures.example/late.svg', route => route.abort())
@@ -76,9 +83,12 @@ test.describe('Images that take their size from the picture', () => {
   })
 
   for (const [name, attributes, size, corner] of [
-    ['no size', '', [null, null], [300, 200]],
-    ['only a width', 'width="60"', ['60', null], [180, 120]],
-    ['only a height', 'height="40"', [null, '40'], [180, 120]]
+    ['no size', '', [null, null], [300, 160]],
+    ['only a width', 'width="60"', ['60', null], [180, 100]],
+    ['only a height', 'height="40"', [null, '40'], [220, 120]],
+    ['automatic dimensions', 'width="auto" height="auto"', ['auto', 'auto'], [300, 160]],
+    ['an automatic width', 'width="auto" height="40"', ['auto', '40'], [220, 120]],
+    ['an automatic height', 'width="60" height="auto"', ['60', 'auto'], [180, 100]]
   ]) {
     test(`an image with ${name} keeps its automatic size when ungrouped and its picture changes`, async ({ page }) => {
       await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg"><g class="layer"><title>Layer 1</title>
@@ -89,13 +99,15 @@ test.describe('Images that take their size from the picture', () => {
         canvas.selectOnly([document.getElementById('group')], true)
         canvas.ungroupSelectedElement()
       })
+      await expect(page.locator('#group')).toHaveCount(0)
       const sizes = () => image(page).evaluate(elem => ['width', 'height'].map(name => elem.getAttribute(name)))
       expect(await sizes()).toEqual(size)
       await page.locator('#tool_undo').click()
       await expect(page.locator('#group #item')).toHaveCount(1)
       await page.locator('#tool_redo').click()
+      await expect(page.locator('#group')).toHaveCount(0)
       expect(await sizes()).toEqual(size)
-      const replacement = `data:image/svg+xml;base64,${btoa('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80"/>')}`
+      const replacement = `data:image/svg+xml;base64,${btoa('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="60"/>')}`
       await image(page).evaluate((elem, href) => { elem.setAttribute('href', href) }, replacement)
       await expect.poll(() => image(page).evaluate(elem => {
         const { x, y, width, height } = elem.getBBox()
