@@ -20,6 +20,7 @@ test.beforeEach(async ({ page }) => {
       <rect id="styled" class="dashed" x="100" y="20" width="50" height="50"/>
       <g id="group" stroke="#ff0000" stroke-width="9">
         <title>Two squares</title>
+        <clipPath id="clip"><rect width="300" height="300" stroke-width="2"/></clipPath>
         <rect id="inside" x="20" y="100" width="50" height="50"/>
         <rect id="other" x="100" y="100" width="50" height="50"/>
       </g>

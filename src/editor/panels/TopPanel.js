@@ -1,7 +1,7 @@
 /* eslint-disable max-len */
 /* globals seAlert */
 
-import { getDrawnStyle } from '../drawnStyle.js'
+import { getDrawnShapes, getDrawnStyle } from '../drawnStyle.js'
 import { canMatch } from '../selectMatching.js'
 import SvgCanvas from '@svgedit/svgcanvas'
 import topPanelHTML from './TopPanel.html'
@@ -141,8 +141,8 @@ class TopPanel {
         case 'g':
         case 'a': {
           // Look for common styles
-          const shapes = this.selectedElement.querySelectorAll('path,rect,circle,ellipse,line,polyline,polygon,text')
-          const widths = new Set(Array.from(shapes, shape => getDrawnStyle(shape, 'stroke-width')))
+          const widths = new Set(getDrawnShapes(this.selectedElement)
+            .map(shape => getDrawnStyle(shape, 'stroke-width')))
 
           $id('stroke_width').value = widths.size === 1 ? [...widths][0] : ''
           this.editor.bottomPanel.updateColorpickers(false)
