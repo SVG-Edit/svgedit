@@ -121,3 +121,17 @@ test('a polygon keeps its sides when fewer than 3 are typed', async ({ page }) =
     await expect(polygon).toHaveAttribute('points', squarePoints)
   }
 })
+
+test('a number of sides typed before an arrow key at the limit is not lost', async ({ page }) => {
+  const polygon = page.locator('#shape')
+  const sides = page.locator('#polySides input')
+
+  for (const [value, result] of [['3', '3'], ['2', '3']]) {
+    await sides.click()
+    await page.keyboard.type(value)
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('Tab')
+    await expect(sides).toHaveValue(result)
+    await expect(polygon).toHaveAttribute('sides', result)
+  }
+})

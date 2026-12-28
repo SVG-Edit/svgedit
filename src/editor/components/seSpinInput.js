@@ -150,7 +150,8 @@ export class SESpinInput extends HTMLElement {
     inputRoot.addEventListener('blur', (e) => {
       const input = e.target
       if (input?.id !== 'input') return
-      if (this.manualEdit) {
+      // An arrow key at the limit ends the manual edit without a change
+      if (this.manualEdit || (this.hasAttribute('unitless') && input.value !== this.committedValue)) {
         this.#commitValue(input.value)
       }
     }, true)
