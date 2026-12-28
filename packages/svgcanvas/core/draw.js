@@ -19,11 +19,16 @@ const visElems =
     ','
   )
 
+// Groups only paint through their children. Don't descend into definitions.
+const hasArtwork = el => el.localName === 'g'
+  ? Array.from(el.children).some(hasArtwork)
+  : el.localName === 'switch' || visElems.includes(el.localName)
+
 // A switch can paint between layers without being a layer itself. Moving
 // the upper layer's children into the lower one would put them behind it.
 const hasArtworkBetween = (lower, upper) => {
   for (let el = upper.previousElementSibling; el && el !== lower; el = el.previousElementSibling) {
-    if (el.localName === 'switch' || visElems.includes(el.localName)) return true
+    if (hasArtwork(el)) return true
   }
   return false
 }
@@ -414,16 +419,25 @@ export class Drawing {
   }
 
   /**
+   * Check the target before switching to a layer from its row menu.
+   * @param {string} [name]
+   * @returns {SVGGElement|null} The group below, if merging is safe.
+   */
+  getMergeTarget (name) {
+    const layer = name === undefined ? this.current_layer : this.layer_map[name]
+    const lower = this.all_layers[this.all_layers.indexOf(layer) - 1]?.getGroup()
+    if (!lower || this.lockedLayers.has(lower) || hasArtworkBetween(lower, layer.getGroup())) return null
+    return lower
+  }
+
+  /**
    * @param {module:history.HistoryRecordingService} hrService
    * @returns {boolean} Whether any layers were merged.
    */
   mergeLayer (hrService) {
     const currentGroup = this.current_layer.getGroup()
-    // A defs or style element can sit between consecutive layers.
-    const prevGroup = this.all_layers[this.indexCurrentLayer() - 1]?.getGroup()
-    if (!prevGroup || this.lockedLayers.has(prevGroup) || hasArtworkBetween(prevGroup, currentGroup)) {
-      return false
-    }
+    const prevGroup = this.getMergeTarget()
+    if (!prevGroup) return false
 
     hrService.startBatchCommand('Merge Layer')
 
@@ -1159,25 +1173,27 @@ export const moveSelectedToLayer = (layerName, canvas = svgCanvas) => {
 /**
  * @function module:draw.mergeLayer
  * @param {module:history.HistoryRecordingService} hrService
- * @returns {void}
+ * @returns {boolean} Whether any layers were merged.
  */
 export const mergeLayer = (hrService, canvas = svgCanvas) => {
-  if (!canvas.getCurrentDrawing().mergeLayer(historyRecordingService(hrService, canvas))) return
+  if (!canvas.getCurrentDrawing().mergeLayer(historyRecordingService(hrService, canvas))) return false
   canvas.clearSelection(false, canvas)
   leaveContext(canvas)
   canvas.changeSvgContent()
+  return true
 }
 
 /**
  * @function module:draw.mergeAllLayers
  * @param {module:history.HistoryRecordingService} hrService
- * @returns {void}
+ * @returns {boolean} Whether any layers were merged.
  */
 export const mergeAllLayers = (hrService, canvas = svgCanvas) => {
-  if (!canvas.getCurrentDrawing().mergeAllLayers(historyRecordingService(hrService, canvas))) return
+  if (!canvas.getCurrentDrawing().mergeAllLayers(historyRecordingService(hrService, canvas))) return false
   canvas.clearSelection(false, canvas)
   leaveContext(canvas)
   canvas.changeSvgContent()
+  return true
 }
 
 /**
