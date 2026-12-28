@@ -198,3 +198,30 @@ for (const [part, value] of [['selection', 'selection'], ['layer', '1'], ['ZIP',
     expect(pixels).toEqual([[255, 0, 0, 255], 0])
   })
 }
+
+test('exporting an ungrouped image before it loads keeps its natural size and scale', async ({ page }) => {
+  const url = 'https://pictures.example/pending.svg'
+  const pending = Promise.withResolvers()
+  await page.route(url, route => pending.resolve(route))
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
+    <g class="layer"><title>Layer 1</title><g id="scaled" transform="scale(2)">
+      <image id="picture" x="30" y="20" href="${url}"/>
+    </g></g>
+  </svg>`)
+  const request = await pending.promise
+  const svg = await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    canvas.selectOnly([document.getElementById('scaled')], true)
+    canvas.ungroupSelectedElement()
+    return canvas.getSvgFragment([document.getElementById('picture')])
+  })
+  await request.abort()
+  expect(svg).toContain(url)
+  const picture = '<svg xmlns="http://www.w3.org/2000/svg" width="60" height="40"><rect width="60" height="40"/></svg>'
+  await setSvgSource(page, svg.replace(url, 'data:image/svg+xml;base64,' + btoa(picture)))
+  await expect.poll(() => page.locator('#svgcontent image').evaluate(image => {
+    const box = image.getBoundingClientRect()
+    const origin = image.closest('.layer').getScreenCTM()
+    return [box.x - origin.e, box.y - origin.f, box.width, box.height].map(Math.round)
+  })).toEqual([60, 40, 120, 80])
+})

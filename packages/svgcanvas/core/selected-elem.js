@@ -23,6 +23,7 @@ import {
   getFeGaussianBlur
 } from './utilities.js'
 import { convertToNum } from './units.js'
+import { getAutoSizes } from './coords.js'
 import {
   matrixMultiply,
   transformListToTransform,
@@ -1011,6 +1012,8 @@ const groupSelectedElements = (svgCanvas, type, urlArg) => {
  * @returns {boolean}
  */
 const needsScale = (svgCanvas, elem) => {
+  // A pending image can report a placeholder size. Keep its scale until the picture supplies the missing dimension.
+  if (getAutoSizes(elem).length) return true
   if (!elem.matches('circle, ellipse, line, path, polygon, polyline, rect')) return false
   const matrix = transformListToTransform(getTransformList(elem)).matrix
   // Nothing is left to see of a shape that is scaled to zero
