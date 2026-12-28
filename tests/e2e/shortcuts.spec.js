@@ -43,7 +43,9 @@ test('Ctrl+Shift+L switches Layer View', async ({ page }) => {
 
 test('Shift+P selects the next shape and leaves the tool alone', async ({ page }) => {
   await open(page)
+  const selected = () => page.evaluate(() => window.svgEditor.svgCanvas.getSelectedElements().map(elem => elem.id))
   await page.keyboard.press('Shift+P')
+  await expect.poll(selected).toEqual(['front'])
   expect(await page.evaluate(() => window.svgEditor.svgCanvas.getMode())).toBe('select')
   await page.keyboard.press('p')
   expect(await page.evaluate(() => window.svgEditor.svgCanvas.getMode())).toBe('path')
