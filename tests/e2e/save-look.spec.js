@@ -51,6 +51,10 @@ for (const [name, content] of Object.entries({
   'with a pattern that has an outline': `<pattern id="hatch" width="10" height="10" patternUnits="userSpaceOnUse" stroke="red" stroke-width="3">
     <path d="M0 0 10 10"/></pattern><rect id="shape" x="60" y="60" width="90" height="60" fill="url(#hatch)"/>`,
   'with an ry of 0': '<rect id="shape" x="60" y="60" width="90" height="60" rx="20" ry="0"/>',
+  'with markers from a shorthand': `<marker id="dot" markerWidth="6" markerHeight="6" refX="3" refY="3" style="overflow:visible"><circle cx="3" cy="3" r="3"/></marker>
+    <path id="shape" d="M60 60h90v60" fill="none" stroke="teal" stroke-width="5" style="marker:url(#dot)"/>`,
+  'without the end marker of a shorthand': `<marker id="dot" markerWidth="6" markerHeight="6" refX="3" refY="3"><circle cx="3" cy="3" r="3"/></marker>
+    <g style="marker:url(#dot)"><path id="shape" d="M60 60h90v60" fill="none" stroke="teal" stroke-width="5" style="marker-end:none"/></g>`,
   'with isolated right-to-left text': '<text id="shape" x="20" y="60" font-size="24">Item <tspan direction="rtl" style="unicode-bidi:isolate">123 שלום</tspan> (2026)</text>',
   'with inline unicode-bidi overriding a style sheet': `<style>.mixed { unicode-bidi: normal }</style>
     <text id="shape" x="20" y="60" font-size="24">Item <tspan class="mixed" direction="rtl" style="unicode-bidi:isolate">123 שלום</tspan> (2026)</text>`,
