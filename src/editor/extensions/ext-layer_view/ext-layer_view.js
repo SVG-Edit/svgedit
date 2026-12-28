@@ -29,13 +29,23 @@ export default {
     await loadExtensionTranslation(svgEditor)
 
     // Layers that were hidden before Layer View was switched on
-    let hiddenLayers = []
+    let hiddenLayers = new Set()
+    // Layers that Layer View has hidden itself and that weren't shown since
+    const hiddenByView = new Set()
+
+    const getLayers = () => {
+      const drawing = svgCanvas.getCurrentDrawing()
+      return Array.from({ length: drawing.getNumLayers() }, (_, i) => {
+        const name = drawing.getLayerName(i)
+        return { name, group: drawing.getLayerByName(name), visible: drawing.getLayerVisibility(name) }
+      })
+    }
 
     const setLayerView = (on) => {
       if (on) {
-        const drawing = svgCanvas.getCurrentDrawing()
-        const names = Array.from({ length: drawing.getNumLayers() }, (_, i) => drawing.getLayerName(i))
-        hiddenLayers = names.filter(name => !drawing.getLayerVisibility(name))
+        hiddenLayers = new Set(getLayers()
+          .filter(({ group, visible }) => !visible && !hiddenByView.has(group))
+          .map(({ group }) => group))
       }
       $id('tool_layerView').pressed = on
     }
@@ -48,13 +58,14 @@ export default {
     const updateLayerView = (e) => {
       const drawing = svgCanvas.getCurrentDrawing()
       const curLayer = drawing.getCurrentLayerName()
-      let layer = drawing.getNumLayers()
-      while (layer--) {
-        const name = drawing.getLayerName(layer)
-        const visible = name === curLayer ||
-          (!$id('tool_layerView').pressed && !hiddenLayers.includes(name))
-        drawing.setLayerVisibility(name, visible)
+      const on = $id('tool_layerView').pressed
+      for (const { name, group, visible } of getLayers()) {
+        const show = name === curLayer || (!on && !hiddenLayers.has(group))
+        if (visible && !show) hiddenByView.add(group)
+        if (show) hiddenByView.delete(group)
+        drawing.setLayerVisibility(name, show)
       }
+      if (!on) hiddenByView.clear()
       $id('layerlist').querySelectorAll('tr.layer').forEach(
         function (el) {
           const name = el.querySelector('.layername, .lockedname').textContent
@@ -78,6 +89,9 @@ export default {
       layerVisChanged () {
         if ($id('tool_layerView').pressed) {
           $id('tool_layerView').pressed = !$id('tool_layerView').pressed
+        }
+        for (const { group, visible } of getLayers()) {
+          if (visible) hiddenByView.delete(group)
         }
       },
       callback () {
