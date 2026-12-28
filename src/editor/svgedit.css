@@ -64,6 +64,13 @@
   text-align: center;
 }
 
+/* Artwork without a font of its own looks as in a browser, not like the editor */
+#svgroot {
+  font-family: initial;
+  font-size: 16px;
+  text-align: start;
+}
+
 #svgcanvas {
   line-height: normal;
   display: inline-block;
