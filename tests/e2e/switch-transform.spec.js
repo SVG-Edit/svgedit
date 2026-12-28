@@ -65,4 +65,12 @@ test.describe('Artwork in a switch', () => {
     await page.locator('#tool_undo').click()
     expect(await box(page)).toEqual(start)
   })
+
+  test('the selection frame of a shape in it is on the shape', async ({ page }) => {
+    await open(page, 'transform="translate(20 10) scale(2)"')
+    await page.evaluate(() => window.svgEditor.svgCanvas.selectOnly([document.getElementById('shape')], true))
+    const shape = await page.locator('#shape').boundingBox()
+    const frame = await page.locator('[id^="selectedBox"]').first().boundingBox()
+    for (const side of ['x', 'y', 'width', 'height']) expect(Math.abs(frame[side] - shape[side])).toBeLessThan(8)
+  })
 })
