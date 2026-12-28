@@ -1658,16 +1658,12 @@ const DOMMouseScrollEvent = (e) => {
 
   let factor = Math.max(3 / 4, Math.min(4 / 3, (delta)))
 
-  let wZoom; let hZoom
-  if (factor > 1) {
-    wZoom = Math.ceil(editorW / workareaViewW * factor * 100) / 100
-    hZoom = Math.ceil(editorH / workareaViewH * factor * 100) / 100
-  } else {
-    wZoom = Math.floor(editorW / workareaViewW * factor * 100) / 100
-    hZoom = Math.floor(editorH / workareaViewH * factor * 100) / 100
-  }
-  let zoomlevel = Math.min(wZoom, hZoom)
-  zoomlevel = Math.min(10, Math.max(0.01, zoomlevel))
+  // Match the tenths of a percent available in the zoom field. Rounding
+  // to whole percentages here could zoom *in* on a wheel-down at 0.1%.
+  const round = factor > 1 ? Math.ceil : Math.floor
+  const wZoom = round(editorW / workareaViewW * factor * 1000) / 1000
+  const hZoom = round(editorH / workareaViewH * factor * 1000) / 1000
+  const zoomlevel = Math.min(10, Math.max(0.001, Math.min(wZoom, hZoom)))
   if (zoomlevel === zoom) {
     return
   }

@@ -855,13 +855,10 @@ class Editor extends EditorStartup {
     if (!zInfo) {
       return
     }
-    const zoomlevel = zInfo.zoom
+    // A shift-click halves the current zoom, even after fitting at 0.1%.
+    const zoomlevel = Math.max(0.001, zInfo.zoom)
     const bb = zInfo.bbox
-
-    if (zoomlevel < 0.001) {
-      this.changeZoom(0.1)
-      return
-    }
+    if (zoomlevel !== zInfo.zoom) this.svgCanvas.setZoom(zoomlevel)
 
     $id('zoom').value = (this.svgCanvas.getZoom() * 100).toFixed(1)
 
@@ -979,7 +976,7 @@ class Editor extends EditorStartup {
    */
   zoomImage (multiplier) {
     const resolution = this.svgCanvas.getResolution()
-    multiplier = multiplier ? resolution.zoom * multiplier : 1
+    multiplier = multiplier ? Math.max(0.001, resolution.zoom * multiplier) : 1
     // setResolution(res.w * multiplier, res.h * multiplier, true);
     $id('zoom').value = (multiplier * 100).toFixed(1)
     this.svgCanvas.setCurrentZoom(multiplier)

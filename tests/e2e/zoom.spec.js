@@ -74,6 +74,40 @@ test.describe('Zoom tool', () => {
     await expect(page.locator('#zoom input')).toHaveValue('0.1')
   })
 
+  test('zooming out again after fitting a large page respects the minimum', async ({ page }) => {
+    await page.evaluate(() => {
+      const { svgCanvas, workarea } = window.svgEditor
+      svgCanvas.setResolution(workarea.clientWidth * 800, workarea.clientHeight * 800)
+    })
+    await chooseZoom(page, 'width')
+    await page.locator('#tool_zoom').click()
+    const area = await page.locator('#workarea').boundingBox()
+    await page.keyboard.down('Shift')
+    await page.mouse.click(area.x + area.width / 2, area.y + area.height / 2)
+    await page.keyboard.up('Shift')
+    expect.soft(await readZoom(page)).toBe(0.001)
+    await page.keyboard.press('ControlOrMeta+ArrowDown')
+    expect.soft(await readZoom(page)).toBe(0.001)
+    await expect(page.locator('#zoom input')).toHaveValue('0.1')
+    await page.keyboard.press('ControlOrMeta+ArrowUp')
+    expect(await readZoom(page)).toBe(0.002)
+  })
+
+  test('wheel shortcuts cannot zoom out past a fitted 0.1% view or jump to 1%', async ({ page }) => {
+    await page.evaluate(() => {
+      const { svgCanvas, workarea } = window.svgEditor
+      svgCanvas.setResolution(workarea.clientWidth * 800, 500)
+    })
+    await chooseZoom(page, 'width')
+    await page.locator('#workarea').dispatchEvent('wheel', { altKey: true, deltaY: 100 })
+    expect.soft(await readZoom(page)).toBe(0.001)
+    await chooseZoom(page, 'width')
+    await page.locator('#svgcanvas').evaluate(element => {
+      element.dispatchEvent(new MouseEvent('DOMMouseScroll', { shiftKey: true, detail: 3, bubbles: true }))
+    })
+    expect(await readZoom(page)).toBe(0.001)
+  })
+
   test('fit to canvas and width stop at 0.1% even when the page is larger', async ({ page }) => {
     await page.evaluate(() => {
       const { svgCanvas, workarea } = window.svgEditor
