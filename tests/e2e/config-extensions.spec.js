@@ -27,3 +27,12 @@ test('extension texts are in English when the editor does not have the language'
   }
   await expect(page.locator('#tool_save')).toContainText('Save SVG')
 })
+
+test('a setting turned off in the URL stays off', async ({ page }) => {
+  await page.goto('/index.html?showRulers=false&noDefaultExtensions=false')
+  await page.waitForFunction(() => window.svgEditor?.isReady)
+  await expect(page.locator('#ruler_x, #ruler_y')).toHaveCount(2)
+  await expect(page.locator('#ruler_x')).toBeHidden()
+  await expect(page.locator('#ruler_y')).toBeHidden()
+  await expect(page.locator('#view_grid')).toHaveCount(1)
+})
