@@ -1774,6 +1774,18 @@ const ungroupSelectedElement = (svgCanvas, g = svgCanvas.getSelectedElements()[0
 
   // Look for parent "a"
   if (g.tagName === 'g' || g.tagName === 'a') {
+    // A use of the group needs the original transform and paint, before they
+    // are pushed onto the children. Leave the children on the canvas with
+    // their own IDs and give the copy in defs its own internal references.
+    let definition
+    const content = svgCanvas.getSvgContent()
+    if (g.id && g.localName === 'g' && [...content.getElementsByTagNameNS(NS.SVG, 'use')].some(
+      use => !g.contains(use) && getLocalHrefId(getHref(use)) === g.id
+    )) {
+      definition = g.cloneNode(false)
+      definition.append(...copyNodes([...g.childNodes], () => svgCanvas.getNextId(), content))
+    }
+
     // Before the transform, which can be written into the size of a shape
     pushInheritedStyle(g, batchCmd)
     const cmd = pushGroupProperty(svgCanvas, g, true)
@@ -1814,6 +1826,7 @@ const ungroupSelectedElement = (svgCanvas, g = svgCanvas.getSelectedElements()[0
     const gNextSibling = g.nextSibling
     g.remove()
     batchCmd.addSubCommand(new RemoveElementCommand(g, gNextSibling, parent))
+    if (definition) appendToDefs(svgCanvas, definition, batchCmd)
 
     if (!batchCmd.isEmpty()) {
       svgCanvas.addCommandToHistory(batchCmd)
