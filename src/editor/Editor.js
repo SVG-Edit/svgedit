@@ -1398,21 +1398,16 @@ class Editor extends EditorStartup {
    */
   loadFromDataURI (str, { noAlert } = {}) {
     return this.ready(() => {
-      let base64 = false
-      let pre = str.match(/^data:image\/svg\+xml;base64,/)
-      if (pre) {
-        base64 = true
-      } else {
-        pre = str.match(/^data:image\/svg\+xml(?:;|;utf8)?,/)
+      try {
+        const header = /^data:image\/svg\+xml(?:;(?:utf8|charset=(?:utf-?8|"utf-8"))?)?(;base64)?,/i.exec(str)
+        if (!header) throw new Error('Invalid SVG data URI')
+        // Percent escapes are allowed in both plain and base64 payloads.
+        const payload = decodeURIComponent(str.slice(header[0].length))
+        this.loadSvgString(header[1] ? decode64(payload) : payload, { noAlert: true })
+      } catch (error) {
+        if (noAlert) throw error
+        seAlert(this.i18next.t('notification.errorLoadingSVG'))
       }
-      if (pre) {
-        pre = pre[0]
-      }
-      const src = str.slice(pre.length)
-      return this.loadSvgString(
-        base64 ? decode64(src) : decodeURIComponent(src),
-        { noAlert }
-      )
     })
   }
 
