@@ -171,3 +171,30 @@ test('empty imported spans add no spacing and absolute baselines reset it', asyn
   await expect(page.locator('#routes')).toHaveText('NorthWestEastSouth')
   expect(await positions()).toEqual(before)
 })
+
+for (const element of ['a', 'textPath']) {
+  test(`a replacement stays within <${element}> even when the word has inline styling`, async ({ page }) => {
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+      <defs><path id="route" d="M10 80 H300"/></defs>
+      <text x="20" y="50">See <${element} id="label" href="#route">Bu<tspan fill="red">s</tspan></${element}> stop</text>
+    </svg>`)
+    const dialog = await open(page)
+    const find = dialog.getByLabel('Find', { exact: true })
+    await dialog.getByLabel('Replace with').fill('Train')
+    const replace = dialog.getByRole('button', { name: 'Replace checked' })
+    for (const phrase of ['See Bus', 'Bus stop']) {
+      await find.fill(phrase)
+      await expect(dialog.locator('output')).toHaveText(/0$/)
+      await expect(replace).toBeDisabled()
+    }
+    await find.fill('Bus')
+    await replace.click()
+    const label = page.locator('#svgcontent #label')
+    await expect(label).toHaveText('Train')
+    await expect(label.locator('..')).toHaveText('See Train stop')
+    await page.locator('#tool_undo').click()
+    await expect(label).toHaveText('Bus')
+    await page.locator('#tool_redo').click()
+    await expect(label).toHaveText('Train')
+  })
+}

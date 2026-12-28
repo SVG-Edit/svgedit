@@ -10,8 +10,12 @@ const textRuns = element => {
       if (node.nodeType === 3 || node.nodeType === 4) {
         if (node.data) runs.at(-1).push(node)
       } else if (['a', 'tspan', 'textPath'].includes(node.localName)) {
-        if (node.matches('[x], [y], [dy], textPath')) runs.push([])
+        // A match inherits its first character's formatting. Keep both
+        // ends of a link or path separate from the surrounding label.
+        const separate = node.localName === 'textPath' || node.localName === 'a'
+        if (separate || node.matches('[x], [y], [dy]')) runs.push([])
         visit(node)
+        if (separate) runs.push([])
       }
     }
   }
