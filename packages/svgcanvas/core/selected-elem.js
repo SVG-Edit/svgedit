@@ -1405,6 +1405,17 @@ const pushGroupProperty = (svgCanvas, g, undoable) => {
     if (glist.numberOfItems) {
       const oldxform = elem.getAttribute('transform')
 
+      // A single rotation needs no composition. Keep the original attribute:
+      // inserting an SVGTransform can omit the center of a small rotation
+      // from the string used for history and saving, even when the CTM is right.
+      if (xform && glist.numberOfItems === 1 && !chtlist.numberOfItems &&
+        glist.getItem(0).type === SVGTransform.SVG_TRANSFORM_ROTATE && glist.getItem(0).angle !== 0) {
+        elem.setAttribute('transform', xform)
+        if (undoable) batchCmd.addSubCommand(new ChangeElementCommand(elem, { transform: oldxform }))
+        moved.push(elem)
+        continue
+      }
+
       // Prepend the parent transforms in order before normalizing the result.
       // Preserve the order of the child transformations during composition.
       for (let j = glist.numberOfItems - 1; j >= 0; j--) {
