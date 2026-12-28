@@ -31,7 +31,6 @@ import {
   getRotationCenterFromRotateTransform
 } from './math.js'
 import { determinant, keepsLengths, withGradientsInPlace, withStartTransform } from './recalculate.js'
-import { getParents } from '../common/util.js'
 import { copySelectionStyle } from './selection.js'
 import { copyNodes } from './copy-elem.js'
 import { createClipboardPayload } from './clipboard.js'
@@ -1675,12 +1674,9 @@ const ungroupSelectedElement = (svgCanvas, g = svgCanvas.getSelectedElements()[0
     g = convertToGroup(svgCanvas, g, batchCmd)
     if (!g) { return }
   }
-  const parentsA = getParents(g.parentNode, 'a')
-  if (parentsA?.length) {
-    g = parentsA[0]
-  }
 
-  // Look for parent "a"
+  // Removing a hyperlink passes the anchor itself. Never promote a child
+  // to its anchor, even if Ungroup is invoked again on the remaining shape.
   if (g.tagName === 'g' || g.tagName === 'a') {
     // Before the transform, which can be written into the size of a shape
     pushInheritedStyle(g, batchCmd)
