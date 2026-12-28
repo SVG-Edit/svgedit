@@ -95,6 +95,7 @@
 - Fix: editing titles or fitting the page to a drawing only affects its own canvas. Undoing a fit also works when the page size stays the same.
 - Fix: keep icons on the page when their viewBox starts away from 0,0.
 - Fix: show the translated heading and missing warning descriptions in the image export notice.
+- Fix: PNG and PDF exports show current form values and omit the unfinished path without ending the edit.
 - Fix: the document properties keep the choice between embedded pictures and file references, forget cancelled changes, and mark the height when it is not valid.
 - Fix: undoing a flip also brings back the gradient of the shape.
 - Fix: drawing still works after undoing a new layer with the Layers panel open.

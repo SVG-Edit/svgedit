@@ -400,26 +400,30 @@ export const sanitizeSvg = (node) => {
  * survive saving and reopening it.
  * @function module:sanitize.syncFormControlState
  * @param {Element} root - The drawing element to check, controls included
+ * @param {Element} [source] - The original drawing when root is a deep copy
  * @returns {void}
  */
-export const syncFormControlState = (root) => {
+export const syncFormControlState = (root, source = root) => {
   const controls = root.querySelectorAll?.('input, textarea, option') ?? []
-  for (const control of controls) {
+  // cloneNode does not preserve all live state, notably selected options.
+  const originals = source === root ? controls : source.querySelectorAll('input, textarea, option')
+  for (const [index, control] of controls.entries()) {
     if (control.namespaceURI !== NS.HTML) continue
+    const original = originals[index]
     if (control.localName === 'textarea') {
-      control.textContent = control.value
+      control.textContent = original.value
     } else if (control.localName === 'option') {
       // Empty boolean attributes are dropped by the serializer
-      if (control.selected) control.setAttribute('selected', 'selected')
+      if (original.selected) control.setAttribute('selected', 'selected')
       else control.removeAttribute('selected')
     } else {
       // A file input value is a fake path, never the chosen file, and a
       // typed password must never be persisted into the saved drawing:
       // drop any value attribute instead of syncing the live one.
       if (control.type === 'password') control.removeAttribute('value')
-      else if (control.type !== 'file') control.setAttribute('value', control.value)
+      else if (control.type !== 'file') control.setAttribute('value', original.value)
       if (control.type === 'checkbox' || control.type === 'radio') {
-        if (control.checked) control.setAttribute('checked', 'checked')
+        if (original.checked) control.setAttribute('checked', 'checked')
         else control.removeAttribute('checked')
       }
     }

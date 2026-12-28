@@ -94,14 +94,9 @@ const copyWithoutDimming = canvas => {
       else if (original !== undefined) copies[i].setAttribute('opacity', original)
     })
   }
-  return copy
-}
-
-// The path and group tools still operate on the last canvas initialized.
-// Reproduce their save cleanup on a copy without disturbing either live edit.
-const copyForSave = canvas => {
-  const content = canvas.getSvgContent()
-  const copy = copyWithoutDimming(canvas)
+  // Render committed artwork without ending an active path or changing
+  // the default values of embedded controls on the live canvas.
+  syncFormControlState(copy, content)
   const draft = canvas.getDrawnPath()
   if (draft && content.contains(draft)) copy.getElementById(draft.id)?.remove()
   return copy
@@ -117,7 +112,7 @@ const createSvgCanvasToString = canvas => () => {
   // attributes before any copy for saving is made from them.
   syncFormControlState(canvas.getSvgContent())
   const ownsTools = canvas === svgCanvas
-  const content = ownsTools ? canvas.getSvgContent() : copyForSave(canvas)
+  const content = ownsTools ? canvas.getSvgContent() : copyWithoutDimming(canvas)
   while (removeUnusedDefElems(canvas, content) > 0) {} // eslint-disable-line no-empty
 
   if (ownsTools) canvas.pathActions.clear(true)
