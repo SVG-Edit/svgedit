@@ -20,6 +20,7 @@ import { isMac } from '@svgedit/svgcanvas/common/browser'
 
 import SvgCanvas from '@svgedit/svgcanvas'
 import ConfigObj from './ConfigObj.js'
+import { appendCommand } from './contextmenu.js'
 import EditorStartup from './EditorStartup.js'
 import LeftPanel from './panels/LeftPanel.js'
 import TopPanel from './panels/TopPanel.js'
@@ -1414,6 +1415,15 @@ class Editor extends EditorStartup {
         { noAlert }
       )
     })
+  }
+
+  /**
+   * Add a canvas context menu command after initialization.
+   * @param {module:contextmenu.MenuItem} item
+   * @returns {void}
+   */
+  addContextMenuItem (item) {
+    appendCommand(this.canvMenu, item)
   }
 
   /**
