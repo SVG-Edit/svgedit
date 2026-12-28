@@ -116,6 +116,7 @@
 - Fix: the corner radius of a rectangle is set in the unit that its field shows, such as cm, instead of always in px. The fields of a selected shape change to a new unit at once.
 - Fix: deleting or adding several nodes of a path at once changes the selected nodes and not others.
 - Fix: editing or deleting nodes in a path with a single-point sub-path keeps the point in place.
+- Fix: a slow SVG URL no longer replaces a newer drawing or shows errors for a document that has been closed.
 - Fix: preserve the current drawing when loading an SVG URL returns an HTTP error.
 - Fix: changing the grid color or hiding the rulers in the editor preferences works, and cancelled changes are forgotten.
 - Fix: saving a drawing keeps embedded HTML visible when it is in a `<body>` or another unsupported element.
