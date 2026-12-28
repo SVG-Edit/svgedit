@@ -1454,16 +1454,30 @@ const removeUnusedDefElems = (canvas, svgContent) => {
 
   const references = new Map()
   const attrs = [...canvas.getrefAttrs(), 'style']
+  const containers = new Set()
   const elements = [svgContent, ...svgContent.querySelectorAll('*')]
-  const ids = new Set()
+  const targets = new Map()
   for (const el of elements) {
-    if (el.id) ids.add(el.id)
+    if (el.id) targets.set(el.id, el)
   }
+  const ids = new Set(targets.keys())
+  const local = new Map()
   for (const el of elements) {
+    local.clear()
     const href = getHref(el)
-    if (href?.startsWith('#')) references.set(resolveHrefId(href, ids), 'visual')
-    for (const name of attrs) addUrlReferences(el.getAttribute(name), references)
-    if (el.localName === 'style') addUrlReferences(el.textContent, references)
+    if (href?.startsWith('#')) local.set(resolveHrefId(href, ids), 'visual')
+    for (const name of attrs) addUrlReferences(el.getAttribute(name), local)
+    if (el.localName === 'style') addUrlReferences(el.textContent, local)
+    for (const [id, kind] of local) {
+      references.set(id, kind)
+      // Removing the container would also remove the target. A reference
+      // inside that same container doesn't require keeping the container.
+      let parent = targets.get(id)?.parentElement
+      while (parent && parent !== svgContent && !parent.contains(el)) {
+        containers.add(parent)
+        parent = parent.parentElement
+      }
+    }
   }
   let numRemoved = 0
 
@@ -1486,7 +1500,7 @@ const removeUnusedDefElems = (canvas, svgContent) => {
       const defelem = defelems[i]
       const { id } = defelem
       if (defelem.localName === 'svg' && hasReferencedAncestor(defelem)) continue
-      if (!references.has(id)) {
+      if (!references.has(id) && !containers.has(defelem)) {
         // Only live definitions belong in the undo cache.
         if (svgContent === canvas.getSvgContent()) canvas.setRemovedElements(id, defelem)
         defelem.remove()
