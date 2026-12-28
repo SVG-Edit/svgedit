@@ -1,6 +1,7 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
+- Compatibility fix: images with automatic width or height are visible and editable again in Chromium 158.
 - Fix: a setting turned off in the URL, such as `?showRulers=false`, stays off instead of being turned on.
 - Fix: opening a drawing keeps the inner circle (`fr`) and the color space (`color-interpolation`) of gradients.
 - Fix: renaming a shape keeps its fill, stroke and other styles set by ID selectors in the drawing.
