@@ -1,4 +1,5 @@
 import SvgCanvas from '@svgedit/svgcanvas'
+import { isVisibleArtwork } from '@svgedit/svgcanvas/core/utilities.js'
 import LayersPanelHtml from './LayersPanel.html'
 
 const { $id, $click } = SvgCanvas
@@ -263,10 +264,7 @@ class LayersPanel {
       visible = getComputedStyle(node).display !== 'none'
     }
     if (visible) {
-      this.objects = canvas.getVisibleElements(parent).filter(el => {
-        const style = getComputedStyle(el)
-        return style.display !== 'none' && style.visibility === 'visible'
-      })
+      this.objects = canvas.getVisibleElements(parent).filter(isVisibleArtwork)
     }
     // Build the list in one batch. On a reorder, only two rows change.
     const rows = list.length === this.objects.length ? null : document.createDocumentFragment()
