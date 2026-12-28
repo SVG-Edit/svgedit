@@ -133,6 +133,7 @@
 - Fix: ask before opening another file while a changed text is still being edited.
 - Fix: redo brings back an underline, overline or line-through that was added or removed.
 - Fix: keep the path editor's selection outline on smooth cubic curves.
+- Fix: ungrouping keeps the fill and outline of shapes styled by a group selector.
 - Fix: keep the fill, stroke and font that shapes inherit from a group when ungrouping it.
 - Fix: keep the opacity and blur of a group when ungrouping it, and undo it in one step.
 - Fix: keep the clip path and mask of a group when ungrouping it.

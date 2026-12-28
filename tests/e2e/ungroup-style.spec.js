@@ -68,3 +68,34 @@ test('ungrouping keeps how text and edges are drawn', async ({ page }) => {
   await expect(page.locator('#group > #lined')).toHaveAttribute('text-decoration', 'overline')
   await expect(page.locator('#group > #plain')).not.toHaveAttribute('text-decoration')
 })
+
+test('ungrouping keeps paint inherited from a style sheet and child overrides', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+    <style>.art { fill: teal; stroke: navy; stroke-width: 4px } .art .spot { fill: gold } .fixed { fill: red }</style>
+    <g class="layer" fill="purple"><title>Layer 1</title>
+      <g id="drawing" class="art" fill="black">
+        <rect id="base" x="10" y="10" width="100" height="60"/>
+        <circle class="spot" cx="40" cy="40" r="10"/>
+        <path class="fixed" d="M140 30h50v50z"/>
+      </g>
+    </g>
+  </svg>`)
+  const colors = () => page.locator('#base, .spot, .fixed').evaluateAll(shapes => shapes.map(shape => {
+    const { fill, stroke, strokeWidth } = getComputedStyle(shape)
+    return [fill, stroke, strokeWidth]
+  }))
+  const before = await colors()
+  expect(before[0]).toEqual(['rgb(0, 128, 128)', 'rgb(0, 0, 128)', '4px'])
+  await page.locator('#base').click({ position: { x: 70, y: 30 } })
+  await page.locator('#tool_ungroup').click()
+  await expect(page.locator('#drawing')).toHaveCount(0)
+  expect(await colors()).toEqual(before)
+  await expect(page.locator('.fixed')).not.toHaveAttribute('style', /fill:/)
+  await page.locator('#tool_undo').click()
+  await expect(page.locator('#drawing > #base')).not.toHaveAttribute('fill')
+  expect(await colors()).toEqual(before)
+  await page.locator('#tool_redo').click()
+  await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+  expect(await colors()).toEqual(before)
+})

@@ -1248,6 +1248,38 @@ const pushClip = (svgCanvas, g, name, batchCmd) => {
   }
 }
 
+// Removing a group can stop a selector from matching the parent or a child.
+// Read the paint before pushing attributes down, while those rules still apply.
+const readGroupPaint = group => {
+  const paint = new Map()
+  if (!group.ownerSVGElement?.querySelector('style')) return paint
+  const properties = ['color', 'fill', 'fill-opacity', 'stroke', 'stroke-opacity', 'stroke-width']
+  for (const child of group.children) {
+    if (isNotDrawn(child) || isDefinition(child) || child.localName === 'style') continue
+    const style = getComputedStyle(child)
+    paint.set(child, properties.map(name => [name, style.getPropertyValue(name)]))
+  }
+  return paint
+}
+
+const restoreGroupPaint = (paint, batchCmd) => {
+  const changes = []
+  for (const [child, properties] of paint) {
+    const style = getComputedStyle(child)
+    const lost = properties.filter(([name, value]) => value && style.getPropertyValue(name) !== value)
+    if (lost.length) changes.push([child, lost])
+  }
+  // Leave rules that still match in control of their properties.
+  for (const [child, lost] of changes) {
+    const old = {}
+    for (const [name, value] of lost) {
+      old[name] = child.getAttribute(name)
+      child.setAttribute(name, value)
+    }
+    batchCmd.addSubCommand(new ChangeElementCommand(child, old))
+  }
+}
+
 /**
  * Gives the children of a group that is about to be removed the style they
  * inherit from it, unless they have their own.
@@ -1775,6 +1807,7 @@ const ungroupSelectedElement = (svgCanvas, g = svgCanvas.getSelectedElements()[0
   // Look for parent "a"
   if (g.tagName === 'g' || g.tagName === 'a') {
     // Before the transform, which can be written into the size of a shape
+    const paint = readGroupPaint(g)
     pushInheritedStyle(g, batchCmd)
     const cmd = pushGroupProperty(svgCanvas, g, true)
     if (cmd) {
@@ -1815,6 +1848,7 @@ const ungroupSelectedElement = (svgCanvas, g = svgCanvas.getSelectedElements()[0
     g.remove()
     batchCmd.addSubCommand(new RemoveElementCommand(g, gNextSibling, parent))
 
+    restoreGroupPaint(paint, batchCmd)
     if (!batchCmd.isEmpty()) {
       svgCanvas.addCommandToHistory(batchCmd)
     }
