@@ -2,6 +2,7 @@
 
 ## Unreleased
 - Fix: a setting turned off in the URL, such as `?showRulers=false`, stays off instead of being turned on.
+- Fix: a file that finishes opening late no longer replaces a newer drawing or its save destination.
 - Fix: opening a drawing keeps the inner circle (`fr`) and the color space (`color-interpolation`) of gradients.
 - Fix: renaming a shape keeps its fill, stroke and other styles set by ID selectors in the drawing.
 - Fix: PNG and PDF exports no longer report missing dashed lines, blur or embedded HTML that the browser renders.
