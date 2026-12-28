@@ -250,3 +250,25 @@ test('a new shape has no other default attributes, except where its group has ot
   await expect(inside).toHaveCSS('stroke', 'none')
   await expect(inside).toHaveCSS('stroke-width', '1px')
 })
+
+const tile = `<pattern id="tile" width="20" height="20" patternUnits="userSpaceOnUse">
+  <rect width="10" height="10"/><rect x="10" y="10" width="10" height="10" fill="green"/></pattern>`
+for (const [name, paint] of Object.entries({
+  'a separate defs': `<defs>${tile}</defs>`,
+  'a separate blue defs': `<defs fill="blue">${tile}</defs>`,
+  'the layer': tile
+})) {
+  test(`a pattern in ${name} keeps its own color next to a red marker`, async ({ page }) => {
+    const source = wrap(`<defs fill="red">
+      <marker id="dot" markerWidth="8" markerHeight="8" refX="4" refY="4"><circle cx="4" cy="4" r="4"/></marker>
+      </defs>${paint}
+      <rect width="120" height="80" fill="url(#tile)"/>
+      <path d="M30 100h100" stroke="blue" stroke-width="5" marker-end="url(#dot)"/>`)
+    const expected = await render(page, source)
+    await setSvgSource(page, source)
+    const saved = await save(page)
+    expect(await render(page, saved)).toBe(expected)
+    await setSvgSource(page, saved)
+    expect(await render(page, await save(page))).toBe(expected)
+  })
+}

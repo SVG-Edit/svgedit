@@ -711,15 +711,18 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
       }
     })
 
-    // For Firefox: Put all paint elems in defs
+    // Firefox needs paint from hidden layers to be available to other layers.
+    // Moving a pattern between defs can change the paint its children inherit.
     if (isGecko()) {
-      const svgDefs = canvas.findDefs()
-      const findElems = content.querySelectorAll(
-        'linearGradient, radialGradient, pattern'
-      )
-      Array.prototype.forEach.call(findElems, ele => {
-        svgDefs.appendChild(ele)
-      })
+      let target
+      for (const paint of content.querySelectorAll('linearGradient, radialGradient, pattern')) {
+        if (paint.closest('defs') && !paint.closest('[display="none"]')) continue
+        if (!target) {
+          target = content.ownerDocument.createElementNS(NS.SVG, 'defs')
+          content.prepend(target)
+        }
+        target.append(paint)
+      }
     }
 
     // Set ref element for <use> elements
