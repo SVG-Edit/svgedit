@@ -175,11 +175,12 @@ const htmlAttributes = {
   // drawing cannot submit anything or load a resource through them. The
   // form attribute is kept only so sanitizeNode can point it at no form:
   // a drawing embedded in a host page form must not join that form.
-  input: ['checked', 'disabled', 'form', 'name', 'placeholder', 'type', 'value'],
+  input: ['checked', 'disabled', 'form', 'max', 'min', 'name', 'placeholder', 'readonly', 'step', 'type', 'value'],
   button: ['disabled', 'form', 'type'],
-  textarea: ['cols', 'disabled', 'form', 'name', 'placeholder', 'rows'],
-  select: ['disabled', 'form', 'multiple', 'name'],
-  option: ['selected', 'value'],
+  textarea: ['cols', 'disabled', 'form', 'name', 'placeholder', 'readonly', 'rows'],
+  select: ['disabled', 'form', 'multiple', 'name', 'size'],
+  optgroup: ['disabled', 'label'],
+  option: ['disabled', 'label', 'selected', 'value'],
   label: ['for']
 }
 
@@ -617,6 +618,13 @@ const sanitizeNode = (node, context) => {
       }
     })
 
+    // A boolean HTML attribute can be written as an empty string in XML.
+    // Give it a value so serialization does not drop the enabled flag.
+    if (node.namespaceURI === NS.HTML) {
+      for (const name of ['disabled', 'readonly', 'multiple']) {
+        if (node.getAttribute(name) === '') node.setAttribute(name, name)
+      }
+    }
     // A file or image input acts on whoever opens the drawing, so it keeps
     // the element but loses the type that makes it active.
     const controlType = (node.getAttribute('type') || '').toLowerCase()
