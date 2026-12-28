@@ -1483,10 +1483,13 @@ const getUseTransform = (use, symbol) => {
     probe.setAttribute(name, size || '100%')
   }
   use.before(probe)
-  const [x, y, width, height] = ['x', 'y', 'width', 'height']
+  const [useX, useY, width, height] = ['x', 'y', 'width', 'height']
     .map(name => probe[name]?.baseVal.value ?? (Number(probe.getAttribute(name)) || 0))
   probe.remove()
 
+  // A use translates a nested viewport in addition to its own x and y.
+  const x = useX + (symbol.localName === 'svg' ? symbol.x.baseVal.value : 0)
+  const y = useY + (symbol.localName === 'svg' ? symbol.y.baseVal.value : 0)
   const [minX, minY, vbWidth, vbHeight] = (symbol.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number)
   if (![vbWidth, vbHeight, width, height].every(length => length > 0)) {
     return { transform: `translate(${x - (minX || 0)},${y - (minY || 0)})`, viewport: { width, height } }
@@ -1673,8 +1676,8 @@ const convertToGroup = (svgCanvas, elem, batchCmd) => {
     }
 
     if (parent) {
-      if (!hasMore && isContainer) {
-        // remove symbol/svg element
+      // A nested SVG on the canvas is artwork even without a single use.
+      if (!hasMore && (elem.localName === 'symbol' || (elem.localName === 'svg' && parent.localName === 'defs'))) {
         const { nextSibling } = elem
         elem.remove()
         batchCmd.addSubCommand(
