@@ -101,3 +101,26 @@ test('a copied layer still renders links to its other children after reopening',
   await expect(layer.locator('textPath')).toHaveAttribute('href', '#' + target)
   expect(await layer.locator('use').evaluate(use => use.getBBox().width)).toBe(40)
 })
+
+test('a duplicate keeps its layer transform, opacity and inherited fill', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">
+    <g class="layer" transform="translate(50 8)" opacity="0.4" fill="#cc0033">
+      <title>Original</title><rect width="30" height="20"/>
+    </g>
+  </svg>`)
+  const layers = page.locator('#svgcontent .layer')
+  const original = await layers.locator('rect').boundingBox()
+  expect(original).not.toBeNull()
+  await page.evaluate(() => window.svgEditor.svgCanvas.cloneLayer('Copy'))
+  await expect(layers).toHaveCount(2)
+  await page.locator('#tool_undo').click()
+  await expect(layers).toHaveCount(1)
+  await page.locator('#tool_redo').click()
+  await expect(layers).toHaveCount(2)
+  const copy = layers.last()
+  await expect(copy.locator('title')).toHaveText('Copy')
+  await expect(copy).toHaveCSS('opacity', '0.4')
+  await expect(copy.locator('rect')).toHaveCSS('fill', 'rgb(204, 0, 51)')
+  expect(await copy.locator('rect').boundingBox()).toEqual(original)
+})

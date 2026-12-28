@@ -679,7 +679,9 @@ describe('draw.Drawing', function () {
     // check that path is cloned properly
     assert.equal(clone.childNodes.length, elementCount)
     const path = clone.childNodes[1]
-    assert.equal(path.id, 'svg_1')
+    assert.equal(clone.id, 'svg_1')
+    assert.equal(clone.firstElementChild.id, 'svg_2')
+    assert.equal(path.id, 'svg_3')
     assert.equal(path.getAttribute('d'), PATH_ATTR.d)
     assert.equal(path.getAttribute('transform'), PATH_ATTR.transform)
     assert.equal(path.getAttribute('fill'), PATH_ATTR.fill)
@@ -689,7 +691,7 @@ describe('draw.Drawing', function () {
     // check that g is cloned properly
     const g = clone.childNodes[4]
     assert.equal(g.childNodes.length, 1)
-    assert.equal(g.id, 'svg_4')
+    assert.equal(g.id, 'svg_6')
 
     cleanupSVG(svg)
   })
@@ -710,6 +712,33 @@ describe('draw.Drawing', function () {
     assert.equal(inside.getAttribute('href'), '#' + clone.querySelector('rect').id)
     assert.equal(outside.getAttribute('href'), '#outside')
     assert.equal(clone.querySelector('title').textContent, 'Copy')
+    cleanupSVG(svg)
+  })
+
+  it('remaps paint and the accessible name on the layer itself', function () {
+    const drawing = new draw.Drawing(svg)
+    const original = setupSVGWith3Layers(svg)[2]
+    original.innerHTML = '<title id="caption">Art</title><defs><linearGradient id="ink"/></defs><rect/>'
+    original.setAttribute('fill', 'url(#ink)')
+    original.setAttribute('aria-labelledby', 'caption')
+    drawing.identifyLayers()
+
+    const clone = drawing.cloneLayer('Copy')
+    assert.equal(clone.getAttribute('fill'), 'url(#' + clone.querySelector('linearGradient').id + ')')
+    assert.equal(clone.getAttribute('aria-labelledby'), clone.querySelector('title').id)
+    assert.equal(clone.querySelector('title').textContent, 'Copy')
+    assert.equal(original.querySelector('title').textContent, 'Art')
+    cleanupSVG(svg)
+  })
+
+  it('adds a layer title without renaming a shape in an untitled layer', function () {
+    const drawing = new draw.Drawing(svg)
+    setupSVGWith3Layers(svg)[2].innerHTML = '<rect><title>Shape</title></rect>'
+    drawing.identifyLayers()
+
+    const clone = drawing.cloneLayer('Copy')
+    assert.equal(clone.firstElementChild.textContent, 'Copy')
+    assert.equal(clone.querySelector('rect title').textContent, 'Shape')
     cleanupSVG(svg)
   })
 

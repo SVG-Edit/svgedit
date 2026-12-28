@@ -10,7 +10,7 @@ import HistoryRecordingService from './historyrecording.js'
 
 import { NS } from './namespaces.js'
 import { getElement } from './utilities.js'
-import { copyElem as utilCopyElem, copyNodes } from './copy-elem.js'
+import { copyElem as utilCopyElem } from './copy-elem.js'
 import { getParentsUntil } from '../common/util.js'
 import { warn } from '../common/logger.js'
 
@@ -721,16 +721,16 @@ export class Drawing {
       name = getNewLayerName(Object.keys(this.layer_map))
     }
 
-    // Create new group and add to DOM just after current_layer
+    // Copy the group with its children so layer transforms, paint and local references stay together.
     const currentGroup = this.current_layer.getGroup()
-    const layer = new Layer(name, currentGroup, this.svgElem_)
-    const group = layer.getGroup()
-
-    // The new layer already has its own title.
-    const children = [...currentGroup.childNodes].filter(child => child.localName !== 'title')
-    for (const copy of copyNodes(children, () => this.getNextId(), this.svgElem_)) {
-      group.append(copy)
+    const group = this.copyElem(currentGroup)
+    const layer = new Layer(name, group)
+    if (!layer.getTitleElement()) {
+      group.prepend(group.ownerDocument.createElementNS(NS.SVG, 'title'))
     }
+    layer.setName(name)
+    currentGroup.after(group)
+    layer.activate()
 
     if (hrService) {
       hrService.startBatchCommand('Duplicate Layer')
