@@ -1767,10 +1767,8 @@ const ungroupSelectedElement = (svgCanvas, g = svgCanvas.getSelectedElements()[0
     if (!g) { return }
   }
 
-  // A group (including a converted use) has its own contents to ungroup.
-  // Only fall back to the surrounding hyperlink for a linked shape.
-  if (g.tagName !== 'g') g = g.closest('a') || g
-
+  // Removing a hyperlink passes the anchor itself. Never promote a child
+  // to its anchor, even if Ungroup is invoked again on the remaining shape.
   if (g.tagName === 'g' || g.tagName === 'a') {
     // Before the transform, which can be written into the size of a shape
     pushInheritedStyle(g, batchCmd)

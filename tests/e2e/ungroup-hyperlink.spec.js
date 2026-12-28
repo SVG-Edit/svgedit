@@ -29,3 +29,20 @@ for (const [name, artwork, button] of [
     await check()
   })
 }
+
+test('ungroup again on the sole remaining shape keeps the link and adds no undo step', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+    <g class="layer"><title>Layer 1</title>
+      <a href="https://example.com"><g id="group"><rect id="shape" x="60" y="60" width="80" height="80"/></g></a>
+    </g>
+  </svg>`)
+  await clickDrawing(page, 100, 100)
+  await page.locator('#tool_ungroup').click()
+  const link = page.locator('#svgcontent a[href="https://example.com"]')
+  await expect(link.locator(':scope > #shape')).toHaveCount(1)
+  await page.evaluate(() => window.svgEditor.svgCanvas.ungroupSelectedElement())
+  await expect(link.locator(':scope > #shape')).toHaveCount(1)
+  await page.locator('#tool_undo').click()
+  await expect(link.locator(':scope > #group > #shape')).toHaveCount(1)
+})
