@@ -201,6 +201,8 @@ addAttributes(graphics, FONT_ATTRIBUTES)
 addAttributes([...containers, 'circle', 'ellipse', 'rect'], MARKER_ATTRIBUTES)
 // Dashes and text on a path are measured in it
 addAttributes(shapes, ['pathLength'])
+// The chosen child inherits paint from its switch. The switch clips and composites it as a group.
+addAttributes(['switch'], [...PAINT_ATTRIBUTES, 'clip-path', 'filter', 'mask', 'opacity'])
 // The shapes in these inherit from them, like the shapes in a group
 addAttributes(['clipPath', 'marker', 'mask', 'pattern'], [
   ...PAINT_ATTRIBUTES, ...RENDERING_ATTRIBUTES, ...FONT_ATTRIBUTES, ...TEXT_LAYOUT_ATTRIBUTES, 'text-anchor'
