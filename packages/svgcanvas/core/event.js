@@ -1227,7 +1227,8 @@ const dblClickEvent = (evt, canvas) => {
     // this (similar to editing rotated paths)
 
     // Ungroup and regroup
-    canvas.pushGroupProperties(mouseTarget)
+    const cmd = canvas.pushGroupProperties(mouseTarget)
+    if (cmd) canvas.addCommandToHistory(cmd)
     mouseTarget = selectedElements[0]
     canvas.clearSelection(true)
   }
