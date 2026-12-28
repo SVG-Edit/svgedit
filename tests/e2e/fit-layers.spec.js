@@ -179,3 +179,62 @@ for (const [layout, artwork, expected, sameLayer] of [
     expect(await read()).toEqual(expected)
   })
 }
+
+for (const [layout, grouped, styled] of [
+  ['plain', false, false],
+  ['grouped', true, false],
+  ['linked', false, false],
+  ['separately grouped', false, false],
+  ['styled', false, true],
+  ['grouped and styled', true, true],
+  ['group-scaled', true, false]
+]) {
+  test(`fitting keeps a ${layout} label on its path across layers`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    const groupedRoad = layout === 'separately grouped'
+    const road = '<path id="road" d="M80 120H320" stroke="blue" stroke-width="4"/>'
+    const run = '<textPath href="#road" startOffset="12">Bus stop</textPath>'
+    const places = `<text id="station" fill="red" font-size="24"><title>Station</title>
+      ${layout === 'linked' ? `<a href="#road">${run}</a>` : run}
+    </text><rect x="338" y="102" width="36" height="24" fill="lime"/>`
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="490" height="240">
+      ${styled ? '<style>#station { transform: scaleX(1.15) }</style>' : ''}
+      ${layout === 'group-scaled' ? '<style>#places { transform: scaleY(.85) }</style>' : ''}
+      <g class="layer"><title>Roads</title>${groupedRoad ? `<g>${road}</g>` : road}</g>
+      <g class="layer"><title>Places</title>${grouped ? `<g id="places">${places}</g>` : places}</g>
+    </svg>`)
+    const artwork = () => page.evaluate(async () => {
+      const image = new Image()
+      image.src = 'data:image/svg+xml,' + encodeURIComponent(window.svgEditor.svgCanvas.getSvgString())
+      await image.decode()
+      const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d')
+      ctx.drawImage(image, 0, 0)
+      const pixels = ctx.getImageData(0, 0, image.width, image.height).data
+      const counts = [0, 0, 0]
+      const left = [image.width, image.width, image.width]
+      const top = [image.height, image.height, image.height]
+      for (let i = 0; i < pixels.length; i += 4) {
+        if (pixels[i + 3] < 128) continue
+        for (let c = 0; c < 3; c++) {
+          if (pixels[i + c] <= 200) continue
+          counts[c]++
+          left[c] = Math.min(left[c], (i / 4) % image.width)
+          top[c] = Math.min(top[c], Math.floor(i / 4 / image.width))
+        }
+      }
+      return { width: image.width, colors: counts.map(count => count > 50), offset: [left[0] - left[2], top[0] - top[2]] }
+    })
+    const original = await artwork()
+    expect(original.colors).toEqual([true, true, true])
+    const fitted = { ...original, width: groupedRoad ? 294 : 296 }
+    await page.evaluate(() => window.svgEditor.svgCanvas.setResolution('fit'))
+    expect(await artwork()).toEqual(fitted)
+    await page.locator('#tool_undo').click()
+    expect(await artwork()).toEqual(original)
+    await page.locator('#tool_redo').click()
+    expect(await artwork()).toEqual(fitted)
+    const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+    await setSvgSource(page, saved)
+    expect(await artwork()).toEqual(fitted)
+  })
+}
