@@ -27,6 +27,7 @@ class LayersPanel {
     // Right-clicking the eye opens the row menu without selecting the layer.
     if (layerName !== undefined && ['dupe', 'delete', 'merge_down'].includes(action) &&
       layerName !== canvas.getCurrentDrawing().getCurrentLayerName()) {
+      if (action === 'merge_down' && !canvas.getCurrentDrawing().getMergeTarget(layerName)) return
       if (!canvas.setCurrentLayer(layerName)) return
       this.populateLayers()
     }
@@ -47,7 +48,7 @@ class LayersPanel {
         this.mergeLayer()
         break
       case 'merge_all':
-        canvas.mergeAllLayers()
+        if (!canvas.mergeAllLayers()) return
         this.updateContextPanel()
         this.populateLayers()
         break
@@ -398,7 +399,7 @@ class LayersPanel {
     ) {
       return
     }
-    this.editor.svgCanvas.mergeLayer()
+    if (!this.editor.svgCanvas.mergeLayer()) return
     this.updateContextPanel()
     this.populateLayers()
   }
