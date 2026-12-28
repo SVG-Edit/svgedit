@@ -488,148 +488,38 @@ const alignSelectedElements = (svgCanvas, type, relativeTo, undoable = true) => 
       break
   } // adjust min/max
 
-  let dx = []
-  let dy = []
-
-  if (['dh', 'distrib_horiz'].includes(type)) { // distribute horizontal align
-    [dx, dy] = _getDistributeHorizontalDistances(relativeTo, selectedElements, bboxes, minx, maxx, miny, maxy)
-  } else if (['dv', 'distrib_verti'].includes(type)) { // distribute vertical align
-    [dx, dy] = _getDistributeVerticalDistances(relativeTo, selectedElements, bboxes, minx, maxx, miny, maxy)
-  } else { // normal align (top, left, right, ...)
+  let dx, dy
+  if (['dh', 'distrib_horiz'].includes(type)) {
+    dx = distribute(bboxes, 'x', 'width', minx, maxx, relativeTo === 'page')
+    dy = new Array(len).fill(0)
+  } else if (['dv', 'distrib_verti'].includes(type)) {
+    dx = new Array(len).fill(0)
+    dy = distribute(bboxes, 'y', 'height', miny, maxy, relativeTo === 'page')
+  } else {
     [dx, dy] = _getNormalDistances(type, selectedElements, bboxes, minx, maxx, miny, maxy)
   }
 
   return moveOnCanvas(svgCanvas, dx, dy, undoable)
 }
 
-/**
- * Aligns selected elements.
- * @function module:selected-elem.SvgCanvas#alignSelectedElements
- * @param {string} type - String with single character indicating the alignment type
- * @param {"selected"|"largest"|"smallest"|"page"} relativeTo
- * @returns {void}
- */
+// Keep the existing order by right or bottom edge. The first shape in
+// that order may be inside another, so start from the full selection.
+const distribute = (boxes, axis, size, start, end, page) => {
+  const offsets = new Array(boxes.length).fill(0)
+  if (!page && boxes.length < 2) return offsets
+  const order = boxes.map((box, index) => ({ index, edge: box[axis] + box[size] }))
+  order.sort((a, b) => a.edge - b.edge)
 
-/**
- * get distribution horizontal distances.
- * (internal call only)
- *
- * @param {string} relativeTo
- * @param {Element[]} selectedElements - the array with selected DOM elements
- * @param {module:utilities.BBoxObject} bboxes - bounding box objects
- * @param {Float} minx - selected area min-x
- * @param {Float} maxx - selected area max-x
- * @param {Float} miny - selected area min-y
- * @param {Float} maxy - selected area max-y
- * @returns {Array.Float[]} x and y distances array
- * @private
- */
-const _getDistributeHorizontalDistances = (relativeTo, selectedElements, bboxes, minx, maxx, miny, maxy) => {
-  const dx = []
-  const dy = []
-
-  for (let i = 0; i < selectedElements.length; i++) {
-    dy[i] = 0
+  // Page distribution also leaves a gap at each page edge.
+  const occupied = boxes.reduce((total, box) => total + box[size], 0)
+  const gap = (end - start - occupied) / (page ? boxes.length + 1 : boxes.length - 1)
+  let position = page ? start + gap : start
+  for (const { index } of order) {
+    const box = boxes[index]
+    offsets[index] = position - box[axis]
+    position += box[size] + gap
   }
-
-  const bboxesSortedClone = bboxes
-    .slice()
-    .sort((firstBox, secondBox) => {
-      const firstMaxX = firstBox.x + firstBox.width
-      const secondMaxX = secondBox.x + secondBox.width
-
-      if (firstMaxX === secondMaxX) { return 0 } else if (firstMaxX > secondMaxX) { return 1 } else { return -1 }
-    })
-
-  if (relativeTo === 'page') {
-    bboxesSortedClone.unshift({ x: minx, y: miny, width: 0, height: maxy - miny }) // virtual left box
-    bboxesSortedClone.push({ x: maxx, y: miny, width: 0, height: maxy - miny }) // virtual right box
-  }
-
-  const totalWidth = maxx - minx
-  const totalBoxWidth = bboxesSortedClone.map(b => b.width).reduce((w1, w2) => w1 + w2, 0)
-  const space = (totalWidth - totalBoxWidth) / (bboxesSortedClone.length - 1)
-  const _dx = []
-
-  for (let i = 0; i < bboxesSortedClone.length; ++i) {
-    _dx[i] = 0
-
-    if (i === 0) { continue }
-
-    const orgX = bboxesSortedClone[i].x
-    bboxesSortedClone[i].x = bboxesSortedClone[i - 1].x + bboxesSortedClone[i - 1].width + space
-    _dx[i] = bboxesSortedClone[i].x - orgX
-  }
-
-  bboxesSortedClone.forEach((boxClone, idx) => {
-    const orgIdx = bboxes.findIndex(box => box === boxClone)
-    if (orgIdx !== -1) {
-      dx[orgIdx] = _dx[idx]
-    }
-  })
-
-  return [dx, dy]
-}
-
-/**
- * get distribution vertical distances.
- * (internal call only)
- *
- * @param {string} relativeTo
- * @param {Element[]} selectedElements - the array with selected DOM elements
- * @param {module:utilities.BBoxObject} bboxes - bounding box objects
- * @param {Float} minx - selected area min-x
- * @param {Float} maxx - selected area max-x
- * @param {Float} miny - selected area min-y
- * @param {Float} maxy - selected area max-y
- * @returns {Array.Float[]}} x and y distances array
- * @private
- */
-const _getDistributeVerticalDistances = (relativeTo, selectedElements, bboxes, minx, maxx, miny, maxy) => {
-  const dx = []
-  const dy = []
-
-  for (let i = 0; i < selectedElements.length; i++) {
-    dx[i] = 0
-  }
-
-  const bboxesSortedClone = bboxes
-    .slice()
-    .sort((firstBox, secondBox) => {
-      const firstMaxY = firstBox.y + firstBox.height
-      const secondMaxY = secondBox.y + secondBox.height
-
-      if (firstMaxY === secondMaxY) { return 0 } else if (firstMaxY > secondMaxY) { return 1 } else { return -1 }
-    })
-
-  if (relativeTo === 'page') {
-    bboxesSortedClone.unshift({ x: minx, y: miny, width: maxx - minx, height: 0 }) // virtual top box
-    bboxesSortedClone.push({ x: minx, y: maxy, width: maxx - minx, height: 0 }) // virtual bottom box
-  }
-
-  const totalHeight = maxy - miny
-  const totalBoxHeight = bboxesSortedClone.map(b => b.height).reduce((h1, h2) => h1 + h2, 0)
-  const space = (totalHeight - totalBoxHeight) / (bboxesSortedClone.length - 1)
-  const _dy = []
-
-  for (let i = 0; i < bboxesSortedClone.length; ++i) {
-    _dy[i] = 0
-
-    if (i === 0) { continue }
-
-    const orgY = bboxesSortedClone[i].y
-    bboxesSortedClone[i].y = bboxesSortedClone[i - 1].y + bboxesSortedClone[i - 1].height + space
-    _dy[i] = bboxesSortedClone[i].y - orgY
-  }
-
-  bboxesSortedClone.forEach((boxClone, idx) => {
-    const orgIdx = bboxes.findIndex(box => box === boxClone)
-    if (orgIdx !== -1) {
-      dy[orgIdx] = _dy[idx]
-    }
-  })
-
-  return [dx, dy]
+  return offsets
 }
 
 /**
