@@ -12,6 +12,7 @@
 - Fix: copies of a nested SVG keep their position and size when its group is removed.
 - Fix: a drawing inside a `switch`, such as one from Illustrator, can be moved and resized.
 - Fix: Merge Down and Merge All leave layers in place if merging would move artwork behind an intervening `<switch>`.
+- Fix: a new star or polygon uses the dashes, line joins and opacity that are set, like other shapes do.
 - Fix: new shapes go on the selected layer when you switch layers while editing a group.
 - Fix: moving or resizing an image that has no width or height no longer makes it disappear.
 - Fix: aligning a shape and its selection frame use the outline it takes from its group, and no outline when it has none.
