@@ -15,7 +15,7 @@ import {
   findDefs
 } from './utilities.js'
 import { BatchCommand, ChangeElementCommand, InsertElementCommand } from './history.js'
-import { getGradientAttribute, remapElement } from './coords.js'
+import { getAutoSizes, getGradientAttribute, remapElement } from './coords.js'
 import {
   isIdentity,
   matrixMultiply,
@@ -665,6 +665,12 @@ export const recalculateDimensions = (selected, svgCanvas = defaultCanvas) => {
       const source = otherRadius && !selected.hasAttribute(attr) ? otherRadius : attr
       changes[attr] = convertToNum(source, selected.getAttribute(source), undefined, selected)
     })
+    // An image without a width or height takes it from the picture
+    const autoSizes = getAutoSizes(selected)
+    if (autoSizes.length) {
+      const box = getBBox(selected)
+      for (const attr of autoSizes) changes[attr] = box?.[attr] ?? 0
+    }
   } else if (gsvg) {
     // Special case for GSVG elements
     changes = {
