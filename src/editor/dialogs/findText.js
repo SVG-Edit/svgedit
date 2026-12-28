@@ -63,12 +63,8 @@ const collectLineOffsets = (element, replacements, offsets) => {
       continue
     }
     if (!line.textContent) continue
-    const length = line.dy.baseVal[0]
-    if (length && ![SVGLength.SVG_LENGTHTYPE_NUMBER, SVGLength.SVG_LENGTHTYPE_PX].includes(length.unitType)) {
-      carry = 0
-      continue
-    }
-    const dy = length?.value ?? 0
+    // Resolve each offset in its own font and viewport before adding it.
+    const dy = line.dy.baseVal[0]?.value ?? 0
     if (Array.from(line.childNodes).every(node => !(replacements.get(node) ?? node.textContent))) {
       carry += dy
     } else if (carry) {
@@ -210,7 +206,12 @@ export const showFindText = async editor => {
     const batch = canvas.undoMgr.finishUndoableChange()
     if (offsets.size) {
       canvas.undoMgr.beginUndoableChange('dy', [...offsets.keys()])
-      for (const [line, dy] of offsets) line.setAttribute('dy', dy)
+      for (const [line, dy] of offsets) {
+        // Assign in user units while keeping the next line's original unit.
+        const length = line.dy.baseVal[0]
+        if (length) length.value = dy
+        else line.setAttribute('dy', dy)
+      }
       batch.addSubCommand(canvas.undoMgr.finishUndoableChange())
     }
     batch.notifySubcommands = false
