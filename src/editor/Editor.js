@@ -1300,6 +1300,14 @@ class Editor extends EditorStartup {
    * @returns {Promise<ArbitraryCallbackResult>} Resolves when all callbacks, including the supplied have resolved
    */
   ready (cb) {
+    // A startup callback can itself await ready() or a loader built on it.
+    // Run that work now and include it in the final readiness signal.
+    if (this.startupTasks) {
+      const task = Promise.resolve().then(cb)
+      // Observe failures immediately even when another callback takes longer.
+      this.startupTasks.push(task.then(() => null, error => ({ error })))
+      return task
+    }
     return new Promise((resolve, reject) => {
       if (this.isReady) {
         resolve(cb())
@@ -1315,22 +1323,24 @@ class Editor extends EditorStartup {
    * @returns {Promise<void>} Resolves to `undefined` if all callbacks succeeded and rejects otherwise
    */
   async runCallbacks () {
+    const queued = this.callbacks.splice(0)
+    this.startupTasks = []
     try {
-      await Promise.all(
-        this.callbacks.map(([cb]) => {
-          return cb()
-        })
-      )
+      const results = await Promise.all(queued.map(([cb]) => cb()))
+      // An asynchronous callback can register further work while we wait.
+      while (this.startupTasks.length) {
+        const completed = await Promise.all(this.startupTasks.splice(0))
+        const failed = completed.find(Boolean)
+        if (failed) throw failed.error
+      }
+      this.isReady = true
+      queued.forEach(([, resolve], index) => resolve(results[index]))
     } catch (err) {
-      this.callbacks.forEach(([, , reject]) => {
-        reject()
-      })
+      queued.forEach(([, , reject]) => reject(err))
       throw err
+    } finally {
+      this.startupTasks = null
     }
-    this.callbacks.forEach(([, resolve]) => {
-      resolve()
-    })
-    this.isReady = true
   }
 
   /**
