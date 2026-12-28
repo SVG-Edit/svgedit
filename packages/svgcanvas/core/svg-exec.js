@@ -1466,7 +1466,7 @@ const removeUnusedDefElems = (canvas, svgContent) => {
   const attrs = [...canvas.getrefAttrs(), 'style']
   for (const el of [svgContent, ...svgContent.querySelectorAll('*')]) {
     const href = getHref(el)
-    if (href?.startsWith('#')) references.set(href.slice(1), 'visual')
+    if (href?.startsWith('#')) references.set(resolveHrefId(href, svgContent), 'visual')
     for (const name of attrs) addUrlReferences(el.getAttribute(name), references)
     if (el.localName === 'style') addUrlReferences(el.textContent, references)
   }
