@@ -181,3 +181,31 @@ test('applying a radial gradient keeps stops from a linear template', async ({ p
 
   expect(stops).toEqual(['#ff0000', '#0000ff'])
 })
+
+for (const mode of ['class', 'style']) {
+  test(`gradient reuse respects a stop's ${mode} when applying a new fill`, async ({ page }) => {
+    await load(page, '')
+    const result = await page.evaluate(mode => {
+      const { svgCanvas } = window.svgEditor
+      const original = document.getElementById('existing')
+      const style = document.createElementNS(original.namespaceURI, 'style')
+      style.textContent = '.ocean { stop-color: blue } .leaf { stop-color: green }'
+      original.parentElement.append(style)
+      const first = original.querySelector('stop')
+      first.removeAttribute('stop-color')
+      first.setAttribute(mode, mode === 'style' ? 'stop-color: blue' : 'ocean')
+      const picked = original.cloneNode(true)
+      picked.removeAttribute('id')
+      picked.querySelector('stop').setAttribute(mode, mode === 'style' ? 'stop-color: green' : 'leaf')
+      const shape = document.getElementById('shape')
+      svgCanvas.selectOnly([shape])
+      const apply = () => {
+        svgCanvas.setPaint('fill', { type: 'linearGradient', linearGradient: picked, alpha: 100 })
+        return shape.getAttribute('fill').slice(5, -1)
+      }
+      const id = apply()
+      return [getComputedStyle(first).stopColor, getComputedStyle(document.getElementById(id).querySelector('stop')).stopColor, id === apply()]
+    }, mode)
+    expect(result).toEqual(['rgb(0, 0, 255)', 'rgb(0, 128, 0)', true])
+  })
+}

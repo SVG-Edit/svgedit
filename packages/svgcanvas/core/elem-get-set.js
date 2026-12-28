@@ -637,6 +637,12 @@ const getGradientCoordinates = (grad) => {
   return Object.keys(defaults).map(getCoordinate)
 }
 
+// The picker can supply a detached gradient. Compare the authored styles
+// and classes on both the gradient and its stops, since computed values
+// on the detached copy do not include rules from the drawing.
+const sameGradientStyle = (a, b) => ['class', 'style', 'color'].every(name =>
+  a.getAttribute(name) === b.getAttribute(name))
+
 /**
 * Check if exact gradient already exists.
 * @function module:svgcanvas~findDuplicateGradient
@@ -656,7 +662,7 @@ const findDuplicateGradient = (grad) => {
   const coordinates = getGradientCoordinates(grad)
   while (i--) {
     const og = existingGrads[i]
-    if (og.tagName !== grad.tagName) {
+    if (og.tagName !== grad.tagName || !sameGradientStyle(og, grad)) {
       continue
     }
     const ogCoordinates = getGradientCoordinates(og)
@@ -685,7 +691,8 @@ const findDuplicateGradient = (grad) => {
       const stop = stops[j]
       const ostop = ostops[j]
 
-      if (stop.getAttribute('offset') !== ostop.getAttribute('offset') ||
+      if (!sameGradientStyle(stop, ostop) ||
+        stop.getAttribute('offset') !== ostop.getAttribute('offset') ||
         stop.getAttribute('stop-opacity') !== ostop.getAttribute('stop-opacity') ||
         stop.getAttribute('stop-color') !== ostop.getAttribute('stop-color')) {
         break
