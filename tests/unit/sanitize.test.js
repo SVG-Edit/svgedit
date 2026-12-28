@@ -80,6 +80,31 @@ describe('sanitize', function () {
   })
 
   it.each([
+    ['gives every marker the value of the shorthand', 'marker:url(#a)', { marker: null, 'marker-start': 'url(#a)', 'marker-mid': 'url(#a)', 'marker-end': 'url(#a)' }],
+    ['lets a later marker win over the shorthand', 'marker:url(#a);marker-end:none', { 'marker-start': 'url(#a)', 'marker-end': 'none' }],
+    ['lets the shorthand win over an earlier marker', 'marker-end:url(#b);marker:none', { 'marker-start': 'none', 'marker-end': 'none' }],
+    ['ignores a shorthand that is not valid', 'marker-end:url(#b);marker:arrow', { 'marker-start': null, 'marker-end': 'url(#b)' }]
+  ])('sanitizeSvg() %s', function (_, style, expected) {
+    vi.stubGlobal('CSS', { supports: (_, value) => value !== 'arrow' })
+    try {
+      const path = createSvgElement('path')
+      path.setAttribute('style', style)
+      const defs = createSvgElement('defs')
+      for (const id of ['a', 'b']) {
+        const marker = createSvgElement('marker')
+        marker.id = id
+        defs.append(marker)
+      }
+      svg.append(defs, path)
+      sanitize.sanitizeSvg(path)
+
+      Object.entries(expected).forEach(([name, value]) => assert.equal(path.getAttribute(name), value))
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it.each([
     ['an earlier supported value', 'fill:blue;fill:notacolor', null, 'blue'],
     ['a later supported value', 'fill:notacolor !important;fill:blue', null, 'blue'],
     ['an existing attribute', 'fill:notacolor', 'blue', 'blue']
@@ -395,7 +420,7 @@ describe('sanitize', function () {
     const kept = {
       circle: { 'marker-start': 'url(#dot)', pathLength: '100' },
       ellipse: { 'marker-mid': 'url(#dot)', pathLength: '100' },
-      line: { pathLength: '100' },
+      line: { 'font-size': '24', pathLength: '100' },
       clipPath: { 'clip-path': 'url(#clip)', 'clip-rule': 'evenodd' },
       marker: { fill: 'red', overflow: 'visible', stroke: 'none' },
       mask: { fill: 'white', 'mask-type': 'alpha', stroke: 'black' },
@@ -404,12 +429,12 @@ describe('sanitize', function () {
       polygon: { pathLength: '100' },
       polyline: { pathLength: '100' },
       rect: { 'marker-end': 'url(#dot)', pathLength: '100', 'paint-order': 'stroke', 'shape-rendering': 'crispEdges', visibility: 'hidden' },
-      image: { visibility: 'hidden' },
-      foreignObject: { visibility: 'hidden' },
-      use: { 'marker-mid': 'url(#dot)', 'paint-order': 'stroke', visibility: 'hidden' },
-      g: { direction: 'rtl', 'font-variant': 'small-caps', 'letter-spacing': '6', 'marker-start': 'url(#dot)', visibility: 'hidden' },
+      image: { 'font-size': '20', 'image-rendering': 'pixelated', visibility: 'hidden' },
+      foreignObject: { 'clip-path': 'url(#clip)', filter: 'url(#blur)', 'font-family': 'monospace', mask: 'url(#mask)', visibility: 'hidden' },
+      use: { 'marker-mid': 'url(#dot)', opacity: '0.5', 'paint-order': 'stroke', visibility: 'hidden' },
+      g: { direction: 'rtl', 'dominant-baseline': 'hanging', 'font-variant': 'small-caps', 'image-rendering': 'pixelated', 'letter-spacing': '6', 'marker-start': 'url(#dot)', visibility: 'hidden' },
       a: { 'font-size': '20', 'text-anchor': 'middle', 'text-decoration': 'underline' },
-      text: { dx: '20', dy: '10', 'font-variant': 'small-caps', rotate: '30', 'writing-mode': 'vertical-rl' },
+      text: { dx: '20', dy: '10', 'font-variant': 'small-caps', rotate: '30', 'text-rendering': 'geometricPrecision', 'unicode-bidi': 'embed', 'writing-mode': 'vertical-rl' },
       tspan: { 'baseline-shift': 'super', 'letter-spacing': '6', 'paint-order': 'stroke', 'text-decoration': 'underline', 'word-spacing': '4' },
       textPath: { 'clip-path': 'url(#clip)', fill: 'red', filter: 'url(#blur)', mask: 'url(#mask)', opacity: '0.5', 'font-size': '20', 'font-weight': 'bold', 'letter-spacing': '6', stroke: 'blue', 'text-anchor': 'end', textLength: '60' }
     }
@@ -425,6 +450,32 @@ describe('sanitize', function () {
     }
   })
 
+  it('keeps inline unicode-bidi and its priority over a presentation attribute', function () {
+    const span = svg.appendChild(createSvgElement('tspan'))
+    span.setAttribute('unicode-bidi', 'normal')
+    span.setAttribute('style', 'unicode-bidi:isolate !important;unicode-bidi:embed')
+
+    sanitize.sanitizeSvg(span)
+
+    assert.equal(span.getAttribute('unicode-bidi'), 'normal')
+    assert.equal(span.style.getPropertyValue('unicode-bidi'), 'isolate')
+    assert.equal(span.style.getPropertyPriority('unicode-bidi'), 'important')
+  })
+
+  it('keeps unicode-bidi on a foreignObject and its embedded HTML', function () {
+    const panel = parseForeignObject('<span unicode-bidi="embed" style="unicode-bidi:isolate">123 שלום</span>')
+    panel.setAttribute('unicode-bidi', 'isolate')
+    panel.setAttribute('style', 'unicode-bidi:plaintext')
+
+    sanitize.sanitizeSvg(panel)
+
+    assert.equal(panel.getAttribute('unicode-bidi'), 'isolate')
+    assert.equal(panel.style.getPropertyValue('unicode-bidi'), 'plaintext')
+    const span = panel.querySelector('span')
+    assert.equal(span.getAttribute('unicode-bidi'), 'embed')
+    assert.equal(span.style.getPropertyValue('unicode-bidi'), 'isolate')
+  })
+
   it('sanitizeSvg() keeps how a style attribute draws text', function () {
     const tspan = createSvgElement('tspan')
     tspan.setAttribute('style', 'letter-spacing:6px;visibility:hidden')
@@ -436,6 +487,17 @@ describe('sanitize', function () {
     assert.equal(tspan.hasAttribute('style'), false)
   })
 
+  it.each(['url( #ink )', 'url( "#ink" ) red', "URL(\n'#ink' )"])('keeps local paint %s with space inside url()', function (paint) {
+    const rect = svg.appendChild(createSvgElement('rect'))
+    rect.setAttribute('fill', paint)
+    rect.setAttribute('stroke', 'url( "other.svg#ink" )')
+
+    sanitize.sanitizeSvg(rect)
+
+    assert.equal(rect.getAttribute('fill'), paint)
+    assert.isFalse(rect.hasAttribute('stroke'))
+  })
+
   it('sanitizeSvg() removes a marker of another file from a group', function () {
     const g = createSvgElement('g')
     g.setAttribute('marker-end', 'url(https://example.com/a.svg#dot)')
@@ -445,6 +507,29 @@ describe('sanitize', function () {
     sanitize.sanitizeSvg(g)
     assert.equal(g.hasAttribute('marker-end'), false)
     assert.equal(g.hasAttribute('marker-start'), false)
+  })
+
+  it('keeps explicit accessible names on embedded controls', function () {
+    const panel = parseForeignObject(
+      '<input aria-label="Email"/><textarea aria-label="Notes"/><select aria-label="Country"/><button aria-label="Send"/>'
+    )
+    sanitize.sanitizeSvg(panel)
+    const controls = panel.firstElementChild.children
+    assert.deepEqual(Array.from(controls, (control) => control.getAttribute('aria-label')), ['Email', 'Notes', 'Country', 'Send'])
+  })
+
+  it('keeps label and description references on embedded controls', function () {
+    const refs = 'aria-labelledby="label period" aria-describedby="help"'
+    const panel = parseForeignObject(
+      `<input ${refs}/><textarea ${refs}/><select ${refs}/><button ${refs}>Go</button>`
+    )
+    sanitize.sanitizeSvg(panel)
+    const controls = panel.firstElementChild.children
+    assert.equal(controls.length, 4)
+    for (const control of controls) {
+      assert.equal(control.getAttribute('aria-labelledby'), 'label period')
+      assert.equal(control.getAttribute('aria-describedby'), 'help')
+    }
   })
 
   it('sanitizeSvg() keeps inline formatting and form elements in a foreignObject', function () {

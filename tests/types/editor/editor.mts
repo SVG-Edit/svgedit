@@ -13,6 +13,7 @@ const config: EditorConfig = {
 editor.setConfig(config, { allowInitialUserOverride: true })
 const started: Promise<void> = editor.init()
 await started
+editor.addContextMenuItem({ id: 'inspect', label: 'Inspect', action () { editor.svgCanvas?.getSelectedElements() } })
 editor.setBackground('#fff', 'tracing.png')
 editor.svgCanvas?.setConfig({ show_outside_canvas: false, selectNew: false })
 await editor.loadFromString('<svg xmlns="http://www.w3.org/2000/svg"/>')
@@ -79,6 +80,7 @@ if (editor.svgCanvas) {
   editor.svgCanvas.getNextId('prefix')
 
   const canvas = editor.svgCanvas
+  canvas.setDocumentDescription(canvas.getDocumentDescription())
   const textElement = canvas.addSVGElementsFromJson({
     element: 'text',
     attr: { x: 20, fill: 'blue' },

@@ -1,5 +1,6 @@
 export default {
   opensave: {
+    save_error: 'تعذّر حفظ ملف SVG. جرّب حفظه في موقع آخر.',
     new_doc: 'صورة جديدة',
     open_image_doc: 'فتح SVG',
     save_doc: 'حفظ SVG',

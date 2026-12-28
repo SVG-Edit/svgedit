@@ -233,6 +233,46 @@ async function openObjectList (page, shapes) {
   return page.locator('#objectlist')
 }
 
+for (const action of ['select', 'create', 'isolate']) {
+  test(`leaves group editing when you ${action} another layer`, async ({ page }) => {
+    const target = action === 'create' ? 'Draft' : 'Paper'
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
+      <g class="layer" id="paper"><title>Paper</title></g>
+      <g class="layer" id="ink"><title>Ink</title>
+        <g id="symbol"><circle id="dot" cx="195" cy="170" r="32"/></g>
+      </g>
+    </svg>`)
+    await page.locator('div#sidepanel_handle').first().click()
+    await page.locator('#dot').dblclick()
+    await expect(page.locator('#objectlist option')).toHaveText(['circle #dot'])
+    if (action === 'create') {
+      page.once('dialog', dialog => dialog.accept(target))
+      await page.locator('#layer_new').click()
+    } else if (action === 'isolate') {
+      const row = page.locator('#layerlist tr.layer').filter({ hasText: target })
+      await row.locator('.layervis').click({ button: 'right' })
+      await page.locator('#se-cmenu-layers-list').getByText('Show Only This Layer').click()
+    } else {
+      await page.locator('#layerlist .layername').getByText(target, { exact: true }).click()
+    }
+    await page.locator('#tools_rect').click()
+    await dragOnCanvas(page, { x: 760, y: 600 }, { x: 840, y: 660 })
+
+    const rect = page.locator('#svgcontent > g.layer', { hasText: target }).locator(':scope > rect')
+    await expect(rect).toHaveCount(1)
+    await page.locator('#tool_undo').click()
+    await expect(rect).toHaveCount(0)
+    await page.locator('#tool_redo').click()
+    await expect(rect).toHaveCount(1)
+    const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+    await setSvgSource(page, saved)
+    await expect(rect).toBeVisible()
+    await expect(page.locator('#symbol > #dot')).toHaveCount(1)
+    if (action === 'isolate') await expect(page.locator('#ink')).toHaveAttribute('display', 'none')
+  })
+}
+
 for (const editingGroup of [false, true]) {
   test(`drawing after undoing a new layer${editingGroup ? ' while editing a group' : ''}`, async ({ page }) => {
     const errors = []
@@ -370,4 +410,278 @@ test('editing inside a link moves only the selected child', async ({ page }) => 
   await expect(page.locator('#link > #dot + #shape')).toHaveCount(1)
   await expect(page.locator('#link + #outside')).toHaveCount(1)
   await expect(list).toHaveValue('shape')
+})
+
+const mergeDown = async (page, name) => {
+  await page.locator('#layerlist td.layername').getByText(name, { exact: true }).click()
+  await page.locator('#layer_moreopts').click()
+  await page.locator('#se-cmenu-layers-more #se-merge-down').click()
+}
+
+for (const [first, markup] of [
+  ['definitions', '<defs><linearGradient id="fade"><stop stop-color="red"/></linearGradient></defs>'],
+  ['a title', '<title>My drawing</title>']
+]) {
+  test(`merging down the bottom layer keeps it when the drawing starts with ${first}`, async ({ page }) => {
+    const errors = []
+    page.on('pageerror', error => errors.push(error.message))
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">${markup}
+      <g class="layer"><title>Bottom</title><rect id="low" x="50" y="50" width="100" height="80"/></g>
+      <g class="layer"><title>Top</title><rect id="high" x="200" y="50" width="100" height="80"/></g>
+    </svg>`)
+    await page.locator('div#sidepanel_handle').first().click()
+    const undoSize = () => page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.getUndoStackSize())
+    const before = await undoSize()
+
+    await mergeDown(page, 'Bottom')
+    await expect(page.locator('#layerlist td.layername')).toHaveText(['Top', 'Bottom'])
+    await expect(page.locator('#svgcontent > g > #low')).toBeVisible()
+    expect(await undoSize()).toBe(before)
+
+    await mergeDown(page, 'Top')
+    await expect(page.locator('#layerlist td.layername')).toHaveText(['Bottom'])
+    await expect(page.locator('#svgcontent > g > #low + #high')).toBeVisible()
+    await page.locator('#high').click()
+    expect(await page.evaluate(() => window.svgEditor.svgCanvas.getSelectedElements()[0]?.id)).toBe('high')
+    await page.locator('#tool_undo').click()
+    await expect(page.locator('#layerlist td.layername')).toHaveText(['Top', 'Bottom'])
+    expect(errors).toEqual([])
+  })
+}
+
+for (const merge of ['mergeLayer', 'mergeAllLayers']) {
+  test(`${merge}() skips definitions between two layers`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
+      <g class="layer"><title>Bottom</title><rect id="low" x="50" y="50" width="100" height="80"/></g>
+      <defs><linearGradient id="fade"><stop stop-color="red"/></linearGradient></defs>
+      <g class="layer"><title>Top</title><rect id="high" x="200" y="50" width="100" height="80" fill="url(#fade)"/></g>
+    </svg>`)
+    await page.evaluate((merge) => window.svgEditor.svgCanvas[merge](), merge)
+    await expect(page.locator('#low + #high')).toBeVisible()
+    // The merged layer takes clicks
+    await page.locator('#high').click({ trial: true, timeout: 5000 })
+  })
+}
+
+test('finds layers without touching the drawing until a match is chosen', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  const layers = Array.from({ length: 30 }, (_, i) =>
+    `<g class="layer"><title>Item ${i}</title></g>`
+  ).join('')
+  await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
+    <g class="layer"><title>Café [A] 日本語</title></g>
+    ${layers}
+    <g class="layer"><title>Café [A] front</title></g>
+    <g class="layer"><title>Current</title>
+      <rect id="shape" x="100" y="100" width="140" height="70" fill="green"/>
+    </g>
+  </svg>`)
+  await page.locator('div#sidepanel_handle').first().click()
+  await page.locator('#layerlist .layername', { hasText: 'Current' }).click()
+  await page.locator('#shape').click()
+  const state = () => page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    return {
+      current: canvas.getCurrentDrawing().getCurrentLayerName(),
+      selected: canvas.getSelectedElements()[0]?.id,
+      history: canvas.undoMgr.getUndoStackSize(),
+      svg: canvas.getSvgString()
+    }
+  })
+  const initial = await state()
+  expect(initial.selected).toBe('shape')
+  const search = page.getByRole('searchbox', { name: 'Find layer' })
+  const status = page.locator('#layer_search_status')
+  await search.fill('cafe\u0301 [a]')
+  await expect(status).toHaveText('1/2 · Café [A] front')
+  await expect(page.locator('#layerlist .layername').last()).not.toBeInViewport()
+  await search.press('ArrowDown')
+  await expect(status).toHaveText('2/2 · Café [A] 日本語')
+  await expect(page.locator('#layerlist .layer-match')).toBeInViewport()
+  await search.press('ArrowDown')
+  await expect(page.locator('#layerlist .layer-match')).toBeInViewport()
+  await expect(status).toHaveText('1/2 · Café [A] front')
+  await search.press('ArrowUp')
+  await expect(page.locator('#layerlist .layer-match')).toBeInViewport()
+  await search.press('Escape')
+  await expect(search).toHaveValue('')
+  await expect(status).toBeEmpty()
+  await expect(page.locator('#layerlist .layersel')).toBeInViewport()
+  await search.fill('missing')
+  await search.press('Enter')
+  await expect(status).toHaveText('No matching layers')
+  expect(await state()).toEqual(initial)
+
+  await search.fill('日本語')
+  await search.press('Enter')
+  await expect(search).toHaveValue('')
+  await expect(page.locator('#layerlist .layersel')).toHaveText('Café [A] 日本語')
+  expect((await state()).current).toBe('Café [A] 日本語')
+})
+
+test('clears the search on mouse selection and when layers are rebuilt', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await page.locator('div#sidepanel_handle').first().click()
+  const search = page.getByRole('searchbox', { name: 'Find layer' })
+  await search.fill('layer')
+  await page.locator('#layerlist .layername').first().click()
+  await expect(search).toHaveValue('')
+  await search.fill('layer')
+  page.once('dialog', dialog => dialog.accept('New name'))
+  await page.locator('#layer_rename').click()
+  await expect(search).toHaveValue('')
+  await expect(page.locator('#layer_search_status')).toBeEmpty()
+  await search.fill('new')
+  await expect(page.locator('#layerlist .layer-match')).toHaveText('New name')
+})
+
+test('Enter in the layer search never submits an embedding form', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await page.locator('div#sidepanel_handle').first().click()
+  const search = page.getByRole('searchbox', { name: 'Find layer' })
+  await search.evaluate(input => {
+    const form = document.createElement('form')
+    input.before(form)
+    form.append(input)
+    form.addEventListener('submit', event => {
+      event.preventDefault()
+      form.dataset.submitted = 'true'
+    })
+  })
+  for (const query of ['', 'no such layer', 'layer']) {
+    await search.fill(query)
+    await search.press('Enter')
+    await expect(page.locator('form[data-submitted]')).toHaveCount(0)
+  }
+  await search.fill('no such layer')
+  await page.evaluate(async () => {
+    const i18n = window.svgEditor.i18next
+    i18n.addResourceBundle('fr', 'translation', {
+      layers: { find: 'Rechercher un calque', find_help: 'Aide', no_match: 'Aucun calque trouvé' }
+    })
+    await i18n.changeLanguage('fr')
+  })
+  const translated = page.getByRole('searchbox', { name: 'Rechercher un calque' })
+  await expect(translated).toHaveAttribute('placeholder', 'Rechercher un calque')
+  await expect(translated).toHaveAttribute('title', 'Aide')
+  await expect(page.locator('#layer_search_status')).toHaveText('Aucun calque trouvé')
+})
+
+test('Find Layer activates the exact duplicate title matched by the keyboard', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">
+    <g class="layer" id="back"><title>Art</title><rect width="20" height="20"/></g>
+    <g class="layer" id="front"><title>Art</title><circle r="10"/></g>
+    <g class="layer" id="other"><title>Art (2)</title></g>
+  </svg>`)
+  await page.locator('div#sidepanel_handle').first().click()
+  const search = page.locator('#layer_search')
+  const current = () => page.evaluate(() => window.svgEditor.svgCanvas.getCurrentDrawing().getCurrentLayer().id)
+  await search.fill('Art')
+  await search.press('ArrowDown')
+  await search.press('Enter')
+  expect(await current()).toBe('front')
+  await expect(page.locator('#layerlist .layersel .layername')).toHaveText('Art (3)')
+  await search.fill('Art')
+  await search.press('ArrowUp')
+  await search.press('Enter')
+  expect(await current()).toBe('back')
+  await expect(page.locator('#layerlist .layersel .layername')).toHaveText('Art')
+})
+
+test('moving a linked shape to another layer keeps its link, transform and paint', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
+    <g class="layer" id="source"><title>Source</title>
+      <a id="map" href="map.svg" transform="translate(20 10)" fill="red"><rect id="shape" x="80" y="80" width="100" height="60"/></a>
+    </g>
+    <g class="layer" id="destination"><title>Destination</title></g>
+  </svg>`)
+  await page.locator('div#sidepanel_handle').first().click()
+  await page.locator('#layerlist td.layername').getByText('Source', { exact: true }).click()
+  await page.locator('#shape').click()
+  await page.locator('#selLayerNames select').selectOption('Destination')
+  await page.locator('se-elix-alert-dialog').getByRole('button', { name: 'Ok', exact: true }).click()
+
+  const check = async layer => {
+    const link = page.locator(`#${layer} > #map`)
+    await expect(link).toHaveAttribute('href', 'map.svg')
+    await expect(link).toHaveAttribute('transform', 'translate(20 10)')
+    await expect(link.locator('#shape')).toHaveCSS('fill', 'rgb(255, 0, 0)')
+  }
+  await check('destination')
+  await page.locator('#tool_undo').click()
+  await check('source')
+  await page.locator('#tool_redo').click()
+  await check('destination')
+  await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+  await check('destination')
+})
+
+test('moving from inside a link leaves its other artwork on the source layer', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
+    <g class="layer" id="destination"><title>Destination</title></g>
+    <g class="layer" id="source"><title>Source</title>
+      <a id="map" href="map.svg"><rect id="shape" width="60" height="60"/><circle id="dot" cx="100" cy="80" r="20"/></a>
+    </g>
+  </svg>`)
+  await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    canvas.setContext('map')
+    canvas.selectOnly([document.getElementById('shape')])
+    canvas.moveSelectedToLayer('Destination')
+  })
+  await expect(page.locator('#source > #map > #dot')).toHaveCount(1)
+  await expect(page.locator('#destination > #shape')).toHaveCount(1)
+  await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.undo())
+  await expect(page.locator('#map > #shape + #dot')).toHaveCount(1)
+})
+
+test('moving all children of a link keeps them together through undo and redo', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">
+    <g class="layer" id="target"><title>Target</title></g>
+    <g class="layer" id="source"><title>Source</title>
+      <a id="map" href="map.svg"><title>Map</title><rect id="shape" width="40" height="20"/><circle id="dot" cx="80" cy="40" r="10"/></a>
+    </g>
+  </svg>`)
+  const states = await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    const where = () => document.querySelector('#map > #shape + #dot')?.parentNode.parentNode.id
+    canvas.selectOnly([document.getElementById('shape'), document.getElementById('dot')])
+    canvas.moveSelectedToLayer('Target')
+    const moved = where()
+    canvas.undoMgr.undo()
+    const undone = where()
+    canvas.undoMgr.redo()
+    return [moved, undone, where()]
+  })
+  expect(states).toEqual(['target', 'source', 'target'])
+})
+
+test('a link with a group stays intact and needs no prompt on its own layer', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">
+    <g class="layer" id="source"><title>Source</title>
+      <a id="map" href="map.svg"><g transform="translate(10 20)" fill="red"><rect id="shape" width="40" height="20"/></g></a>
+    </g>
+    <g class="layer" id="target"><title>Target</title></g>
+  </svg>`)
+  const result = await page.evaluate(async () => {
+    const canvas = window.svgEditor.svgCanvas
+    const shape = document.getElementById('shape')
+    canvas.setCurrentLayer('Target')
+    canvas.selectOnly([shape])
+    const before = canvas.undoMgr.getUndoStackSize()
+    document.getElementById('selLayerNames').dispatchEvent(new CustomEvent('change', { detail: { value: 'Source' } }))
+    await new Promise(resolve => requestAnimationFrame(resolve))
+    return [canvas.getSelectedElements().includes(shape), canvas.undoMgr.getUndoStackSize() === before]
+  })
+  expect(result).toEqual([true, true])
+  await expect(page.locator('se-elix-alert-dialog').getByRole('button', { name: 'Ok', exact: true })).toBeHidden()
+  await page.evaluate(() => window.svgEditor.svgCanvas.moveSelectedToLayer('Target'))
+  await expect(page.locator('#target > #map > g > #shape')).toHaveCSS('fill', 'rgb(255, 0, 0)')
 })

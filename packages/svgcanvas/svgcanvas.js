@@ -26,7 +26,7 @@ import {
   changeSelectedAttributeMethod
 } from './core/undo.js'
 import { init as selectionInit } from './core/selection.js'
-import { init as textActionsInit, textActionsMethod } from './core/text-actions.js'
+import { init as textActionsInit } from './core/text-actions.js'
 import { init as eventInit } from './core/event.js'
 import {
   init as jsonInit,
@@ -208,7 +208,7 @@ class SvgCanvas {
     clearInit(this)
     this.clearSvgContentElement()
     // Current `draw.Drawing` object.
-    this.current_drawing_ = new draw.Drawing(this.svgContent, this.idprefix)
+    this.current_drawing_ = new draw.Drawing(this.svgContent, this.idprefix, this)
     // Float displaying the current zoom level (1 = 100%, .5 = 50%, etc.).
     this.zoom = 1
 
@@ -277,7 +277,6 @@ class SvgCanvas {
     this.svgroot.appendChild(this.opacAni)
 
     eventInit(this)
-    textActionsInit(this)
     svgInit(this)
     draw.init(this)
     elemGetSet.init(this)
@@ -896,6 +895,8 @@ class SvgCanvas {
         ? this.curText
         : this.curShape
     this.currentMode = name
+    // Panning comes back to the path tool, which goes on with the sub-path
+    if (name !== 'path' && name !== 'ext-panning') this.pathActions.leaveSubPath(this)
 
     // fires modeChange event for the editor
     if (this.modeEvent) {
@@ -911,14 +912,15 @@ class SvgCanvas {
    */
   clear () {
     this.call('beforeClear')
-    this.pathActions.clear()
+    this.pathActions.clear(true)
+    this.pathActions.leaveSubPath(this)
     if (this.getCurrentGroup()) this.leaveContext()
     this.clearSelection()
     // clear the svgcontent node
     this.clearSvgContentElement()
     resetClipboardDocumentId(this.svgContent)
     // create new document
-    this.current_drawing_ = new draw.Drawing(this.svgContent)
+    this.current_drawing_ = new draw.Drawing(this.svgContent, undefined, this)
     // create empty first layer
     this.createLayer()
     // clear the undo stack
@@ -1051,14 +1053,14 @@ class SvgCanvas {
       return
     }
 
-    // find every element and remove it from our array copy
+    const removed = new Set(elemsToRemove)
     const newSelectedItems = []
     const len = this.selectedElements.length
     for (let i = 0; i < len; ++i) {
       const elem = this.selectedElements[i]
       if (elem) {
         // keep the item
-        if (!elemsToRemove.includes(elem)) {
+        if (!removed.has(elem)) {
           newSelectedItems.push(elem)
         } else {
           // remove the item and its selector
@@ -1071,20 +1073,48 @@ class SvgCanvas {
   }
 
   /**
-   * Clears the selection, then adds all elements in the current layer to the selection.
+   * Clears the selection, then selects all visible elements in the current layer,
+   * or in the group that is being edited.
    * @function module:svgcanvas.SvgCanvas#selectAllInCurrentLayer
    * @returns {void}
    */
   selectAllInCurrentLayer () {
-    const currentLayer = this.getCurrentDrawing().getCurrentLayer()
-    if (currentLayer) {
-      this.currentMode = 'select'
-      if (this.currentGroup) {
-        this.selectOnly(this.currentGroup.children)
-      } else {
-        this.selectOnly(currentLayer.children)
-      }
+    if (!this.getCurrentDrawing().getCurrentLayer()) return
+    this.currentMode = 'select'
+    // Hidden shapes stay out, so that deleting or moving everything leaves them alone
+    this.clearSelection(true)
+    this.invertSelection()
+  }
+
+  /**
+   * Toggle the selection of visible objects in the active layer or group.
+   * @function module:svgcanvas.SvgCanvas#invertSelection
+   * @returns {void}
+   */
+  invertSelection () {
+    const parent = this.currentGroup || this.getCurrentDrawing().getCurrentLayer()
+    if (!parent) return
+    for (let node = parent; node; node = node.parentElement) {
+      if (getComputedStyle(node).display === 'none') return
     }
+    const selected = new Set(this.getSelectedElements())
+    const remaining = []
+    for (const child of parent.children) {
+      if (!child.matches(visElems + ',switch')) continue
+      const target = child.localName === 'a' && child.children.length === 1
+        ? child.firstElementChild
+        : child
+      if (!target.getBBox) continue
+      const style = getComputedStyle(target)
+      const visible = style.display !== 'none' && style.visibility === 'visible' &&
+        (target === child || getComputedStyle(child).display !== 'none')
+      const wasSelected = selected.has(target) || selected.has(child)
+      // Invert only visible objects. A hidden selection stays as it was.
+      if (visible !== wasSelected) remaining.push(selected.has(child) ? child : target)
+    }
+    this.currentMode = 'select'
+    if (remaining.length) this.selectOnly(remaining, true)
+    else this.clearSelection()
   }
 
   getOpacity () {
@@ -1348,7 +1378,7 @@ class SvgCanvas {
     this.getJsonFromSvgElements = getJsonFromSvgElements
     this.addSVGElementsFromJson = data => createElementFromJson(this, data)
     this.clearSvgContentElement = () => clearSvgContentElementInit(this)
-    this.textActions = textActionsMethod
+    this.textActions = textActionsInit(this)
     this.getStrokedBBox = elems => getStrokedBBoxDefaultVisible(elems, this)
     this.getVisibleElements = parent => getVisibleElements(parent, this)
     this.stringToHTML = stringToHTML
@@ -1359,14 +1389,18 @@ class SvgCanvas {
     this.matrixMultiply = matrixMultiply
     this.hasMatrixTransform = hasMatrixTransform
     this.transformListToTransform = transformListToTransform
-    this.convertToNum = convertToNum
-    this.convertUnit = convertUnit
+    // Use this drawing even after another canvas has initialized the units module.
+    this.convertToNum = (attr, val, container = this, elem) => convertToNum(attr, val, container, elem)
+    this.convertUnit = (val, unit, digits = this.getRoundDigits()) => convertUnit(val, unit || this.getBaseUnit(), digits)
     this.findDefs = () => findDefs(this.svgContent)
     this.getUrlFromAttr = getUrlFromAttr
     this.getHref = getHref
     this.setHref = setHref
     this.getBBox = utilsGetBBox
-    this.getRotationAngle = getRotationAngle
+    this.getRotationAngle = (elem, toRad) => {
+      const selected = elem || this.getSelectedElements()[0]
+      return selected ? getRotationAngle(selected, toRad) : 0
+    }
     this.getElement = id => this.svgroot.getElementById(id)
     this.getRefElem = getRefElem
     this.assignAttributes = assignAttributes
@@ -1384,13 +1418,26 @@ class SvgCanvas {
     this.setCurrentLayerPosition = newPos => draw.setCurrentLayerPosition(newPos, this)
     this.indexCurrentLayer = () => draw.indexCurrentLayer(this)
     this.setLayerVisibility = (layerName, bVisible) => draw.setLayerVisibility(layerName, bVisible, this)
+    this.canMoveSelectedToLayer = layerName => draw.canMoveSelectedToLayer(layerName, this)
     this.moveSelectedToLayer = layerName => draw.moveSelectedToLayer(layerName, this)
     this.mergeLayer = hrService => draw.mergeLayer(hrService, this)
     this.mergeAllLayers = hrService => draw.mergeAllLayers(hrService, this)
     this.leaveContext = () => draw.leaveContext(this)
     this.setContext = elem => draw.setContext(elem, this)
-    this.changeSelectedAttributeNoUndo = changeSelectedAttributeNoUndoMethod // This function makes the changes to the elements. It does not add the change to the history stack.
-    this.changeSelectedAttribute = changeSelectedAttributeMethod // Change the given/selected element and add the original value to the history stack.
+    this.changeSelectedAttributeNoUndo = (attr, val, elems) => changeSelectedAttributeNoUndoMethod(attr, val, elems, this)
+
+    /**
+     * Change the given/selected element and add the original value to the history stack.
+     * If you want to change all `selectedElements`, ignore the `elems` argument.
+     * If you want to change only a subset of `selectedElements`, then send the
+     * subset to this function in the `elems` argument.
+     * @function module:svgcanvas.SvgCanvas#changeSelectedAttribute
+     * @param {string} attr - String with the attribute name
+     * @param {string|Float} val - String or number with the new attribute value
+     * @param {Element[]} [elems] - The DOM elements to apply the change to
+     * @returns {void}
+     */
+    this.changeSelectedAttribute = (attr, val, elems) => changeSelectedAttributeMethod(attr, val, elems, this)
     this.setBlurNoUndo = setBlurNoUndo // Sets the `stdDeviation` blur value on the selected element without being undoable.
     this.setBlurOffsets = setBlurOffsets // Sets the `x`, `y`, `width`, `height` values of the filter element in order to make the blur not be clipped. Removes them if not neeeded.
     this.setBlur = setBlur // Adds/updates the blur filter to the selected element.

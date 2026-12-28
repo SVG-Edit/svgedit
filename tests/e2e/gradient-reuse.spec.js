@@ -5,7 +5,7 @@ const applyGradient = (page, attributes) => page.evaluate((attributes) => {
   const { svgCanvas } = window.svgEditor
   const linearGradient = document.getElementById('existing').cloneNode(true)
   linearGradient.id = 'picked'
-  for (const name of ['gradientTransform', 'gradientUnits', 'spreadMethod']) {
+  for (const name of ['gradientTransform', 'gradientUnits', 'spreadMethod', 'color-interpolation']) {
     linearGradient.removeAttribute(name)
   }
   for (const [name, value] of Object.entries(attributes)) linearGradient.setAttribute(name, value)
@@ -30,7 +30,7 @@ const load = async (page, attribute) => {
   </svg>`)
 }
 
-for (const attribute of ['gradientTransform="rotate(90)"', 'spreadMethod="reflect"']) {
+for (const attribute of ['gradientTransform="rotate(90)"', 'spreadMethod="reflect"', 'color-interpolation="linearRGB"']) {
   test(`does not reuse a gradient that has ${attribute}`, async ({ page }) => {
     await load(page, attribute)
     await applyGradient(page, {})
