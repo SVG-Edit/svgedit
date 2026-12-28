@@ -53,7 +53,8 @@ const opacityAttributes = new Set(['opacity', 'fill-opacity', 'stroke-opacity', 
 const filterParameters = new Set([
   'amplitude', 'baseFrequency', 'bias', 'diffuseConstant', 'divisor', 'exponent',
   'intercept', 'k1', 'k2', 'k3', 'k4', 'kernelMatrix', 'kernelUnitLength',
-  'offset', 'seed', 'slope', 'specularConstant', 'specularExponent', 'surfaceScale',
+  'offset', 'radius', 'scale', 'seed', 'slope', 'specularConstant', 'specularExponent',
+  'stdDeviation', 'surfaceScale', 'azimuth', 'elevation', 'limitingConeAngle',
   'tableValues', 'values'
 ])
 

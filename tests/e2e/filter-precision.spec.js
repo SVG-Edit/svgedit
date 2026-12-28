@@ -7,6 +7,10 @@ test('rounding shape coordinates keeps the frequencies and transfer curves of fi
     <defs><filter id="noise" filterUnits="userSpaceOnUse">
       <feTurbulence baseFrequency="0.0045" numOctaves="3"/>
       <feComponentTransfer><feFuncR type="gamma" amplitude="0.635" exponent="1.725" offset="0.004"/></feComponentTransfer>
+      <feGaussianBlur stdDeviation="1.125"/>
+      <feMorphology radius="0.275"/>
+      <feDisplacementMap in2="SourceGraphic" scale="0.004"/>
+      <feDropShadow stdDeviation="0.125 0.375"/>
     </filter></defs>
     <rect id="tile" x="21.375" width="300" height="200" filter="url(#noise)"/>
   </svg>`)
@@ -19,8 +23,12 @@ test('rounding shape coordinates keeps the frequencies and transfer curves of fi
   const values = await page.locator('#noise').evaluate(filter => {
     const curve = filter.querySelector('feFuncR')
     return [filter.querySelector('feTurbulence').getAttribute('baseFrequency'),
-      ...['amplitude', 'exponent', 'offset'].map(name => curve.getAttribute(name))]
+      ...['amplitude', 'exponent', 'offset'].map(name => curve.getAttribute(name)),
+      filter.querySelector('feGaussianBlur').getAttribute('stdDeviation'),
+      filter.querySelector('feMorphology').getAttribute('radius'),
+      filter.querySelector('feDisplacementMap').getAttribute('scale'),
+      filter.querySelector('feDropShadow').getAttribute('stdDeviation')]
   })
-  expect(values).toEqual(['0.0045', '0.635', '1.725', '0.004'])
+  expect(values).toEqual(['0.0045', '0.635', '1.725', '0.004', '1.125', '0.275', '0.004', '0.125 0.375'])
   await expect(page.locator('#tile')).toHaveAttribute('x', '21.38')
 })
