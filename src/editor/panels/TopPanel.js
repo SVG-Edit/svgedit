@@ -438,7 +438,7 @@ class TopPanel {
         } else if (tagName === 'image') {
           const url = this.editor.svgCanvas.getHref(elem) ?? ''
           // The data of an embedded image is too long to edit
-          $id('image_url').value = url.startsWith('data:') ? '' : url
+          $id('image_url').value = /^data:/i.test(url) ? '' : url
           if (this.editor.svgCanvas.getMode() === 'image') this.editor.svgCanvas.setImageURL(url)
           // image
         } else if (tagName === 'g' || tagName === 'use') {

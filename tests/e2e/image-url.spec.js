@@ -109,11 +109,19 @@ test('the URL of an image can be typed', async ({ page }) => {
   await expect(photo).toHaveAttribute('href', './images/logo.svg')
   await page.keyboard.press('Enter')
   await expect(photo).toHaveAttribute('href', '/tile.svg')
+  await field.blur()
   await expect(page.locator('se-elix-alert-dialog')).toHaveCount(0)
 
   await page.locator('#tool_undo').click()
   await expect(photo).toHaveAttribute('href', './images/logo.svg')
 
-  await page.locator('#embedded').click()
+  const embedded = page.locator('#embedded')
+  await embedded.evaluate(elem => elem.setAttribute('href', elem.getAttribute('href').replace('data:', 'DATA:')))
+  const data = await embedded.getAttribute('href')
+  await embedded.click()
   await expect(field).toHaveValue('')
+  // Leaving the empty field, or pressing Enter in it, keeps the picture
+  await field.press('Enter')
+  await field.blur()
+  await expect(embedded).toHaveAttribute('href', data)
 })
