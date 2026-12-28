@@ -57,7 +57,7 @@ const historyRecordingService = (hrService, canvas = svgCanvas) => {
  * @returns {string} The layer name or empty string.
  */
 const findLayerNameInGroup = (group) => {
-  const sel = group.querySelector('title')
+  const sel = group.querySelector(':scope > title')
   return sel ? sel.textContent : ''
 }
 
@@ -365,6 +365,8 @@ export class Drawing {
    * @returns {string|null} The new name if changed; otherwise, null.
    */
   setCurrentLayerName (name, hrService) {
+    // API callers can bypass the Layers panel's check for a name in use.
+    if (this.hasLayer(name)) return null
     let finalName = null
     if (this.current_layer) {
       const oldName = this.current_layer.getName()
@@ -607,6 +609,7 @@ export class Drawing {
       labels.set(group, prior.name)
       claimed.add(prior.name)
     }
+    let nextUntitled = 1
     const nextSuffix = new Map()
     let layer = null
     let childgroups = false
@@ -619,7 +622,13 @@ export class Drawing {
           if (titles.has(child)) {
             const title = titles.get(child)
             let name = labels.get(child) ?? title
-            if (!labels.has(child) && claimed.has(name)) {
+            // A shape's tooltip is not the name of its layer. Give unnamed
+            // groups a label without adding a title to the saved drawing.
+            if (!name) {
+              do {
+                name = `Layer ${nextUntitled++}`
+              } while (reserved.has(name) || claimed.has(name))
+            } else if (!labels.has(child) && claimed.has(name)) {
               let suffix = nextSuffix.get(title) || 2
               do {
                 name = `${title} (${suffix++})`

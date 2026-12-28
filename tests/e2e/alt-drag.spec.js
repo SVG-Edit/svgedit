@@ -14,7 +14,7 @@ test.beforeEach(async ({ page }) => {
 })
 
 const press = async (page, from, to) => {
-  const { x, y } = await page.locator('#svgcontent').evaluate(elem => {
+  const { x, y } = await page.locator('#svgcontent .layer').evaluate(elem => {
     const { e, f } = elem.getScreenCTM()
     return { x: e, y: f }
   })
