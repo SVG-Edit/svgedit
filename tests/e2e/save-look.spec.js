@@ -46,6 +46,12 @@ for (const [name, content] of Object.entries({
   'in a clip path with a clip rule and a clip path': `<clipPath id="round"><circle cx="105" cy="90" r="40"/></clipPath>
     <clipPath id="ring" clip-path="url(#round)" clip-rule="evenodd"><path d="M50 50h110v80h-110z M90 80h30v20h-30z"/></clipPath>
     <g clip-path="url(#ring)">${plain}</g>`,
+  'with a marker inheriting its color from defs': `<defs fill="red">
+    <marker id="dot" markerWidth="8" markerHeight="8" refX="4" refY="4"><circle cx="4" cy="4" r="4"/></marker>
+    </defs><path id="shape" d="M30 30h100" stroke="blue" stroke-width="5" marker-end="url(#dot)"/>`,
+  'with a pattern inheriting its outline from defs': `<defs style="stroke: blue; stroke-width: 5">
+    <pattern id="tile" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M0 0L20 20"/></pattern>
+    </defs><rect id="shape" width="120" height="80" fill="url(#tile)"/>`,
   'with a marker that has a fill and shows what is outside of it': `<marker id="arrow" style="overflow:visible" fill="red" orient="auto">
     <path d="M0 0 -8 -5v10z"/></marker><path id="shape" d="M60 60h90" stroke="teal" stroke-width="5" marker-end="url(#arrow)"/>`,
   'with a pattern that has an outline': `<pattern id="hatch" width="10" height="10" patternUnits="userSpaceOnUse" stroke="red" stroke-width="3">
