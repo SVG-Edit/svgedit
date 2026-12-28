@@ -84,6 +84,7 @@
 - Fix: undoing a flip also brings back the gradient of the shape.
 - Fix: drawing still works after undoing a new layer with the Layers panel open.
 - Fix: Merge Down and Merge All no longer hide shapes when gradients or a title come right before a layer, and the merged shapes can be clicked right away.
+- Fix: an invalid grid step no longer stops or reverses arrow-key movement or produces invalid drawing coordinates.
 - Fix: with grid snapping on, the arrow keys move by one grid step also when the unit is not px.
 - Fix: the corner radius of a rectangle is set in the unit that its field shows, such as cm, instead of always in px. The fields of a selected shape change to a new unit at once.
 - Fix: deleting or adding several nodes of a path at once changes the selected nodes and not others.

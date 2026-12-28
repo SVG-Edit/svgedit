@@ -100,7 +100,9 @@ class MainMenu {
 
     // set grid setting
     this.editor.configObj.curConfig.gridSnapping = gridsnappingon
-    this.editor.configObj.curConfig.snappingStep = gridsnappingstep
+    // Keep the last usable step if the field is cleared or mistyped.
+    const step = Number(gridsnappingstep)
+    if (Number.isFinite(step) && step > 0) this.editor.configObj.curConfig.snappingStep = step
     // The grid can't be drawn with a color that the browser doesn't know
     if (globalThis.CSS?.supports?.('color', gridcolor) ?? true) {
       this.editor.configObj.curConfig.gridColor = gridcolor
