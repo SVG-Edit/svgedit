@@ -1136,6 +1136,30 @@ export const setLayerVisibility = (layerName, bVisible, canvas = svgCanvas) => {
   return true
 }
 
+// Resolve links before moving any children. A title, description or
+// formatting whitespace does not make a selected link incomplete.
+export const selectionRoots = (elements, canvas) => {
+  const selected = new Set(elements)
+  const context = canvas.getCurrentGroup()
+  const covered = node => {
+    if (selected.has(node)) return true
+    if (!node.matches('g, a')) return false
+    const artwork = [...node.children].filter(child => !child.matches('title,desc,metadata,style,defs'))
+    return artwork.length > 0 && artwork.every(covered)
+  }
+
+  const links = new Map()
+  const roots = new Set()
+  for (const element of elements) {
+    const link = element.closest('a')
+    if (link && !links.has(link)) {
+      links.set(link, !(context && link.contains(context)) && covered(link))
+    }
+    roots.add(links.get(link) ? link : element)
+  }
+  return [...roots]
+}
+
 // Decide which links can move intact before removing any children.
 // The editor uses the same decision before asking for confirmation.
 const layerMove = (layerName, canvas) => {
@@ -1145,24 +1169,9 @@ const layerMove = (layerName, canvas) => {
 
   const elements = canvas.getSelectedElements().filter(Boolean)
   if (elements.some(el => drawing.isInLockedLayer?.(el))) return null
-  const selected = new Set(elements)
-  const context = canvas.getCurrentGroup()
-  const covered = node => {
-    if (selected.has(node)) return true
-    if (!node.matches('g, a')) return false
-    const artwork = [...node.children].filter(child => !child.matches('title,desc,metadata,style'))
-    return artwork.length > 0 && artwork.every(covered)
-  }
-
-  const links = new Map()
   const roots = new Set()
   // The selection is front to back. Append in paint order.
-  for (const element of elements.reverse()) {
-    const link = element.closest('a')
-    if (link && !links.has(link)) {
-      links.set(link, !(context && link.contains(context)) && covered(link))
-    }
-    const root = links.get(link) ? link : element
+  for (const root of selectionRoots(elements, canvas).reverse()) {
     if (root.parentNode && root.parentNode !== layer) roots.add(root)
   }
   return roots.size ? { layer, roots } : null
