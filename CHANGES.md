@@ -157,6 +157,7 @@
 - Enhancement: find text across layers, preview replacements and apply checked changes with one undo step.
 - Feature: press Enter while editing text to start a new line (#1062).
 - Fix: keep styled parts, and lines made in another program, when their text is edited.
+- Fix: Find and Replace keeps text on a path and inside links separate from the surrounding label.
 - Fix: keep the first letters when typing right after adding a text.
 - Fix: undo and redo adding a sub-path without changing the rest of the drawing.
 - Fix: undo and redo text edits, one step for each time a text is edited.
