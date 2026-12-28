@@ -694,6 +694,10 @@ export default {
       toolButtonStateUpdate (opts) {
         const button = document.getElementById('tool_connect')
         if (opts.nostroke && button.pressed === true) {
+          if (started) {
+            curLine.remove()
+            started = false
+          }
           svgEditor.leftPanel.clickSelect()
         }
         button.disabled = opts.nostroke
