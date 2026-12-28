@@ -146,9 +146,9 @@ const svgAndMathMLAttributes = {
 const htmlAttributes = {
   div: [],
   p: [],
-  li: [],
+  li: ['value', 'type'],
   pre: [],
-  ol: [],
+  ol: ['reversed', 'start', 'type'],
   ul: [],
   span: [],
   hr: [],
