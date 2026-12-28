@@ -28,6 +28,7 @@
 - Fix: new shapes go on the selected layer when you switch layers while editing a group.
 - Fix: moving or resizing an image that has no width or height no longer makes it disappear.
 - Fix: aligning a shape and its selection frame use the outline it takes from its group, and no outline when it has none.
+- Fix: text without a font family or size has the same font and size in the editor as in a browser, and HTML in a `foreignObject` is no longer centered.
 - Fix: deleting a shape also deletes its connectors, and one undo brings them all back.
 - Fix: opening a drawing keeps copies linked to a nested SVG and the shapes inside it.
 - Fix: the size fields no longer accept a negative radius, width or height, which made the shape disappear.
