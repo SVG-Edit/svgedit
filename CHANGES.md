@@ -9,6 +9,7 @@
 - Fix: undo brings back an arrowhead or other marker that was removed or replaced, and removing one keeps it on other shapes that use it.
 - Fix: select and hide layers with identical titles independently, keeping their original titles when saving.
 - Fix: opening a drawing keeps CSS transforms with units, such as `style="transform: rotate(45deg)"`.
+- Fix: switching Layer View off keeps the layers hidden that were hidden before.
 - Fix: copies of a nested SVG keep their position and size when its group is removed.
 - Fix: a drawing inside a `switch`, such as one from Illustrator, can be moved and resized.
 - Fix: Merge Down and Merge All leave layers in place if merging would move artwork behind an intervening `<switch>`.
