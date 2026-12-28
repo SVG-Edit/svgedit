@@ -193,6 +193,7 @@
 - Fix: importing an SVG keeps the gradients and filters that its style sheet refers to.
 - Fix: keep accessible names and descriptions connected when the ID of a label changes.
 - Fix: restore the original dash pattern when undoing a solid stroke applied with the Eyedropper.
+- Fix: reopening SVG Source discards cancelled edits. Dynamic sizing waits until edits are applied or undone.
 - Fix: save the visible drawing and page size after undoing or redoing an SVG source edit.
 - Fix: Fit to all content includes artwork across visible layers and skips unused definitions.
 - Fix: fitting the page keeps text on its path when the path moves.
