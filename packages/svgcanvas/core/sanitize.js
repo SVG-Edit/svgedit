@@ -277,6 +277,57 @@ const splitDeclarations = (style) => {
   return parts
 }
 
+// Keep the original rules and cascade. Rebuilding the sheet from CSSOM could
+// also drop declarations and at-rules the editor's browser doesn't support.
+const stripLegacyStylesheetOpacity = (css) => {
+  if (!css.includes('NaN')) return css
+  const comments = /\/\*[\s\S]*?\*\//g
+  const tokens = /\/\*[\s\S]*?(?:\*\/|$)|"(?:\\[\s\S]|[^"\\])*"?|'(?:\\[\s\S]|[^'\\])*'?|\\[\s\S]|[()[\]{};]/g
+  const closingTokens = []
+  let rules = 0
+  let statementStart = 0
+  let keepFrom = 0
+  let repaired = ''
+  for (const { 0: token, index } of css.matchAll(tokens)) {
+    if (token === '(' || token === '[') {
+      closingTokens.push(token === '(' ? ')' : ']')
+    } else if (token === '{') {
+      if (closingTokens.length) {
+        closingTokens.push('}')
+        continue
+      }
+      // Braces can also be part of a custom property's value.
+      const beforeBrace = css.slice(statementStart, index).replace(comments, ' ').trimStart()
+      if (rules && /^--(?:\\.|[^:\s])+\s*:/.test(beforeBrace)) {
+        closingTokens.push('}')
+      } else {
+        rules++
+        statementStart = index + 1
+      }
+    } else if (closingTokens.length) {
+      if (closingTokens.at(-1) === token) closingTokens.pop()
+    } else if (token === ';' || token === '}') {
+      if (rules) {
+        const raw = css.slice(statementStart, index)
+        const declaration = raw.replace(comments, ' ')
+        const colon = declaration.indexOf(':')
+        if (colon !== -1) {
+          const name = declaration.slice(0, colon).trim().toLowerCase()
+          const value = declaration.slice(colon + 1).trim().replace(/\s*!\s*important$/i, '')
+          if (hasNaNOpacity(name, value)) {
+            const leadingTrivia = raw.match(/^(?:\s+|\/\*[\s\S]*?\*\/)*/)[0]
+            repaired += css.slice(keepFrom, statementStart + leadingTrivia.length)
+            keepFrom = index + (token === ';' ? 1 : 0)
+          }
+        }
+        if (token === '}') rules--
+      }
+      statementStart = index + 1
+    }
+  }
+  return repaired + css.slice(keepFrom)
+}
+
 /**
  * SVG has no `font` attribute, so the shorthand is split into the attributes that exist.
  * @param {string} value
@@ -467,6 +518,14 @@ const sanitizeNode = (node, context) => {
     // Remove invalid presentation opacity before inline style can replace it.
     const opacity = node.getAttribute('opacity')
     if (opacity !== null && hasNaNOpacity('opacity', opacity)) node.removeAttribute('opacity')
+    if (node.namespaceURI === NS.SVG && elementName === 'style') {
+      const type = node.getAttribute('type')?.trim().toLowerCase()
+      if (!type || type === 'text/css') {
+        const css = node.textContent
+        const repaired = stripLegacyStylesheetOpacity(css)
+        if (repaired !== css) node.textContent = repaired
+      }
+    }
 
     const seAttrs = []
     let i = node.attributes.length
