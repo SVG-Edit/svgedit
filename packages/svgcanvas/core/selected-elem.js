@@ -1108,6 +1108,8 @@ const getClip = (elem, name) => {
   return value && value !== 'none' ? value : null
 }
 
+const isLocalClip = value => /^url\(["']?#[^"')]+["']?\)$/.test(value)
+
 // Keep a property outside a child's own coordinate system.
 const wrapChild = (svgCanvas, elem, batchCmd) => {
   const wrapper = svgCanvas.getDOMDocument().createElementNS(NS.SVG, 'g')
@@ -1132,7 +1134,7 @@ const wrapChild = (svgCanvas, elem, batchCmd) => {
  */
 const pushClip = (svgCanvas, g, name, batchCmd) => {
   const value = getClip(g, name)
-  let ref = /^url\(["']?#[^"')]+["']?\)$/.test(value) ? getRefElem(value, svgCanvas.getSvgRoot()) : null
+  let ref = isLocalClip(value) ? getRefElem(value, svgCanvas.getSvgRoot()) : null
   if (!ref || ref.getAttribute(name === 'mask' ? 'maskContentUnits' : 'clipPathUnits') === 'objectBoundingBox') return
   if (name === 'mask') ref = getMaskWithGroupArea(svgCanvas, ref, g, batchCmd)
 
@@ -1378,12 +1380,13 @@ const linkedPaint = (element) => {
 /**
  * @param {Element} use
  * @param {Element} symbol The element it refers to
+ * @param {SVGGElement|null} frame A group for the clip or mask of the instance
  * @returns {{transform: string, viewport: {width: Float, height: Float}}} The
  * transform from the artwork of the symbol to the place where the instance shows
  * it, with the `transform` of the instance left out, and the size of the
  * viewport that percentages in the artwork refer to
  */
-const getUseTransform = (use, symbol) => {
+const getUseTransform = (use, symbol, frame) => {
   // The browser reads units and percentages of a <use>, but not of a <symbol>
   const probe = use.cloneNode()
   for (const name of ['width', 'height']) {
@@ -1391,9 +1394,18 @@ const getUseTransform = (use, symbol) => {
     probe.setAttribute(name, size || '100%')
   }
   use.before(probe)
-  const [x, y, width, height] = ['x', 'y', 'width', 'height']
+  const [leftOffset, topOffset, width, height] = ['x', 'y', 'width', 'height']
     .map(name => probe[name]?.baseVal.value ?? (Number(probe.getAttribute(name)) || 0))
   probe.remove()
+
+  // A clip on the instance follows its x and y, but not the scale and
+  // offsets imposed by the symbol's viewBox.
+  if (frame) {
+    const placement = `translate(${leftOffset},${topOffset})`
+    frame.setAttribute('transform', ((use.getAttribute('transform') || '') + ' ' + placement).trim())
+  }
+  const x = frame ? 0 : leftOffset
+  const y = frame ? 0 : topOffset
 
   // An SVG keeps its own viewport, including its viewBox and offsets.
   if (symbol.localName === 'svg') return { transform: `translate(${x},${y})`, viewport: { width, height } }
@@ -1487,8 +1499,17 @@ const convertToGroup = (svgCanvas, elem, batchCmd) => {
     const isContainer = elem.localName === 'symbol'
     const artwork = isContainer ? elem.childNodes : [elem]
 
-    ts = $elem.getAttribute('transform') || ''
-    const { transform, viewport } = getUseTransform($elem, elem)
+    // Read the computed values before detaching the instance. One shared
+    // bounding box is important for objectBoundingBox clips and masks.
+    let frame = null
+    for (const name of ['clip-path', 'mask']) {
+      const value = getClip($elem, name)
+      if (!isLocalClip(value)) continue
+      frame ??= svgCanvas.getDOMDocument().createElementNS(NS.SVG, 'g')
+      frame.setAttribute(name, value)
+    }
+    ts = frame ? '' : $elem.getAttribute('transform') || ''
+    const { transform, viewport } = getUseTransform($elem, elem, frame)
     ts += ` ${transform}`
 
     const useParent = $elem.parentNode
@@ -1594,11 +1615,16 @@ const convertToGroup = (svgCanvas, elem, batchCmd) => {
     // Before the transform, which can be written into the size of a shape
     pushInheritedStyle(g, batchCmd)
 
-    // now give the g itself a new id
+    if (frame) {
+      // Keep the placement and the viewBox transform separate.
+      frame.id = svgCanvas.getNextId()
+      frame.append(g)
+    }
+    const replacement = frame || g
     g.id = svgCanvas.getNextId()
 
     if (useParent) {
-      useParent.insertBefore(g, useNextSibling)
+      useParent.insertBefore(replacement, useNextSibling)
     }
 
     if (parent) {
@@ -1610,15 +1636,14 @@ const convertToGroup = (svgCanvas, elem, batchCmd) => {
           new RemoveElementCommand(elem, nextSibling, parent)
         )
       }
-      batchCmd.addSubCommand(new InsertElementCommand(g))
+      batchCmd.addSubCommand(new InsertElementCommand(replacement))
     }
 
     svgCanvas.setUseData(g)
-
     const finishPaint = []
     // A cloned SVG keeps its viewport. Flattening it would shift the rotation
     // center and resolve percentage gradients against the outer drawing.
-    if (elem.localName !== 'svg') {
+    if (!frame && elem.localName !== 'svg') {
       svgCanvas.convertGradients(g, g, finishPaint)
 
       // recalculate dimensions on the top-level children so that unnecessary transforms
@@ -1646,7 +1671,13 @@ const convertToGroup = (svgCanvas, elem, batchCmd) => {
       }
     })
 
-    svgCanvas.selectOnly([g])
+    svgCanvas.selectOnly([replacement])
+    if (frame) {
+      // The instance is now editable. Stop before Ungroup would split the
+      // effect across children with different bounds or coordinates.
+      svgCanvas.addCommandToHistory(batchCmd)
+      return
+    }
 
     const cm = withGradientsInPlace(() => pushGroupProperty(svgCanvas, g, true))
     if (cm) {
