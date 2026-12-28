@@ -23,6 +23,15 @@ const {
 
 let activeCanvas = null
 
+// A title edit does not change the order of layers. Rebuild the name lookup
+// without switching subsequent drawing to the topmost layer.
+const refreshLayerNames = canvas => {
+  const drawing = canvas.getCurrentDrawing()
+  const index = drawing.indexCurrentLayer()
+  draw.identifyLayers(canvas)
+  if (index >= 0) drawing.setCurrentLayer(drawing.getLayerName(index))
+}
+
 /**
 * @function module:undo.init
 * @param {module:undo.undoContext} undoContext
@@ -91,9 +100,8 @@ export const getUndoManager = (canvas = activeCanvas) => {
           // The first rename of an untitled layer inserts its title.
           const layerTitle = cmd.elem?.tagName === 'title' &&
             cmd.parent?.parentNode === canvas.getSvgContent() && cmd.parent.classList.contains('layer')
-          if (cmd.parent === canvas.getSvgContent() || layerTitle) {
-            draw.identifyLayers(canvas)
-          }
+          if (layerTitle) refreshLayerNames(canvas)
+          else if (cmd.parent === canvas.getSvgContent()) draw.identifyLayers(canvas)
           if (cmd.elem?.tagName === 'use') {
             canvas.setUseData(cmd.elem)
           }
@@ -102,7 +110,7 @@ export const getUndoManager = (canvas = activeCanvas) => {
           if (cmd.elem.tagName === 'title' &&
             cmd.elem.parentNode.parentNode === canvas.getSvgContent()
           ) {
-            draw.identifyLayers(canvas)
+            refreshLayerNames(canvas)
           }
           const values = isApply ? cmd.newValues : cmd.oldValues
           // If stdDeviation was changed, update the blur.
