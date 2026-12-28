@@ -404,7 +404,7 @@ export const getLocalHrefId = (href) => {
 /**
  * Resolve a local href before assigning new IDs to a tree.
  * @param {string} href - Local fragment including the leading #
- * @param {Element} root - Original tree to check for a literal ID
+ * @param {Element|Set<string>} root - Original tree or its index of literal IDs
  * @returns {string}
  */
 export const resolveHrefId = (href, root) => {
@@ -413,7 +413,8 @@ export const resolveHrefId = (href, root) => {
   // Browsers differ on non-ASCII escapes. Prefer an exact ID when both
   // spellings exist, otherwise try the UTF-8 target before renaming it.
   const raw = href.slice(1)
-  if (!/%[89a-f][0-9a-f]/i.test(raw) || getElement(raw, root)) return raw
+  if (!/%[89a-f][0-9a-f]/i.test(raw)) return raw
+  if (root instanceof Set ? root.has(raw) : getElement(raw, root)) return raw
   try {
     return decodeURIComponent(raw)
   } catch {

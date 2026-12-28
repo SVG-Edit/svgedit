@@ -43,3 +43,33 @@ test('saving keeps a symbol referenced only by an escaped fragment', async ({ pa
   await expect(page.locator('#svgcontent symbol#icon')).toHaveCount(1)
   expect(await width()).toBe(20)
 })
+
+test('saving UTF-8 links checks literal IDs without searching the drawing for each link', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  const result = await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    canvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">
+      <defs><symbol id="π"><rect width="10" height="10"/></symbol>
+        <symbol id="%CF%80"><circle r="8"/></symbol>
+        <symbol id="café"><rect width="5" height="5"/></symbol>
+      </defs>
+      <g class="layer"><title>Layer 1</title><use href="#%CF%80"/><use id="other" href="#café"/></g>
+    </svg>`)
+    const root = canvas.getSvgContent()
+    // A caller can also set an escaped URL after the drawing has loaded.
+    canvas.setHref(root.querySelector('#other'), '#caf%C3%A9')
+    const query = root.querySelector
+    let searches = 0
+    root.querySelector = function (selector) {
+      if (selector.includes('%')) searches++
+      return query.call(this, selector)
+    }
+    try {
+      canvas.removeUnusedDefElems()
+    } finally {
+      delete root.querySelector
+    }
+    return { searches, ids: Array.from(root.querySelectorAll('symbol'), symbol => symbol.id) }
+  })
+  expect(result).toEqual({ searches: 0, ids: ['%CF%80', 'café'] })
+})

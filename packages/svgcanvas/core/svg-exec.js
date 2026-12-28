@@ -687,7 +687,7 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
     for (const use of content.querySelectorAll('use')) {
       const href = canvas.getHref(use)
       if (!href?.startsWith('#') || !/%[89a-f][0-9a-f]/i.test(href)) continue
-      const id = resolveHrefId(href, content)
+      const id = resolveHrefId(href, ids)
       if (id !== href.slice(1) && ids.has(id)) {
         canvas.setHref(use, '#' + id.replace(/[% \t\r\n]/g, encodeURIComponent))
       }
@@ -1464,9 +1464,14 @@ const removeUnusedDefElems = (canvas, svgContent) => {
 
   const references = new Map()
   const attrs = [...canvas.getrefAttrs(), 'style']
-  for (const el of [svgContent, ...svgContent.querySelectorAll('*')]) {
+  const elements = [svgContent, ...svgContent.querySelectorAll('*')]
+  const ids = new Set()
+  for (const el of elements) {
+    if (el.id) ids.add(el.id)
+  }
+  for (const el of elements) {
     const href = getHref(el)
-    if (href?.startsWith('#')) references.set(resolveHrefId(href, svgContent), 'visual')
+    if (href?.startsWith('#')) references.set(resolveHrefId(href, ids), 'visual')
     for (const name of attrs) addUrlReferences(el.getAttribute(name), references)
     if (el.localName === 'style') addUrlReferences(el.textContent, references)
   }
