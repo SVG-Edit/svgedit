@@ -12,6 +12,23 @@ test('the chosen branch of a switch keeps its paint and clipping after saving', 
   </svg>`)
   const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
   await setSvgSource(page, saved)
+  // Computed styles alone cannot tell which branch the browser painted.
+  const pixels = await page.evaluate(async source => {
+    const image = new Image()
+    image.src = 'data:image/svg+xml,' + encodeURIComponent(source)
+    await image.decode()
+    const ctx = new OffscreenCanvas(160, 100).getContext('2d')
+    ctx.drawImage(image, 0, 0)
+    const sample = (x, y) => [...ctx.getImageData(x, y, 1, 1).data]
+    return [sample(30, 30), sample(5, 5), sample(90, 30)]
+  }, saved)
+  const [inside, firstOnly, clipped] = pixels
+  expect(inside[0]).toBe(0)
+  expect(inside[1]).toBeCloseTo(128, -1)
+  expect(inside[2]).toBeCloseTo(128, -1)
+  expect(inside[3]).toBeCloseTo(153, -1)
+  expect(firstOnly[3]).toBe(0)
+  expect(clipped[3]).toBe(0)
   const branch = page.locator('#fallback')
   await expect(branch).toHaveCSS('fill', 'rgb(0, 128, 128)')
   await expect(branch).toHaveCSS('stroke', 'rgb(255, 215, 0)')
