@@ -284,7 +284,7 @@ const isSelector = prelude => {
   return !rule.startsWith('@') || /^@scope\b/i.test(rule)
 }
 
-export const remapStyleSelectors = (css, idMap, hrefMap = idMap) => {
+export const remapStyleSelectors = (css, idMap, hrefMap = idMap, keepOriginal = false) => {
   let result = ''
   let start = 0
   let pending = []
@@ -301,7 +301,13 @@ export const remapStyleSelectors = (css, idMap, hrefMap = idMap) => {
       const replacement = (href ? hrefMap : idMap).get(original)
       if (replacement && replacement !== original) {
         const offset = id ? 1 : prefix.length + quote.length + Number(href)
-        pending.push({ index: index + offset, length: raw.length, replacement })
+        if (keepOriginal) {
+          // Both the editable child and its copy should match with the same specificity.
+          const copy = token.slice(0, offset) + replacement + token.slice(offset + raw.length)
+          pending.push({ index, length: token.length, replacement: `:is(${token}, ${copy})` })
+        } else {
+          pending.push({ index: index + offset, length: raw.length, replacement })
+        }
       }
     } else if (token === '{' || token === '}' || token === ';') {
       if (token === '{' && pending.length && isSelector(css.slice(start, index))) {

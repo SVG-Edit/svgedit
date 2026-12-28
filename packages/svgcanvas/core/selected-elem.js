@@ -14,6 +14,7 @@ import {
   setHref,
   getHref,
   getLocalHrefId,
+  resolveHrefId,
   getVisibleElements,
   findDefs,
   getRefElem,
@@ -33,7 +34,7 @@ import { determinant, keepsLengths, withGradientsInPlace, withStartTransform } f
 import { getParents } from '../common/util.js'
 import { copySelectionStyle } from './selection.js'
 import { copyNodes } from './copy-elem.js'
-import { createClipboardPayload } from './clipboard.js'
+import { createClipboardPayload, remapStyleSelectors } from './clipboard.js'
 import { getAutoSizes } from './coords.js'
 
 const {
@@ -1731,6 +1732,40 @@ const convertToGroup = (svgCanvas, elem, batchCmd) => {
   }
 }
 
+// Take the snapshot before pushing the group transform and paint onto its
+// children. Internal links in the definition must point to its own children.
+const copyReferencedGroup = (canvas, group, batchCmd) => {
+  if (!group.id || group.localName !== 'g') return null
+  const content = canvas.getSvgContent()
+  const referenced = [...content.getElementsByTagNameNS(NS.SVG, 'use')].some(use => {
+    const href = getHref(use)
+    if (!href?.startsWith('#') || group.contains(use)) return false
+    return resolveHrefId(href, content) === group.id
+  })
+  if (!referenced) return null
+
+  const definition = group.cloneNode(false)
+  const copies = copyNodes([...group.childNodes], () => canvas.getNextId(), content)
+  for (const copy of copies) definition.append(copy)
+
+  const styles = content.querySelectorAll('style')
+  if (styles.length) {
+    const ids = new Map()
+    const children = definition.querySelectorAll('*')
+    group.querySelectorAll('*').forEach((child, i) => {
+      if (child.id) ids.set(child.id, CSS.escape(children[i].id))
+    })
+    for (const style of styles) {
+      const css = style.textContent
+      const updated = remapStyleSelectors(css, ids, ids, true)
+      if (updated === css) continue
+      style.textContent = updated
+      batchCmd.addSubCommand(new ChangeElementCommand(style, { '#text': css }))
+    }
+  }
+  return definition
+}
+
 /**
  * Unwraps all the elements in a selected group (`g`) element. This requires
  * significant recalculations to apply group's transforms, etc. to its children.
@@ -1774,18 +1809,7 @@ const ungroupSelectedElement = (svgCanvas, g = svgCanvas.getSelectedElements()[0
 
   // Look for parent "a"
   if (g.tagName === 'g' || g.tagName === 'a') {
-    // A use of the group needs the original transform and paint, before they
-    // are pushed onto the children. Leave the children on the canvas with
-    // their own IDs and give the copy in defs its own internal references.
-    let definition
-    const content = svgCanvas.getSvgContent()
-    if (g.id && g.localName === 'g' && [...content.getElementsByTagNameNS(NS.SVG, 'use')].some(
-      use => !g.contains(use) && getLocalHrefId(getHref(use)) === g.id
-    )) {
-      definition = g.cloneNode(false)
-      definition.append(...copyNodes([...g.childNodes], () => svgCanvas.getNextId(), content))
-    }
-
+    const definition = copyReferencedGroup(svgCanvas, g, batchCmd)
     // Before the transform, which can be written into the size of a shape
     pushInheritedStyle(g, batchCmd)
     const cmd = pushGroupProperty(svgCanvas, g, true)

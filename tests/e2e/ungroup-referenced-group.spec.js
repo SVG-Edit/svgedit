@@ -37,3 +37,73 @@ test('ungroup keeps copies of the group itself visible', async ({ page }) => {
   await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
   await check()
 })
+
+for (const [name, rule, paint] of [
+  ['a shape ID', '#tile { fill: teal }', ''],
+  ['a rule on the original layer', '.layer > #badge { fill: teal }', ''],
+  ['the instance fill', '', 'fill="purple"']
+]) {
+  test(`ungrouping keeps the paint of a copy set by ${name}`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="100">
+      <style>${rule}</style>
+      <g class="layer"><title>Layer 1</title>
+        <g id="badge"><rect id="tile" x="10" y="10" width="40" height="40"/></g>
+        <use id="copy" href="#badge" x="100" ${paint}/>
+      </g>
+    </svg>`)
+    const color = () => page.evaluate(async () => {
+      const { svgCanvas } = window.svgEditor
+      const image = new Image()
+      image.src = 'data:image/svg+xml,' + encodeURIComponent(svgCanvas.getSvgString())
+      await image.decode()
+      const ctx = new OffscreenCanvas(240, 100).getContext('2d')
+      ctx.drawImage(image, 0, 0)
+      return Array.from(ctx.getImageData(130, 30, 1, 1).data)
+    })
+    const before = await color()
+    expect(before[3]).toBe(255)
+    await page.locator('#tile').click()
+    await page.locator('#tool_ungroup').click()
+    expect(await color()).toEqual(before)
+    await page.locator('#tool_undo').click()
+    await expect(page.locator('#svgcontent .layer > #badge')).toHaveCount(1)
+    expect(await color()).toEqual(before)
+    await page.locator('#tool_redo').click()
+    expect(await color()).toEqual(before)
+  })
+}
+
+test('a UTF-8 reference supplied by the canvas API keeps its target', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="100">
+    <g class="layer"><title>Layer 1</title>
+      <g id="café"><rect id="tile" x="10" y="10" width="40" height="40"/></g>
+      <use id="copy" href="#café" x="100"/>
+    </g>
+  </svg>`)
+  await page.locator('#copy').evaluate(copy => window.svgEditor.svgCanvas.setHref(copy, '#caf%C3%A9'))
+  await page.locator('#tile').click()
+  await page.locator('#tool_ungroup').click()
+  await expect(page.locator('#svgcontent .layer > #tile')).toHaveCount(1)
+  await expect(page.locator('#svgcontent defs #café')).toHaveCount(1)
+})
+
+test('an external copy stays visible when ungrouping a group inside a hyperlink', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="100">
+    <g class="layer"><title>Layer 1</title>
+      <a href="https://example.com"><g id="badge"><rect id="tile" x="10" y="10" width="40" height="40"/></g></a>
+      <use id="copy" href="#badge" x="100"/>
+    </g>
+  </svg>`)
+  const copy = page.locator('#copy')
+  const box = await copy.boundingBox()
+  expect(box.width).toBeGreaterThan(0)
+  await page.locator('#tile').click()
+  await page.locator('#tool_ungroup').click()
+  expect(await copy.boundingBox()).toEqual(box)
+  await page.locator('#tool_undo').click()
+  await expect(page.locator('#svgcontent a > #badge')).toHaveCount(1)
+  expect(await copy.boundingBox()).toEqual(box)
+})
