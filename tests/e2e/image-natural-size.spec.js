@@ -74,4 +74,37 @@ test.describe('Images that take their size from the picture', () => {
     })
     await expect.poll(corners).toEqual([[60, 40], [180, 120]])
   })
+
+  for (const [name, attributes, size, corner] of [
+    ['no size', '', [null, null], [300, 200]],
+    ['only a width', 'width="60"', ['60', null], [180, 120]],
+    ['only a height', 'height="40"', [null, '40'], [180, 120]]
+  ]) {
+    test(`an image with ${name} keeps its automatic size when ungrouped and its picture changes`, async ({ page }) => {
+      await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg"><g class="layer"><title>Layer 1</title>
+        <g id="group" transform="scale(2)"><image id="item" x="30" y="20" ${attributes} href="${picture}"/></g></g></svg>`)
+      await expect.poll(() => box(page)).toEqual([30, 20, 60, 40])
+      await page.evaluate(() => {
+        const canvas = window.svgEditor.svgCanvas
+        canvas.selectOnly([document.getElementById('group')], true)
+        canvas.ungroupSelectedElement()
+      })
+      const sizes = () => image(page).evaluate(elem => ['width', 'height'].map(name => elem.getAttribute(name)))
+      expect(await sizes()).toEqual(size)
+      await page.locator('#tool_undo').click()
+      await expect(page.locator('#group #item')).toHaveCount(1)
+      await page.locator('#tool_redo').click()
+      expect(await sizes()).toEqual(size)
+      const replacement = `data:image/svg+xml;base64,${btoa('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80"/>')}`
+      await image(page).evaluate((elem, href) => { elem.setAttribute('href', href) }, replacement)
+      await expect.poll(() => image(page).evaluate(elem => {
+        const { x, y, width, height } = elem.getBBox()
+        const matrix = elem.closest('.layer').getScreenCTM().inverse().multiply(elem.getScreenCTM())
+        return [[x, y], [x + width, y + height]].map(([x, y]) => {
+          const point = new DOMPoint(x, y).matrixTransform(matrix)
+          return [Math.round(point.x), Math.round(point.y)]
+        })
+      })).toEqual([[60, 40], corner])
+    })
+  }
 })

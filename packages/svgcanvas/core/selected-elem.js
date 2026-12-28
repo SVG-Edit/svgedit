@@ -34,6 +34,7 @@ import { getParents } from '../common/util.js'
 import { copySelectionStyle } from './selection.js'
 import { copyNodes } from './copy-elem.js'
 import { createClipboardPayload } from './clipboard.js'
+import { getAutoSizes } from './coords.js'
 
 const {
   MoveElementCommand,
@@ -1006,11 +1007,13 @@ const groupSelectedElements = (svgCanvas, type, urlArg) => {
  * Whether a shape would look different if its scale or skew became part of its
  * position and size. An outline, dashes, markers, rounded corners, a pattern and
  * a filter would not scale with it, and a circle would not become an ellipse.
+ * An image with automatic dimensions must keep sizing itself from its picture.
  * @param {module:svgcanvas.SvgCanvas} svgCanvas
  * @param {Element} elem
  * @returns {boolean}
  */
 const needsScale = (svgCanvas, elem) => {
+  if (getAutoSizes(elem).length) return true
   if (!elem.matches('circle, ellipse, line, path, polygon, polyline, rect')) return false
   const matrix = transformListToTransform(getTransformList(elem)).matrix
   // Nothing is left to see of a shape that is scaled to zero
