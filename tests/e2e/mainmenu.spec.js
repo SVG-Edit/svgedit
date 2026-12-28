@@ -21,6 +21,7 @@ test.describe('Main menu logic', () => {
       window.seAlert = () => {}
       const prefsStore = {}
       const svgCanvas = {
+        convertToNum: (attr, value) => window.__svgEditor.svgCanvas.convertToNum(attr, value),
         setDocumentTitle: (title) => { window.__title = title },
         setDocumentDescription: (description) => { window.__description = description },
         setResolution: (w, h) => { window.__resolution = [w, h]; return true },
