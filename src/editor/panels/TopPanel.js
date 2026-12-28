@@ -288,7 +288,7 @@ class TopPanel {
           let y
 
           // Get BBox vals for elements without an x and y
-          if (['g', 'switch', 'polyline', 'path'].includes(elname)) {
+          if (['g', 'a', 'switch', 'polyline', 'path'].includes(elname)) {
             const bb = this.editor.svgCanvas.getStrokedBBox([elem])
             if (bb) {
               ;({ x, y } = bb)

@@ -27,18 +27,24 @@ for (const [name, markup] of Object.entries({
   })
 }
 
-test('the position fields show and move the contents of a switch', async ({ page }) => {
-  await open(page, '<switch id="shape"><rect x="60" y="70" width="50" height="50"/></switch>')
-  await select(page)
-  expect(await fields(page)).toEqual(['60', '70'])
+for (const [name, markup] of [
+  ['switch', '<switch id="shape"><rect x="60" y="70" width="50" height="50"/></switch>'],
+  // A link around a single shape selects the shape
+  ['a', '<a id="shape"><rect x="60" y="70" width="50" height="50"/><rect x="70" y="80" width="50" height="50"/></a>']
+]) {
+  test(`the position fields show and move the contents of <${name}>`, async ({ page }) => {
+    await open(page, markup)
+    await select(page)
+    expect(await fields(page)).toEqual(['60', '70'])
 
-  const left = () => page.locator('#shape rect').evaluate(elem => elem.getBoundingClientRect().x)
-  const before = await left()
-  await page.locator('#selected_x input').fill('200')
-  await page.locator('#selected_x input').press('Enter')
-  await expect.poll(async () => Math.round(await left() - before)).toBe(140)
-  await expect(page.locator('#shape')).not.toHaveAttribute('x')
-})
+    const left = () => page.locator('#shape rect').first().evaluate(elem => elem.getBoundingClientRect().x)
+    const before = await left()
+    await page.locator('#selected_x input').fill('200')
+    await page.locator('#selected_x input').press('Enter')
+    await expect.poll(async () => Math.round(await left() - before)).toBe(140)
+    await expect(page.locator('#shape')).not.toHaveAttribute('x')
+  })
+}
 
 test('the position fields convert percentages and units when the unit is not px', async ({ page }) => {
   await open(page, `<rect id="shape" x="10%" y="1in" width="50" height="50"/>
@@ -53,5 +59,15 @@ test('the position fields convert percentages and units when the unit is not px'
   expect(y).toBeCloseTo(1, 2)
 
   await page.evaluate(() => window.svgEditor.svgCanvas.selectOnly([document.getElementById('words')], true))
+  expect((await fields(page)).map(Number)).toEqual([1, 0.5])
+})
+
+test('selecting a link shows its position when the unit is not px', async ({ page }) => {
+  await open(page, '<a id="shape"><rect x="96" y="48" width="50" height="50"/><rect x="100" y="50" width="50" height="50"/></a>')
+  await page.evaluate(() => {
+    window.svgEditor.configObj.curConfig.baseUnit = 'in'
+    window.svgEditor.svgCanvas.setConfig(window.svgEditor.configObj.curConfig)
+  })
+  await select(page)
   expect((await fields(page)).map(Number)).toEqual([1, 0.5])
 })
