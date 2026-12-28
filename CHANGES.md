@@ -30,6 +30,7 @@
 - Fix: ungrouping, moving or resizing an image without a size while its picture is loading no longer gives it a wrong size.
 - Fix: record text and link changes made through the canvas undo manager.
 - Fix: changing text or attributes on one SVG canvas no longer edits another canvas or adds to its undo history.
+- Fix: Select All leaves hidden shapes and hidden layers alone, so that deleting the selection does not remove artwork you cannot see.
 - Fix: ungrouping a selection changes only its own drawing and undo history when a page has multiple SVG canvases.
 - Fix: local SVG hyperlinks follow a renamed destination through undo and redo.
 - Fix: renaming a shape keeps local `use` instances linked to it, including after undo and redo.
