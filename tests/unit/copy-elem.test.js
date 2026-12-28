@@ -26,6 +26,39 @@ describe('copyElem', () => {
     expect(cloned.querySelector('rect')?.id).toBe('svg_2')
   })
 
+  it('keeps HTML label targets local to a copy and leaves external targets alone', () => {
+    const note = document.createElementNS(NS_SVG, 'foreignObject')
+    note.innerHTML = '<div><label for="field">Name</label><input id="field"><label for="other">Other</label></div>'
+    const copy = copyElem(note, buildIdGenerator())
+    expect(copy.firstElementChild.localName).toBe('div')
+    const input = copy.querySelector('input')
+    expect(input.id).not.toBe('field')
+    expect([...copy.querySelectorAll('label')].map(label => label.htmlFor)).toEqual([input.id, 'other'])
+    expect(note.querySelector('label').htmlFor).toBe('field')
+  })
+
+  it('copies live edits without changing the original markup or copying passwords', () => {
+    const note = document.createElementNS(NS_SVG, 'foreignObject')
+    note.innerHTML = `<div><input value="Ada"><input type="checkbox" checked><input type="password">
+      <textarea>draft</textarea><select multiple><option selected>A</option><option>B</option></select></div>`
+    const [name, agree, password] = note.querySelectorAll('input')
+    name.value = 'Grace'
+    agree.checked = false
+    password.value = 'private'
+    note.querySelector('textarea').value = 'edited'
+    note.querySelector('select').value = 'B'
+    const markup = note.innerHTML
+
+    const copy = copyElem(note, buildIdGenerator())
+    const [copiedName, copiedAgree, copiedPassword] = copy.querySelectorAll('input')
+    expect(copiedName.value).toBe('Grace')
+    expect(copiedAgree.checked).toBe(false)
+    expect(copiedPassword.value).toBe('')
+    expect(copy.querySelector('textarea').value).toBe('edited')
+    expect([...copy.querySelector('select').selectedOptions].map(option => option.value)).toEqual(['B'])
+    expect(note.innerHTML).toBe(markup)
+  })
+
   it('preserves mixed content order', () => {
     const getNextId = buildIdGenerator()
     const text = document.createElementNS(NS_SVG, 'text')

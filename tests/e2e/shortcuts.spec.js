@@ -18,10 +18,10 @@ const order = (page) => page.locator('#svgcontent rect').evaluateAll(rects => re
 test('Ctrl+Shift with the arrow keys rotates by 5 degrees', async ({ page }) => {
   await open(page)
   await page.keyboard.press('ControlOrMeta+Shift+ArrowRight')
-  await expect(page.locator('#middle')).toHaveAttribute('transform', 'rotate(5 180 80)')
+  await expect(page.locator('#middle')).toHaveAttribute('transform', /^rotate\(5,? 180,? 80\)$/)
   await page.keyboard.press('ControlOrMeta+Shift+ArrowLeft')
   await page.keyboard.press('ControlOrMeta+Shift+ArrowLeft')
-  await expect(page.locator('#middle')).toHaveAttribute('transform', 'rotate(-5 180 80)')
+  await expect(page.locator('#middle')).toHaveAttribute('transform', /^rotate\(-5,? 180,? 80\)$/)
 })
 
 test('Ctrl+Shift with a bracket moves a shape to the front or the back', async ({ page }) => {
