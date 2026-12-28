@@ -274,7 +274,7 @@ export const changeSelectedAttributeNoUndoMethod = (attr, newValue, elems, svgCa
     svgCanvas.pathActions.moveNode(attr, newValue)
   }
   let i = elems.length
-  const noXYElems = ['g', 'polyline', 'path']
+  const noXYElems = ['g', 'a', 'switch', 'polyline', 'path']
   const changed = new Set()
 
   while (i--) {
