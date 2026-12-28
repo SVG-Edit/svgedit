@@ -417,26 +417,29 @@ const setBBoxZoomMethod = (val, editorW, editorH) => {
     if (!Number.isFinite(bb.width) || !Number.isFinite(bb.height) || bb.width <= 0 || bb.height <= 0) {
       return undefined
     }
-    const wZoom = Math.round((editorW / bb.width) * 100 * spacer) / 100
-    const hZoom = Math.round((editorH / bb.height) * 100 * spacer) / 100
-    let zoom = Math.min(wZoom, hZoom)
+    // The zoom field shows tenths of a percent. Round down so the drawing fits.
+    const steps = 1000
+    const width = editorW * spacer * steps
+    const height = editorH * spacer * steps
+    const fitSteps = box => Math.floor(Math.min(width / box.width, height / box.height))
+    let zoom = fitSteps(bb) / steps
     // Fixed outlines occupy the same pixels at every zoom. Find the largest
-    // fitting zoom in hundredths without changing the live view on each step.
+    // fitting zoom without changing the live view on each step.
     const fixed = node => getComputedStyle(node).vectorEffect === 'non-scaling-stroke'
     if (elements?.some(el => fixed(el) || Array.from(el.querySelectorAll('*')).some(fixed))) {
       const measure = level => getStrokedBBoxDefaultVisible(elements, svgCanvas, level)
       const geometry = measure(Infinity)
-      let max = Math.floor(Math.min(editorW / geometry.width, editorH / geometry.height) * 100 * spacer)
+      let max = fitSteps(geometry)
       if (!Number.isSafeInteger(max)) return undefined
       let min = 0
       while (min < max) {
         const step = min + Math.ceil((max - min) / 2)
-        const bounds = measure(step / 100)
-        if (bounds.width * step <= editorW * spacer * 100 && bounds.height * step <= editorH * spacer * 100) min = step
+        const bounds = measure(step / steps)
+        if (bounds.width * step <= width && bounds.height * step <= height) min = step
         else max = step - 1
       }
       if (!min) return undefined
-      zoom = min / 100
+      zoom = min / steps
       bb = measure(zoom)
     }
     if (!Number.isFinite(zoom) || zoom <= 0) return undefined

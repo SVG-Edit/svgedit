@@ -74,6 +74,34 @@ test.describe('Zoom tool', () => {
     await expect(page.locator('#zoom input')).toHaveValue('0.1')
   })
 
+  test('fit to canvas reaches 0.1% on a tall drawing', async ({ page }) => {
+    await page.evaluate(() => {
+      const { svgCanvas, workarea } = window.svgEditor
+      svgCanvas.setResolution(500, workarea.clientHeight * 800)
+    })
+    await chooseZoom(page, 'canvas')
+    expect(await readZoom(page)).toBe(0.001)
+    await expect(page.locator('#zoom input')).toHaveValue('0.1')
+  })
+
+  for (const fixed of [false, true]) {
+    test(`large selections fit without clipping a ${fixed ? 'fixed' : 'scaling'} outline`, async ({ page }) => {
+      const effect = fixed ? 'vector-effect="non-scaling-stroke"' : ''
+      await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="10000" height="1000">
+        <rect id="wide" width="10000" height="500" stroke="red" stroke-width="10" ${effect}/>
+      </svg>`)
+      const fit = await page.locator('#wide').evaluate(rect => {
+        const canvas = window.svgEditor.svgCanvas
+        canvas.selectOnly([rect], true)
+        const { zoom, bbox } = canvas.setBBoxZoom('selection', 200, 200)
+        return { zoom, width: bbox.width * zoom }
+      })
+      // 170px are available after padding. A fixed outline consumes 10px at any zoom.
+      expect(fit.zoom).toBe(0.016)
+      expect(fit.width).toBeLessThanOrEqual(170)
+    })
+  }
+
   test('the presets remain reachable on a short screen', async ({ page }) => {
     await page.setViewportSize({ width: 960, height: 340 })
     await page.locator('#zoom #down').click()
