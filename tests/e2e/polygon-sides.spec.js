@@ -107,3 +107,15 @@ test('changing the number of sides keeps the size of a resized polygon', async (
   await expect(polygon).toHaveAttribute('sides', '4')
   expect(await size()).toEqual([150, 150, 200, 150])
 })
+
+test('a polygon keeps at least three sides', async ({ page }) => {
+  const polygon = page.locator('#shape')
+  const sides = page.locator('#polySides input')
+  const before = await polygon.getAttribute('points')
+  for (const count of ['2', '1']) {
+    await sides.fill(count)
+    await sides.press('Enter')
+    await expect(polygon).toHaveAttribute('sides', '4')
+    await expect(polygon).toHaveAttribute('points', before)
+  }
+})
