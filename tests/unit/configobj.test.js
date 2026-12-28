@@ -64,4 +64,18 @@ describe('ConfigObj', () => {
     expect(cfg.curConfig.gridColor).toBeUndefined()
     expect(cfg.curConfig.extensions).toEqual([])
   })
+
+  it('reads true and false from the URL as booleans', () => {
+    const cfg = new ConfigObj(stubEditor())
+    window.history.replaceState(null, '', '?showRulers=false&gridSnapping=false&noDefaultExtensions=false&showGrid=true')
+    try {
+      cfg.loadFromURL()
+    } finally {
+      window.history.replaceState(null, '', window.location.pathname)
+    }
+    expect(cfg.curConfig.showRulers).toBe(false)
+    expect(cfg.curConfig.gridSnapping).toBe(false)
+    expect(cfg.curConfig.showGrid).toBe(true)
+    expect(cfg.curConfig.extensions).toEqual(cfg.defaultExtensions)
+  })
 })

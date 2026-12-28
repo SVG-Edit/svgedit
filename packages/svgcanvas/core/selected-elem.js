@@ -34,6 +34,7 @@ import { getParents } from '../common/util.js'
 import { copySelectionStyle } from './selection.js'
 import { copyNodes } from './copy-elem.js'
 import { createClipboardPayload } from './clipboard.js'
+import { getAutoSizes } from './coords.js'
 
 const {
   MoveElementCommand,
@@ -1006,11 +1007,13 @@ const groupSelectedElements = (svgCanvas, type, urlArg) => {
  * Whether a shape would look different if its scale or skew became part of its
  * position and size. An outline, dashes, markers, rounded corners, a pattern and
  * a filter would not scale with it, and a circle would not become an ellipse.
+ * An image with automatic dimensions must keep sizing itself from its picture.
  * @param {module:svgcanvas.SvgCanvas} svgCanvas
  * @param {Element} elem
  * @returns {boolean}
  */
 const needsScale = (svgCanvas, elem) => {
+  if (getAutoSizes(elem).length) return true
   if (!elem.matches('circle, ellipse, line, path, polygon, polyline, rect')) return false
   const matrix = transformListToTransform(getTransformList(elem)).matrix
   // Nothing is left to see of a shape that is scaled to zero
@@ -1404,6 +1407,17 @@ const pushGroupProperty = (svgCanvas, g, undoable) => {
 
     if (glist.numberOfItems) {
       const oldxform = elem.getAttribute('transform')
+
+      // A single rotation needs no composition. Keep the original attribute:
+      // inserting an SVGTransform can omit the center of a small rotation
+      // from the string used for history and saving, even when the CTM is right.
+      if (xform && glist.numberOfItems === 1 && !chtlist.numberOfItems &&
+        glist.getItem(0).type === SVGTransform.SVG_TRANSFORM_ROTATE && glist.getItem(0).angle !== 0) {
+        elem.setAttribute('transform', xform)
+        if (undoable) batchCmd.addSubCommand(new ChangeElementCommand(elem, { transform: oldxform }))
+        moved.push(elem)
+        continue
+      }
 
       // Prepend the parent transforms in order before normalizing the result.
       // Preserve the order of the child transformations during composition.

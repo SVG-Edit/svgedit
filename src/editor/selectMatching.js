@@ -1,3 +1,5 @@
+import { withoutWireframe } from './drawnStyle.js'
+
 // Match individual shapes in the current editing context. Enter a group to
 // search its contents, just as for Select All.
 const shapes = 'circle,ellipse,line,path,polygon,polyline,rect,text'
@@ -13,9 +15,16 @@ const matchingShape = element => {
 
 export const canMatch = element => Boolean(matchingShape(element))
 
+const hasStroke = style => style.stroke !== 'none' && style.strokeWidth !== '0px' && style.strokeWidth !== '0%'
+
+export const canMatchWidth = element => {
+  const shape = matchingShape(element)
+  return shape && withoutWireframe(shape, () => hasStroke(getComputedStyle(shape)))
+}
+
 /**
  * @param {module:svgcanvas.SvgCanvas} canvas
- * @param {'fill'|'stroke'|'type'} property
+ * @param {'fill'|'stroke'|'stroke_width'|'type'} property
  * @returns {void}
  */
 export const selectMatching = (canvas, property) => {
@@ -35,8 +44,13 @@ export const selectMatching = (canvas, property) => {
   let includesSource = false
   try {
     wireframe?.classList.remove('wireframe')
-    const value = (element, style) => property === 'type' ? element.localName : style[property]
+    const value = (element, style) => {
+      if (property === 'type') return element.localName
+      if (property === 'stroke_width') return hasStroke(style) ? style.strokeWidth : null
+      return style[property]
+    }
     const target = value(source, getComputedStyle(source))
+    if (target === null) return
     for (const object of canvas.getVisibleElements(parent)) {
       const shape = matchingShape(object)
       if (!shape) continue
