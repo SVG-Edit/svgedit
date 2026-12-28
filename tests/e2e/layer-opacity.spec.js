@@ -68,3 +68,21 @@ test('editing a group dims a layer with percentage opacity and restores it on ex
   })
   expect(result).toEqual([0.25, 0.0825, '25%'])
 })
+
+test('group editing respects inline layer opacity and its priority', async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    const layer = document.getElementById('back')
+    layer.style.setProperty('opacity', '25%', 'important')
+    const drawing = canvas.getCurrentDrawing()
+    const before = drawing.getLayerOpacity('Back')
+    canvas.setContext('front')
+    const faded = Number(getComputedStyle(layer).opacity)
+    canvas.leaveContext()
+    const restored = Number(getComputedStyle(layer).opacity)
+    drawing.setLayerOpacity('Back', 0.7)
+    return [before, faded, restored, Number(getComputedStyle(layer).opacity),
+      layer.style.getPropertyPriority('opacity'), layer.getAttribute('opacity')]
+  })
+  expect(result).toEqual([0.25, 0.0825, 0.25, 0.7, 'important', '0.4'])
+})

@@ -43,6 +43,7 @@ describe('units', function () {
   it('reads opacity as a fraction without rounding or accepting unrelated units', () => {
     for (const [value, expected] of [
       [' 25% ', 0.25], ['.8%', 0.008], ['5e-3', 0.005], ['0', 0],
+      ['0.', 1], ['1.e-1', 1], ['1e-1', 0.1], ['0.0', 0],
       ['-2%', 0], ['150%', 1], ['0.5px', 1], ['inherit', 1], [null, 1]
     ]) {
       expect(units.parseOpacity(value)).toBe(expected)

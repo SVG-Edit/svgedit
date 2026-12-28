@@ -87,11 +87,11 @@ const copyWithoutDimming = canvas => {
   const copy = content.cloneNode(true)
   if (canvas.getCurrentGroup()) {
     const storage = canvas.getDataStorage()
-    const copies = copy.querySelectorAll('[opacity]')
-    content.querySelectorAll('[opacity]').forEach((elem, i) => {
+    const selector = '[opacity], [style]'
+    const copies = copy.querySelectorAll(selector)
+    content.querySelectorAll(selector).forEach((elem, i) => {
       const original = storage.get(elem, 'orig_opac')
-      if (original === null) copies[i].removeAttribute('opacity')
-      else if (original !== undefined) copies[i].setAttribute('opacity', original)
+      if (original !== undefined) draw.restoreOpacity(copies[i], original)
     })
   }
   return copy

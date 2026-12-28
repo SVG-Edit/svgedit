@@ -111,7 +111,9 @@ class Layer {
    * @returns {Float} Opacity value.
    */
   getOpacity () {
-    return parseOpacity(this.group_.getAttribute('opacity'))
+    const group = this.group_
+    if (group.style.opacity) return parseOpacity(getComputedStyle(group).opacity || group.style.opacity)
+    return parseOpacity(group.getAttribute('opacity'))
   }
 
   /**
@@ -122,7 +124,9 @@ class Layer {
    */
   setOpacity (opacity) {
     if (typeof opacity === 'number' && opacity >= 0.0 && opacity <= 1.0) {
-      this.group_.setAttribute('opacity', opacity)
+      const { style } = this.group_
+      if (style.opacity) style.setProperty('opacity', String(opacity), style.getPropertyPriority('opacity'))
+      else this.group_.setAttribute('opacity', opacity)
     }
   }
 
