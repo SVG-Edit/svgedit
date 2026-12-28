@@ -80,7 +80,7 @@ export const init = canvas => {
 const moveToTopSelectedElem = svgCanvas => {
   const [selected] = svgCanvas.getSelectedElements()
   if (selected) {
-    const t = selected
+    const t = linkedObject(svgCanvas, selected)
     const oldParent = t.parentNode
     const oldNextSibling = t.nextSibling
     t.parentNode.append(t)
@@ -106,7 +106,7 @@ const moveToTopSelectedElem = svgCanvas => {
 const moveToBottomSelectedElem = svgCanvas => {
   const [selected] = svgCanvas.getSelectedElements()
   if (selected) {
-    let t = selected
+    let t = linkedObject(svgCanvas, selected)
     const oldParent = t.parentNode
     const oldNextSibling = t.nextSibling
     let firstChild = t.parentNode.firstElementChild
@@ -149,12 +149,13 @@ const moveUpDownSelected = (svgCanvas, dir) => {
     return
   }
 
+  const t = linkedObject(svgCanvas, selected)
   svgCanvas.setCurBBoxes([])
   let closest
   let foundCur
   // jQuery sorts this list
   const list = svgCanvas.getIntersectionList(
-    getStrokedBBoxDefaultVisible([selected], svgCanvas), selected
+    getStrokedBBoxDefaultVisible([t], svgCanvas), t
   )
   if (dir === 'Down') {
     list.reverse()
@@ -162,7 +163,7 @@ const moveUpDownSelected = (svgCanvas, dir) => {
 
   Array.prototype.forEach.call(list, el => {
     if (!foundCur) {
-      if (el === selected) {
+      if (el === t) {
         foundCur = true
       }
       return true
@@ -176,7 +177,6 @@ const moveUpDownSelected = (svgCanvas, dir) => {
     return
   }
 
-  const t = selected
   const oldParent = t.parentNode
   const oldNextSibling = t.nextSibling
   if (dir === 'Down') {
@@ -691,8 +691,8 @@ const _getNormalDistances = (type, selectedElements, bboxes, minx, maxx, miny, m
   return [dx, dy]
 }
 
-// Selection exposes the shape inside a single-object hyperlink. Copy and
-// Cut must agree on the object, including formatted links and edit context.
+// Outside link editing, a single linked shape and its hyperlink move together.
+// A title or description inside the link does not make it a second shape.
 const linkedObject = (canvas, element) => {
   const parent = element.parentNode
   if (parent?.localName !== 'a' || parent === canvas.getCurrentGroup()) return element
