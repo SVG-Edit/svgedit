@@ -193,6 +193,7 @@ export default class SvgCanvas {
   getSelectedElements(): Element[]
   addToSelection(elements: ArrayLike<Element>, showGrips?: boolean): void
   removeFromSelection(elements: Element[]): void
+  invertSelection(): void
   selectAllInCurrentLayer(): void
   clearSelection(noCall?: boolean): void
   selectOnly(elements: Element[], showGrips?: boolean): void
@@ -201,6 +202,8 @@ export default class SvgCanvas {
   getStrokedBBox(elements?: Element[]): BBox | false | null
   getPageOrigin(): { x: number, y: number }
   getResolution(): Resolution
+  getDocumentDescription(): string
+  setDocumentDescription(description: string): void
   setResolution(width: number | string, height: number | string): boolean
   getZoom(): number
   setZoom(zoomLevel: number): void

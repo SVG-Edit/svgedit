@@ -696,7 +696,7 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
       canvas.setSvgContent(blank)
       undoMgr.resetUndoStack()
       canvas.clearSvgContentElement()
-      canvas.current_drawing_ = new draw.Drawing(blank)
+      canvas.current_drawing_ = new draw.Drawing(blank, undefined, canvas)
       canvas.getCurrentDrawing().createLayer()
     }
 
@@ -733,7 +733,8 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
 
     canvas.current_drawing_ = new draw.Drawing(
       canvas.getSvgContent(),
-      canvas.getIdPrefix()
+      canvas.getIdPrefix(),
+      canvas
     )
 
     // retrieve or set the nonce
@@ -1606,7 +1607,7 @@ const removeUnusedDefElems = (canvas, svgContent) => {
 
 const gradientCoords = {
   linearGradient: ['x1', 'y1', 'x2', 'y2'],
-  radialGradient: ['cx', 'cy', 'r', 'fx', 'fy']
+  radialGradient: ['cx', 'cy', 'r', 'fx', 'fy', 'fr']
 }
 
 /**
@@ -1623,7 +1624,7 @@ const getUserSpaceCoords = (grad, resolve) => {
     } else if (attr === 'fx' || attr === 'fy') {
       coords[attr] = coords[attr.replace('f', 'c')]
     } else {
-      coords[attr] = ['x1', 'y1', 'y2'].includes(attr) ? 0 : NaN
+      coords[attr] = ['x1', 'y1', 'y2', 'fr'].includes(attr) ? 0 : NaN
     }
     if (!Number.isFinite(coords[attr]) && resolve) coords[attr] = grad[attr]?.baseVal?.value
     if (!Number.isFinite(coords[attr])) return null
@@ -1682,7 +1683,7 @@ const convertSharedGradient = (canvas, grad, coords, users, paintRoot, deferred)
     const x = isRadial ? cx - r : Math.min(x1, x2)
     const y = isRadial ? cy - r : Math.min(y1, y2)
     coords = Object.fromEntries(Object.entries(coords).map(([attr, value]) => [
-      attr, (value - (attr === 'r' ? 0 : attr.includes('x') ? x : y)) / span
+      attr, (value - (['r', 'fr'].includes(attr) ? 0 : attr.includes('x') ? x : y)) / span
     ]))
     toUserSpace = `translate(${x} ${y}) scale(${span})`
   }
@@ -1728,6 +1729,9 @@ const convertSharedGradient = (canvas, grad, coords, users, paintRoot, deferred)
         canvas.setHref(derived, '#' + grad.id)
         derived.setAttribute('gradientUnits', 'objectBoundingBox')
         for (const [attr, value] of Object.entries(coords)) derived.setAttribute(attr, value)
+        // This is a style, so the link does not pass it on
+        const colorSpace = grad.getAttribute('color-interpolation')
+        if (colorSpace) derived.setAttribute('color-interpolation', colorSpace)
         derived.setAttribute('gradientTransform', [mapping, grad.getAttribute('gradientTransform'), toUserSpace].filter(Boolean).join(' '))
         grad.after(derived)
         byTransform.set(mapping, derived)
@@ -1778,7 +1782,7 @@ const tidy = value => Number(value.toPrecision(12))
  * @returns {void}
  */
 const convertSingleGradient = (grad, coords, box) => {
-  const { x1, y1, x2, y2, cx, cy, r, fx, fy } = coords
+  const { x1, y1, x2, y2, cx, cy, r, fx, fy, fr } = coords
   const own = transformListToTransform(getTransformList(grad)).matrix
   const toFractions = (x, y) => {
     const point = transformPoint(x, y, own)
@@ -1799,6 +1803,7 @@ const convertSingleGradient = (grad, coords, box) => {
       fx: start.x + (fx - cx) * a,
       fy: start.y + (fy - cy) * a
     }
+    if (fr) converted.fr = fr * a
   } else {
     start = toFractions(x1, y1)
     const end = toFractions(x2, y2)

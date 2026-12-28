@@ -1,4 +1,4 @@
-/* globals seConfirm */
+/* globals seAlert, seConfirm */
 /**
  * @file ext-opensave.js
  *
@@ -228,12 +228,23 @@ export default {
         const svg = '<?xml version="1.0"?>\n' + svgCanvas.svgCanvasToString()
         const b64Data = svgCanvas.encode64(svg)
         const blob = b64toBlob(b64Data, 'image/svg+xml')
+        const savingVersion = documentVersion
+        let target = type === 'save' ? handle : null
+        // A deleted file needs a replacement picker, which the user can cancel.
+        if (target) {
+          try {
+            await target.getFile()
+          } catch {
+            target = null
+          }
+          if (savingVersion !== documentVersion) return
+        }
+        let savedHandle
         try {
-          const savingVersion = documentVersion
-          const savedHandle = await fileSave(blob, {
+          savedHandle = await fileSave(blob, {
             fileName: svgEditor.title,
             extensions: ['.svg']
-          }, type === 'save' ? handle : null)
+          }, target, true, picked => { target = picked })
           // A previous document's save may finish after New or Open.
           if (savingVersion !== documentVersion) return
           // A download succeeds without returning a file handle.
@@ -245,9 +256,11 @@ export default {
             kind: handle.kind
           })
         } catch (err) {
-          if (err.name !== 'AbortError') {
-            return console.error(err)
-          }
+          if (savingVersion !== documentVersion) return
+          if (!target && err.name === 'AbortError') return
+          console.error(err)
+          // A title update or extension can fail after the file was written.
+          if (!savedHandle) seAlert(svgEditor.i18next.t('opensave.save_error'))
         }
       }
     }

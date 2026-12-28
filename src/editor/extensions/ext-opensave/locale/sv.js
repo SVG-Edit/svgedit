@@ -1,5 +1,6 @@
 export default {
   opensave: {
+    save_error: 'Det gick inte att spara SVG-filen. Försök spara den på en annan plats.',
     parts: 'Exportera markering eller lager',
     selection: 'Markering',
     archive: 'Synliga lager (ZIP)',

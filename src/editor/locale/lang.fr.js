@@ -121,6 +121,15 @@ export default {
     class_label: 'classe',
     label: 'étiquette'
   },
+  findText: {
+    name: 'Rechercher et remplacer du texte',
+    find: 'Rechercher',
+    with: 'Remplacer par',
+    exact: 'Respecter la casse',
+    limit: 'Aperçu trop long. Précisez la recherche ou raccourcissez le remplacement.',
+    matches: 'Passages trouvés',
+    replace: 'Remplacer la sélection'
+  },
   tools: {
     main_menu: 'Menu principal',
     bkgnd_color_opac: "Changer la couleur d'arrière-plan/l'opacité",
@@ -212,7 +221,12 @@ export default {
   layers: {
     layer: 'Calque',
     layers: 'Calques',
+    find: 'Rechercher un calque',
+    find_help: 'Utilisez ↑ et ↓ pour parcourir les résultats, Entrée pour sélectionner et Échap pour effacer.',
+    no_match: 'Aucun calque trouvé',
     del: 'Supprimer le calque',
+    lock: 'Verrouiller le calque',
+    unlock: 'Déverrouiller le calque',
     move_down: 'Descendre le calque',
     new: 'Nouveau calque',
     rename: 'Renommer le calque',
@@ -220,11 +234,14 @@ export default {
     dupe: 'Dupliquer le calque',
     merge_down: 'Fusionner vers le bas',
     merge_all: 'Tout fusionner',
+    show_only: 'Afficher uniquement ce calque',
+    show_all: 'Afficher tous les calques',
     move_elems_to: 'Déplacer les éléments vers :',
     move_selected: 'Déplacer les éléments sélectionnés vers un autre calque'
   },
   config: {
     image_props: "Propriétés de l'image",
+    doc_description: 'Description',
     doc_title: 'Titre',
     doc_dims: 'Dimensions du canevas',
     included_images: 'Images insérées',
@@ -300,6 +317,7 @@ export default {
   },
   notification: {
     invalidAttrValGiven: 'Valeur fournie invalide',
+    unlockToFit: 'Déverrouillez les calques concernés avant d’ajuster la page au dessin.',
     noContentToFitTo: "Il n'y a pas de contenu auquel ajuster",
     dupeLayerName: 'Un autre calque porte déjà ce nom !',
     enterUniqueLayerName: 'Veuillez entrer un nom (unique) pour le calque',

@@ -24,7 +24,7 @@ export const copyElem = (el, getNextId) => copyNodes([el], getNextId, el.ownerSV
  */
 export const copyNodes = (nodes, getNextId, root, onMovingTarget) => {
   const copies = new Map()
-  const links = { hrefs: [], urls: [] }
+  const links = { hrefs: [], urls: [], labels: [] }
   const result = nodes.map(node => node.nodeType === 1
     ? copyTree(node, getNextId, copies, links)
     : node.cloneNode(true))
@@ -35,6 +35,10 @@ export const copyNodes = (nodes, getNextId, root, onMovingTarget) => {
   for (const attr of links.urls) {
     const value = remapUrlReferences(attr.value, copiedIds)
     if (value !== attr.value) attr.value = value
+  }
+  // ARIA IDREFs are literal IDs, including across siblings in a copied layer.
+  for (const attr of links.labels) {
+    attr.value = attr.value.replace(/\S+/g, id => copies.get(id)?.id ?? id)
   }
   const reconnect = (attr, mixedText) => {
     if (!attr?.value.startsWith('#')) return
@@ -76,6 +80,9 @@ const copyTree = (el, getNextId, copies, links) => {
       newEl.setAttributeNS(attr.namespaceURI, attr.name, attr.value)
     } else {
       newEl.setAttribute(attr.name, attr.value)
+      if (attr.name === 'aria-labelledby' || attr.name === 'aria-describedby') {
+        links.labels.push(newEl.getAttributeNode(attr.name))
+      }
       if (el.namespaceURI === NS.SVG && urlAttributes.has(attr.name) && attr.value.includes('#')) {
         links.urls.push(newEl.getAttributeNode(attr.name))
       }

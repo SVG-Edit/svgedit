@@ -1,5 +1,6 @@
 export default {
   opensave: {
+    save_error: 'Impossible d’enregistrer le SVG. Essayez de l’enregistrer à un autre emplacement.',
     parts: 'Exporter la sélection ou les calques',
     selection: 'Sélection',
     archive: 'Calques visibles (ZIP)',

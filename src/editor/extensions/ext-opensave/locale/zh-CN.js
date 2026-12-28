@@ -1,5 +1,6 @@
 export default {
   opensave: {
+    save_error: '无法保存 SVG 文件。请尝试保存到其他位置。',
     parts: '导出选区或图层',
     selection: '选区',
     archive: '可见图层 (ZIP)',

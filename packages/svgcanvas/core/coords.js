@@ -25,6 +25,14 @@ import {
 } from './math.js'
 import { convertToNum } from './units.js'
 
+/**
+ * @param {Element} elem
+ * @returns {string[]} Which of `width` and `height` an image takes from its picture
+ */
+export const getAutoSizes = (elem) => elem.localName === 'image'
+  ? ['width', 'height'].filter(attr => !elem.hasAttribute(attr))
+  : []
+
 let defaultCanvas = null
 
 const flipBoxCoordinate = (value) => {
@@ -245,6 +253,7 @@ export const remapElement = (selected, changes, m, svgCanvas = defaultCanvas) =>
         chlist.appendItem(mt)
       } else {
         const pt1 = remap(changes.x, changes.y)
+        const autoSizes = getAutoSizes(selected)
         if (!movingRect) {
           changes.width = scalew(changes.width)
           changes.height = scaleh(changes.height)
@@ -253,6 +262,10 @@ export const remapElement = (selected, changes, m, svgCanvas = defaultCanvas) =>
         changes.y = pt1.y + Math.min(0, changes.height)
         changes.width = Math.abs(changes.width)
         changes.height = Math.abs(changes.height)
+        // Keep these automatic on a move
+        if (isIdentity({ a: m.a, b: m.b, c: m.c, d: m.d, e: 0, f: 0 })) {
+          for (const attr of autoSizes) delete changes[attr]
+        }
       }
       finishUp()
       break

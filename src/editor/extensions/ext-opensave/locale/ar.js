@@ -1,5 +1,6 @@
 export default {
   opensave: {
+    save_error: 'تعذّر حفظ ملف SVG. جرّب حفظه في موقع آخر.',
     parts: 'تصدير التحديد أو الطبقات',
     selection: 'التحديد',
     archive: 'الطبقات المرئية (ZIP)',

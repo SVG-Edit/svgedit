@@ -1,5 +1,6 @@
 export default {
   opensave: {
+    save_error: 'Unable to save SVG. Try saving to a different location.',
     parts: 'Export selection or layers',
     selection: 'Selection',
     archive: 'Visible layers (ZIP)',

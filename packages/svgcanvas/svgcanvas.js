@@ -208,7 +208,7 @@ class SvgCanvas {
     clearInit(this)
     this.clearSvgContentElement()
     // Current `draw.Drawing` object.
-    this.current_drawing_ = new draw.Drawing(this.svgContent, this.idprefix)
+    this.current_drawing_ = new draw.Drawing(this.svgContent, this.idprefix, this)
     // Float displaying the current zoom level (1 = 100%, .5 = 50%, etc.).
     this.zoom = 1
 
@@ -920,7 +920,7 @@ class SvgCanvas {
     this.clearSvgContentElement()
     resetClipboardDocumentId(this.svgContent)
     // create new document
-    this.current_drawing_ = new draw.Drawing(this.svgContent)
+    this.current_drawing_ = new draw.Drawing(this.svgContent, undefined, this)
     // create empty first layer
     this.createLayer()
     // clear the undo stack
@@ -1087,6 +1087,37 @@ class SvgCanvas {
         this.selectOnly(currentLayer.children)
       }
     }
+  }
+
+  /**
+   * Toggle the selection of visible objects in the active layer or group.
+   * @function module:svgcanvas.SvgCanvas#invertSelection
+   * @returns {void}
+   */
+  invertSelection () {
+    const parent = this.currentGroup || this.getCurrentDrawing().getCurrentLayer()
+    if (!parent) return
+    for (let node = parent; node; node = node.parentElement) {
+      if (getComputedStyle(node).display === 'none') return
+    }
+    const selected = new Set(this.getSelectedElements())
+    const remaining = []
+    for (const child of parent.children) {
+      if (!child.matches(visElems + ',switch')) continue
+      const target = child.localName === 'a' && child.children.length === 1
+        ? child.firstElementChild
+        : child
+      if (!target.getBBox) continue
+      const style = getComputedStyle(target)
+      const visible = style.display !== 'none' && style.visibility === 'visible' &&
+        (target === child || getComputedStyle(child).display !== 'none')
+      const wasSelected = selected.has(target) || selected.has(child)
+      // Invert only visible objects. A hidden selection stays as it was.
+      if (visible !== wasSelected) remaining.push(selected.has(child) ? child : target)
+    }
+    this.currentMode = 'select'
+    if (remaining.length) this.selectOnly(remaining, true)
+    else this.clearSelection()
   }
 
   getOpacity () {

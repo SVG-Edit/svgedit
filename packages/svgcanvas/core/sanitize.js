@@ -13,7 +13,7 @@ import { warn } from '../common/logger.js'
 const REVERSE_NS = getReverseNS()
 const FONT_ATTRIBUTES = ['font-family', 'font-size', 'font-stretch', 'font-style', 'font-variant', 'font-weight']
 // How text is laid out. Like the font, text inherits most of these from the elements around it.
-const TEXT_LAYOUT_ATTRIBUTES = ['direction', 'dominant-baseline', 'letter-spacing', 'text-decoration', 'word-spacing', 'writing-mode']
+const TEXT_LAYOUT_ATTRIBUTES = ['direction', 'dominant-baseline', 'letter-spacing', 'text-decoration', 'unicode-bidi', 'word-spacing', 'writing-mode']
 // An imported SVG becomes a symbol when saved.
 const ACCESSIBILITY_ATTRIBUTES = ['aria-describedby', 'aria-hidden', 'aria-label', 'aria-labelledby', 'role']
 const MARKER_ATTRIBUTES = ['marker-end', 'marker-mid', 'marker-start']
@@ -23,9 +23,12 @@ const RENDERING_ATTRIBUTES = ['image-rendering', 'paint-order', 'shape-rendering
 const TRANSFORM_PROPERTIES = ['transform-origin', 'transform-box']
 // How a drawn element blends with what is behind it. These exist in CSS only, so they stay in the style.
 const BLENDING_PROPERTIES = ['isolation', 'mix-blend-mode']
-// Whether text keeps its spaces and line breaks. This stays in the style too, because Chrome ignores it
-// as an attribute, and `xml:space` turns line breaks into spaces.
-const WHITE_SPACE_PROPERTY = 'white-space'
+// Properties of text that stay in the style, because Chrome ignores them as attributes.
+// `xml:space` can't stand in for `white-space`: it turns line breaks into spaces.
+const TEXT_STYLE_PROPERTIES = [
+  'white-space', 'font-feature-settings', 'font-kerning', 'font-variation-settings', 'text-orientation',
+  'text-shadow', 'text-transform'
+]
 // Attributes that every filter primitive accepts
 const FILTER_PRIMITIVE_ATTRIBUTES = ['color-interpolation-filters', 'height', 'result', 'width', 'x', 'y']
 const PAINT_ATTRIBUTES = [
@@ -41,7 +44,7 @@ const PAINT_ATTRIBUTES = [
  */
 /* eslint-disable max-len */
 const svgGenericWhiteList = ['class', 'color', 'id', 'display', 'transform', 'style']
-const svgWhiteList_ = {
+const svgAndMathMLAttributes = {
   // SVG Elements
   a: ['clip-path', 'clip-rule', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'href', 'mask', 'opacity', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'xlink:href', 'xlink:title'],
   circle: ['clip-path', 'clip-rule', 'cx', 'cy', 'enable-background', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'mask', 'opacity', 'r', 'requiredFeatures', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage'],
@@ -67,7 +70,7 @@ const svgWhiteList_ = {
     'width', 'x', 'href', 'xlink:href', 'xlink:title', 'y'
   ],
   line: ['clip-path', 'clip-rule', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'marker-end', 'marker-mid', 'marker-start', 'mask', 'opacity', 'requiredFeatures', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'x1', 'x2', 'y1', 'y2'],
-  linearGradient: ['gradientTransform', 'gradientUnits', 'requiredFeatures', 'spreadMethod', 'systemLanguage', 'x1', 'x2', 'href', 'xlink:href', 'y1', 'y2'],
+  linearGradient: ['color-interpolation', 'gradientTransform', 'gradientUnits', 'requiredFeatures', 'spreadMethod', 'systemLanguage', 'x1', 'x2', 'href', 'xlink:href', 'y1', 'y2'],
   marker: ['markerHeight', 'markerUnits', 'markerWidth', 'orient', 'overflow', 'preserveAspectRatio', 'refX', 'refY', 'se_type', 'systemLanguage', 'viewBox'],
   mask: ['height', 'mask-type', 'maskContentUnits', 'maskUnits', 'width', 'x', 'y'],
   metadata: [],
@@ -75,7 +78,7 @@ const svgWhiteList_ = {
   pattern: ['height', 'overflow', 'patternContentUnits', 'patternTransform', 'patternUnits', 'preserveAspectRatio', 'requiredFeatures', 'systemLanguage', 'viewBox', 'width', 'x', 'href', 'xlink:href', 'y'],
   polygon: ['clip-path', 'clip-rule', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'marker-end', 'marker-mid', 'marker-start', 'mask', 'opacity', 'points', 'requiredFeatures', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'sides', 'shape', 'edge', 'point', 'starRadiusMultiplier', 'r', 'radialshift', 'r2', 'orient', 'cx', 'cy'],
   polyline: ['clip-path', 'clip-rule', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'marker-end', 'marker-mid', 'marker-start', 'mask', 'opacity', 'points', 'requiredFeatures', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'se:connector'],
-  radialGradient: ['cx', 'cy', 'fx', 'fy', 'gradientTransform', 'gradientUnits', 'r', 'requiredFeatures', 'spreadMethod', 'systemLanguage', 'href', 'xlink:href'],
+  radialGradient: ['color-interpolation', 'cx', 'cy', 'fr', 'fx', 'fy', 'gradientTransform', 'gradientUnits', 'r', 'requiredFeatures', 'spreadMethod', 'systemLanguage', 'href', 'xlink:href'],
   rect: ['clip-path', 'clip-rule', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'height', 'mask', 'opacity', 'requiredFeatures', 'rx', 'ry', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'width', 'x', 'y'],
   stop: ['offset', 'requiredFeatures', 'stop-opacity', 'systemLanguage', 'stop-color', 'gradientUnits', 'gradientTransform'],
   style: ['media', 'type'],
@@ -136,9 +139,11 @@ const svgWhiteList_ = {
   munder: [],
   munderover: [],
   none: [],
-  semantics: [],
+  semantics: []
+}
 
-  // HTML Elements for use in a foreignObject
+// HTML elements for use in a foreignObject
+const htmlAttributes = {
   div: [],
   p: [],
   li: [],
@@ -178,6 +183,7 @@ const svgWhiteList_ = {
   label: ['for']
 }
 
+const svgWhiteList_ = { ...svgAndMathMLAttributes, ...htmlAttributes }
 const addAttributes = (elements, attrs) => {
   for (const element of elements) svgWhiteList_[element] = [...new Set([...svgWhiteList_[element], ...attrs])]
 }
@@ -185,9 +191,10 @@ const containers = ['a', 'g', 'svg', 'switch', 'symbol', 'use']
 const textElements = ['text', 'textPath', 'tspan']
 const shapes = ['circle', 'ellipse', 'line', 'path', 'polygon', 'polyline', 'rect']
 const graphics = [...shapes, 'foreignObject', 'image']
-addAttributes([...containers, ...textElements, ...graphics], RENDERING_ATTRIBUTES)
+addAttributes([...containers, ...textElements, ...graphics], [...RENDERING_ATTRIBUTES, ...ACCESSIBILITY_ATTRIBUTES])
 addAttributes(['a', 'g', 'svg', 'switch', 'use', ...textElements, ...graphics], ['transform-origin'])
 addAttributes([...containers, ...textElements], [...FONT_ATTRIBUTES, ...TEXT_LAYOUT_ATTRIBUTES, 'text-anchor'])
+addAttributes(['foreignObject', ...Object.keys(htmlAttributes)], ['unicode-bidi'])
 // Lengths such as 2em or 3ex depend on the element's own font.
 addAttributes(graphics, FONT_ATTRIBUTES)
 // SVG 2 allows markers on every shape, even though not every browser draws them
@@ -198,6 +205,8 @@ addAttributes(shapes, ['pathLength'])
 addAttributes(['clipPath', 'marker', 'mask', 'pattern'], [
   ...PAINT_ATTRIBUTES, ...RENDERING_ATTRIBUTES, ...FONT_ATTRIBUTES, ...TEXT_LAYOUT_ATTRIBUTES, 'text-anchor'
 ])
+
+addAttributes(['button', 'input', 'select', 'textarea'], ['aria-label', 'aria-labelledby', 'aria-describedby'])
 
 // add generic attributes to all elements of the whitelist
 for (const [element, attrs] of Object.entries(svgWhiteList_)) {
@@ -272,6 +281,17 @@ const splitFontShorthand = (value) => {
 }
 
 /**
+ * SVG has no `marker` attribute either. The shorthand is the same marker for the start, middle and end.
+ * @param {string} value
+ * @returns {Array<[string, string]>} The name and value of each, none if the browser doesn't understand the shorthand
+ */
+const splitMarkerShorthand = (value) => (globalThis.CSS?.supports?.('marker', value) ?? true)
+  ? MARKER_ATTRIBUTES.map(name => [name, value])
+  : []
+
+const SHORTHANDS = { font: splitFontShorthand, marker: splitMarkerShorthand }
+
+/**
  * Resolves an inline style to one value per property, following the CSS cascade:
  * later declarations win, unless an earlier one is `!important`. The `!important`
  * flag is dropped because it is not valid in a presentation attribute.
@@ -299,7 +319,7 @@ const parseStyleDeclarations = (style) => {
     const value = rawValue.replace(/\s*!\s*important$/i, '')
     if (!name || !value) return
 
-    const longhands = name === 'font' ? splitFontShorthand(value) : [[name, value]]
+    const longhands = Object.hasOwn(SHORTHANDS, name) ? SHORTHANDS[name](value) : [[name, value]]
     longhands.forEach(([longhand, longhandValue]) => declare(longhand, longhandValue, value !== rawValue))
   })
   return declarations
@@ -472,8 +492,8 @@ const sanitizeNode = (node, context) => {
         const declarations = parseStyleDeclarations(attr.value)
         node.removeAttribute('style')
         declarations.forEach(({ value, valid, important }, name) => {
-          // Keep inline priority over competing vector-effect rules in the drawing.
-          if (name === 'vector-effect' && allowedAttrs.includes(name) && valid) {
+          // A presentation attribute would lose to competing rules in the drawing.
+          if ((name === 'vector-effect' || name === 'unicode-bidi') && allowedAttrs.includes(name) && valid) {
             node.style.setProperty(name, value, important ? 'important' : '')
             return
           }
@@ -482,8 +502,8 @@ const sanitizeNode = (node, context) => {
             return
           }
           const embeddedHtml = node.namespaceURI === NS.HTML && node.closest('foreignObject')
-          if (name === WHITE_SPACE_PROPERTY && valid &&
-            (allowedAttrs.includes('letter-spacing') || elementName === 'foreignObject' || embeddedHtml)) {
+          if (TEXT_STYLE_PROPERTIES.includes(name) && valid &&
+            (allowedAttrs.includes('letter-spacing') || ['a', 'defs', 'foreignObject', 'switch'].includes(elementName) || embeddedHtml)) {
             node.style.setProperty(name, value, important ? 'important' : '')
             return
           }

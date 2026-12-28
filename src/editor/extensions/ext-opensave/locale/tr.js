@@ -1,5 +1,6 @@
 export default {
   opensave: {
+    save_error: 'SVG kaydedilemedi. Farklı bir konuma kaydetmeyi deneyin.',
     parts: 'Seçimi veya katmanları dışa aktar',
     selection: 'Seçim',
     archive: 'Görünür katmanlar (ZIP)',
