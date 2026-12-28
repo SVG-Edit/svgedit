@@ -89,3 +89,24 @@ test('text with a path of its own does not follow the shape it links to', async 
   await expect(page.locator('#svgcontent text')).toHaveCount(2)
   expect(await offset()).toEqual(before)
 })
+
+test('fitting keeps text with a path of its own in place when a style scales its group', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="220">
+    <style>.caption { transform: scale(.85) }</style>
+    <g class="layer"><title>Road</title>
+      <path id="road" d="M60 120H300" stroke="blue" stroke-width="4" fill="none"/>
+      <g class="caption"><text font-size="20" fill="red"><textPath href="#road" path="M80 130H300">Bus stop</textPath></text></g>
+    </g></svg>`)
+  const offset = () => page.locator('#svgcontent').evaluate(layer => {
+    const [text, path] = ['text', 'path'].map(name => layer.querySelector(name).getBoundingClientRect())
+    return [text.x - path.x, text.y - path.y].map(Math.round)
+  })
+  const before = await offset()
+  await page.evaluate(() => window.svgEditor.svgCanvas.setResolution('fit'))
+  expect(await offset()).toEqual(before)
+  await page.locator('#tool_undo').click()
+  expect(await offset()).toEqual(before)
+  await page.locator('#tool_redo').click()
+  expect(await offset()).toEqual(before)
+})

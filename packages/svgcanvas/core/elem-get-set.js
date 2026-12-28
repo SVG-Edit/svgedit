@@ -298,11 +298,9 @@ const createSetResolution = canvas => (x, y) => {
       let shared = false
       selected.forEach((el, i) => {
         if (!followsSource(el)) {
-          // The nested correction assumes the group moved. CSS can override that move too.
+          // The group has to move with the rest. CSS can override that move.
           const transform = groups.get(el)
-          if (transform && Array.from(el.querySelectorAll('text')).some(followsSource)) {
-            styled.push({ el, transform, matrix: new DOMMatrix(transform), i })
-          }
+          if (transform) styled.push({ el, transform, matrix: new DOMMatrix(transform), i })
           return
         }
         shared = true
