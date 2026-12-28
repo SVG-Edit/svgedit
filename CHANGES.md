@@ -107,6 +107,7 @@
 - Fix: ungrouping or unlinking a scaled shape keeps its outline width, dashes and rounded corners.
 - Fix: rotating a scaled shape keeps its outline width, dashes and rounded corners, and no longer turns an ellipse into a circle.
 - Fix: rotating shapes or applying a pending transform to a selection leaves other canvases and their undo histories alone.
+- Fix: a drawing opened inside an editor ready callback now loads before the ready event fires.
 - Fix: undo and redo restore the document size and the layer list in the built editor.
 - Fix: a second click on the add sub-path button switches the tool off again.
 - Fix: choosing another tool also leaves the add sub-path tool, so the next path is a new one and not added to the last.
