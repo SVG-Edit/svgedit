@@ -24,7 +24,7 @@ export const copyElem = (el, getNextId) => copyNodes([el], getNextId, el.ownerSV
  */
 export const copyNodes = (nodes, getNextId, root, onMovingTarget) => {
   const copies = new Map()
-  const links = { hrefs: [], urls: [], labels: [] }
+  const links = { hrefs: [], urls: [], labels: [], radioGroups: new Map() }
   const result = nodes.map(node => node.nodeType === 1
     ? copyTree(node, getNextId, copies, links)
     : node.cloneNode(true))
@@ -36,9 +36,10 @@ export const copyNodes = (nodes, getNextId, root, onMovingTarget) => {
     const value = remapUrlReferences(attr.value, copiedIds)
     if (value !== attr.value) attr.value = value
   }
-  // ARIA IDREFs are literal IDs, including across siblings in a copied layer.
+  // HTML labels point to one control. ARIA attributes can list several IDs.
+  const copiedId = id => copies.get(id)?.id ?? id
   for (const attr of links.labels) {
-    attr.value = attr.value.replace(/\S+/g, id => copies.get(id)?.id ?? id)
+    attr.value = attr.name === 'for' ? copiedId(attr.value) : attr.value.replace(/\S+/g, copiedId)
   }
   const reconnect = (attr, mixedText) => {
     if (!attr?.value.startsWith('#')) return
@@ -71,16 +72,44 @@ export const copyNodes = (nodes, getNextId, root, onMovingTarget) => {
   return result
 }
 
+// A drawing's controls have no form owner. A shared radio name would let
+// inserting the copy uncheck the original, even across separate layers.
+const copyControlState = (el, copy, links) => {
+  if (el.localName === 'input') {
+    if (el.type === 'radio' && el.name) {
+      if (!links.radioGroups.has(el.name)) {
+        links.radioNames ??= new Set(Array.from(el.getRootNode().querySelectorAll('input[name]'), input => input.name))
+        let name = 'radio-' + copy.id
+        while (links.radioNames.has(name)) name += '-'
+        links.radioNames.add(name)
+        links.radioGroups.set(el.name, name)
+      }
+      copy.name = links.radioGroups.get(el.name)
+    }
+    if (el.type === 'checkbox' || el.type === 'radio') copy.checked = el.checked
+    else if (el.type !== 'password' && el.type !== 'file') copy.value = el.value
+  } else if (el.localName === 'textarea') {
+    copy.value = el.value
+  } else if (el.localName === 'select') {
+    // Appending options can select the first one. Restore the selection last.
+    Array.from(el.options).forEach((option, i) => {
+      copy.options[i].selected = option.selected
+    })
+  }
+}
+
 const copyTree = (el, getNextId, copies, links) => {
   const ownerDocument = el?.ownerDocument || document
-  // manually create a copy of the element
-  const newEl = ownerDocument.createElementNS(el.namespaceURI, el.nodeName)
+  // In an HTML document, nodeName uppercases HTML tags inside foreignObject.
+  const name = el.namespaceURI === NS.HTML ? el.localName : el.nodeName
+  const newEl = ownerDocument.createElementNS(el.namespaceURI, name)
   Array.from(el.attributes).forEach((attr) => {
     if (attr.namespaceURI) {
       newEl.setAttributeNS(attr.namespaceURI, attr.name, attr.value)
     } else {
       newEl.setAttribute(attr.name, attr.value)
-      if (attr.name === 'aria-labelledby' || attr.name === 'aria-describedby') {
+      const htmlLabel = el.namespaceURI === NS.HTML && el.localName === 'label' && attr.name === 'for'
+      if (htmlLabel || attr.name === 'aria-labelledby' || attr.name === 'aria-describedby') {
         links.labels.push(newEl.getAttributeNode(attr.name))
       }
       if (el.namespaceURI === NS.SVG && urlAttributes.has(attr.name) && attr.value.includes('#')) {
@@ -110,6 +139,8 @@ const copyTree = (el, getNextId, copies, links) => {
         break
     }
   })
+
+  if (el.namespaceURI === NS.HTML) copyControlState(el, newEl, links)
 
   if (dataStorage.has(el, 'gsvg')) {
     const firstChild = newEl.firstElementChild || newEl.firstChild

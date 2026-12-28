@@ -44,10 +44,6 @@ const {
   BatchCommand
 } = history
 
-// Rounding an ID like "001" to "1" can point a <use> at a different shape.
-const nameAttributes = new Set(['id', 'class', 'href', 'target', 'viewTarget', 'in', 'in2', 'result'])
-const opacityAttributes = new Set(['opacity', 'fill-opacity', 'stroke-opacity', 'stop-opacity', 'flood-opacity'])
-
 // Filter coefficients and frequencies are not drawing coordinates. Rounding
 // a small baseFrequency to zero, for example, removes the texture entirely.
 const filterParameters = new Set([
@@ -57,6 +53,10 @@ const filterParameters = new Set([
   'stdDeviation', 'surfaceScale', 'azimuth', 'elevation', 'limitingConeAngle',
   'tableValues', 'values'
 ])
+
+// Rounding an ID like "001" to "1" can point a <use> at a different shape.
+const nameAttributes = new Set(['id', 'class', 'href', 'target', 'viewTarget', 'in', 'in2', 'result'])
+const opacityAttributes = new Set(['opacity', 'fill-opacity', 'stroke-opacity', 'stop-opacity', 'flood-opacity'])
 
 let svgCanvas = null
 
@@ -280,7 +280,7 @@ const createSvgToString = canvas => (elem, indent) => {
 
         // only serialize attributes we don't use internally
         if (
-          attrVal !== '' &&
+          (attrVal !== '' || attr.localName === 'lang') &&
           !attrNames.includes(attr.localName) &&
           (!attr.namespaceURI || nsMap[attr.namespaceURI])
         ) {
@@ -322,7 +322,8 @@ const createSvgToString = canvas => (elem, indent) => {
           }
         }
 
-        if (attrVal !== '') {
+        // An empty language tag explicitly stops inheritance from the parent.
+        if (attrVal !== '' || attr.localName === 'lang') {
           if (attr.localName === 'class' && attrVal.startsWith('se_')) {
             continue
           }

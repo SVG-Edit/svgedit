@@ -1073,20 +1073,17 @@ class SvgCanvas {
   }
 
   /**
-   * Clears the selection, then adds all elements in the current layer to the selection.
+   * Clears the selection, then selects all visible elements in the current layer,
+   * or in the group that is being edited.
    * @function module:svgcanvas.SvgCanvas#selectAllInCurrentLayer
    * @returns {void}
    */
   selectAllInCurrentLayer () {
-    const currentLayer = this.getCurrentDrawing().getCurrentLayer()
-    if (currentLayer) {
-      this.currentMode = 'select'
-      if (this.currentGroup) {
-        this.selectOnly(this.currentGroup.children)
-      } else {
-        this.selectOnly(currentLayer.children)
-      }
-    }
+    if (!this.getCurrentDrawing().getCurrentLayer()) return
+    this.currentMode = 'select'
+    // Hidden shapes stay out, so that deleting or moving everything leaves them alone
+    this.clearSelection(true)
+    this.invertSelection()
   }
 
   /**
