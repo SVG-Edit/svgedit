@@ -69,6 +69,7 @@
 - Fix: opening a drawing keeps the fill, outline and text style of masks, clip paths, markers and patterns, which their shapes inherit, and markers that show what is outside of them (`overflow`).
 - Fix: opening or importing a drawing keeps shapes with a `transform-origin` in place.
 - Fix: opening a drawing keeps the blend modes of shapes, groups and layers (`mix-blend-mode`, `isolation`).
+- Fix: keep unchanged page dimensions exact, reject invalid sizes and round outward when fitting the page to small shapes.
 - Fix: editing titles or fitting the page to a drawing only affects its own canvas. Undoing a fit also works when the page size stays the same.
 - Fix: keep icons on the page when their viewBox starts away from 0,0.
 - Fix: show the translated heading and missing warning descriptions in the image export notice.

@@ -253,7 +253,7 @@ const createSetResolution = canvas => (x, y) => {
       return el.parentElement.matches('g.layer') ? el.parentElement : el
     })
     const bbox = canvas.getStrokedBBox(bounds)
-    if (!bbox) return false
+    if (!bbox || !Number.isFinite(bbox.width) || !Number.isFinite(bbox.height)) return false
 
     const dx = origin.x - bbox.x
     const dy = origin.y - bbox.y
@@ -347,12 +347,14 @@ const createSetResolution = canvas => (x, y) => {
       }
     }
     canvas.clearSelection()
-    x = Math.round(bbox.width)
-    y = Math.round(bbox.height)
+    // Round outward so even a subpixel shape fits on a drawable page.
+    x = Math.max(1, Math.ceil(bbox.width))
+    y = Math.max(1, Math.ceil(bbox.height))
   }
 
   const newW = convertToNum('width', x, canvas)
   const newH = convertToNum('height', y, canvas)
+  if (!Number.isFinite(newW) || !Number.isFinite(newH) || newW <= 0 || newH <= 0) return false
   const svgContent = canvas.getSvgContent()
   const resized = newW !== w || newH !== h
   if (resized) {
