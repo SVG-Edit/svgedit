@@ -49,6 +49,7 @@
 - Fix: drawing and dragging shapes with the mouse uses the correct canvas, grid and undo history when several canvases share a page.
 - Fix: moving a shape with percentage lengths uses the size of its own drawing when several SVG canvases share a page.
 - Fix: ungrouping a selection changes only its own drawing and undo history when a page has multiple SVG canvases.
+- Fix: moving a linked shape to another layer keeps its hyperlink and the paint and transform set on the link.
 - Fix: local SVG hyperlinks follow a renamed destination through undo and redo.
 - Fix: renaming a shape keeps local `use` instances linked to it, including after undo and redo.
 - Fix: renaming a path keeps the text laid out along it, including after undo and redo.
