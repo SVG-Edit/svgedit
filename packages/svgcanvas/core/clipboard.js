@@ -406,6 +406,7 @@ const canonicalizeJson = (node) => {
 
   return {
     element: node.element,
+    namespace: node.namespace,
     attr,
     children: (node.children || []).map(canonicalizeJson)
   }

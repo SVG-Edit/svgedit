@@ -100,12 +100,12 @@ export const createElementFromJson = (svgCanvas, data) => {
   }
   // if shape is a path but we need to create a rect/ellipse, then remove the path
   const currentLayer = svgCanvas?.getDrawing?.()?.getCurrentLayer?.()
-  if (shape && data.element !== getTagName(shape)) {
+  const ns = data.namespace || NS.SVG
+  if (shape && (data.element !== getTagName(shape) || ns !== shape.namespaceURI)) {
     shape.remove()
     shape = null
   }
   if (!shape) {
-    const ns = data.namespace || NS.SVG
     shape = doc.createElementNS(ns, data.element)
     if (currentLayer) {
       (svgCanvas.getCurrentGroup() || currentLayer).append(shape)
