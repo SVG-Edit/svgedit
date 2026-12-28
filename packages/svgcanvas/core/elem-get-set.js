@@ -5,6 +5,7 @@
  */
 
 import Paint from './paint.js'
+import { removeLabelReferences } from './label-references.js'
 import { NS } from './namespaces.js'
 import {
   getVisibleElements, getStrokedBBoxDefaultVisible, findDefs,
@@ -205,21 +206,8 @@ const createSetDocumentText = (canvas, tag) => value => {
       replacement.textContent = value
       content.insertBefore(replacement, nextSibling)
       batch.addSubCommand(new InsertElementCommand(replacement))
-    } else if (node.id && !content.getElementById(node.id)) {
-      const labels = content.querySelectorAll('[aria-labelledby], [aria-describedby]')
-      for (const ref of [content, ...labels]) {
-        const changed = {}
-        for (const name of ['aria-labelledby', 'aria-describedby']) {
-          const old = ref.getAttribute(name)
-          const ids = old?.match(/[^\t\n\r\f ]+/g)
-          if (!ids?.includes(node.id)) continue
-          changed[name] = old
-          const remaining = ids.filter(id => id !== node.id)
-          if (remaining.length) ref.setAttribute(name, remaining.join(' '))
-          else ref.removeAttribute(name)
-        }
-        if (Object.keys(changed).length) batch.addSubCommand(new ChangeElementCommand(ref, changed))
-      }
+    } else {
+      removeLabelReferences(canvas, [node], batch)
     }
   }
   canvas.addCommandToHistory(batch)
