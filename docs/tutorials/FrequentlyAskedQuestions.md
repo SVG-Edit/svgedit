@@ -27,7 +27,9 @@ Right-click a single shape or text object and choose **Select same fill**,
 **Select same stroke** or **Select same type** to select matching objects in
 the current layer. Enter a group first to select within that group. Fill and
 stroke compare the paint, including inherited colors, independently of opacity
-and stroke width.
+and stroke width. Choose **Select same stroke width** to match line weights
+regardless of color. It compares the computed width before transforms and
+ignores shapes with no stroke or a zero width.
 
 **Q: How can I make SVG-edit save files on my server?**
 

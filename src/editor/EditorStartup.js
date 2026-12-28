@@ -535,6 +535,7 @@ class EditorStartup {
           break
         case 'same_fill':
         case 'same_stroke':
+        case 'same_stroke_width':
         case 'same_type':
           selectMatching(this.svgCanvas, action.slice('same_'.length))
           break

@@ -1,7 +1,7 @@
 /* eslint-disable max-len */
 /* globals seAlert */
 
-import { canMatch } from '../selectMatching.js'
+import { canMatch, canMatchWidth } from '../selectMatching.js'
 import { getDrawnStyle } from '../drawnStyle.js'
 import SvgCanvas from '@svgedit/svgcanvas'
 import topPanelHTML from './TopPanel.html'
@@ -241,9 +241,14 @@ class TopPanel {
 
     const isNode = currentMode === 'pathedit'
     const menuItems = document.getElementById('se-cmenu_canvas')
+    const matchable = elem && !isNode && !this.multiselected && canMatch(elem)
     menuItems.setAttribute(
-      elem && !isNode && !this.multiselected && canMatch(elem) ? 'enablemenuitems' : 'disablemenuitems',
+      matchable ? 'enablemenuitems' : 'disablemenuitems',
       '#same_fill,#same_stroke,#same_type'
+    )
+    menuItems.setAttribute(
+      matchable && canMatchWidth(elem) ? 'enablemenuitems' : 'disablemenuitems',
+      '#same_stroke_width'
     )
 
     this.hideTool('selected_panel')
