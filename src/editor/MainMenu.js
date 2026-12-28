@@ -1,5 +1,6 @@
 /* globals seAlert */
 import SvgCanvas from '@svgedit/svgcanvas'
+import { showFindText } from './dialogs/findText.js'
 
 const { $id, $click, convertUnit, isValidUnit } = SvgCanvas
 const homePage = 'https://github.com/SVG-Edit/svgedit'
@@ -45,7 +46,7 @@ class MainMenu {
    * @returns {boolean} Whether there were problems saving the document properties
    */
   saveDocProperties (e) {
-    const { title, w, h, save } = e.detail
+    const { title, description, w, h, save } = e.detail
 
     if (w !== 'fit' && !isValidUnit('width', w)) {
       seAlert(this.editor.i18next.t('notification.invalidAttrValGiven'))
@@ -56,11 +57,14 @@ class MainMenu {
       return false
     }
     if (!this.editor.svgCanvas.setResolution(w, h)) {
-      seAlert(this.editor.i18next.t('notification.noContentToFitTo'))
+      const canvas = this.editor.svgCanvas
+      const drawing = canvas.getCurrentDrawing?.()
+      const locked = w === 'fit' && canvas.getVisibleElements().some(element => drawing?.isInLockedLayer?.(element))
+      seAlert(this.editor.i18next.t(locked ? 'notification.unlockToFit' : 'notification.noContentToFitTo'))
       return false
     }
-    // set document title
     this.editor.svgCanvas.setDocumentTitle(title)
+    if (description !== undefined) this.editor.svgCanvas.setDocumentDescription(description)
     // Set image save option
     this.editor.configObj.pref('img_save', save)
     this.editor.updateCanvas()
@@ -175,6 +179,7 @@ class MainMenu {
     $imgDialog.setAttribute('width', resolution.w)
     $imgDialog.setAttribute('height', resolution.h)
     $imgDialog.setAttribute('title', this.editor.svgCanvas.getDocumentTitle())
+    $imgDialog.setAttribute('description', this.editor.svgCanvas.getDocumentDescription())
     $imgDialog.setAttribute('dialog', 'open')
   }
 
@@ -235,6 +240,7 @@ class MainMenu {
     <se-menu id="main_button" label="SVG-Edit" src="logo.svg" alt="logo">
         <se-menu-item id="tool_export" label="tools.export_img" src="export.svg"></se-menu-item>
         <se-menu-item id="tool_docprops" label="tools.docprops" shortcut="shift+D" src="docprop.svg"></se-menu-item>
+        <se-menu-item id="tool_find_text" label="findText.name" src="text.svg"></se-menu-item>
         <se-menu-item id="tool_editor_prefs" label="config.editor_prefs" src="editPref.svg"></se-menu-item>
         <se-menu-item id="tool_editor_homepage" label="tools.editor_homepage" src="logo.svg"></se-menu-item>
     </se-menu>`
@@ -244,6 +250,7 @@ class MainMenu {
     /**
      * Associate all button actions as well as non-button keyboard shortcuts.
      */
+    $id('tool_find_text').addEventListener('click', () => showFindText(this.editor))
     $click($id('tool_export'), function () {
       document
         .getElementById('se-export-dialog')
