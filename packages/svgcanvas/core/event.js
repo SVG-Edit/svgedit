@@ -12,7 +12,7 @@ import {
   convertAttrs, convertToNum
 } from './units.js'
 import {
-  transformPoint, hasMatrixTransform, getMatrix, snapToAngle, getTransformList, NEAR_ZERO
+  transformPoint, hasMatrixTransform, getMatrix, snapToAngle, getTransformList, transformListToTransform, NEAR_ZERO
 } from './math.js'
 import { copySelectionStyle, getSelectionTarget } from './selection.js'
 import { withStartTransform } from './recalculate.js'
@@ -41,6 +41,19 @@ const getGroupResizeScale = (canvas, target) => {
   if (!parentCTM) return null
   const m = canvas.getrootSctm().multiply(parentCTM)
   return m.a > 0 && m.d > 0 && Math.abs(m.b) <= NEAR_ZERO * m.a && Math.abs(m.c) <= NEAR_ZERO * m.d ? m : null
+}
+
+// A resize goes inside the transforms of the element. Rotation is handled on its own, but a scale
+// or skew also changes how far the pointer has moved there.
+const getResizeInverse = (tlist) => {
+  const types = [SVGTransform.SVG_TRANSFORM_SCALE, SVGTransform.SVG_TRANSFORM_SKEWX, SVGTransform.SVG_TRANSFORM_SKEWY]
+  let changesLengths = false
+  for (let i = 0; i < tlist.numberOfItems; i++) changesLengths ||= types.includes(tlist.getItem(i).type)
+  if (!changesLengths) return null
+  const matrix = transformListToTransform(tlist).matrix
+  if (Math.abs(matrix.a * matrix.d - matrix.b * matrix.c) < NEAR_ZERO) return null
+  const { a, b, c, d } = matrix.inverse()
+  return { a, b, c, d, e: 0, f: 0 }
 }
 
 // Equal computed and attribute values need not mean the attribute controls
@@ -124,6 +137,7 @@ const startScaledRectResize = (canvas, rect) => {
     canvas.setCurrentMode('select')
     canvas.setStartTransform(null)
     canvas.groupResizeScale = null
+    canvas.resizeInverse = null
   }
   for (const type of ['mouseup', 'touchend', 'touchcancel', 'pointercancel', 'blur']) {
     // The touch adapter emits a mouseup while handling touchcancel at the SVG root.
@@ -414,7 +428,11 @@ const mouseMoveEvent = (evt) => {
 
       // if rotated, adjust the dx,dy values
       angle = getRotationAngle(selected)
-      if (angle) {
+      const inverse = !local && !hasMatrix && svgCanvas.resizeInverse
+      if (inverse) {
+        // The new size goes inside a scale or skew of its own, so measure the drag there
+        ({ x: dx, y: dy } = transformPoint(dx, dy, inverse))
+      } else if (angle) {
         const r = Math.sqrt(dx * dx + dy * dy)
         const theta = Math.atan2(dy, dx) - angle * Math.PI / 180.0
         dx = r * Math.cos(theta)
@@ -1142,6 +1160,7 @@ const mouseUpEvent = (evt) => {
     svgCanvas.call('changed', [element])
   }
   svgCanvas.groupResizeScale = null
+  svgCanvas.resizeInverse = null
   svgCanvas.setStartTransform(null)
 }
 
@@ -1359,6 +1378,7 @@ const mouseDownEvent = (evt) => {
         tlist.insertItemBefore(svgRoot.createSVGTransform(), pos)
         tlist.insertItemBefore(svgRoot.createSVGTransform(), pos)
       } else {
+        svgCanvas.resizeInverse = getResizeInverse(tlist)
         tlist.appendItem(svgRoot.createSVGTransform())
         tlist.appendItem(svgRoot.createSVGTransform())
         tlist.appendItem(svgRoot.createSVGTransform())
