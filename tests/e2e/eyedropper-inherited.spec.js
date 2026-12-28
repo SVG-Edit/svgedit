@@ -89,6 +89,10 @@ test('the eyedropper colors the arrowhead of a line and can be undone right away
   await expect(arrow).toHaveAttribute('fill', '#00ff00')
   await expect(arrow).toHaveAttribute('stroke', '#00ff00')
 
+  // A second click changes nothing, so there is still one step to undo
+  await page.locator('#line').click({ force: true })
+  expect(await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.getUndoStackSize())).toBe(1)
+
   await expect(page.locator('#tool_undo')).toHaveJSProperty('disabled', false)
   await page.locator('#tool_undo').click()
   await expect(page.locator('#line')).toHaveAttribute('stroke', '#ff0000')

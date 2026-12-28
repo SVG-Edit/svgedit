@@ -186,6 +186,9 @@ export default {
                 }
               }
 
+              // The shape can have the picked style already
+              if (Object.keys(changes).every(name => target.getAttribute(name) === changes[name])) return
+
               addToHistory(new ChangeElementCommand(target, changes))
               // Updates the Undo button and the color of arrowheads
               svgCanvas.call('changed', [target])
