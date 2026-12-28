@@ -60,7 +60,7 @@ test.describe('Text with several lines', () => {
     expect(empty.height).toBeGreaterThan(20)
     await page.keyboard.press('ArrowUp')
     expect((await cursor(page)).line).toBe(0)
-    await page.keyboard.press('Home')
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowLeft' : 'Home')
     await page.keyboard.type('X')
     expect(await lines(page)).toEqual(['XHello', '', 'world'])
   })

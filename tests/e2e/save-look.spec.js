@@ -55,6 +55,14 @@ for (const [name, content] of Object.entries({
     <path id="shape" d="M60 60h90v60" fill="none" stroke="teal" stroke-width="5" style="marker:url(#dot)"/>`,
   'without the end marker of a shorthand': `<marker id="dot" markerWidth="6" markerHeight="6" refX="3" refY="3"><circle cx="3" cy="3" r="3"/></marker>
     <g style="marker:url(#dot)"><path id="shape" d="M60 60h90v60" fill="none" stroke="teal" stroke-width="5" style="marker-end:none"/></g>`,
+  'with isolated right-to-left text': '<text id="shape" x="20" y="60" font-size="24">Item <tspan direction="rtl" style="unicode-bidi:isolate">123 שלום</tspan> (2026)</text>',
+  'with inline unicode-bidi overriding a style sheet': `<style>.mixed { unicode-bidi: normal }</style>
+    <text id="shape" x="20" y="60" font-size="24">Item <tspan class="mixed" direction="rtl" style="unicode-bidi:isolate">123 שלום</tspan> (2026)</text>`,
+  'that is text with a white-space style': '<text id="shape" x="20" y="60" font-size="20" style="white-space:pre">a      b\n   c</text>',
+  'that is text with a white-space style on one line': `<text id="shape" x="20" y="60" font-size="20" xml:space="preserve">a      b<tspan x="20" y="90"
+    style="white-space:normal">c      d</tspan></text>`,
+  'that is HTML with a white-space style': `<foreignObject id="shape" x="20" y="40" width="200" height="120" style="white-space:pre"><div
+    xmlns="http://www.w3.org/1999/xhtml">a      b<p style="white-space:pre-wrap">c      d</p><p style="white-space:normal">e      f</p></div></foreignObject>`,
   'with an rx of 0': '<rect id="shape" x="60" y="60" width="90" height="60" rx="0" ry="20"/>',
   'that is text with a font shorthand': '<g font-weight="bold"><text id="shape" x="60" y="100" style="font: italic 40px serif">Text</text></g>',
   'with an ry of 0 and an rx from a style sheet': '<style>.round { rx: 20px }</style><rect id="shape" class="round" x="60" y="60" width="90" height="60" ry="0"/>'

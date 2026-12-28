@@ -10,7 +10,7 @@ import HistoryRecordingService from './historyrecording.js'
 
 import { NS } from './namespaces.js'
 import { getElement } from './utilities.js'
-import { copyElem as utilCopyElem } from './copy-elem.js'
+import { copyElem as utilCopyElem, copyNodes } from './copy-elem.js'
 import { getParentsUntil } from '../common/util.js'
 import { warn } from '../common/logger.js'
 
@@ -79,9 +79,11 @@ export class Drawing {
    *     encapsulates.  If the svgElem has a se:nonce attribute on it, then
    *     IDs will use the nonce as they are generated.
    * @param {string} [optIdPrefix=svg_] - The ID prefix to use.
+   * @param {object} [canvas] Owner of the selection and group editing context
    * @throws {Error} If not initialized with an SVG element
    */
-  constructor (svgElem, optIdPrefix) {
+  constructor (svgElem, optIdPrefix, canvas) {
+    this.canvas = canvas
     if (
       !svgElem ||
       !svgElem.tagName ||
@@ -134,7 +136,11 @@ export class Drawing {
      *
      * @type {PlainObject<string, Layer>}
      */
-    this.layer_map = {}
+    this.layer_map = Object.create(null)
+    this.layerLabels = new WeakMap()
+    // Layer wrappers are rebuilt after undo. Keep locks on the actual groups
+    // for the lifetime of this drawing, without writing them into the SVG.
+    this.lockedLayers = new WeakSet()
 
     /**
      * The current layer being used.
@@ -352,6 +358,7 @@ export class Drawing {
       if (finalName) {
         delete this.layer_map[oldName]
         this.layer_map[finalName] = this.current_layer
+        this.layerLabels.set(this.current_layer.getGroup(), { title: finalName, name: finalName })
       }
     }
     return finalName
@@ -403,8 +410,9 @@ export class Drawing {
    */
   mergeLayer (hrService) {
     const currentGroup = this.current_layer.getGroup()
-    const prevGroup = currentGroup.previousElementSibling
-    if (!prevGroup) {
+    // A defs or style element can sit between consecutive layers.
+    const prevGroup = this.all_layers[this.indexCurrentLayer() - 1]?.getGroup()
+    if (!prevGroup || this.lockedLayers.has(prevGroup)) {
       return
     }
 
@@ -444,6 +452,7 @@ export class Drawing {
    * @returns {void}
    */
   mergeAllLayers (hrService) {
+    if (this.all_layers.some(item => this.lockedLayers.has(item.getGroup()))) return
     // Set the current layer to the last layer.
     this.current_layer = this.all_layers[this.all_layers.length - 1]
 
@@ -452,6 +461,41 @@ export class Drawing {
       this.mergeLayer(hrService)
     }
     hrService.endBatchCommand()
+  }
+
+  isLayerLocked (name) {
+    return this.lockedLayers.has(this.getLayerByName(name))
+  }
+
+  isInLockedLayer (element) {
+    for (let node = element; node && node !== this.svgElem_; node = node.parentElement) {
+      if (this.lockedLayers.has(node)) return true
+    }
+    return false
+  }
+
+  setLayerLocked (name, locked) {
+    const layer = this.layer_map[name]
+    if (!layer) return false
+    if (!locked) return this.lockedLayers.delete(layer.getGroup())
+    if (layer === this.current_layer) {
+      const others = this.all_layers.filter(item =>
+        item !== layer && !this.lockedLayers.has(item.getGroup()))
+      const next = others.find(item => item.isVisible()) || others[0]
+      if (!next || !this.setCurrentLayer(next.getName())) return false
+    }
+    const canvas = this.canvas
+    const group = layer.getGroup()
+    if (canvas) {
+      const editing = canvas.getCurrentGroup()
+      const selected = canvas.getSelectedElements().some(el => el && group.contains(el))
+      if (selected && canvas.getMode() === 'textedit') canvas.textActions.clear()
+      if (editing && group.contains(editing)) canvas.leaveContext()
+      if (selected) canvas.clearSelection()
+    }
+    layer.deactivate()
+    this.lockedLayers.add(group)
+    return true
   }
 
   /**
@@ -463,7 +507,7 @@ export class Drawing {
    */
   setCurrentLayer (name) {
     const layer = this.layer_map[name]
-    if (layer) {
+    if (layer && !this.isLayerLocked(name)) {
       if (this.current_layer) {
         this.current_layer.deactivate()
       }
@@ -492,7 +536,8 @@ export class Drawing {
    * @returns {SVGGElement} The SVGGElement of the layer removed or null.
    */
   deleteCurrentLayer () {
-    if (this.current_layer && this.getNumLayers() > 1) {
+    if (this.current_layer && this.all_layers.some(item =>
+      item !== this.current_layer && !this.lockedLayers.has(item.getGroup()))) {
       const oldLayerGroup = this.current_layer.removeGroup()
       this.identifyLayers()
       return oldLayerGroup
@@ -507,11 +552,31 @@ export class Drawing {
    */
   identifyLayers () {
     this.all_layers = []
-    this.layer_map = {}
+    this.layer_map = Object.create(null)
     const numchildren = this.svgElem_.childNodes.length
     // loop through all children of SVG element
     const orphans = []
-    const layernames = []
+    // Reserve the file's own titles first. A generated label for a repeated
+    // title must not take the name of a later group (e.g. "Art (2)").
+    const titles = new Map()
+    for (const child of this.svgElem_.children) {
+      if (child.tagName === 'g' && isLayerElement(child)) {
+        titles.set(child, findLayerNameInGroup(child))
+      }
+    }
+    const reserved = new Set(titles.values())
+    // Reordering rebuilds the Layer objects but keeps their SVG groups.
+    // Reserve a surviving group's label before assigning any new ones.
+    const labels = new Map()
+    const claimed = new Set()
+    for (const [group, title] of titles) {
+      const prior = this.layerLabels.get(group)
+      if (prior?.title !== title || claimed.has(prior.name)) continue
+      if (prior.name !== title && reserved.has(prior.name)) continue
+      labels.set(group, prior.name)
+      claimed.add(prior.name)
+    }
+    const nextSuffix = new Map()
     let layer = null
     let childgroups = false
     for (let i = 0; i < numchildren; ++i) {
@@ -520,9 +585,19 @@ export class Drawing {
       if (child?.nodeType === 1) {
         if (child.tagName === 'g') {
           childgroups = true
-          if (isLayerElement(child)) {
-            const name = findLayerNameInGroup(child)
-            layernames.push(name)
+          if (titles.has(child)) {
+            const title = titles.get(child)
+            let name = labels.get(child) ?? title
+            if (!labels.has(child) && claimed.has(name)) {
+              let suffix = nextSuffix.get(title) || 2
+              do {
+                name = `${title} (${suffix++})`
+              } while (reserved.has(name) || claimed.has(name))
+              nextSuffix.set(title, suffix)
+            }
+            claimed.add(name)
+            this.layerLabels.set(child, { title, name })
+            // Layer names are lookup keys. Leave the original SVG titles intact.
             layer = new Layer(name, child)
             this.all_layers.push(layer)
             this.layer_map[name] = layer
@@ -539,12 +614,18 @@ export class Drawing {
 
     // If orphans or no layers found, create a new layer and add all the orphans to it
     if (orphans.length > 0 || !childgroups) {
-      const name = getNewLayerName(layernames)
+      const name = getNewLayerName(Object.keys(this.layer_map))
       layer = new Layer(name, null, this.svgElem_)
       layer.appendChildren(orphans)
       this.all_layers.push(layer)
       this.layer_map[name] = layer
     } else {
+      if (this.lockedLayers.has(layer.getGroup())) {
+        // Undo can remove the only unlocked layer. Always leave one editable.
+        const editable = this.all_layers.slice().reverse().find(item => !this.lockedLayers.has(item.getGroup()))
+        if (editable) layer = editable
+        else this.lockedLayers.delete(layer.getGroup())
+      }
       layer.activate()
     }
     this.current_layer = layer
@@ -614,18 +695,11 @@ export class Drawing {
     const layer = new Layer(name, currentGroup, this.svgElem_)
     const group = layer.getGroup()
 
-    // Clone children
-    const children = [...currentGroup.childNodes]
-    children.forEach(child => {
-      if (child.nodeType !== 1) {
-        group.append(child.cloneNode(true))
-        return
-      }
-      if (child.localName === 'title') {
-        return
-      }
-      group.append(this.copyElem(child))
-    })
+    // The new layer already has its own title.
+    const children = [...currentGroup.childNodes].filter(child => child.localName !== 'title')
+    for (const copy of copyNodes(children, () => this.getNextId(), this.svgElem_)) {
+      group.append(copy)
+    }
 
     if (hrService) {
       hrService.startBatchCommand('Duplicate Layer')
@@ -856,6 +930,7 @@ export const createLayer = (name, hrService, canvas = svgCanvas) => {
     .getCurrentDrawing()
     .createLayer(name, historyRecordingService(hrService, canvas))
   canvas.clearSelection(false, canvas)
+  leaveContext(canvas)
   canvas.call('changed', [newLayer])
 }
 
@@ -923,11 +998,16 @@ export const deleteCurrentLayer = (canvas = svgCanvas) => {
  * @returns {boolean} true if the current layer was switched, otherwise false
  */
 export const setCurrentLayer = (name, canvas = svgCanvas) => {
-  const result = canvas.getCurrentDrawing().setCurrentLayer(name)
-  if (result) {
+  const drawing = canvas.getCurrentDrawing()
+  if (!drawing.setCurrentLayer(name)) return false
+
+  const group = canvas.getCurrentGroup()
+  if (group && !drawing.getCurrentLayer().contains(group)) {
+    leaveContext(canvas)
+  } else {
     canvas.clearSelection(false, canvas)
   }
-  return result
+  return true
 }
 
 /**
@@ -1028,7 +1108,7 @@ export const moveSelectedToLayer = (layerName, canvas = svgCanvas) => {
   // find the layer
   const drawing = canvas.getCurrentDrawing()
   const layer = drawing.getLayerByName(layerName)
-  if (!layer) {
+  if (!layer || drawing.isLayerLocked?.(layerName)) {
     return false
   }
 
@@ -1036,6 +1116,7 @@ export const moveSelectedToLayer = (layerName, canvas = svgCanvas) => {
 
   // loop for each selected element and move it
   const selElems = canvas.getSelectedElements()
+  if (selElems.some(el => el && drawing.isInLockedLayer?.(el))) return false
   let i = selElems.length
   while (i--) {
     const elem = selElems[i]
@@ -1105,16 +1186,19 @@ export const leaveContext = (canvas = svgCanvas) => {
       } else {
         elem.setAttribute('opacity', orig)
       }
-      elem.style.setProperty('pointer-events', 'inherit')
+      // Layer activation controls which layer takes pointer events.
+      if (!Layer.isLayer(elem) || elem.parentNode !== canvas.getSvgContent()) {
+        elem.style.setProperty('pointer-events', 'inherit')
+      }
       dataStorage.remove(elem, 'orig_opac')
     }
     disabledByCanvas.delete(canvas)
   }
   if (len || canvas.getCurrentGroup()) {
     canvas.clearSelection(true, canvas)
+    canvas.setCurrentGroup(null)
     canvas.call('contextset', null)
   }
-  canvas.setCurrentGroup(null)
 }
 
 /**
@@ -1126,7 +1210,6 @@ export const leaveContext = (canvas = svgCanvas) => {
  */
 export const setContext = (elem, canvas = svgCanvas) => {
   const dataStorage = canvas.getDataStorage()
-  leaveContext(canvas)
   if (typeof elem === 'string') {
     const id = elem
     try {
@@ -1150,6 +1233,9 @@ export const setContext = (elem, canvas = svgCanvas) => {
     return
   }
 
+  if (canvas.getCurrentDrawing?.()?.isInLockedLayer?.(elem)) return
+
+  leaveContext(canvas)
   // Edit inside this group
   canvas.setCurrentGroup(elem)
 

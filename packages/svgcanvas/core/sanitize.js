@@ -13,7 +13,7 @@ import { warn } from '../common/logger.js'
 const REVERSE_NS = getReverseNS()
 const FONT_ATTRIBUTES = ['font-family', 'font-size', 'font-stretch', 'font-style', 'font-variant', 'font-weight']
 // How text is laid out. Like the font, text inherits most of these from the elements around it.
-const TEXT_LAYOUT_ATTRIBUTES = ['direction', 'dominant-baseline', 'letter-spacing', 'text-decoration', 'word-spacing', 'writing-mode']
+const TEXT_LAYOUT_ATTRIBUTES = ['direction', 'dominant-baseline', 'letter-spacing', 'text-decoration', 'unicode-bidi', 'word-spacing', 'writing-mode']
 // An imported SVG becomes a symbol when saved.
 const ACCESSIBILITY_ATTRIBUTES = ['aria-describedby', 'aria-hidden', 'aria-label', 'aria-labelledby', 'role']
 const MARKER_ATTRIBUTES = ['marker-end', 'marker-mid', 'marker-start']
@@ -23,6 +23,9 @@ const RENDERING_ATTRIBUTES = ['image-rendering', 'paint-order', 'shape-rendering
 const TRANSFORM_PROPERTIES = ['transform-origin', 'transform-box']
 // How a drawn element blends with what is behind it. These exist in CSS only, so they stay in the style.
 const BLENDING_PROPERTIES = ['isolation', 'mix-blend-mode']
+// Whether text keeps its spaces and line breaks. This stays in the style too, because Chrome ignores it
+// as an attribute, and `xml:space` turns line breaks into spaces.
+const WHITE_SPACE_PROPERTY = 'white-space'
 // Attributes that every filter primitive accepts
 const FILTER_PRIMITIVE_ATTRIBUTES = ['color-interpolation-filters', 'height', 'result', 'width', 'x', 'y']
 const PAINT_ATTRIBUTES = [
@@ -38,7 +41,7 @@ const PAINT_ATTRIBUTES = [
  */
 /* eslint-disable max-len */
 const svgGenericWhiteList = ['class', 'color', 'id', 'display', 'transform', 'style']
-const svgWhiteList_ = {
+const svgAndMathMLAttributes = {
   // SVG Elements
   a: ['clip-path', 'clip-rule', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'href', 'mask', 'opacity', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'xlink:href', 'xlink:title'],
   circle: ['clip-path', 'clip-rule', 'cx', 'cy', 'enable-background', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'mask', 'opacity', 'r', 'requiredFeatures', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage'],
@@ -133,9 +136,11 @@ const svgWhiteList_ = {
   munder: [],
   munderover: [],
   none: [],
-  semantics: [],
+  semantics: []
+}
 
-  // HTML Elements for use in a foreignObject
+// HTML elements for use in a foreignObject
+const htmlAttributes = {
   div: [],
   p: [],
   li: [],
@@ -175,6 +180,7 @@ const svgWhiteList_ = {
   label: ['for']
 }
 
+const svgWhiteList_ = { ...svgAndMathMLAttributes, ...htmlAttributes }
 const addAttributes = (elements, attrs) => {
   for (const element of elements) svgWhiteList_[element] = [...new Set([...svgWhiteList_[element], ...attrs])]
 }
@@ -182,9 +188,10 @@ const containers = ['a', 'g', 'svg', 'switch', 'symbol', 'use']
 const textElements = ['text', 'textPath', 'tspan']
 const shapes = ['circle', 'ellipse', 'line', 'path', 'polygon', 'polyline', 'rect']
 const graphics = [...shapes, 'foreignObject', 'image']
-addAttributes([...containers, ...textElements, ...graphics], RENDERING_ATTRIBUTES)
+addAttributes([...containers, ...textElements, ...graphics], [...RENDERING_ATTRIBUTES, ...ACCESSIBILITY_ATTRIBUTES])
 addAttributes(['a', 'g', 'svg', 'switch', 'use', ...textElements, ...graphics], ['transform-origin'])
 addAttributes([...containers, ...textElements], [...FONT_ATTRIBUTES, ...TEXT_LAYOUT_ATTRIBUTES, 'text-anchor'])
+addAttributes(['foreignObject', ...Object.keys(htmlAttributes)], ['unicode-bidi'])
 // Lengths such as 2em or 3ex depend on the element's own font.
 addAttributes(graphics, FONT_ATTRIBUTES)
 // SVG 2 allows markers on every shape, even though not every browser draws them
@@ -195,6 +202,8 @@ addAttributes(shapes, ['pathLength'])
 addAttributes(['clipPath', 'marker', 'mask', 'pattern'], [
   ...PAINT_ATTRIBUTES, ...RENDERING_ATTRIBUTES, ...FONT_ATTRIBUTES, ...TEXT_LAYOUT_ATTRIBUTES, 'text-anchor'
 ])
+
+addAttributes(['button', 'input', 'select', 'textarea'], ['aria-label', 'aria-labelledby', 'aria-describedby'])
 
 // add generic attributes to all elements of the whitelist
 for (const [element, attrs] of Object.entries(svgWhiteList_)) {
@@ -480,8 +489,8 @@ const sanitizeNode = (node, context) => {
         const declarations = parseStyleDeclarations(attr.value)
         node.removeAttribute('style')
         declarations.forEach(({ value, valid, important }, name) => {
-          // Keep inline priority over competing vector-effect rules in the drawing.
-          if (name === 'vector-effect' && allowedAttrs.includes(name) && valid) {
+          // A presentation attribute would lose to competing rules in the drawing.
+          if ((name === 'vector-effect' || name === 'unicode-bidi') && allowedAttrs.includes(name) && valid) {
             node.style.setProperty(name, value, important ? 'important' : '')
             return
           }
@@ -489,8 +498,13 @@ const sanitizeNode = (node, context) => {
             node.style.setProperty(name, value, important ? 'important' : '')
             return
           }
+          const embeddedHtml = node.namespaceURI === NS.HTML && node.closest('foreignObject')
+          if (name === WHITE_SPACE_PROPERTY && valid &&
+            (allowedAttrs.includes('letter-spacing') || elementName === 'foreignObject' || embeddedHtml)) {
+            node.style.setProperty(name, value, important ? 'important' : '')
+            return
+          }
           if (BLENDING_PROPERTIES.includes(name)) {
-            const embeddedHtml = node.namespaceURI === NS.HTML && node.closest('foreignObject')
             if (valid && (allowedAttrs.includes('visibility') || embeddedHtml)) {
               node.style.setProperty(name, value, important ? 'important' : '')
             }
