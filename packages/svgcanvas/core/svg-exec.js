@@ -1056,34 +1056,16 @@ const createEmbedImage = canvas => src => {
  * @returns {module:svgcanvas.IssuesAndCodes}
  */
 const getIssues = svgCanvas => {
-  const uiStrings = svgCanvas.getUIStrings()
-  // remove the selected outline before serializing
+  // Remove the selected outline before serializing.
   svgCanvas.clearSelection()
 
-  // Check for known CanVG issues
-  const issues = []
-  const issueCodes = []
-
-  // Selector and notice
-  const issueList = {
-    feGaussianBlur: uiStrings.NoBlur,
-    foreignObject: uiStrings.NoforeignObject,
-    '[stroke-dasharray]': uiStrings.NoDashArray
+  // PNG and PDF use the browser's SVG renderer, which draws dashed lines,
+  // blur and embedded HTML. The old CanVG warnings no longer apply.
+  if (!('font' in (globalThis.CanvasRenderingContext2D?.prototype ?? {})) &&
+    svgCanvas.getSvgContent().querySelector('text')) {
+    return { issues: [svgCanvas.getUIStrings().NoText], issueCodes: ['text'] }
   }
-  const content = svgCanvas.getSvgContent()
-
-  // An embedded editor need not have an HTML canvas on the page.
-  if (!('font' in (globalThis.CanvasRenderingContext2D?.prototype ?? {}))) {
-    issueList.text = uiStrings.NoText
-  }
-
-  for (const [sel, descr] of Object.entries(issueList)) {
-    if (content.querySelectorAll(sel).length) {
-      issueCodes.push(sel)
-      issues.push(descr)
-    }
-  }
-  return { issues, issueCodes }
+  return { issues: [], issueCodes: [] }
 }
 /**
  * @typedef {PlainObject} module:svgcanvas.ImageedResults
@@ -1091,7 +1073,7 @@ const getIssues = svgCanvas => {
  * @property {string} bloburl May be the empty string
  * @property {string} svg The SVG contents as a string
  * @property {string[]} issues The localization messages of `issueCodes`
- * @property {module:svgcanvas.IssueCode[]} issueCodes CanVG issues found with the SVG
+ * @property {module:svgcanvas.IssueCode[]} issueCodes Rendering issues found with the SVG
  * @property {"PNG"|"JPEG"|"BMP"|"WEBP"|"ICO"} type The chosen image type
  * @property {"image/png"|"image/jpeg"|"image/bmp"|"image/webp"} mimeType The image MIME type
  * @property {Float} quality A decimal between 0 and 1 (for use with JPEG or WEBP)
