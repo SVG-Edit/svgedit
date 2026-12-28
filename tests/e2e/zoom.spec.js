@@ -168,3 +168,31 @@ test.describe('Zoom tool', () => {
     expect(await readZoom(page)).toBe(2.1)
   })
 })
+
+for (const mode of ['selection', 'layer']) {
+  test(`fit to ${mode} uses page coordinates for scaled artwork`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600">
+      <g class="layer" transform="translate(320 220) scale(2)"><title>Art</title>
+        <rect id="badge" x="40" y="20" width="100" height="60"/>
+        <circle cx="210" cy="110" r="15" display="none"/>
+      </g>
+    </svg>`)
+    const badge = page.locator('#badge')
+    await badge.evaluate(el => window.svgEditor.svgCanvas.selectOnly([el], true))
+    await chooseZoom(page, mode)
+    const fit = await badge.evaluate(el => {
+      const box = el.getBoundingClientRect()
+      const area = window.svgEditor.workarea
+      const view = area.getBoundingClientRect()
+      return {
+        dx: box.left + box.width / 2 - view.left - area.clientWidth / 2,
+        dy: box.top + box.height / 2 - view.top - area.clientHeight / 2,
+        coverage: Math.max(box.width / area.clientWidth, box.height / area.clientHeight)
+      }
+    })
+    expect(fit.coverage).toBeCloseTo(0.85, 1)
+    expect(Math.abs(fit.dx)).toBeLessThan(10)
+    expect(Math.abs(fit.dy)).toBeLessThan(10)
+  })
+}
