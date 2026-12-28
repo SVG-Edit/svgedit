@@ -273,6 +273,60 @@ for (const action of ['select', 'create', 'isolate']) {
   })
 }
 
+test('duplicating a layer while editing a group copies its shapes as they are', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
+    <g class="layer" id="ink"><title>Ink</title>
+      <g id="symbol"><circle id="dot" cx="195" cy="170" r="32"/></g>
+      <rect id="faded" x="300" y="100" width="80" height="60" opacity="0.5"/>
+      <rect id="solid" x="300" y="200" width="80" height="60"/>
+    </g>
+  </svg>`)
+  await page.locator('div#sidepanel_handle').first().click()
+  await page.locator('#dot').dblclick()
+  await expect(page.locator('#objectlist option')).toHaveText(['circle #dot'])
+  page.once('dialog', dialog => dialog.accept('Copy'))
+  await page.locator('#layer_moreopts').click()
+  await page.locator('#se-cmenu-layers-more #se-dupe').click()
+  await expect(page.locator('#layerlist td.layername')).toHaveText(['Copy', 'Ink'])
+
+  const copy = page.locator('#svgcontent > g.layer', { hasText: 'Copy' })
+  await expect(copy.locator(':scope > rect')).toHaveCount(2)
+  await expect(copy.locator(':scope > rect').first()).toHaveAttribute('opacity', '0.5')
+  await expect(copy.locator(':scope > rect').last()).not.toHaveAttribute('opacity', /./)
+  await expect(copy.locator(':scope > rect').last()).not.toHaveCSS('pointer-events', 'none')
+  await expect(page.locator('#faded')).toHaveAttribute('opacity', '0.5')
+  await expect(page.locator('#solid')).not.toHaveAttribute('opacity', /./)
+})
+
+test('deleting a layer while editing a group returns to the other layers', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
+    <g class="layer" id="paper"><title>Paper</title><rect id="sheet" x="300" y="100" width="80" height="60"/></g>
+    <g class="layer" id="ink"><title>Ink</title>
+      <g id="symbol"><circle id="dot" cx="195" cy="170" r="32"/></g>
+      <rect id="note" x="300" y="200" width="80" height="60"/>
+    </g>
+  </svg>`)
+  await page.locator('div#sidepanel_handle').first().click()
+  await page.locator('#dot').dblclick()
+  await expect(page.locator('#objectlist option')).toHaveText(['circle #dot'])
+  await page.locator('#layer_delete').click()
+  await expect(page.locator('#layerlist td.layername')).toHaveText(['Paper'])
+  await expect(page.locator('#paper')).not.toHaveAttribute('opacity', /./)
+  expect(await page.evaluate(() => window.svgEditor.svgCanvas.getCurrentGroup())).toBe(null)
+
+  await page.locator('#tools_rect').click()
+  await dragOnCanvas(page, { x: 760, y: 600 }, { x: 840, y: 660 })
+  await expect(page.locator('#paper > rect')).toHaveCount(2)
+  await page.locator('#tool_undo').click()
+  await page.locator('#tool_undo').click()
+  await expect(page.locator('#ink #dot')).toHaveCount(1)
+  await expect(page.locator('#note')).not.toHaveCSS('pointer-events', 'none')
+  const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+  expect(saved).not.toContain('opacity')
+})
+
 for (const editingGroup of [false, true]) {
   test(`drawing after undoing a new layer${editingGroup ? ' while editing a group' : ''}`, async ({ page }) => {
     const errors = []
