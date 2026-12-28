@@ -188,6 +188,8 @@ const addAttributes = (elements, attrs) => {
   for (const element of elements) svgWhiteList_[element] = [...new Set([...svgWhiteList_[element], ...attrs])]
 }
 const containers = ['a', 'g', 'svg', 'switch', 'symbol', 'use']
+const gradientContainers = ['defs', ...containers]
+addAttributes(gradientContainers, ['color-interpolation'])
 const textElements = ['text', 'textPath', 'tspan']
 const shapes = ['circle', 'ellipse', 'line', 'path', 'polygon', 'polyline', 'rect']
 const graphics = [...shapes, 'foreignObject', 'image']
@@ -545,6 +547,23 @@ const sanitizeNode = (node, context) => {
             node.setAttribute(name, value)
           }
         })
+      }
+    }
+
+    // The picker and duplicate check read the gradient itself. Keep the
+    // inherited value there, so new gradients added to defs stay independent.
+    if (gradientContainers.includes(elementName) && node.hasAttribute('color-interpolation')) {
+      const space = node.getAttribute('color-interpolation').trim()
+      const value = ['linearRGB', 'sRGB', 'auto'].find(value => value.toLowerCase() === space.toLowerCase())
+      if (value || space === 'initial') {
+        context = { ...context, gradientSpace: value || 'sRGB' }
+      }
+      node.removeAttribute('color-interpolation')
+    }
+    if (context.gradientSpace && (elementName === 'linearGradient' || elementName === 'radialGradient')) {
+      const space = node.getAttribute('color-interpolation')?.trim()
+      if (!space || space === 'inherit' || space === 'unset') {
+        node.setAttribute('color-interpolation', context.gradientSpace)
       }
     }
 

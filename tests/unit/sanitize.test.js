@@ -39,6 +39,25 @@ describe('sanitize', function () {
     console.warn = originalWarn
   })
 
+  it('keeps inherited gradient colors local to each defs', function () {
+    svg.innerHTML = `
+      <defs style="color-interpolation:linearRGB">
+        <linearGradient id="a"/>
+        <radialGradient id="b" color-interpolation="sRGB"/>
+        <radialGradient id="c" color-interpolation="inherit"/>
+        <g color-interpolation="sRGB"><linearGradient id="inner"/></g>
+      </defs>
+      <defs><linearGradient id="d" href="#a"/></defs>`
+    sanitize.sanitizeSvg(svg)
+    const space = id => svg.querySelector(id).getAttribute('color-interpolation')
+    assert.equal(space('#a'), 'linearRGB')
+    assert.equal(space('#b'), 'sRGB')
+    assert.equal(space('#c'), 'linearRGB')
+    assert.equal(space('#inner'), 'sRGB')
+    assert.isNull(space('#d'))
+    assert.isNull(space('defs'))
+  })
+
   it('sanitizeSvg() strips ws from style attr', function () {
     const rect = createSvgElement('rect')
     rect.setAttribute('style', 'stroke: blue ;\t\tstroke-width :\t\t40; vector-effect: non-scaling-stroke;')

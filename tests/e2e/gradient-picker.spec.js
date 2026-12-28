@@ -42,8 +42,8 @@ for (const shared of [false, true]) {
 
 test.describe('opening and accepting the fill picker', () => {
   const stops = '<stop offset="0" stop-color="red"/><stop offset="1" stop-color="blue"/>'
-  const drawing = gradient => `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">
-    <defs>${gradient}</defs>
+  const drawing = (gradient, colorSpace) => `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">
+    <defs${colorSpace ? ` color-interpolation="${colorSpace}"` : ''}>${gradient}</defs>
     <g class="layer"><title>Layer 1</title><rect id="shape" x="20" y="20" width="123" height="46" fill="url(#paint)"/></g>
   </svg>`
 
@@ -67,6 +67,22 @@ test.describe('opening and accepting the fill picker', () => {
     return [...context.getImageData(22, 22, 119, 42).data]
   })
   const largestChange = (before, after) => Math.max(...before.map((value, i) => Math.abs(value - after[i])))
+
+  for (const kind of ['linearGradient', 'radialGradient']) {
+    test(`keeps the color space inherited from defs when editing a ${kind}`, async ({ page }) => {
+      await visitAndApproveStorage(page)
+      const gradient = `<${kind} id="paint">${stops}</${kind}>`
+      await setSvgSource(page, drawing(gradient, 'linearRGB'))
+      const before = await pixels(page)
+      await accept(page)
+      await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+      const reopened = await pixels(page)
+      await setSvgSource(page, drawing(`<${kind} id="paint" color-interpolation="linearRGB">${stops}</${kind}>`))
+      const expected = await pixels(page)
+      expect(largestChange(before, expected)).toBeLessThan(5)
+      expect(largestChange(reopened, expected)).toBeLessThan(5)
+    })
+  }
 
   for (const [name, gradient] of Object.entries({
     'an ellipse with a focus in user space': `<radialGradient id="paint" gradientUnits="userSpaceOnUse" cx="69.2" cy="45.3" fx="75.35" fy="41.62" r="32.2">${stops}</radialGradient>`,

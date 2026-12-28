@@ -1,5 +1,11 @@
 **NOTE: The following may contain or reference outdated content.**
 
+**Why did the color space move from `<defs>` to my gradients?**
+
+When you open a drawing, SVG-Edit puts the inherited `color-interpolation`
+value on each gradient that uses it. This keeps the colors the same when
+you edit the fill and lets you add new gradients with their own color space.
+
 **How can I replace repeated labels?**
 
 Choose **Find and Replace Text** and enter a literal phrase. The preview
