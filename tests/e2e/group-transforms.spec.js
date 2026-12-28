@@ -491,3 +491,33 @@ for (const [transform, zoom] of [['translate(160 0)', 1], ['translate(100 20) sc
     expect(await outline.boundingBox()).toEqual(clickBox)
   })
 }
+
+for (const [back, front] of [[1, 2], [2, 1]]) {
+  test(`dragging artwork follows the pointer when the front layer is scaled by ${front} and the back by ${back}`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
+      <g class="layer" transform="scale(${back})"><title>Back</title><circle cx="20" cy="20" r="5"/></g>
+      <g class="layer" transform="scale(${front})"><title>Front</title>
+        <g id="parcel"><rect x="100" y="80" width="40" height="20" fill="green"/></g>
+      </g>
+    </svg>`)
+    await page.evaluate(() => window.svgEditor.svgCanvas.setCurrentLayer('Front'))
+    const shape = page.locator('#svgcontent #parcel')
+    const { x, y, width, height } = await shape.boundingBox()
+    const expectOffset = async (dx, dy) => {
+      const box = await shape.boundingBox()
+      expect(box.x - x).toBeCloseTo(dx, 0)
+      expect(box.y - y).toBeCloseTo(dy, 0)
+    }
+    await page.mouse.move(x + width / 2, y + height / 2)
+    await page.mouse.down()
+    await page.mouse.move(x + width / 2 + 30, y + height / 2 + 12, { steps: 3 })
+    await expectOffset(30, 12)
+    await page.mouse.up()
+    await expectOffset(30, 12)
+    await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.undo())
+    await expectOffset(0, 0)
+    await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.redo())
+    await expectOffset(30, 12)
+  })
+}

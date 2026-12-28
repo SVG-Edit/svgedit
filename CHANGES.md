@@ -5,6 +5,7 @@
 - Fix: opening a drawing keeps the inner circle (`fr`) and the color space (`color-interpolation`) of gradients.
 - Fix: renaming a shape keeps its fill, stroke and other styles set by ID selectors in the drawing.
 - Fix: PNG and PDF exports no longer report missing dashed lines, blur or embedded HTML that the browser renders.
+- Fix: dragged shapes follow the pointer when layers have different scales or rotations.
 - Fix: opening and saving an SVG keeps the order of mixed right-to-left and left-to-right text that uses `unicode-bidi`.
 - Fix: opening a drawing keeps the capitals, shadow, kerning and orientation that a style gives to text.
 - Fix: the URL of an image can be typed again, and the field shows the URL of the selected image.

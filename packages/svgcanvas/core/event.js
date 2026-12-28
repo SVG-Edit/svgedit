@@ -373,10 +373,12 @@ const mouseMoveEvent = (evt) => {
         const deltaThresholdReached = Math.abs(dx) > deltaThreshold || Math.abs(dy) > deltaThreshold
         if (moveSelectionThresholdReached || deltaThresholdReached) {
           // The pointer delta is in drawing units, but the temporary translate
-          // is in the edited group's coordinates. Ignore offsets for a vector.
-          const groupCTM = svgCanvas.getCurrentGroup?.()?.getScreenCTM()
-          if (groupCTM) {
-            const m = svgCanvas.getrootSctm().multiply(groupCTM)
+          // is in the edited group or layer's coordinates. Ignore offsets for a vector.
+          const parent = svgCanvas.getCurrentGroup?.() ||
+            svgCanvas.getCurrentDrawing?.().getCurrentLayer()
+          const parentCTM = parent?.getScreenCTM()
+          if (parentCTM) {
+            const m = svgCanvas.getrootSctm().multiply(parentCTM)
             const det = m.a * m.d - m.b * m.c
             if (!Number.isFinite(det) || det === 0) { return }
             const inverse = m.inverse()
