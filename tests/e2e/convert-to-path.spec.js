@@ -6,6 +6,37 @@ test.describe('Convert to path', () => {
     await visitAndApproveStorage(page)
   })
 
+  test('converting a polygon keeps its three middle markers after saving', async ({ page }) => {
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+      <defs><marker id="pin" markerWidth="12" markerHeight="12" refX="6" refY="6">
+        <circle cx="6" cy="6" r="5" fill="red"/>
+      </marker></defs>
+      <g class="layer"><title>Layer 1</title>
+        <polygon id="shape" points="70,55 270,55 270,195 70,195" fill="green" marker-mid="url(#pin)"/>
+      </g>
+    </svg>`)
+    const markers = () => page.evaluate(async () => {
+      const image = new Image()
+      image.src = `data:image/svg+xml,${encodeURIComponent(window.svgEditor.svgCanvas.getSvgString())}`
+      await image.decode()
+      const ctx = new OffscreenCanvas(400, 300).getContext('2d')
+      ctx.drawImage(image, 0, 0)
+      return [[70, 55], [270, 55], [270, 195], [70, 195]].map(([x, y]) => ctx.getImageData(x, y, 1, 1).data[0] > 200)
+    })
+    const expected = [false, true, true, true]
+    expect(await markers()).toEqual(expected)
+    await page.locator('#shape').click()
+    await page.locator('#tool_topath').click()
+    await expect(page.locator('path#shape')).toHaveCount(1)
+    expect(await markers()).toEqual(expected)
+    await page.locator('#tool_undo').click()
+    await expect(page.locator('polygon#shape')).toHaveCount(1)
+    expect(await markers()).toEqual(expected)
+    await page.locator('#tool_redo').click()
+    await expect(page.locator('path#shape')).toHaveCount(1)
+    expect(await markers()).toEqual(expected)
+  })
+
   test('keeps the look and the title of the shape', async ({ page }) => {
     await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
       <g class="layer"><title>Layer 1</title>
@@ -144,4 +175,38 @@ test.describe('Convert to path', () => {
       expect(await fills()).toEqual([true, false])
     })
   }
+})
+
+test('converted paths keep accessible names, descriptions and visibility after reopening', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="180">
+    <rect id="sign" width="60" height="40" role="img" lang="fr" xml:lang="fr"
+      aria-labelledby="name" aria-describedby="description">
+      <title id="name">Sortie</title><desc id="description">Porte verte</desc>
+    </rect>
+    <circle id="dot" cx="90" cy="60" r="20" aria-label="Stop"/>
+    <rect id="guide" width="20" height="10" visibility="hidden" aria-hidden="true"/>
+  </svg>`)
+  const read = () => page.evaluate(() => {
+    const sign = document.getElementById('sign')
+    const guide = document.getElementById('guide')
+    return [
+      sign.getAttribute('role'), sign.getAttribute('lang'), sign.getAttributeNS('http://www.w3.org/XML/1998/namespace', 'lang'),
+      sign.getAttribute('aria-labelledby'), sign.getAttribute('aria-describedby'),
+      document.getElementById('dot').getAttribute('aria-label'), guide.getAttribute('aria-hidden'), getComputedStyle(guide).visibility
+    ]
+  })
+  const before = await read()
+  expect(before).toEqual(['img', 'fr', 'fr', 'name', 'description', 'Stop', 'true', 'hidden'])
+  await page.evaluate(() => {
+    for (const id of ['sign', 'dot', 'guide']) window.svgEditor.svgCanvas.convertToPath(document.getElementById(id))
+  })
+  await expect(page.locator('#svgcontent path')).toHaveCount(3)
+  expect(await read()).toEqual(before)
+  await page.locator('#tool_undo').click()
+  await expect(page.locator('rect#guide')).toHaveCount(1)
+  await page.locator('#tool_redo').click()
+  await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+  await expect(page.locator('path#sign > #description')).toHaveText('Porte verte')
+  expect(await read()).toEqual(before)
 })

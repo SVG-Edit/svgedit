@@ -12,6 +12,39 @@ describe('ConfigObj', () => {
     loadFromURL: () => { stubEditor.loaded = 'url' }
   })
 
+  it('keeps defaults when preference cookies are missing or malformed', () => {
+    const cfg = new ConfigObj({ ...stubEditor(), storage: null })
+    cfg.curConfig.forceStorage = true
+    document.cookie = 'svg-edit-bkgd_color=%23abc'
+    try {
+      cfg.loadContentAndPrefs()
+      expect(cfg.defaultPrefs.lang).toBe('en')
+      expect(cfg.defaultPrefs.bkgd_color).toBe('#abc')
+
+      document.cookie = 'svg-edit-lang=%E0%A4'
+      document.cookie = 'svg-edit-bkgd_color=%23def'
+      cfg.loadContentAndPrefs()
+      expect(cfg.defaultPrefs.lang).toBe('en')
+      expect(cfg.defaultPrefs.bkgd_color).toBe('#def')
+    } finally {
+      document.cookie = 'svg-edit-lang=; Max-Age=0'
+      document.cookie = 'svg-edit-bkgd_color=; Max-Age=0'
+    }
+  })
+
+  it('restores an explicitly cleared background from an empty cookie', () => {
+    const cfg = new ConfigObj({ ...stubEditor(), storage: null })
+    cfg.curConfig.forceStorage = true
+    cfg.defaultPrefs.bkgd_url = 'tracing.png'
+    document.cookie = 'svg-edit-bkgd_url='
+    try {
+      cfg.loadContentAndPrefs()
+      expect(cfg.defaultPrefs.bkgd_url).toBe('')
+    } finally {
+      document.cookie = 'svg-edit-bkgd_url=; Max-Age=0'
+    }
+  })
+
   it('escapes regex characters', () => {
     expect(regexEscape('a+b?')).toBe('a\\+b\\?')
   })
@@ -63,5 +96,19 @@ describe('ConfigObj', () => {
     expect(cfg.curPrefs.lang).toBe('es')
     expect(cfg.curConfig.gridColor).toBeUndefined()
     expect(cfg.curConfig.extensions).toEqual([])
+  })
+
+  it('reads true and false from the URL as booleans', () => {
+    const cfg = new ConfigObj(stubEditor())
+    window.history.replaceState(null, '', '?showRulers=false&gridSnapping=false&noDefaultExtensions=false&showGrid=true')
+    try {
+      cfg.loadFromURL()
+    } finally {
+      window.history.replaceState(null, '', window.location.pathname)
+    }
+    expect(cfg.curConfig.showRulers).toBe(false)
+    expect(cfg.curConfig.gridSnapping).toBe(false)
+    expect(cfg.curConfig.showGrid).toBe(true)
+    expect(cfg.curConfig.extensions).toEqual(cfg.defaultExtensions)
   })
 })

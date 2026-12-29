@@ -1,3 +1,14 @@
+// What can have a paint in a group, and where it isn't drawn itself
+const PAINTED = 'path, rect, circle, ellipse, line, polyline, polygon, text, tspan, textPath'
+const NOT_DRAWN = 'defs, clipPath, mask, marker, pattern, symbol'
+
+/**
+ * @param {Element} group
+ * @returns {Element[]} The shapes and texts that are drawn in the group
+ */
+export const getDrawnShapes = group =>
+  [...group.querySelectorAll(PAINTED)].filter(shape => !shape.closest(NOT_DRAWN))
+
 /**
  * Wireframe view repaints every shape. This looks past it, once for all that is read.
  * @param {Element} elem - An element on the canvas

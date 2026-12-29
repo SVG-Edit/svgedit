@@ -46,7 +46,8 @@
         padding: 0px 15px 1px 20px;
     }
 
-    .contextMenu li.hover a {
+    .contextMenu li.hover a,
+    .contextMenu a:focus-visible {
         background-color: #2e5dea;
         color: white;
         cursor: default;
@@ -67,7 +68,7 @@
         margin-top: 5px;
     }
 </style>
-<ul id="cmenu_canvas" class="contextMenu">
+<ul id="cmenu_canvas" class="contextMenu" role="menu" tabindex="-1">
     <li>
         <a href="#cut" id="se-cut">
             <span class="shortcut">META+X</span>
@@ -101,6 +102,7 @@
     </li>
     <li class="separator"><a href="#same_fill" id="se-same-fill"></a></li>
     <li><a href="#same_stroke" id="se-same-stroke"></a></li>
+    <li><a href="#same_stroke_width" id="se-same-stroke-width"></a></li>
     <li><a href="#same_type" id="se-same-type"></a></li>
     <li class="separator">
         <a href="#move_front" id="se-move-front">
