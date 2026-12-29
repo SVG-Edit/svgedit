@@ -30,6 +30,18 @@ describe('ConfigObj', () => {
     expect(cfg.defaultPrefs.lang).toBe('fr')
   })
 
+  it('retains unspecified paint and text defaults across partial configuration updates', () => {
+    const cfg = new ConfigObj(stubEditor())
+    cfg.setConfig({ initStroke: { color: '123456' }, initFill: { opacity: 0 }, text: { font_size: 18 } })
+    cfg.setConfig({ initStroke: { opacity: 0.5 } })
+    cfg.setupCurConfig()
+
+    expect(cfg.curConfig.initStroke).toEqual({ color: '123456', opacity: 0.5, width: 5 })
+    expect(cfg.curConfig.initFill).toEqual({ color: 'FF0000', opacity: 0 })
+    expect(cfg.curConfig.text).toEqual({ font_size: 18, font_family: 'Serif', stroke_width: 0 })
+    expect(cfg.defaultConfig.initStroke.color).toBe('000000')
+  })
+
   it('keeps explicit extensions after defaults without loading duplicates', () => {
     const cfg = new ConfigObj(stubEditor())
     cfg.setConfig({ extensions: ['ext-helloworld', 'ext-grid'] })
