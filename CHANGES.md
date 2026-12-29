@@ -10,6 +10,7 @@
 - Fix: a setting turned off in the URL, such as `?showRulers=false`, stays off instead of being turned on.
 - Fix: a file that finishes opening late no longer replaces a newer drawing or its save destination.
 - Fix: opening a drawing keeps the inner circle (`fr`) and the color space (`color-interpolation`) of gradients.
+- Fix: gradients keep the color space inherited from `<defs>` when you open a drawing and edit the fill.
 - Fix: duplicating a layer or group keeps links to shapes inside the copy working after the original is deleted.
 - Fix: renaming a shape keeps its fill, stroke and other styles set by ID selectors in the drawing.
 - Fix: exporting a page with fractional dimensions keeps the final row and column, even for pages narrower or shorter than a pixel.
@@ -44,6 +45,7 @@
 - Fix: a new star or polygon uses the dashes, line joins and opacity that are set, like other shapes do.
 - Fix: clicking a shape with its own pointer events on a locked or inactive layer no longer throws an error.
 - Fix: new shapes go on the selected layer when you switch layers while editing a group.
+- Fix: opening a drawing keeps long HTML labels visible beyond their `foreignObject` box when it specifies `overflow="visible"`.
 - Fix: pasting a `foreignObject` keeps the HTML in it visible.
 - Fix: opening a drawing without a viewBox keeps the specified page width or height when the other dimension is missing or a percentage.
 - Fix: moving or resizing an image that has no width or height no longer makes it disappear.
@@ -155,6 +157,7 @@
 - Fix: opening or importing a drawing keeps the size of shapes, images and embedded HTML that use their own font for lengths like `2em` and `3ex`.
 - Fix: opening a drawing keeps the font of text that sets it with the `font` shorthand, like `style="font: bold 40px serif"`.
 - Fix: a clip path or mask moves together with its shape.
+- Fix: the greyed-out Line, Pencil, connector and Text tools can no longer be chosen by clicking them or with their shortcut.
 - Fix: ungrouping works when a clip path, mask, marker or pattern is directly in the group.
 - Fix: a pattern with `patternUnits="userSpaceOnUse"` moves and flips together with its shape.
 - Fix: moving or flipping a shape keeps its gradient in place on it when the gradient has `gradientUnits="userSpaceOnUse"` or comes from a group or style sheet.

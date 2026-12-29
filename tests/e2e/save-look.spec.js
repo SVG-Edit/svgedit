@@ -88,6 +88,8 @@ for (const [name, content] of Object.entries({
   'that is text without kerning': '<text id="shape" x="20" y="60" font-size="40" style="font-kerning:none">AVAVAV To</text>',
   'that is text with a font feature': '<text id="shape" x="20" y="60" font-size="40" style="font-feature-settings:&quot;kern&quot; 0">AVAVAV To</text>',
   'that is upright vertical text': '<text id="shape" x="60" y="20" font-size="20" style="writing-mode:vertical-rl;text-orientation:upright">Hello</text>',
+  'with visible overflow on embedded HTML': `<foreignObject id="shape" x="30" y="50" width="40" height="30" overflow="visible">
+    <div xmlns="http://www.w3.org/1999/xhtml" style="white-space:nowrap">A long caption</div></foreignObject>`,
   'that is HTML in capitals with a shadow': `<foreignObject id="shape" x="20" y="40" width="200" height="120"><div
     xmlns="http://www.w3.org/1999/xhtml" style="text-transform:uppercase;text-shadow:4px 4px red">hello</div></foreignObject>`,
   'that is HTML with a white-space style': `<foreignObject id="shape" x="20" y="40" width="200" height="120" style="white-space:pre"><div
@@ -105,6 +107,53 @@ for (const [name, content] of Object.entries({
     expect(await render(page, await save(page))).toBe(expected)
     // Saving doesn't change the drawing on the canvas either
     expect(await style(page, '#shape')).toEqual(before)
+    expect(await render(page, await save(page))).toBe(expected)
+  })
+}
+
+for (const [outer, inner] of [['linearRGB', 'sRGB'], ['sRGB', 'linearRGB']]) {
+  test(`unlink keeps a gradient's own ${inner} rule when its ID changes`, async ({ page }) => {
+    const source = wrap(`<style>#paint { color-interpolation: ${inner} }</style>
+      <symbol id="tile"><defs color-interpolation="${outer}">
+        <linearGradient id="paint" gradientUnits="userSpaceOnUse" x1="0%" x2="200">
+          <stop offset="0" stop-color="red"/><stop offset="1" stop-color="lime"/>
+        </linearGradient>
+      </defs><rect width="200" height="100" fill="url(#paint)"/></symbol>
+      <use id="instance" href="#tile"/>`)
+    const expected = await render(page, source)
+    await setSvgSource(page, source)
+    expect(await render(page, await save(page))).toBe(expected)
+    await page.locator('#instance').click({ position: { x: 50, y: 40 } })
+    await page.locator('#tool_unlink_use').click()
+    await expect(page.locator('#instance')).toHaveCount(0)
+    const saved = await save(page)
+    expect(await render(page, saved)).toBe(expected)
+    await setSvgSource(page, saved)
+    expect(await render(page, await save(page))).toBe(expected)
+  })
+}
+
+for (const [name, rule, group, space = 'linearRGB'] of [
+  ['inherits a literal color space', '', ''],
+  ['inherits a variable fallback', '', '', 'var(--missing, linearRGB)'],
+  ['inherits through an unset variable', '', 'color-interpolation="var(--missing)"'],
+  ['uses the variable on defs before the fallback', 'defs { --space: sRGB }', '', 'var(--space, linearRGB)'],
+  ['overrides defs', '.ink { color-interpolation: sRGB }', 'class="ink"'],
+  ['overrides sRGB with linear light', '.ink { color-interpolation: linearRGB }', 'class="ink"', 'sRGB'],
+  ['only affects matching groups', '.ink { color-interpolation: sRGB }', 'class="other"'],
+  ['respects an inline override', '.ink { color-interpolation: sRGB }', 'class="ink" style="color-interpolation:linearRGB"'],
+  ['respects an important rule', '.ink { color-interpolation: sRGB !important }', 'class="ink" style="color-interpolation:linearRGB"']
+]) {
+  test(`gradient under a styled group: ${name}`, async ({ page }) => {
+    const source = wrap(`${rule ? `<style>${rule}</style>` : ''}
+      <defs color-interpolation="${space}"><g ${group}>
+        <linearGradient id="paint"><stop offset="0" stop-color="red"/><stop offset="1" stop-color="lime"/></linearGradient>
+      </g></defs><rect width="200" height="100" fill="url(#paint)"/>`)
+    const expected = await render(page, source)
+    await setSvgSource(page, source)
+    const saved = await save(page)
+    expect(await render(page, saved)).toBe(expected)
+    await setSvgSource(page, saved)
     expect(await render(page, await save(page))).toBe(expected)
   })
 }
