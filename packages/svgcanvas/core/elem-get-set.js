@@ -5,16 +5,18 @@
  */
 
 import Paint from './paint.js'
+import { removeLabelReferences } from './label-references.js'
+import { remapStyleSelectors } from './clipboard.js'
 import { NS } from './namespaces.js'
 import {
-  getVisibleElements, getStrokedBBoxDefaultVisible, findDefs,
+  getVisibleElements, getStrokedBBoxDefaultVisible, getPageBounds, screenToPage, findDefs,
   walkTree, getHref, getLocalHrefId, setHref
 } from './utilities.js'
 import {
   convertToNum
 } from './units.js'
 import { getParents } from '../common/util.js'
-import { getTextNodes } from './text-content.js'
+import { getTextNodes, keepsSpaces } from './text-content.js'
 import { getTextValue } from './text-lines.js'
 
 let svgCanvas = null
@@ -175,21 +177,8 @@ const setMetadataText = (canvas, parent, tag, value, command) => {
       replacement.textContent = value
       parent.insertBefore(replacement, nextSibling)
       batch.addSubCommand(new InsertElementCommand(replacement))
-    } else if (node.id && !content.getElementById(node.id)) {
-      const labels = content.querySelectorAll('[aria-labelledby], [aria-describedby]')
-      for (const ref of [content, ...labels]) {
-        const changed = {}
-        for (const name of ['aria-labelledby', 'aria-describedby']) {
-          const old = ref.getAttribute(name)
-          const ids = old?.match(/[^\t\n\r\f ]+/g)
-          if (!ids?.includes(node.id)) continue
-          changed[name] = old
-          const remaining = ids.filter(id => id !== node.id)
-          if (remaining.length) ref.setAttribute(name, remaining.join(' '))
-          else ref.removeAttribute(name)
-        }
-        if (Object.keys(changed).length) batch.addSubCommand(new ChangeElementCommand(ref, changed))
-      }
+    } else {
+      removeLabelReferences(content, [node], batch)
     }
   }
   canvas.addCommandToHistory(batch)
@@ -213,18 +202,24 @@ const createSetResolution = canvas => (x, y) => {
 
   if (x === 'fit') {
     const elements = canvas.getVisibleElements()
-    // The layer bounds include CSS transforms that a group's SVG attributes omit.
-    const groups = new Map()
-    const bounds = elements.map(el => {
-      if (!el.matches('g, a, switch') || !el.querySelector('textPath')) return el
+    // Layer bounds include CSS transforms that the SVG attributes omit.
+    const transforms = new Map()
+    const targets = elements.map(el => {
+      const mixed = el.localName === 'text' && el.querySelector('textPath') && el.querySelector('tspan[x][y]')
+      if (!mixed && !el.matches('g, a, switch')) return el
       const css = getComputedStyle(el).transform
       if (!css || css === 'none') return el
-      groups.set(el, css)
+      transforms.set(el, css)
       return el.parentElement.matches('g.layer') ? el.parentElement : el
     })
+    // Several transformed groups may share one layer. Measure it once.
+    const bounds = [...new Set(targets)]
     const bbox = canvas.getStrokedBBox(bounds)
     if (!bbox || !Number.isFinite(bbox.width) || !Number.isFinite(bbox.height)) return false
 
+    // Round outward so even a subpixel shape fits on a drawable page.
+    x = Math.max(1, Math.ceil(bbox.width))
+    y = Math.max(1, Math.ceil(bbox.height))
     const dx = origin.x - bbox.x
     const dy = origin.y - bbox.y
     if (dx || dy) {
@@ -246,16 +241,41 @@ const createSetResolution = canvas => (x, y) => {
         // Moving an ancestor leaves the referenced geometry unchanged.
         return id && moving.has(root.getElementById(id))
       }
+      const spansToMove = new Set()
       const followsSource = element => {
         if (element?.localName === 'use') return sourceMoves(element)
         if (element?.localName !== 'text' || !element.querySelector('textPath')) return false
-        // Moving the whole text would also move any free-standing words.
-        const runs = getTextNodes(element).filter(node => node.data.trim() && !node.parentElement.closest('metadata'))
-        return runs.length > 0 && runs.every(node => {
-          const path = node.parentElement.closest('textPath')
-          // Its own path wins over a linked one
-          return path && !path.hasAttribute('path') && sourceMoves(path)
-        })
+        // Only compensate a mixed label if every free run has its own position.
+        const spans = []
+        let linked = false
+        for (const node of getTextNodes(element)) {
+          const parent = node.parentElement
+          const space = !node.data.trim()
+          if ((space && !keepsSpaces(node)) || parent.closest('metadata')) continue
+          const path = parent.closest('textPath')
+          if (path) {
+            if (path.hasAttribute('path') || !sourceMoves(path)) return false
+            linked = true
+          } else {
+            // Inline styling can wrap the word inside its positioned span.
+            let span = parent.closest('tspan[x], tspan[y]')
+            if (!span && space) {
+              // Unpositioned spaces follow the previous run. Leading
+              // spaces instead use the label's own starting position.
+              if (linked || spans.length) continue
+              span = element
+            }
+            while (span && !(span.x.baseVal.length && span.y.baseVal.length)) {
+              if (span === element) return false
+              spans.push(span)
+              span = span.parentElement.closest('tspan[x], tspan[y]')
+            }
+            if (!span) return false
+            spans.push(span)
+          }
+        }
+        if (linked) spans.forEach(span => spansToMove.add(span))
+        return linked
       }
       // A stylesheet can override the SVG transform. If the attribute had
       // no effect, apply the same translation to the winning style instead.
@@ -268,8 +288,8 @@ const createSetResolution = canvas => (x, y) => {
       let shared = false
       selected.forEach((el, i) => {
         if (!followsSource(el)) {
-          // The group has to move with the rest. CSS can override that move.
-          const transform = groups.get(el)
+          // The whole element has to move with the rest. CSS can override that move.
+          const transform = transforms.get(el)
           if (transform) styled.push({ el, transform, matrix: new DOMMatrix(transform), i })
           return
         }
@@ -296,8 +316,8 @@ const createSetResolution = canvas => (x, y) => {
       for (const group of moving) {
         if (!group.matches('g, a, switch')) continue
         for (const instance of group.querySelectorAll('use, text')) {
-          if (instance.namespaceURI !== NS.SVG || !followsSource(instance)) continue
-          if (instance.closest('defs, symbol, clipPath, mask, marker, pattern')) continue
+          if (instance.namespaceURI !== NS.SVG || instance.closest('defs, symbol, clipPath, mask, marker, pattern')) continue
+          if (!followsSource(instance)) continue
           const transform = instance.getAttribute('transform')
           const before = instance.localName === 'text' && instance.getCTM()
           const correction = `translate(${-dx} ${-dy})`
@@ -314,11 +334,26 @@ const createSetResolution = canvas => (x, y) => {
           }
         }
       }
+      // Match the path's local shift once per span. The label's transform
+      // is already accounted for above. Keep units relative to the new page.
+      const shift = (list, delta, size) => {
+        for (const length of list) {
+          const value = length.value + delta
+          if (length.unitType === SVGLength.SVG_LENGTHTYPE_PERCENTAGE) {
+            length.valueInSpecifiedUnits = value * 100 / size
+          } else {
+            length.value = value
+          }
+        }
+      }
+      for (const span of spansToMove) {
+        const before = { x: span.getAttribute('x'), y: span.getAttribute('y') }
+        shift(span.x.baseVal, dx, x)
+        shift(span.y.baseVal, dy, y)
+        batchCmd.addSubCommand(new ChangeElementCommand(span, before))
+      }
     }
     canvas.clearSelection()
-    // Round outward so even a subpixel shape fits on a drawable page.
-    x = Math.max(1, Math.ceil(bbox.width))
-    y = Math.max(1, Math.ceil(bbox.height))
   }
 
   const newW = convertToNum('width', x, canvas)
@@ -380,6 +415,7 @@ const setBBoxZoomMethod = (val, editorW, editorH) => {
   let spacer = 0.85
   let elements
   let bb
+  let measure = level => getStrokedBBoxDefaultVisible(elements, svgCanvas, level)
   const calcZoom = (bb) => {
     if (!bb) { return undefined }
     if (!Number.isFinite(editorW) || !Number.isFinite(editorH) || editorW <= 0 || editorH <= 0) {
@@ -399,7 +435,6 @@ const setBBoxZoomMethod = (val, editorW, editorH) => {
     // fitting zoom without changing the live view on each step.
     const fixed = node => getComputedStyle(node).vectorEffect === 'non-scaling-stroke'
     if (elements?.some(el => fixed(el) || Array.from(el.querySelectorAll('*')).some(fixed))) {
-      const measure = level => getStrokedBBoxDefaultVisible(elements, svgCanvas, level)
       const geometry = measure(Infinity)
       let max = fitSteps(geometry)
       if (!Number.isSafeInteger(max)) return undefined
@@ -439,6 +474,11 @@ const setBBoxZoomMethod = (val, editorW, editorH) => {
     case 'selection': {
       if (!selectedElements[0]) { return undefined }
       elements = selectedElements.filter(Boolean)
+      // The editor centres on page coordinates, even inside a transformed
+      // group. Measure every trial zoom in the same coordinate system.
+      const layer = svgCanvas.getCurrentDrawing().getCurrentLayer()
+      const inverse = screenToPage(layer)
+      measure = level => getPageBounds(elements, level, inverse, svgCanvas.pathActions)
       break
     } case 'canvas': {
       const res = svgCanvas.getResolution()
@@ -449,12 +489,12 @@ const setBBoxZoomMethod = (val, editorW, editorH) => {
       elements = getVisibleElements()
       break
     case 'layer':
-      elements = getVisibleElements(svgCanvas.getCurrentDrawing().getCurrentLayer())
+      elements = [svgCanvas.getCurrentDrawing().getCurrentLayer()]
       break
     default:
       return undefined
   }
-  return calcZoom(elements ? getStrokedBBoxDefaultVisible(elements) : bb)
+  return calcZoom(elements ? measure(zoom) : bb)
 }
 
 /**
@@ -611,6 +651,22 @@ const getGradientCoordinates = (grad) => {
   return Object.keys(defaults).map(getCoordinate)
 }
 
+// The picker can supply a detached gradient. Compare the authored styles
+// and classes on both the gradient and its stops, since computed values
+// on the detached copy do not include rules from the drawing.
+const sameGradientStyle = (a, b, styles) => {
+  if (['class', 'style', 'color'].some(name => a.getAttribute(name) !== b.getAttribute(name))) return false
+  if (a.id === b.id || !styles.length) return true
+
+  // Reuse the selector parser so escaped IDs and [id="..."] count, but
+  // colors in declarations do not. Only probe the text, never edit the sheet.
+  const ids = new Map()
+  for (const id of [a.id, b.id]) {
+    if (id) ids.set(id, id + '-copy')
+  }
+  return !styles.some(css => remapStyleSelectors(css, ids, null) !== css)
+}
+
 /**
 * Check if exact gradient already exists.
 * @function module:svgcanvas~findDuplicateGradient
@@ -626,11 +682,12 @@ const findDuplicateGradient = (grad) => {
   }
   const defs = findDefs()
   const existingGrads = defs.querySelectorAll('linearGradient, radialGradient')
+  const styles = Array.from(svgCanvas.getSvgContent().querySelectorAll('style'), el => el.textContent)
   let i = existingGrads.length
   const coordinates = getGradientCoordinates(grad)
   while (i--) {
     const og = existingGrads[i]
-    if (og.tagName !== grad.tagName) {
+    if (og.tagName !== grad.tagName || !sameGradientStyle(og, grad, styles)) {
       continue
     }
     const ogCoordinates = getGradientCoordinates(og)
@@ -659,7 +716,8 @@ const findDuplicateGradient = (grad) => {
       const stop = stops[j]
       const ostop = ostops[j]
 
-      if (stop.getAttribute('offset') !== ostop.getAttribute('offset') ||
+      if (!sameGradientStyle(stop, ostop, styles) ||
+        stop.getAttribute('offset') !== ostop.getAttribute('offset') ||
         stop.getAttribute('stop-opacity') !== ostop.getAttribute('stop-opacity') ||
         stop.getAttribute('stop-color') !== ostop.getAttribute('stop-color')) {
         break

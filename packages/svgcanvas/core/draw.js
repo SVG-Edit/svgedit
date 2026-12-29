@@ -8,11 +8,13 @@
 import Layer from './layer.js'
 import HistoryRecordingService from './historyrecording.js'
 
+import { styleSheetMatcher } from './sanitize.js'
 import { NS } from './namespaces.js'
-import { getElement } from './utilities.js'
+import { getElement, getHref, resolveHrefId } from './utilities.js'
 import { copyElem as utilCopyElem } from './copy-elem.js'
 import { getParentsUntil } from '../common/util.js'
 import { warn } from '../common/logger.js'
+import { removeLabelReferences } from './label-references.js'
 
 const visElems =
   'a,circle,ellipse,foreignObject,g,image,line,path,polygon,polyline,rect,svg,text,tspan,use'.split(
@@ -23,6 +25,42 @@ const visElems =
 const hasArtwork = el => el.localName === 'g'
   ? Array.from(el.children).some(hasArtwork)
   : el.localName === 'switch' || visElems.includes(el.localName)
+
+// Keep a linked copy scoped to its original artwork. In documents with
+// style sheets an ID can also affect descendants through CSS selectors.
+const hasLayerReference = group => {
+  if (!group.id) return false
+  const root = group.parentNode
+  if (root.querySelector('style')) return true
+  return Array.from(root.querySelectorAll('use')).some(use => {
+    const href = getHref(use)
+    return href?.startsWith('#') && resolveHrefId(href, root) === group.id
+  })
+}
+
+// Flattening a transformed or styled layer would change its children. A
+// styled destination would also apply its own paint to incoming artwork.
+// Ignore the pointer-events bookkeeping that Layer adds to every group.
+const needsGroup = group =>
+  group.classList.length > 1 ||
+  Array.from(group.style).some(name => name !== 'pointer-events') ||
+  Array.from(group.attributes).some(attr => !['class', 'style', 'id'].includes(attr.name)) ||
+  hasLayerReference(group)
+
+const keepAsGroup = (group, destination, history) => {
+  // Removing a root layer refreshes the layer list during redo. A move
+  // into a nested group alone would leave the old layer in the list.
+  history.removeElement(group, group.nextSibling, group.parentNode)
+  const previous = { class: group.getAttribute('class'), style: group.getAttribute('style') }
+  group.classList.remove(Layer.CLASS_NAME)
+  if (!group.classList.length) group.removeAttribute('class')
+  group.style.pointerEvents = 'inherit'
+  destination.append(group)
+  // Undo must restore the layer class before moving the group back to
+  // the root, where layer discovery would otherwise treat it as an orphan.
+  history.insertElement(group)
+  history.changeElement(group, previous)
+}
 
 // A switch can paint between layers without being a layer itself. Moving
 // the upper layer's children into the lower one would put them behind it.
@@ -443,25 +481,34 @@ export class Drawing {
 
     hrService.startBatchCommand('Merge Layer')
 
-    const layerNextSibling = currentGroup.nextSibling
-    hrService.removeElement(currentGroup, layerNextSibling, this.svgElem_)
-
-    while (currentGroup.firstChild) {
-      const child = currentGroup.firstChild
-      if (child.localName === 'title') {
-        hrService.removeElement(child, child.nextSibling, currentGroup)
-        child.remove()
-        continue
-      }
-      const oldNextSibling = child.nextSibling
-      prevGroup.append(child)
-      hrService.moveElement(child, oldNextSibling, currentGroup)
-    }
-
-    // Remove current layer's group
-    this.current_layer.removeGroup()
-    // Remove the current layer and set the previous layer as the new current layer
     const index = this.indexCurrentLayer()
+    let destination = prevGroup
+    if (needsGroup(prevGroup)) {
+      const name = this.all_layers[index - 1].getName()
+      const layer = new Layer(name, prevGroup, this.svgElem_)
+      destination = layer.getGroup()
+      hrService.insertElement(destination)
+      keepAsGroup(prevGroup, destination, hrService)
+      this.all_layers[index - 1] = this.layer_map[name] = layer
+    }
+    if (needsGroup(currentGroup)) {
+      keepAsGroup(currentGroup, destination, hrService)
+    } else {
+      hrService.removeElement(currentGroup, currentGroup.nextSibling, this.svgElem_)
+      while (currentGroup.firstChild) {
+        const child = currentGroup.firstChild
+        const oldNextSibling = child.nextSibling
+        if (child.localName === 'title') {
+          hrService.removeElement(child, oldNextSibling, currentGroup)
+          child.remove()
+        } else {
+          destination.append(child)
+          hrService.moveElement(child, oldNextSibling, currentGroup)
+        }
+      }
+      this.current_layer.removeGroup()
+    }
+    // Remove the current layer and set the previous layer as the new current layer
     if (index > 0) {
       const name = this.current_layer.getName()
       this.current_layer = this.all_layers[index - 1]
@@ -1022,6 +1069,7 @@ export const deleteCurrentLayer = (canvas = svgCanvas) => {
     batchCmd.addSubCommand(
       new RemoveElementCommand(removedLayer, nextSibling, parent)
     )
+    removeLabelReferences(canvas.getSvgContent(), [removedLayer], batchCmd)
     canvas.addCommandToHistory(batchCmd)
     canvas.clearSelection(false, canvas)
     canvas.call('changed', [parent])
@@ -1136,6 +1184,30 @@ export const setLayerVisibility = (layerName, bVisible, canvas = svgCanvas) => {
   return true
 }
 
+// Resolve links before moving any children. A title, description or
+// formatting whitespace does not make a selected link incomplete.
+export const selectionRoots = (elements, canvas) => {
+  const selected = new Set(elements)
+  const context = canvas.getCurrentGroup()
+  const covered = node => {
+    if (selected.has(node)) return true
+    if (!node.matches('g, a')) return false
+    const artwork = [...node.children].filter(child => !child.matches('title,desc,metadata,style,defs'))
+    return artwork.length > 0 && artwork.every(covered)
+  }
+
+  const links = new Map()
+  const roots = new Set()
+  for (const element of elements) {
+    const link = element.closest('a')
+    if (link && !links.has(link)) {
+      links.set(link, !(context && link.contains(context)) && covered(link))
+    }
+    roots.add(links.get(link) ? link : element)
+  }
+  return [...roots]
+}
+
 // Decide which links can move intact before removing any children.
 // The editor uses the same decision before asking for confirmation.
 const layerMove = (layerName, canvas) => {
@@ -1145,27 +1217,38 @@ const layerMove = (layerName, canvas) => {
 
   const elements = canvas.getSelectedElements().filter(Boolean)
   if (elements.some(el => drawing.isInLockedLayer?.(el))) return null
-  const selected = new Set(elements)
-  const context = canvas.getCurrentGroup()
-  const covered = node => {
-    if (selected.has(node)) return true
-    if (!node.matches('g, a')) return false
-    const artwork = [...node.children].filter(child => !child.matches('title,desc,metadata,style'))
-    return artwork.length > 0 && artwork.every(covered)
-  }
-
-  const links = new Map()
   const roots = new Set()
   // The selection is front to back. Append in paint order.
-  for (const element of elements.reverse()) {
-    const link = element.closest('a')
-    if (link && !links.has(link)) {
-      links.set(link, !(context && link.contains(context)) && covered(link))
-    }
-    const root = links.get(link) ? link : element
+  for (const root of selectionRoots(elements, canvas).reverse()) {
     if (root.parentNode && root.parentNode !== layer) roots.add(root)
   }
-  return roots.size ? { layer, roots } : null
+  if (!roots.size) return null
+
+  // Map each source parent into the destination before changing the DOM.
+  // A collapsed destination cannot represent the original positions.
+  const offsets = new Map()
+  if (layer.getScreenCTM) {
+    // Firefox can return the identity screen matrix for a collapsed layer.
+    const css = getComputedStyle(layer).transform
+    const collapsed = m => m.a * m.d === m.b * m.c
+    if (css && css !== 'none' && collapsed(new DOMMatrix(css))) return null
+    const target = layer.getScreenCTM()
+    if (!target || collapsed(target)) return null
+    const inverse = target.inverse()
+    for (const elem of roots) {
+      const parent = elem.parentNode
+      if (offsets.has(parent)) continue
+      const source = parent.getScreenCTM()
+      if (!source) return null
+      const { a, b, c, d, e, f } = inverse.multiply(source)
+      const values = [a, b, c, d, e, f]
+      if (!values.every(Number.isFinite)) return null
+      const same = Math.abs(a - 1) + Math.abs(b) + Math.abs(c) +
+        Math.abs(d - 1) + Math.abs(e) + Math.abs(f) < 1e-9
+      offsets.set(parent, same ? '' : `matrix(${values.join(' ')})`)
+    }
+  }
+  return { layer, roots, offsets }
 }
 
 export const canMoveSelectedToLayer = (layerName, canvas = svgCanvas) => Boolean(layerMove(layerName, canvas))
@@ -1179,13 +1262,37 @@ export const canMoveSelectedToLayer = (layerName, canvas = svgCanvas) => Boolean
 export const moveSelectedToLayer = (layerName, canvas = svgCanvas) => {
   const move = layerMove(layerName, canvas)
   if (!move) return false
-  const { layer, roots } = move
-  const { BatchCommand, MoveElementCommand } = canvas.history
+  const { layer, roots, offsets } = move
+  const { BatchCommand, MoveElementCommand, ChangeElementCommand, InsertElementCommand } = canvas.history
   const batchCmd = new BatchCommand('Move Elements to Layer')
+  const referenced = new Set()
+  let isStyled
+  if ([...offsets.values()].some(Boolean)) {
+    const content = canvas.getSvgContent()
+    isStyled = styleSheetMatcher(content)
+    for (const link of content.querySelectorAll('use, textPath:not([path])')) {
+      const href = getHref(link)
+      if (href?.startsWith('#')) referenced.add(resolveHrefId(href, content))
+    }
+  }
   for (const elem of roots) {
     const oldLayer = elem.parentNode
     const oldNextSibling = elem.nextSibling
-    layer.append(elem)
+    const offset = offsets.get(oldLayer)
+    let destination = layer
+    if (offset && (referenced.has(elem.id) || elem.style.transform || isStyled(elem, 'transform'))) {
+      // A use or textPath includes the target's own transform, and CSS can
+      // override it. In either case apply the layer offset on a parent.
+      destination = layer.ownerDocument.createElementNS(NS.SVG, 'g')
+      destination.setAttribute('transform', offset)
+      layer.append(destination)
+      batchCmd.addSubCommand(new InsertElementCommand(destination))
+    } else if (offset) {
+      const transform = elem.getAttribute('transform')
+      elem.setAttribute('transform', transform ? `${offset} ${transform}` : offset)
+      batchCmd.addSubCommand(new ChangeElementCommand(elem, { transform }))
+    }
+    destination.append(elem)
     batchCmd.addSubCommand(
       new MoveElementCommand(elem, oldNextSibling, oldLayer)
     )

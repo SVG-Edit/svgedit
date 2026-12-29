@@ -170,6 +170,25 @@ test('keeps artwork clipped to its original viewport when imported as shapes', a
   expect(pixels).toEqual([255, 255, 0])
 })
 
+test('a clipped import adds one undo step for both the artwork and its viewport', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  const result = await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    const before = canvas.undoMgr.getUndoStackSize()
+    const [shape] = canvas.importSvgAsShapes(`<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40">
+      <rect width="120" height="20" fill="red"/>
+    </svg>`, { preserveDimension: true })
+    const clip = canvas.getSvgContent().querySelector('clipPath')
+    const state = () => [shape.isConnected, clip.isConnected, canvas.undoMgr.getUndoStackSize() - before]
+    const added = state()
+    canvas.undoMgr.undo()
+    const undone = state()
+    canvas.undoMgr.redo()
+    return [added, undone, state()]
+  })
+  expect(result).toEqual([[true, true, 1], [false, false, 0], [true, true, 1]])
+})
+
 test('strokes crossing the import viewport respect overflow after reopening', async ({ page }) => {
   await visitAndApproveStorage(page)
   const samples = await page.evaluate(async () => {
