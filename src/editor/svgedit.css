@@ -56,6 +56,18 @@
   left: 0;
 }
 
+/* The editor positions the root of a drawing itself. A style rule in the
+   drawing that moves its root would push everything off the page. In a
+   layer, !important also wins over the !important rules of the drawing. */
+@layer svgedit {
+  #svgcontent {
+    rotate: none !important;
+    scale: none !important;
+    transform: none !important;
+    translate: none !important;
+  }
+}
+
 /* Chromium 158 treats an SVG image's auto attribute as zero, but honors
    the CSS value. Keep specificity at zero so drawing styles still win. */
 :where(#svgcontent image[width="auto" i]) {

@@ -8,6 +8,8 @@ import {
   normalizeClipboardData,
   remapJsonElementIds,
   remapJsonReferences,
+  rewriteJsonStyles,
+  scopeRootSelectors,
   walkJsonElements
 } from './clipboard.js'
 
@@ -546,6 +548,11 @@ export const pasteElementsMethod = async (svgCanvas, type, x, y) => {
   const content = svgCanvas.getSvgContent()
   const isSameDocument = clipboard.version === 2 &&
     clipboard.sourceDocumentId === getClipboardDocumentId(content)
+
+  const rootId = svgCanvas.getCurrentDrawing().getOutputRootId()
+  if (rootId) {
+    rewriteJsonStyles([...clipboard.elements, ...clipboard.dependencies], css => scopeRootSelectors(css, rootId, content))
+  }
 
   // A cut can outlive a referenced shape or paint server. Prefer live
   // definitions, but recover missing ones from the clipboard snapshot.
