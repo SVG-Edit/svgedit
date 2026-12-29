@@ -17,6 +17,29 @@ test.beforeEach(async ({ page }) => {
   await visitAndApproveStorage(page)
 })
 
+test('HD and square presets replace fit-to-content and save the chosen size', async ({ page }) => {
+  await open(page)
+  const preset = page.locator('#resolution')
+  await preset.selectOption('content')
+  for (const [width, height] of [[1920, 1080], [1080, 1080], [1080, 1920]]) {
+    await preset.selectOption(`${width}x${height}`)
+    await expect(page.locator('#canvas_width')).toBeEditable()
+    await expect(page.locator('#canvas_height')).toBeEditable()
+    await expect(page.locator('#canvas_width')).toHaveValue(String(width))
+    await expect(page.locator('#canvas_height')).toHaveValue(String(height))
+  }
+  await close(page, '#tool_docprops_save')
+  const size = () => page.evaluate(() => {
+    const { w, h } = window.svgEditor.svgCanvas.getResolution()
+    return [w, h]
+  })
+  expect(await size()).toEqual([1080, 1920])
+  await page.locator('#tool_undo').click()
+  expect(await size()).toEqual([640, 480])
+  await page.locator('#tool_redo').click()
+  expect(await size()).toEqual([1080, 1920])
+})
+
 test('the document properties keep how pictures are saved', async ({ page }) => {
   const saved = () => page.evaluate(() => window.svgEditor.configObj.pref('img_save'))
   await open(page)
