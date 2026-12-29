@@ -1,15 +1,16 @@
 import { test, expect } from './fixtures.js'
 import { setSvgSource, visitAndApproveStorage } from './helpers.js'
 
-for (const [name, definition, original] of [
+for (const [name, definition, original, other = original] of [
   ['shared blur', '<filter id="badge_blur"><feGaussianBlur stdDeviation="2"/></filter>', 'filter="url(#badge_blur)"'],
+  ['shared blur with an encoded reference', '<filter id="badge_blur"><feGaussianBlur stdDeviation="2"/></filter>', 'filter="url(#badge_blur)"', 'filter="url(#badge%5Fblur)"'],
   ['unrelated gradient', '<linearGradient id="badge_blur"><stop offset="0" stop-color="gold"/></linearGradient>', 'fill="url(#badge_blur)"']
 ]) {
   test(`editing a blur preserves the ${name} using the suggested ID`, async ({ page }) => {
     await visitAndApproveStorage(page)
     await setSvgSource(page, `<svg width="400" height="200" xmlns="http://www.w3.org/2000/svg">
       <defs>${definition}</defs>
-      <rect id="other" x="20" y="30" width="50" height="50" ${original}/>
+      <rect id="other" x="20" y="30" width="50" height="50" ${other}/>
       <rect id="badge" x="140" y="30" width="50" height="50" ${original}/>
     </svg>`)
     const old = page.locator('#svgcontent #badge_blur')
@@ -28,6 +29,11 @@ for (const [name, definition, original] of [
     expect(await badge.getAttribute('filter')).toBe(filter)
     await page.locator('#tool_redo').click()
     await check()
+    if (filter) {
+      await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+      await expect(old.locator('feGaussianBlur')).toHaveAttribute('stdDeviation', '2')
+      expect(await badge.evaluate(el => Number(window.svgEditor.svgCanvas.getBlur(el)))).toBe(6)
+    }
   })
 }
 

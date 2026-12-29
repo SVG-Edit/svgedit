@@ -1,3 +1,5 @@
+import { getLocalHrefId } from './utilities.js'
+
 const CLIPBOARD_DATA_VERSION = 2
 const documentIds = new WeakMap()
 let documentSequence = 0
@@ -136,7 +138,12 @@ export const addUrlReferences = (value, references, kind = 'visual') => {
   let match
   while ((match = localUrlReference.exec(value))) {
     const id = match[1] ?? match[2] ?? match[3]
-    if (id) addReference(references, decodeUrlId(id), kind)
+    if (!id) continue
+    const fragment = decodeUrlId(id)
+    addReference(references, fragment, kind)
+    // A filter can be shared through url(#badge%5Fblur) and url(#badge_blur).
+    // Keep the original spelling for remapping and decode the URL only once.
+    if (fragment.includes('%')) addReference(references, getLocalHrefId('#' + fragment), kind)
   }
 }
 

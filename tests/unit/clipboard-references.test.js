@@ -27,6 +27,16 @@ describe('local clipboard references', () => {
     expect(root.attr.style).toBe("marker-start: url('#start'); marker-end: url(#tail)")
   })
 
+  it('counts the filter target of a percent-encoded URL without decoding twice', () => {
+    const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect')
+    rect.setAttribute('filter', 'url(#badge%5Fblur)')
+    expect(getElementReferences(rect).has('badge_blur')).toBe(true)
+    rect.setAttribute('filter', 'url(#badge%255Fblur)')
+    const refs = getElementReferences(rect)
+    expect(refs.has('badge%5Fblur')).toBe(true)
+    expect(refs.has('badge_blur')).toBe(false)
+  })
+
   it('leaves malformed and external references alone', () => {
     const style = 'fill: url(#paint(1)); stroke: url("other.svg#paint(1)"); marker-end: url("#tip\')'
     const root = { element: 'path', attr: { style } }
