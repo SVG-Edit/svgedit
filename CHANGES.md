@@ -41,6 +41,7 @@
 - Fix: aligning a shape and its selection frame use the outline it takes from its group, and no outline when it has none.
 - Fix: text without a font family or size has the same font and size in the editor as in a browser, and HTML in a `foreignObject` is no longer centered.
 - Fix: deleting a shape also deletes its connectors, and one undo brings them all back.
+- Fix: renaming a connected shape keeps its line attached through undo, redo and reopening.
 - Fix: unlinking the last copy of a nested SVG keeps the original drawing and the position of the copy.
 - Fix: opening a drawing keeps copies linked to a nested SVG and the shapes inside it.
 - Fix: the size fields no longer accept a negative radius, width or height, which made the shape disappear.
