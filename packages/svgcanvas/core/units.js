@@ -299,6 +299,7 @@ export const isValidUnit = (attr, val, selectedElement) => {
       return true
     }
     // Not a number, check if it has a valid unit
+    if (typeof val !== 'string' || !Number.isFinite(Number.parseFloat(val))) return false
     val = val.toLowerCase()
     return Object.keys(typeMap_).some((unit) => {
       const re = new RegExp(`^[+-]?(\\d+\\.?\\d*|\\.\\d+)([eE][+-]?\\d+)?${unit}$`)
