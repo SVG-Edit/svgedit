@@ -16,7 +16,7 @@ import {
 import { NS } from './namespaces.js'
 import { getGradientAttribute } from './coords.js'
 import { reorientGrads } from './path.js'
-import { findDefs, getBBox, getHref, getLocalHrefId, getPathDFromElement, getRefElem } from './utilities.js'
+import { getBBox, getHref, getLocalHrefId, getPathDFromElement, getRefElem } from './utilities.js'
 
 const operations = {
   union: PathBooleanOperation.Union,
@@ -253,12 +253,11 @@ const combineSelectedElements = (canvas, operation) => {
     batchCmd.addSubCommand(new RemoveElementCommand(elem, nextSibling, parentNode))
   }
   const linkedIds = getLinkedIds(canvas)
-  const getShapes = ({ children }) => [...children].filter(({ localName }) => !['title', 'desc', 'metadata'].includes(localName))
-  // Linked copies of an `a` that only has removed shapes need all of it
+  // Linked copies of an `a` that only shows removed shapes need all of it, also its styles and definitions
   const removed = new Set(elems.map(elem => {
     const { parentNode } = elem
     return parentNode.localName === 'a' && linkedIds.has(parentNode.id) &&
-      getShapes(parentNode).every(node => elems.includes(node))
+      [...parentNode.children].every(node => elems.includes(node) || !node.matches(`${canvas.getVisElems()},switch`))
       ? parentNode
       : elem
   }))
@@ -268,16 +267,22 @@ const combineSelectedElements = (canvas, operation) => {
     if (elem !== bottom && linkedIds.has(elem.id)) {
       // A linked copy still needs it
       const content = canvas.getSvgContent()
-      const isNew = !content.getElementsByTagNameNS(NS.SVG, 'defs').length
-      const defs = findDefs(content)
-      if (isNew) batchCmd.addSubCommand(new InsertElementCommand(defs))
+      // Not the first `defs` in the drawing, as that can be inside of `elem`
+      let defs = [...content.children].find(({ localName }) => localName === 'defs')
+      if (!defs) {
+        defs = document.createElementNS(NS.SVG, 'defs')
+        content.insertBefore(defs, content.firstElementChild?.nextSibling ?? null)
+        batchCmd.addSubCommand(new InsertElementCommand(defs))
+      }
       defs.append(elem)
       batchCmd.addSubCommand(new MoveElementCommand(elem, nextSibling, parentNode))
     } else {
       remove(elem)
     }
     // Don't leave an empty link behind
-    if (parentNode.localName === 'a' && !getShapes(parentNode).length) remove(parentNode)
+    if (parentNode.localName === 'a' && [...parentNode.children].every(node => node.matches('title,desc,metadata'))) {
+      remove(parentNode)
+    }
   }
 
   canvas.addCommandToHistory(batchCmd)

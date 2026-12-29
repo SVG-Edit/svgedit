@@ -188,7 +188,9 @@ test.describe('Combine shapes', () => {
   for (const [name, content] of [
     ['title', '<title>Go</title>'],
     ['description', '<desc>Go</desc>'],
-    ['comment', '<!-- Go -->']
+    ['comment', '<!-- Go -->'],
+    ['style sheet', '<style>#b { fill: lime }</style>'],
+    ['gradient', '<defs><linearGradient id="g"><stop stop-color="#f00"/></linearGradient></defs><style>#b { fill: url(#g) }</style>']
   ]) {
     test(`keeps a linked copy of a link with a ${name}`, async ({ page }) => {
       await open(page, squares.replace(/(<rect id="b".*)$/, `<a id="hot" href="https://example.com">${content}$1</a>`) +
