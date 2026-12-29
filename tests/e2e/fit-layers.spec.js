@@ -217,7 +217,7 @@ for (const [layout, grouped, styled] of [
       <g class="layer"><title>Roads</title>${groupedRoad ? `<g>${road}</g>` : road}</g>
       <g class="layer"><title>Places</title>${grouped ? `<g id="places">${places}</g>` : places}</g>
     </svg>`)
-    const artwork = () => page.evaluate(async () => {
+    const artwork = () => page.evaluate(async mixed => {
       const image = new Image()
       image.src = 'data:image/svg+xml,' + encodeURIComponent(window.svgEditor.svgCanvas.getSvgString())
       await image.decode()
@@ -236,8 +236,11 @@ for (const [layout, grouped, styled] of [
           top[c] = Math.min(top[c], Math.floor(i / 4 / image.width))
         }
       }
-      return { width: image.width, colors: counts.map(count => count > 50), offset: [0, 1].map(i => [left[i] - left[2], top[i] - top[2]]) }
-    })
+      // Green marks “Open” only in mixed labels. Otherwise it's a rectangle
+      // whose edge can round to a different pixel when the group is scaled.
+      const words = mixed ? [0, 1] : [0]
+      return { width: image.width, colors: counts.map(count => count > 50), offset: words.map(i => [left[i] - left[2], top[i] - top[2]]) }
+    }, mixed)
     const original = await artwork()
     expect(original.colors).toEqual([true, true, true])
     const fitted = { ...original, width: groupedRoad ? 294 : 296 }
