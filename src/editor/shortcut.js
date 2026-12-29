@@ -28,5 +28,7 @@ export const normalizeShortcut = shortcut => {
  */
 export const getPressedShortcut = evt => {
   const modifiers = ['alt', 'ctrl', 'meta', 'shift'].filter(name => evt[name + 'Key'])
-  return join(modifiers, keysByCode[evt.code] ?? evt.key.toLowerCase())
+  // The same physical key can produce + or = on other layouts.
+  const bracket = evt.shiftKey ? keysByCode[evt.code] : undefined
+  return join(modifiers, bracket ?? evt.key.toLowerCase())
 }

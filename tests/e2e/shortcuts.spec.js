@@ -24,11 +24,28 @@ test('Ctrl+Shift with the arrow keys rotates by 5 degrees', async ({ page }) => 
   await expect(page.locator('#middle')).toHaveAttribute('transform', /^rotate\(-5,? 180,? 80\)$/)
 })
 
+const pressBracket = (page, key, code, shiftKey = false) => page.evaluate(([key, code, shiftKey]) => {
+  const modifier = navigator.userAgent.includes('Macintosh') ? 'metaKey' : 'ctrlKey'
+  return document.body.dispatchEvent(new KeyboardEvent('keydown', {
+    key, code, [modifier]: true, shiftKey, bubbles: true, cancelable: true
+  }))
+}, [key, code, shiftKey])
+
+test('an unshifted plus or equals on BracketRight leaves the order alone', async ({ page }) => {
+  await open(page)
+  await page.locator('#front').evaluate(rect => rect.setAttribute('x', '170'))
+  for (const key of ['+', '=']) {
+    expect(await pressBracket(page, key, 'BracketRight')).toBe(true)
+    expect(await order(page)).toEqual(['back', 'middle', 'front'])
+  }
+  await pressBracket(page, ']', 'BracketRight')
+  await expect.poll(() => order(page)).toEqual(['back', 'front', 'middle'])
+})
+
 test('Ctrl+Shift with a bracket moves a shape to the front or the back', async ({ page }) => {
   await open(page)
   // The browser reports the character of the key together with Shift
-  const press = (key, code) => page.evaluate(([key, code]) => document.body.dispatchEvent(
-    new KeyboardEvent('keydown', { key, code, ctrlKey: true, shiftKey: true, bubbles: true })), [key, code])
+  const press = (key, code) => pressBracket(page, key, code, true)
   await press('}', 'BracketRight')
   await expect.poll(() => order(page)).toEqual(['back', 'front', 'middle'])
   await press('{', 'BracketLeft')
