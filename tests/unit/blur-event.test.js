@@ -235,4 +235,67 @@ describe('blur-event', () => {
     expect(svgCanvas.getBlur(shadowed)).toBe('5')
     expect(compositeBlur.getAttribute('stdDeviation')).toBe('2')
   })
+
+  it('preserves authored filter region attributes across preview, commit, undo, and redo', () => {
+    svgCanvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
+      <defs>
+        <filter id="custom" x="-10%" y="-15%" width="120%" height="130%">
+          <feGaussianBlur stdDeviation="2"/>
+        </filter>
+        <filter id="tight">
+          <feGaussianBlur stdDeviation="5"/>
+        </filter>
+      </defs>
+      <g class="layer"><title>Layer 1</title>
+        <rect id="framed" width="30" height="30" filter="url(#custom)"/>
+        <rect id="unexpanded" x="50" width="30" height="30" filter="url(#tight)"/>
+      </g>
+    </svg>`)
+
+    const framed = svgCanvas.getSvgContent().querySelector('#framed')
+    const custom = svgCanvas.getSvgContent().querySelector('#custom')
+    svgCanvas.undoMgr.resetUndoStack()
+    svgCanvas.selectOnly([framed], true)
+
+    svgCanvas.setBlur(5, false)
+    svgCanvas.setBlurNoUndo(7)
+    svgCanvas.setBlur(7, true)
+
+    expect(framed.getAttribute('filter')).toBe('url(#framed_blur)')
+    expect(svgCanvas.getBlur(framed)).toBe('7')
+    expect(custom.getAttribute('x')).toBe('-10%')
+    expect(custom.getAttribute('y')).toBe('-15%')
+    expect(custom.getAttribute('width')).toBe('120%')
+    expect(custom.getAttribute('height')).toBe('130%')
+    expect(custom.querySelector('feGaussianBlur').getAttribute('stdDeviation')).toBe('2')
+
+    svgCanvas.undoMgr.undo()
+    expect(framed.getAttribute('filter')).toBe('url(#custom)')
+    expect(svgCanvas.getBlur(framed)).toBe('2')
+    expect(custom.getAttribute('x')).toBe('-10%')
+    expect(custom.getAttribute('y')).toBe('-15%')
+    expect(custom.getAttribute('width')).toBe('120%')
+    expect(custom.getAttribute('height')).toBe('130%')
+
+    svgCanvas.undoMgr.redo()
+    expect(framed.getAttribute('filter')).toBe('url(#framed_blur)')
+    expect(svgCanvas.getBlur(framed)).toBe('7')
+
+    // Imported filter with stdDeviation > 3 and no authored region attributes also stays untouched
+    const unexpanded = svgCanvas.getSvgContent().querySelector('#unexpanded')
+    const tight = svgCanvas.getSvgContent().querySelector('#tight')
+    svgCanvas.selectOnly([unexpanded], true)
+    svgCanvas.setBlur(2, true)
+    expect(unexpanded.getAttribute('filter')).toBe('url(#unexpanded_blur)')
+    expect(tight.hasAttribute('x')).toBe(false)
+    expect(tight.hasAttribute('y')).toBe(false)
+    expect(tight.hasAttribute('width')).toBe(false)
+    expect(tight.hasAttribute('height')).toBe(false)
+    expect(tight.querySelector('feGaussianBlur').getAttribute('stdDeviation')).toBe('5')
+
+    svgCanvas.undoMgr.undo()
+    expect(unexpanded.getAttribute('filter')).toBe('url(#tight)')
+    expect(tight.hasAttribute('x')).toBe(false)
+    expect(svgCanvas.getBlur(unexpanded)).toBe('5')
+  })
 })

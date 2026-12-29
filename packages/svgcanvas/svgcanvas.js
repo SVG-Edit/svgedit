@@ -134,7 +134,6 @@ class SvgCanvas {
     // imported function made available as methods
     this.initializeSvgCanvasMethods()
     unitsInit(this)
-    const { pathActions } = pathModule
 
     // initialize class variables
     this.saveOptions = { round_digits: DEFAULT_ROUND_DIGITS } // Object with save options
@@ -265,7 +264,7 @@ class SvgCanvas {
     this.nsMap = getReverseNS()
     this.selectorManager = getSelectorManager()
 
-    this.pathActions = pathActions
+    this.pathActions = pathModule.createCanvasPathActions(this)
     pathModule.init(this)
     // Interface strings, usually for title elements
     this.uiStrings = {}
@@ -298,7 +297,7 @@ class SvgCanvas {
     container.addEventListener('DOMMouseScroll', this.DOMMouseScrollEvent)
 
     // Alias function
-    this.linkControlPoints = pathActions.linkControlPoints
+    this.linkControlPoints = this.pathActions.linkControlPoints
     this.curCommand = null
     this.filter = null
     this.filterHidden = false

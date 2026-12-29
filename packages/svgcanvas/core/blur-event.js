@@ -30,12 +30,38 @@ const getFeGaussianBlurElem = (filterElem) => {
     : null
 }
 
+const hasMatchingBlurOffsets = (filter) => {
+  const blurElem = getFeGaussianBlurElem(filter)
+  if (!blurElem) return false
+  const stdDev = Number(blurElem.getAttribute('stdDeviation')) || 0
+  if (stdDev > 3) {
+    return (
+      filter.getAttribute('x') === '-50%' &&
+      filter.getAttribute('y') === '-50%' &&
+      filter.getAttribute('width') === '200%' &&
+      filter.getAttribute('height') === '200%'
+    )
+  }
+  return (
+    !filter.hasAttribute('x') &&
+    !filter.hasAttribute('y') &&
+    !filter.hasAttribute('width') &&
+    !filter.hasAttribute('height')
+  )
+}
+
 const isUnsharedBlurFilter = (canvas, elem, filter) => {
-  if (!filter || !getFeGaussianBlurElem(filter) || !filter.id) return false
-  const root = canvas.getSvgContent?.()
-  if (!root) return true
+  if (!filter || !hasMatchingBlurOffsets(filter) || !filter.id) return false
+  const content = canvas.getSvgContent?.()
+  const doc = elem?.isConnected
+    ? elem.ownerDocument
+    : (content?.isConnected ? content.ownerDocument : null)
+  if (!doc && !content) return true
+  const nodes = doc
+    ? doc.querySelectorAll('[filter], [style], style')
+    : [content, ...content.querySelectorAll('[filter], [style], style')]
   const refs = new Map()
-  for (const node of [root, ...root.querySelectorAll('[filter], [style], style')]) {
+  for (const node of nodes) {
     if (node !== elem) {
       addUrlReferences(node.getAttribute('filter'), refs)
     }
@@ -63,7 +89,7 @@ const getUniqueBlurFilterId = (canvas, elemId) => {
   const doc = canvas.getDOMDocument?.()
   let candidate = baseId
   let suffix = 1
-  while (doc?.getElementById?.(candidate)) {
+  while (doc?.getElementById?.(candidate) || canvas.getElement?.(candidate)) {
     candidate = `${baseId}_${suffix++}`
   }
   return candidate

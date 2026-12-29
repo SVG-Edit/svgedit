@@ -1271,7 +1271,7 @@ const removeHyperlinkMethod = (canvas) => {
 const setSegTypeMethod = (canvas, newType) => {
   const pathElem = canvas.getPathObj?.()?.elem
   if (pathElem && !canvas.getSvgContent().contains(pathElem)) { return }
-  canvas.pathActions.setSegType(newType)
+  canvas.pathActions.setSegType(newType, canvas)
 }
 
 /**

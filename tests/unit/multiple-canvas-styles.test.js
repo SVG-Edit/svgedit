@@ -221,4 +221,65 @@ describe('styles, zoom, links and blur on one of several canvases', () => {
     expect(rectA.hasAttribute('filter')).toBe(false)
     expect(b.getBlur(rectB)).toBe('2')
   })
+
+  it('routes path setSegType and undo to the earlier canvas after a later canvas is created', () => {
+    const pathA = a.addSVGElementsFromJson({
+      element: 'path',
+      attr: { id: 'path-a', d: 'M10,10 L30,10 L30,30' }
+    })
+    const pathB = b.addSVGElementsFromJson({
+      element: 'path',
+      attr: { id: 'path-b', d: 'M10,10 L30,10 L30,30' }
+    })
+    a.undoMgr.resetUndoStack()
+    b.undoMgr.resetUndoStack()
+
+    a.pathActions.toEditMode(pathA)
+    a.getPath_(pathA).selectPt(1)
+    a.setSegType(6)
+
+    expect(pathA.pathSegList.getItem(1).pathSegType).toBe(6)
+    expect(pathB.pathSegList.getItem(1).pathSegType).toBe(4)
+    expect(a.undoMgr.getUndoStackSize()).toBe(1)
+    expect(b.undoMgr.getUndoStackSize()).toBe(0)
+    expect(b.getCurrentMode()).toBe('select')
+
+    a.undoMgr.undo()
+    expect(pathA.pathSegList.getItem(1).pathSegType).toBe(4)
+    expect(b.undoMgr.getUndoStackSize()).toBe(0)
+
+    a.undoMgr.redo()
+    expect(pathA.pathSegList.getItem(1).pathSegType).toBe(6)
+  })
+
+  it('creates a private blur filter when another canvas in the same document references url(#soft)', () => {
+    a.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100">
+      <defs><filter id="soft"><feGaussianBlur stdDeviation="2"/></filter></defs>
+      <g class="layer"><title>Layer 1</title><rect id="rect-a" width="40" height="20" filter="url(#soft)"/></g>
+    </svg>`)
+    b.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100">
+      <g class="layer"><title>Layer 1</title><rect id="rect-b" width="40" height="20" filter="url(#soft)"/></g>
+    </svg>`)
+    a.undoMgr.resetUndoStack()
+    b.undoMgr.resetUndoStack()
+
+    const rectA = a.getSvgContent().querySelector('#rect-a')
+    const rectB = b.getSvgContent().querySelector('#rect-b')
+    const soft = a.getSvgContent().querySelector('#soft')
+
+    a.selectOnly([rectA], true)
+    a.setBlur(5, true)
+
+    expect(rectA.getAttribute('filter')).toBe('url(#rect-a_blur)')
+    expect(a.getBlur(rectA)).toBe('5')
+    expect(rectB.getAttribute('filter')).toBe('url(#soft)')
+    expect(soft.querySelector('feGaussianBlur').getAttribute('stdDeviation')).toBe('2')
+    expect(soft.hasAttribute('x')).toBe(false)
+    expect(b.undoMgr.getUndoStackSize()).toBe(0)
+
+    a.undoMgr.undo()
+    expect(rectA.getAttribute('filter')).toBe('url(#soft)')
+    expect(a.getBlur(rectA)).toBe('2')
+    expect(rectB.getAttribute('filter')).toBe('url(#soft)')
+  })
 })

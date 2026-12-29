@@ -1146,6 +1146,22 @@ test('segment type, blur and gradient edits keep resource IDs and path edits on 
     b.undoMgr.undo()
     const afterUndoPath = pathB.pathSegList.getItem(1).pathSegType
 
+    a.pathActions.toEditMode(pathA)
+    a.getPath_(pathA).selectPt(1)
+    a.setSegType(6)
+    const afterFirstCanvasSeg = [
+      pathA.pathSegList.getItem(1).pathSegType,
+      pathB.pathSegList.getItem(1).pathSegType,
+      a.undoMgr.getUndoStackSize(),
+      b.undoMgr.getUndoStackSize()
+    ]
+    a.undoMgr.undo()
+    const afterUndoFirstCanvas = [
+      pathA.pathSegList.getItem(1).pathSegType,
+      a.undoMgr.getUndoStackSize(),
+      b.undoMgr.getUndoStackSize()
+    ]
+
     const rectA = a.getSvgContent().querySelector('rect')
     const rectB = b.getSvgContent().querySelector('rect')
     a.selectOnly([rectA], true)
@@ -1172,6 +1188,8 @@ test('segment type, blur and gradient edits keep resource IDs and path edits on 
       afterWrongCanvas,
       afterRightCanvas,
       afterUndoPath,
+      afterFirstCanvasSeg,
+      afterUndoFirstCanvas,
       distinctFilters: Boolean(filterA && filterB && filterA.id !== filterB.id),
       blurValues: [a.getBlur(rectA), b.getBlur(rectB)],
       distinctGradients: Boolean(gradA && gradB && gradA.id !== gradB.id),
@@ -1182,6 +1200,8 @@ test('segment type, blur and gradient edits keep resource IDs and path edits on 
   expect(result.afterWrongCanvas).toEqual([4, 4, 0, 0])
   expect(result.afterRightCanvas).toEqual([6, 4, 1])
   expect(result.afterUndoPath).toBe(4)
+  expect(result.afterFirstCanvasSeg).toEqual([6, 4, 1, 0])
+  expect(result.afterUndoFirstCanvas).toEqual([4, 0, 0])
   expect(result.distinctFilters).toBe(true)
   expect(result.blurValues).toEqual(['4', '1'])
   expect(result.distinctGradients).toBe(true)

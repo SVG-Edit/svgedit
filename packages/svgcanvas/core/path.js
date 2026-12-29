@@ -21,7 +21,7 @@ import {
   getSegSelectorMethod, Path
 } from './path-method.js'
 import {
-  init as pathActionsInit, pathActionsMethod
+  init as pathActionsInit, pathActionsMethod, withCanvas as withPathActionsCanvas
 } from './path-actions.js'
 
 const segData = {
@@ -219,6 +219,39 @@ export let path = null
  * @returns {SVGSVGElement}
 */
 
+const withPathCanvas = (canvas, fn) => {
+  if (!canvas || canvas === svgCanvas) {
+    return withPathActionsCanvas(canvas, fn)
+  }
+  const prev = svgCanvas
+  svgCanvas = canvas
+  try {
+    return withPathActionsCanvas(canvas, fn)
+  } finally {
+    svgCanvas = prev
+  }
+}
+
+const passthroughPathActions = new Set(['clear', 'leaveSubPath'])
+
+/**
+ * Wraps the shared `pathActions` singleton so each canvas runs path edits in its own context.
+ * @param {module:svgcanvas.SvgCanvas} canvas
+ * @returns {module:path.pathActions}
+ */
+export const createCanvasPathActions = (canvas) => new Proxy(pathActionsMethod, {
+  get (target, prop) {
+    const value = Reflect.get(target, prop, target)
+    if (typeof value !== 'function') {
+      return value
+    }
+    if (passthroughPathActions.has(prop)) {
+      return value.bind(target)
+    }
+    return (...args) => withPathCanvas(canvas, () => value.apply(target, args))
+  }
+})
+
 /**
 * @function module:path.init
 * @param {module:path.EditorContext} editorContext
@@ -229,7 +262,7 @@ export const init = (canvas) => {
   svgCanvas.replacePathSeg = replacePathSegMethod
   svgCanvas.addPointGrip = addPointGripMethod
   canvas.removePath_ = id => removePath_(id, canvas)
-  svgCanvas.getPath_ = getPath_
+  svgCanvas.getPath_ = elem => withPathCanvas(canvas, () => getPath_(elem, canvas))
   svgCanvas.addCtrlGrip = addCtrlGripMethod
   svgCanvas.getCtrlLine = getCtrlLineMethod
   svgCanvas.getGripPt = getGripPt
@@ -408,13 +441,16 @@ export const smoothControlPoints = (ct1, ct2, pt) => {
 /**
 * @function module:path.getPath_
 * @param {SVGPathElement} elem
+* @param {module:svgcanvas.SvgCanvas} [canvas]
 * @returns {module:path.Path}
 */
-export const getPath_ = (elem) => {
+export const getPath_ = (elem, canvas = svgCanvas) => {
   let p = pathData.get(elem)
   if (!p) {
-    p = new Path(elem)
+    p = withPathCanvas(canvas, () => new Path(elem, canvas))
     pathData.set(elem, p)
+  } else if (canvas) {
+    p.canvas = canvas
   }
   return p
 }
