@@ -32,6 +32,19 @@ describe('ConfigObj', () => {
     }
   })
 
+  it('restores an explicitly cleared background from an empty cookie', () => {
+    const cfg = new ConfigObj({ ...stubEditor(), storage: null })
+    cfg.curConfig.forceStorage = true
+    cfg.defaultPrefs.bkgd_url = 'tracing.png'
+    document.cookie = 'svg-edit-bkgd_url='
+    try {
+      cfg.loadContentAndPrefs()
+      expect(cfg.defaultPrefs.bkgd_url).toBe('')
+    } finally {
+      document.cookie = 'svg-edit-bkgd_url=; Max-Age=0'
+    }
+  })
+
   it('escapes regex characters', () => {
     expect(regexEscape('a+b?')).toBe('a\\+b\\?')
   })

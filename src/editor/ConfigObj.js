@@ -374,7 +374,7 @@ export default class ConfigObj {
         const result = document.cookie.match(
           new RegExp('(?:^|;\\s*)' + regexEscape(
             encodeURIComponent(storeKey)
-          ) + '=([^;]+)')
+          ) + '=([^;]*)')
         )
         if (!result) return
         try {
