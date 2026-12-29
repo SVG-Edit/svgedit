@@ -9,6 +9,7 @@
 import { getReverseNS, NS } from './namespaces.js'
 import { getHref, getRefElem, setHref, getUrlFromAttr } from './utilities.js'
 import { warn } from '../common/logger.js'
+import { takeHtmlStyle } from './html-style.js'
 
 const REVERSE_NS = getReverseNS()
 const FONT_ATTRIBUTES = ['font-family', 'font-size', 'font-stretch', 'font-style', 'font-variant', 'font-weight']
@@ -316,6 +317,8 @@ const sanitizeNode = (node, context) => {
   // if this element is supported, sanitize it
   if (typeof allowedAttrs !== 'undefined') {
     const seAttrs = []
+    // HTML has no presentation attributes, so its style has to stay a style
+    const htmlStyle = node.namespaceURI === NS.HTML ? takeHtmlStyle(node) : ''
     let i = node.attributes.length
     while (i--) {
       // if the attribute is not in our whitelist, then remove it
@@ -366,6 +369,8 @@ const sanitizeNode = (node, context) => {
         })
       }
     }
+
+    if (htmlStyle) node.setAttribute('style', htmlStyle)
 
     // SVG 2 gives href precedence even when it is empty.
     const xlinkHref = node.getAttributeNS(NS.XLINK, 'href')
