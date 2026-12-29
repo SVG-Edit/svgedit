@@ -6,6 +6,34 @@ test.describe('Regression issues', () => {
     await visitAndApproveStorage(page)
   })
 
+  test('Enter on the unchanged angle preserves all corners when rotations cancel around different centers', async ({ page }) => {
+    await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
+      <rect id="shape" x="180" y="140" width="80" height="40"
+        transform="rotate(90 240 200) matrix(1 .25 .5 1 -40 -25) rotate(-90 180 140)" />
+    </svg>`)
+    const rect = page.locator('#shape')
+    await rect.click()
+    await expect(rect).toHaveAttribute('transform', /^rotate\(90[^)]*\)\s*matrix\([^)]+\)\s*rotate\(-90[^)]*\)$/)
+    const angle = page.locator('#angle input')
+    await expect(angle).toHaveValue('0')
+
+    const corners = () => rect.evaluate(el => {
+      const { x, y, width, height } = el.getBBox()
+      const matrix = el.getCTM()
+      return [[x, y], [x + width, y], [x + width, y + height], [x, y + height]].map(([cx, cy]) => {
+        const point = new DOMPoint(cx, cy).matrixTransform(matrix)
+        return [point.x, point.y]
+      })
+    })
+    const before = await corners()
+    await angle.press('Enter')
+    const after = await corners()
+    for (const [i, [x, y]] of before.entries()) {
+      expect(after[i][0]).toBeCloseTo(x, 5)
+      expect(after[i][1]).toBeCloseTo(y, 5)
+    }
+  })
+
   test('New Image leaves group editing before drawing on the new layer', async ({ page }) => {
     await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
       <g class="layer"><title>Paper</title>
@@ -143,7 +171,7 @@ test.describe('Regression issues', () => {
         }, { once: true })
       })
       await page.mouse.up()
-      await page.keyboard.press('Control+z')
+      await page.keyboard.press('ControlOrMeta+z')
       const release = await page.evaluate(() => window.onRelease)
       expect(release).toMatchObject({ undo: 1, mode: 'select', selected: 'rect' })
       expect(release.xml).not.toContain('<animate')

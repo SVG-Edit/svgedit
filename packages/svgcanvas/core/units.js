@@ -14,7 +14,7 @@ const ncName = new RegExp(`^(?:[${nameStart}]|[\\u{200C}\\u{200D}])(?:[${nameSta
 
 const wAttrs = ['x', 'x1', 'x2', 'cx', 'rx', 'width']
 const hAttrs = ['y', 'y1', 'y2', 'cy', 'ry', 'height']
-const unitAttrs = ['r', 'radius', ...wAttrs, ...hAttrs]
+const unitAttrs = ['r', 'radius', 'stroke-width', ...wAttrs, ...hAttrs]
 
 // Container of elements.
 let elementContainer_
@@ -311,10 +311,11 @@ export const isValidUnit = (attr, val, selectedElement) => {
       return true
     }
     // Not a number, check if it has a valid unit
+    if (typeof val !== 'string') return false
     val = val.toLowerCase()
     return Object.keys(typeMap_).some((unit) => {
       const re = new RegExp(`^[+-]?(\\d+\\.?\\d*|\\.\\d+)([eE][+-]?\\d+)?${unit}$`)
-      return re.test(val)
+      return re.test(val) && Number.isFinite(convertToNum(attr, val))
     })
   }
   if (attr === 'id') {
