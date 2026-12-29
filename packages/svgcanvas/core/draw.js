@@ -9,7 +9,7 @@ import Layer from './layer.js'
 import HistoryRecordingService from './historyrecording.js'
 
 import { NS } from './namespaces.js'
-import { getElement } from './utilities.js'
+import { getElement, getHref, resolveHrefId } from './utilities.js'
 import { copyElem as utilCopyElem } from './copy-elem.js'
 import { getParentsUntil } from '../common/util.js'
 import { warn } from '../common/logger.js'
@@ -1206,18 +1206,34 @@ export const moveSelectedToLayer = (layerName, canvas = svgCanvas) => {
   const move = layerMove(layerName, canvas)
   if (!move) return false
   const { layer, roots, offsets } = move
-  const { BatchCommand, MoveElementCommand, ChangeElementCommand } = canvas.history
+  const { BatchCommand, MoveElementCommand, ChangeElementCommand, InsertElementCommand } = canvas.history
   const batchCmd = new BatchCommand('Move Elements to Layer')
+  const referenced = new Set()
+  if ([...offsets.values()].some(Boolean)) {
+    const content = canvas.getSvgContent()
+    for (const use of content.querySelectorAll('use')) {
+      const href = getHref(use)
+      if (href?.startsWith('#')) referenced.add(resolveHrefId(href, content))
+    }
+  }
   for (const elem of roots) {
     const oldLayer = elem.parentNode
     const oldNextSibling = elem.nextSibling
     const offset = offsets.get(oldLayer)
-    if (offset) {
+    let destination = layer
+    if (offset && referenced.has(elem.id)) {
+      // A use instance includes the target's own transform, but not its
+      // ancestors. Keep the layer compensation outside the shared artwork.
+      destination = layer.ownerDocument.createElementNS(NS.SVG, 'g')
+      destination.setAttribute('transform', offset)
+      layer.append(destination)
+      batchCmd.addSubCommand(new InsertElementCommand(destination))
+    } else if (offset) {
       const transform = elem.getAttribute('transform')
       elem.setAttribute('transform', transform ? `${offset} ${transform}` : offset)
       batchCmd.addSubCommand(new ChangeElementCommand(elem, { transform }))
     }
-    layer.append(elem)
+    destination.append(elem)
     batchCmd.addSubCommand(
       new MoveElementCommand(elem, oldNextSibling, oldLayer)
     )

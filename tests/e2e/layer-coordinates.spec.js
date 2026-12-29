@@ -54,3 +54,37 @@ test('a layer with no inverse leaves the selection and undo history untouched', 
   await expect(page.locator('#source > #map > #shape, #source > #block')).toHaveCount(2)
   expect(await history()).toBe(before)
 })
+
+for (const href of ['href', 'xlink:href']) {
+  test(`moving the target of a use with ${href} leaves both positions unchanged`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, `<svg width="640" height="400" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+      <g class="layer" id="source" transform="translate(60 30) scale(2)"><title>Source</title>
+        <rect id="shape" x="20" y="20" width="40" height="30"/>
+      </g>
+      <g class="layer" id="target"><title>Target</title></g>
+      <g class="layer"><title>References</title><use id="copy" ${href}="#shape" x="200" y="80"/></g>
+    </svg>`)
+    const bounds = () => page.evaluate(() => ['shape', 'copy'].map(id => {
+      const { x, y, width, height } = document.getElementById(id).getBoundingClientRect()
+      return [x, y, width, height].map(Math.round)
+    }))
+    const before = await bounds()
+    expect(before[1][2]).toBeGreaterThan(0)
+    await page.locator('#shape').evaluate(el => {
+      const canvas = window.svgEditor.svgCanvas
+      canvas.selectOnly([el], true)
+      canvas.moveSelectedToLayer('Target')
+    })
+    await expect(page.locator('#target #shape')).toHaveCount(1)
+    expect(await bounds()).toEqual(before)
+    await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.undo())
+    await expect(page.locator('#source > #shape')).toHaveCount(1)
+    await expect(page.locator('#target > g')).toHaveCount(0)
+    expect(await bounds()).toEqual(before)
+    await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.redo())
+    expect(await bounds()).toEqual(before)
+    await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+    expect(await bounds()).toEqual(before)
+  })
+}
