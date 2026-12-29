@@ -12,7 +12,6 @@ import { warn, error } from '../common/logger.js'
 import {
   getStrokedBBoxDefaultVisible,
   getPageBounds,
-  screenToPage,
   setHref,
   getHref,
   getLocalHrefId,
@@ -442,16 +441,27 @@ const alignSelectedElements = (svgCanvas, type, relativeTo, undoable = true) => 
   // A selected shape's bounds and translations normally use its parent's
   // axes. Compare shapes in page coordinates when those axes differ.
   const frames = new Map()
+  let page
   for (const elem of selectedElements) {
     if (!elem) break
     const parent = elem.parentNode
     if (!frames.has(parent)) {
       const layer = parent.closest('g.layer')
       let frame
-      if (layer && (parent !== layer || getComputedStyle(layer).transform !== 'none')) {
-        const page = screenToPage(layer)
+      const style = layer && getComputedStyle(layer)
+      if (layer && (parent !== layer || [style.transform, style.scale, style.rotate, style.translate].some(value => value && value !== 'none'))) {
+        if (!page) {
+          // The transform property omits individual CSS transforms. Map the
+          // page through the outer SVG so the layer matrix includes them all.
+          const root = svgCanvas.getSvgRoot().getScreenCTM()
+          if (!root || root.a * root.d === root.b * root.c) return
+          const offset = svgCanvas.getOffset()
+          const origin = svgCanvas.getPageOrigin()
+          page = new DOMMatrix().multiply(root).translate(offset.x, offset.y)
+            .scale(svgCanvas.getZoom()).translate(-origin.x, -origin.y).inverse()
+        }
         const screen = parent.getScreenCTM()
-        if (!page || !screen) return
+        if (!screen) return
         const matrix = page.multiply(screen)
         if (!matrix.is2D || matrix.a * matrix.d === matrix.b * matrix.c) return
         if (!matrix.isIdentity) frame = { page, inverse: matrix.inverse() }
