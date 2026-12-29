@@ -7,9 +7,54 @@
  * @copyright 2021 OptimistikSAS
  *
  */
-import { getDrawnStyle } from '../../drawnStyle.js'
+import { getDrawnStyle, withoutWireframe } from '../../drawnStyle.js'
 
 const name = 'eyedropper'
+
+// Two values per inherited property so the test paint always differs from the
+// part's current paint, even when a style sheet gives it the parent's color.
+const testPaint = {
+  fill: ['#123456', '#654321'],
+  stroke: ['#123456', '#654321'],
+  'fill-opacity': ['0.5', '1'],
+  'stroke-opacity': ['0.5', '1'],
+  'stroke-width': ['2', '1'],
+  'stroke-dasharray': ['2', 'none'],
+  'stroke-linecap': ['round', 'butt'],
+  'stroke-linejoin': ['round', 'miter']
+}
+
+const inheritsPaint = (part) => {
+  const parent = part.parentElement
+  const checks = Object.entries(testPaint).map(([name, [first, second]]) => ({
+    name,
+    old: parent.getAttribute(name),
+    value: getDrawnStyle(part, name) === first ? second : first
+  }))
+  try {
+    for (const { name, value } of checks) parent.setAttribute(name, value)
+    return checks.every(({ name, value }) => getDrawnStyle(part, name) === value)
+  } finally {
+    for (const { name, old } of checks) {
+      if (old === null) parent.removeAttribute(name)
+      else parent.setAttribute(name, old)
+    }
+  }
+}
+
+// Paint the text as a whole unless a part has its own paint. Opacity is
+// applied to the part separately, unlike the inherited paint properties.
+const getPaintTarget = (elem) => {
+  const text = elem.closest('text')
+  if (!text || elem === text) return elem
+  return withoutWireframe(elem, () => {
+    let part = elem
+    while (part !== text && getDrawnStyle(part, 'opacity') === '1' && inheritsPaint(part)) {
+      part = part.parentElement
+    }
+    return part
+  })
+}
 
 const loadExtensionTranslation = async function (svgEditor) {
   let translationModule
@@ -160,6 +205,7 @@ export default {
 
             // If some style is picked - applies it to the target, if no style - picks it from the target
             if (Object.keys(currentStyle).length > 0) {
+              const target = getPaintTarget(e.target)
               const change = function (elem, attrname, newvalue) {
                 if (!(attrname in changes)) changes[attrname] = elem.getAttribute(attrname)
                 elem.setAttribute(attrname, newvalue)
