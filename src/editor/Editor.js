@@ -94,6 +94,7 @@ class Editor extends EditorStartup {
       'nl',
       'pl',
       'pt-BR',
+      'pt-PT',
       'ro',
       'ru',
       'sk',
