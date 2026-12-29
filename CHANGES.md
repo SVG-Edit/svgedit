@@ -32,6 +32,7 @@
 - Fix: the shortcuts Ctrl+Shift+arrow, Ctrl+Shift+[, Ctrl+Shift+] and Ctrl+Shift+L work, and undo and redo use the Command key on a Mac.
 - Fix: opening a drawing keeps text on the right side of a path, and text with a path of its own.
 - Fix: switching Layer View off keeps the layers hidden that were hidden before.
+- Fix: opening a drawing keeps artwork visible outside a nested SVG when it specifies `overflow="visible"`.
 - Fix: copies of a nested SVG keep their position and size when its group is removed.
 - Fix: resizing a group, image or other shape that has a scale follows the pointer.
 - Fix: touch screens use larger handles for resizing and rotating a selection.

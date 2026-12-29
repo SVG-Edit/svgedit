@@ -33,6 +33,8 @@ for (const [name, content] of Object.entries({
   'without an outline in a group with one': `<g stroke="blue" stroke-width="12">${plain}</g>`,
   'without an outline in a group with one from a style sheet': `<style>.lined { stroke: blue; stroke-width: 12px }</style><g class="lined">${plain}</g>`,
   'without an outline in a symbol with an outlined use': `<defs><symbol id="art">${plain}</symbol></defs><use href="#art" stroke="blue" stroke-width="12"/>`,
+  'inside a nested SVG with visible overflow': '<svg x="60" y="60" width="50" height="50" overflow="visible"><circle id="shape" r="40" fill="teal"/></svg>',
+  'inside a nested SVG with overflow set by a style': '<svg x="60" y="60" width="50" height="50" style="overflow:visible"><circle id="shape" r="40" fill="teal"/></svg>',
   'in a use that is partly transparent': `<defs><symbol id="art">${plain}</symbol></defs><use href="#art" opacity="0.3"/>`,
   'that is a picture with sharp pixels': `<image id="shape" x="60" y="60" width="90" height="60" style="image-rendering:pixelated" href="${pixels}"/>`,
   'that is text in a group with a baseline': '<g dominant-baseline="hanging"><text id="shape" x="60" y="60" font-size="40">Text</text></g>',
