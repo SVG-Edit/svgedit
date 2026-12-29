@@ -34,7 +34,7 @@ import * as pathModule from './path.js'
 import { NS } from './namespaces.js'
 import * as draw from './draw.js'
 import { syncFormControlState } from './sanitize.js'
-import { addUrlReferences, remapUrlReferences } from './clipboard.js'
+import { addLabelReferences, addUrlReferences, remapUrlReferences } from './clipboard.js'
 import { getClosest } from '../common/util.js'
 
 const {
@@ -1468,6 +1468,9 @@ const removeUnusedDefElems = (canvas, svgContent) => {
     if (href?.startsWith('#')) local.set(resolveHrefId(href, ids), 'visual')
     for (const name of attrs) addUrlReferences(el.getAttribute(name), local)
     if (el.localName === 'style') addUrlReferences(el.textContent, local)
+    for (const name of ['aria-labelledby', 'aria-describedby']) {
+      addLabelReferences(local, name, el.getAttribute(name))
+    }
     for (const [id, kind] of local) {
       references.set(id, kind)
       // Removing the container would also remove the target. A reference
