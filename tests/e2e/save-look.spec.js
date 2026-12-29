@@ -25,6 +25,15 @@ test.beforeEach(async ({ page }) => {
   await visitAndApproveStorage(page)
 })
 
+test('the canvas clipping setting takes precedence over inline overflow on the root', async ({ page }) => {
+  await page.evaluate(() => window.svgEditor.svgCanvas.setConfig({ show_outside_canvas: false }))
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" style="overflow:visible">
+    <style>svg { overflow: hidden }</style>
+    <rect width="500" height="100"/>
+  </svg>`)
+  await expect(page.locator('#svgcontent')).toHaveCSS('overflow', 'hidden')
+})
+
 const pixels = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFUlEQVR4nGP4z8DwHwgZGP4zMPwHAB/uBP3mZ0mGAAAAAElFTkSuQmCC'
 const plain = '<rect id="shape" x="60" y="60" width="90" height="60" fill="teal" stroke="none"/>'
 const defaults = `<polyline id="shape" points="60,60 150,60 150,150" fill="gold" stroke="red" stroke-width="1"
