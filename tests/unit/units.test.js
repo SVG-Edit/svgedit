@@ -126,6 +126,15 @@ describe('units', function () {
     assert.equal(units.isValidUnit('x', 0), true)
   })
 
+  it('checks the scaled length and stroke width for overflow', function () {
+    assert.equal(units.isValidUnit('width', '1e308in'), false)
+    assert.equal(units.isValidUnit('height', '1e308%'), false)
+    assert.equal(units.isValidUnit('stroke-width', '1e999px'), false)
+    assert.equal(units.isValidUnit('stroke-width', '1e308cm'), false)
+    assert.equal(units.isValidUnit('stroke-width', '2.5pt'), true)
+    assert.equal(units.isValidUnit('width', '1e308px'), true)
+  })
+
   it('Test svgedit.units.isValidUnit() rejects malformed numbers', function () {
     assert.equal(units.isValidUnit('width', '1.2.3em'), false)
     assert.equal(units.isValidUnit('width', '..em'), false)
