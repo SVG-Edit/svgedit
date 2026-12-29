@@ -8,8 +8,8 @@
 import Layer from './layer.js'
 import HistoryRecordingService from './historyrecording.js'
 
-import { NS } from './namespaces.js'
 import { transformMatcher } from './sanitize.js'
+import { NS } from './namespaces.js'
 import { getElement, getHref, resolveHrefId } from './utilities.js'
 import { copyElem as utilCopyElem } from './copy-elem.js'
 import { getParentsUntil } from '../common/util.js'
