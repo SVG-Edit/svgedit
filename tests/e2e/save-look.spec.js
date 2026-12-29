@@ -35,6 +35,11 @@ for (const [name, content] of Object.entries({
   'without an outline in a symbol with an outlined use': `<defs><symbol id="art">${plain}</symbol></defs><use href="#art" stroke="blue" stroke-width="12"/>`,
   'in a use that is partly transparent': `<defs><symbol id="art">${plain}</symbol></defs><use href="#art" opacity="0.3"/>`,
   'that is a picture with sharp pixels': `<image id="shape" x="60" y="60" width="90" height="60" style="image-rendering:pixelated" href="${pixels}"/>`,
+  'that is text with a shifted baseline': '<text id="shape" x="60" y="90" font-size="24" baseline-shift="20">Label</text>',
+  'that is text raised above a path': `<path id="track" d="M20 100H280" stroke="teal"/>
+    <text id="shape" font-size="24"><textPath href="#track" style="baseline-shift:12px">Station</textPath></text>`,
+  'that is text aligned to the middle of a path': `<path id="track" d="M20 100H280" stroke="teal"/>
+    <text id="shape" font-size="24"><textPath href="#track" alignment-baseline="middle">Station</textPath></text>`,
   'that is text in a group with a baseline': '<g dominant-baseline="hanging"><text id="shape" x="60" y="60" font-size="40">Text</text></g>',
   'that is embedded HTML with a clip path': `<clipPath id="clip"><circle cx="100" cy="90" r="25"/></clipPath>
     <foreignObject id="shape" x="60" y="60" width="90" height="60" clip-path="url(#clip)"><div xmlns="http://www.w3.org/1999/xhtml">A few words of text on three lines</div></foreignObject>`,
