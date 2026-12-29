@@ -27,6 +27,9 @@ const testPaint = {
 
 const inheritsPaint = (part) => {
   const parent = part.parentElement
+  // A word's own color can change an inherited currentColor. Check the
+  // drawn colors before the literal test colors hide that difference.
+  if (['fill', 'stroke'].some(name => getDrawnStyle(part, name) !== getDrawnStyle(parent, name))) return false
   const checks = Object.entries(testPaint).map(([name, [first, second]]) => ({
     name,
     old: parent.getAttribute(name),
@@ -60,15 +63,15 @@ const hasOwnOpacity = (part) => {
   }
 }
 
-// If a rule still overrides the new opacity attribute, change just this
-// part's style. Keep an existing priority and restore the whole style on Undo.
-const applyPartOpacity = (part, opacity, changes) => {
-  if (!part.matches('text *') || getDrawnStyle(part, 'opacity') === opacity) return
-  changes.style = part.getAttribute('style')
-  const priority = part.style.getPropertyPriority('opacity')
-  part.style.setProperty('opacity', opacity, priority)
-  if (!priority && getDrawnStyle(part, 'opacity') !== opacity) {
-    part.style.setProperty('opacity', opacity, 'important')
+// A rule can block the opacity attribute on a word or on the text itself.
+// Keep the priority and restore the whole style on Undo.
+const applyTextOpacity = (target, opacity, changes) => {
+  if (getDrawnStyle(target, 'opacity') === opacity) return
+  changes.style = target.getAttribute('style')
+  const priority = target.style.getPropertyPriority('opacity')
+  target.style.setProperty('opacity', opacity, priority)
+  if (!priority && getDrawnStyle(target, 'opacity') !== opacity) {
+    target.style.setProperty('opacity', opacity, 'important')
   }
 }
 
@@ -247,7 +250,7 @@ export default {
               if (currentStyle.strokeWidth) { change(target, 'stroke-width', currentStyle.strokeWidth) }
               if (currentStyle.opacity) {
                 change(target, 'opacity', currentStyle.opacity)
-                applyPartOpacity(target, currentStyle.opacity, changes)
+                if (e.target.matches('text *')) applyTextOpacity(target, currentStyle.opacity, changes)
               }
               if (currentStyle.strokeLinecap) { change(target, 'stroke-linecap', currentStyle.strokeLinecap) }
               if (currentStyle.strokeLinejoin) { change(target, 'stroke-linejoin', currentStyle.strokeLinejoin) }
