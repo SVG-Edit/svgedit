@@ -205,6 +205,7 @@
 - Fix: keep the opacity and blur of a group when ungrouping it, and undo it in one step.
 - Fix: keep the clip path and mask of a group when ungrouping it.
 - Fix (polystar): keep a polygon in place when its number of sides changes, and undo the change in one step.
+- Fix (polystar): wait for the whole number when typing the sides of a polygon, and show its real number of sides after an invalid one.
 - Fix: save the right drawing when several SVG canvases share a page.
 - Fix: load a drawing into the requested SVG canvas without replacing another canvas’s drawing.
 - Fix: keep viewport updates and backgrounds separate when two SVG canvases share a page.
