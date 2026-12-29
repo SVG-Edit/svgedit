@@ -171,7 +171,7 @@ test.describe('Regression issues', () => {
         }, { once: true })
       })
       await page.mouse.up()
-      await page.keyboard.press('Control+z')
+      await page.keyboard.press('ControlOrMeta+z')
       const release = await page.evaluate(() => window.onRelease)
       expect(release).toMatchObject({ undo: 1, mode: 'select', selected: 'rect' })
       expect(release.xml).not.toContain('<animate')
