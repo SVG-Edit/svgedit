@@ -30,3 +30,10 @@ currently being reported:
     selector `#fill_color > svg > defs > lineargradient` is being reported,
     and it is due to multiple IDs within `editor/images/svg_edit_icons.svg`
     (due to internal duplicates and/or because of cloning?).
+
+## Choose a color with the keyboard
+
+Tab to the button beside the palette and press Enter to open it. Use the
+arrow keys to move between colors. Home goes to no color and End goes to
+the last swatch. Press Enter or Space to set the fill. Hold Shift with
+either key to set the stroke. Escape returns to the palette button.
