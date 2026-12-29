@@ -1324,15 +1324,7 @@ const remapIds = (canvas, g, onlyId) => {
   const ids = Object.create(null)
   const urlAttrs = [...canvas.getrefAttrs(), 'style']
   const urlRefs = []
-  const ariaRefs = []
-  // TODO: Handle markers and connectors. These are not yet re-identified properly
-  // as their referring elements do not get remapped.
-  //
-  // <marker id='se_marker_end_svg_7'/>
-  // <polyline id='svg_7' se:connector='svg_1 svg_6' marker-end='url(#se_marker_end_svg_7)'/>
-  //
-  // Problem #1: if svg_1 gets renamed, we do not update the polyline's se:connector attribute
-  // Problem #2: if the polyline svg_7 gets renamed, we do not update the marker id nor the polyline's marker-end attribute
+  const idLists = []
   const refElems = [
     'a',
     'filter',
@@ -1365,7 +1357,12 @@ const remapIds = (canvas, g, onlyId) => {
 
       for (const name of ['aria-labelledby', 'aria-describedby']) {
         const attr = n.getAttributeNode(name)
-        if (attr) ariaRefs.push(attr)
+        if (attr) idLists.push(attr)
+      }
+
+      if (n.localName === 'polyline') {
+        const connector = n.getAttributeNodeNS(NS.SE, 'connector')
+        if (connector) idLists.push(connector)
       }
 
       const href = canvas.getHref(n)
@@ -1412,8 +1409,8 @@ const remapIds = (canvas, g, onlyId) => {
     attr.value = remapUrlReferences(attr.value, urlIds)
   }
 
-  // ARIA references are lists of IDs. Replace each token once, after all IDs are known.
-  for (const attr of ariaRefs) {
+  // Connector endpoints and ARIA references are lists of IDs. Replace each token once.
+  for (const attr of idLists) {
     attr.value = attr.value.replace(/\S+/g, id => newIds[id] ?? id)
   }
 
