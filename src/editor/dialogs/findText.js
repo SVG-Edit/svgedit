@@ -1,3 +1,4 @@
+import { getTextNodes } from '@svgedit/svgcanvas/core/text-content.js'
 import { getTextLines, setTextValue } from '@svgedit/svgcanvas/core/text-lines.js'
 import template from './findText.html'
 
@@ -61,15 +62,16 @@ const collectLineOffsets = (element, replacements, offsets) => {
   let carry = 0
   for (const line of element.childNodes) {
     if (line.nodeType === 3 && !line.data.trim()) continue
+    // Allow nested formatting spans, but stop at independently positioned text.
     if (line.localName !== 'tspan' || !line.hasAttribute('x') || line.hasAttribute('y') ||
-      line.children.length || line.dy.baseVal.numberOfItems > 1) {
+      line.dy.baseVal.numberOfItems > 1 || line.querySelector(':not(tspan), [x], [y], [dy]')) {
       carry = 0
       continue
     }
     if (!line.textContent) continue
     // Resolve each offset in its own font and viewport before adding it.
     const dy = line.dy.baseVal[0]?.value ?? 0
-    if (Array.from(line.childNodes).every(node => !(replacements.get(node) ?? node.textContent))) {
+    if (getTextNodes(line).every(node => !(replacements.get(node) ?? node.data))) {
       carry += dy
     } else if (carry) {
       offsets.set(line, dy + carry)

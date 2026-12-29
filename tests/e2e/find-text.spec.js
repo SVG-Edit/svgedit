@@ -127,7 +127,9 @@ test('clearing a whole line keeps later labels in place through undo and reopeni
   expect(await y()).toBeCloseTo(before)
 })
 
-for (const [name, lines, next = '24'] of [
+for (const [name, lines, next = '24', following = 'South'] of [
+  ['a word split by inline formatting', '<tspan x="20" dy="24">B<tspan fill="red">us</tspan></tspan>'],
+  ['formatting on the following line', '<tspan x="20" dy="24">Bus</tspan>', '18', '<tspan font-weight="bold">South</tspan>'],
   ['a smaller font on the removed line', '<tspan x="20" font-size="12" dy="1.5em">Bus</tspan>'],
   ['a percentage offset on the next line', '<tspan x="20" dy="24">Bus</tspan>', '10%'],
   ['styled em spacing', '<tspan x="20" dy="1.2em" fill="blue">Bus</tspan>', '1.2em'],
@@ -136,10 +138,10 @@ for (const [name, lines, next = '24'] of [
 ]) {
   test(`clearing imported text with ${name} preserves the next baseline`, async ({ page }) => {
     await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">
-      <text id="routes" x="20" y="30" font-size="20"><tspan x="20">North</tspan>${lines}<tspan x="20" dy="${next}">South</tspan></text>
+      <text id="routes" x="20" y="30" font-size="20"><tspan x="20">North</tspan>${lines}<tspan x="20" dy="${next}">${following}</tspan></text>
     </svg>`)
     const routes = page.locator('#routes')
-    const south = routes.locator('tspan').last()
+    const south = routes.locator(':scope > tspan').last()
     const y = () => south.evaluate(el => el.getStartPositionOfChar(0).y)
     const before = await y()
     const original = await routes.textContent()
