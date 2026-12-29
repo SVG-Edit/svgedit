@@ -5,7 +5,8 @@ test('ungroup keeps copies of the group itself visible', async ({ page }) => {
   await visitAndApproveStorage(page)
   await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="440" height="240">
     <g class="layer"><title>Layer 1</title>
-      <g id="badge" fill="teal" transform="translate(15 10) scale(1.5)">
+      <g id="badge" fill="teal" aria-labelledby="caption" aria-describedby="detail" transform="translate(15 10) scale(1.5)">
+        <title id="caption">Station</title><desc id="detail">Entrance</desc>
         <rect id="tile" width="20" height="20"/>
         <use href="#tile" x="25"/>
       </g>
@@ -23,6 +24,12 @@ test('ungroup keeps copies of the group itself visible', async ({ page }) => {
   const check = async () => {
     await expect(page.locator('#svgcontent .layer > #tile')).toHaveCount(1)
     await expect(page.locator('#svgcontent #tile')).toHaveCount(1)
+    const labels = await page.locator('#svgcontent defs > #badge').evaluate(group =>
+      ['aria-labelledby', 'aria-describedby'].map(name => {
+        const target = document.getElementById(group.getAttribute(name))
+        return group.contains(target) && target.textContent
+      }))
+    expect(labels).toEqual(['Station', 'Entrance'])
     expect(await boxes()).toEqual(before)
   }
   await page.locator('#tile').click()
@@ -106,4 +113,31 @@ test('an external copy stays visible when ungrouping a group inside a hyperlink'
   await page.locator('#tool_undo').click()
   await expect(page.locator('#svgcontent a > #badge')).toHaveCount(1)
   expect(await copy.boundingBox()).toEqual(box)
+})
+
+test('ungroup keeps selectors for encoded links in the copied group', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="150">
+    <style>use.detail { fill: none } use[href="#%74ile"] { fill: orange }</style>
+    <g class="layer"><title>Layer 1</title>
+      <g id="badge">
+        <rect id="tile" x="24" y="24" width="52" height="40"/>
+        <use class="detail" href="#%74ile" x="68"/>
+      </g>
+      <use href="#badge" x="200"/>
+    </g>
+  </svg>`)
+  const colors = () => page.locator('#svgcontent use.detail').evaluateAll(nodes =>
+    nodes.map(node => getComputedStyle(node).fill))
+  const orange = 'rgb(255, 165, 0)'
+  expect(await colors()).toEqual([orange])
+  await page.locator('#tile').click()
+  await page.locator('#tool_ungroup').click()
+  expect(await colors()).toEqual([orange, orange])
+  await page.locator('#tool_undo').click()
+  expect(await colors()).toEqual([orange])
+  await page.locator('#tool_redo').click()
+  expect(await colors()).toEqual([orange, orange])
+  await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+  expect(await colors()).toEqual([orange, orange])
 })

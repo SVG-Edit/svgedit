@@ -1748,16 +1748,42 @@ const copyReferencedGroup = (canvas, group, batchCmd) => {
   const copies = copyNodes([...group.childNodes], () => canvas.getNextId(), content)
   for (const copy of copies) definition.append(copy)
 
+  // The shallow clone is outside copyNodes' label remapping. Only labels
+  // inside the group move to fresh IDs. External labels keep their IDs.
+  const children = definition.querySelectorAll('*')
+  const originals = group.querySelectorAll('*')
+  const copiedIds = new Map()
+  originals.forEach((child, i) => {
+    if (child.id) copiedIds.set(child.id, children[i].id)
+  })
+  for (const name of ['aria-labelledby', 'aria-describedby']) {
+    const value = group.getAttribute(name)
+    if (value) definition.setAttribute(name, value.replace(/\S+/g, id => copiedIds.get(id) ?? id))
+  }
+
   const styles = content.querySelectorAll('style')
   if (styles.length) {
     const ids = new Map()
-    const children = definition.querySelectorAll('*')
-    group.querySelectorAll('*').forEach((child, i) => {
-      if (child.id) ids.set(child.id, new Set([child.id, CSS.escape(children[i].id)]))
-    })
+    for (const [id, copy] of copiedIds) ids.set(id, new Set([id, CSS.escape(copy)]))
+
+    // Selectors match the literal fragment spelling, even when the browser
+    // decodes it to resolve an ID. Keep href and xlink:href independent.
+    const hrefs = namespace => {
+      const links = new Map()
+      originals.forEach((child, i) => {
+        const from = child.getAttributeNS(namespace, 'href')
+        const to = children[i].getAttributeNS(namespace, 'href')
+        if (!from?.startsWith('#') || !to?.startsWith('#') || from === to) return
+        const id = from.slice(1)
+        links.set(id, new Set([id, CSS.escape(to.slice(1))]))
+      })
+      return links
+    }
+    const plain = hrefs(null)
+    const legacy = hrefs(NS.XLINK)
     for (const style of styles) {
       const css = style.textContent
-      const updated = remapStyleSelectors(css, ids, ids, ids)
+      const updated = remapStyleSelectors(css, ids, plain, legacy)
       if (updated === css) continue
       style.textContent = updated
       batchCmd.addSubCommand(new ChangeElementCommand(style, { '#text': css }))
