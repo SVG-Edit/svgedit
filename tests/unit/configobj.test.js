@@ -12,6 +12,26 @@ describe('ConfigObj', () => {
     loadFromURL: () => { stubEditor.loaded = 'url' }
   })
 
+  it('keeps defaults when preference cookies are missing or malformed', () => {
+    const cfg = new ConfigObj({ ...stubEditor(), storage: null })
+    cfg.curConfig.forceStorage = true
+    document.cookie = 'svg-edit-bkgd_color=%23abc'
+    try {
+      cfg.loadContentAndPrefs()
+      expect(cfg.defaultPrefs.lang).toBe('en')
+      expect(cfg.defaultPrefs.bkgd_color).toBe('#abc')
+
+      document.cookie = 'svg-edit-lang=%E0%A4'
+      document.cookie = 'svg-edit-bkgd_color=%23def'
+      cfg.loadContentAndPrefs()
+      expect(cfg.defaultPrefs.lang).toBe('en')
+      expect(cfg.defaultPrefs.bkgd_color).toBe('#def')
+    } finally {
+      document.cookie = 'svg-edit-lang=; Max-Age=0'
+      document.cookie = 'svg-edit-bkgd_color=; Max-Age=0'
+    }
+  })
+
   it('escapes regex characters', () => {
     expect(regexEscape('a+b?')).toBe('a\\+b\\?')
   })

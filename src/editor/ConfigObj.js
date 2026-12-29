@@ -376,7 +376,13 @@ export default class ConfigObj {
             encodeURIComponent(storeKey)
           ) + '=([^;]+)')
         )
-        this.defaultPrefs[key] = result ? decodeURIComponent(result[1]) : ''
+        if (!result) return
+        try {
+          this.defaultPrefs[key] = decodeURIComponent(result[1])
+        } catch (err) {
+          // Ignore one malformed cookie without skipping the remaining preferences.
+          if (!(err instanceof URIError)) throw err
+        }
       }
     })
   }
