@@ -181,6 +181,7 @@
 - Fix: flipping an image works again, and a mirrored image stays mirrored when it is moved.
 - Fix: converting a shape to a path keeps its visibility, language and accessibility information.
 - Fix: converting a shape to a path keeps its opacity, class, title and other styles, and the rounded corners of a rectangle.
+- Fix: Convert to Path keeps the fill and outline set by rules that match the original shape type.
 - Fix: converting a dashed circle, ellipse or rounded rectangle to a path keeps its dashes in place.
 - Fix: opening a drawing keeps the `pathLength` of a shape, which sets the size of its dashes, for example in a ring chart.
 - Fix: opening a drawing keeps the inline style of a shape that a style sheet also styles, for example the colors of a Mermaid diagram.
