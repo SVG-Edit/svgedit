@@ -14,6 +14,7 @@
 - Fix: PNG and PDF exports no longer report missing dashed lines, blur or embedded HTML that the browser renders.
 - Fix: opening and saving an SVG keeps the order of mixed right-to-left and left-to-right text that uses `unicode-bidi`.
 - Fix: opening a drawing keeps the capitals, shadow, kerning and orientation that a style gives to text.
+- Fix: pressing Z switches to the Zoom tool as shown in its tooltip.
 - Fix: the URL of an image can be typed again, and the field shows the URL of the selected image.
 - Fix: copying a very small rotation from a group to its children keeps the offset from the rotation center.
 - Fix: fitting a large page or selection uses tenths of a percent so the drawing fits even below 1% zoom.
