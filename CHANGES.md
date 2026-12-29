@@ -74,6 +74,7 @@
 - Fix: renaming a shape keeps local `use` instances linked to it, including after undo and redo.
 - Fix: renaming a path keeps the text laid out along it, including after undo and redo.
 - Fix: keyboard paste centres shapes in the visible area even inside a transformed layer or group.
+- Fix: pasting a linked copy after deleting its source restores the missing artwork and keeps links to surviving shapes.
 - Fix: pasted SVG groups and shapes keep their own accessible names and descriptions when the originals are removed.
 - Fix: Duplicate Layer keeps the layer’s position, opacity and inherited paint when copying its artwork.
 - Fix: deleting the original selection, group or layer no longer breaks linked shapes, text on a path, gradients, patterns, clips, masks, filters or markers in the copy.
