@@ -45,7 +45,7 @@ export const keepsLineBreaks = (elem) => hasPreservingStyle(elem) && !hasPreserv
  * @param {Text} node
  * @returns {boolean} Whether the spaces and line breaks in the node are content, not indentation
  */
-const keepsSpaces = ({ parentElement }) => hasPreservedSpace(parentElement) || hasPreservingStyle(parentElement)
+export const keepsSpaces = ({ parentElement }) => hasPreservedSpace(parentElement) || hasPreservingStyle(parentElement)
 
 /**
  * A character of the text as the user sees it.

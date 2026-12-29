@@ -1,5 +1,11 @@
 **NOTE: The following may contain or reference outdated content.**
 
+**Why did the color space move from `<defs>` to my gradients?**
+
+When you open a drawing, SVG-Edit puts the inherited `color-interpolation`
+value on each gradient that uses it. This keeps the colors the same when
+you edit the fill and lets you add new gradients with their own color space.
+
 **How can I replace repeated labels?**
 
 Choose **Find and Replace Text** and enter a literal phrase. The preview
@@ -27,7 +33,9 @@ Right-click a single shape or text object and choose **Select same fill**,
 **Select same stroke** or **Select same type** to select matching objects in
 the current layer. Enter a group first to select within that group. Fill and
 stroke compare the paint, including inherited colors, independently of opacity
-and stroke width.
+and stroke width. Choose **Select same stroke width** to match line weights
+regardless of color. It compares the computed width before transforms and
+ignores shapes with no stroke or a zero width.
 
 **How can I export just the selection or one file per layer?**
 

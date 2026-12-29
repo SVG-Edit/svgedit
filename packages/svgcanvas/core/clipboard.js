@@ -274,7 +274,7 @@ const identifier = '((?:[\\w-]|[^\\0-\\x7f]|' + cssEscape.source + ')+)'
 // Match only exact ID and local href selectors. Other quoted values
 // (such as data-name="#fff") and substring matches must stay literal.
 const quotedValue = /(?<quote>["'])((?:\\[\s\S]|[^"'\\])*)\k<quote>/
-const exactAttribute = String.raw`(\[\s*(id|href)\s*=\s*)(?:${quotedValue.source}|${identifier})\s*\]`
+const exactAttribute = String.raw`(\[\s*(id|href|xlink\|href)\s*=\s*)(?:${quotedValue.source}|${identifier})\s*\]`
 const selectorTokens = new RegExp([cssLiteral.source, cssEscape.source, '[{};]', '#' + identifier, exactAttribute].join('|'), 'gi')
 const decodeEscape = escape => {
   const value = escape.slice(1)
@@ -289,7 +289,7 @@ const isSelector = prelude => {
   return !rule.startsWith('@') || /^@scope\b/i.test(rule)
 }
 
-export const remapStyleSelectors = (css, idMap, hrefMap = idMap) => {
+export const remapStyleSelectors = (css, idMap, hrefMap = idMap, xlinkMap) => {
   let result = ''
   let start = 0
   let pending = []
@@ -297,16 +297,26 @@ export const remapStyleSelectors = (css, idMap, hrefMap = idMap) => {
     const [token, id, prefix, name, quote = '', quoted, bare] = match
     const index = match.index
     if (id || prefix) {
-      if (prefix && name !== 'id' && name !== 'href') continue
+      const href = name === 'href' || name === 'xlink|href'
+      if (prefix && name !== 'id' && !href) continue
       const value = quoted ?? bare
-      const href = name === 'href'
       if (href && !value.startsWith('#')) continue
       const raw = id || (href ? value.slice(1) : value)
       const original = raw.replace(cssEscape, decodeEscape)
-      const replacement = (href ? hrefMap : idMap).get(original)
-      if (replacement && replacement !== original) {
-        const offset = id ? 1 : prefix.length + quote.length + Number(href)
-        pending.push({ index: index + offset, length: raw.length, replacement })
+      const ids = name === 'xlink|href' ? xlinkMap : href ? hrefMap : idMap
+      const mapped = ids?.get(original)
+      if (!mapped) continue
+      const offset = id ? 1 : prefix.length + quote.length + Number(href)
+      if (mapped instanceof Set && mapped.size > 1) {
+        // Preserve the specificity of one attribute selector, even when
+        // matching its copies now requires several fragment spellings.
+        const selectors = [...mapped].map(value => value === original
+          ? token
+          : token.slice(0, offset) + value + token.slice(offset + raw.length))
+        pending.push({ index, length: token.length, replacement: ':is(' + selectors.join(', ') + ')' })
+      } else {
+        const replacement = mapped instanceof Set ? mapped.values().next().value : mapped
+        if (replacement !== original) pending.push({ index: index + offset, length: raw.length, replacement })
       }
     } else if (token === '{' || token === '}' || token === ';') {
       if (token === '{' && pending.length && isSelector(css.slice(start, index))) {
@@ -373,10 +383,13 @@ export const remapJsonReferences = (roots, idMap, source) => {
           }
         }
 
-        // These are lists of IDs. Labels outside the copied subtree stay shared.
-        if (ariaIdLists.has(attrName)) {
+        // The connector extension handles top-level lines in IDsUpdated.
+        // Nested lines need the same mapping as other lists of local IDs.
+        if (ariaIdLists.has(attrName) || (node !== root && attrName === 'se:connector')) {
           node.attr[attrName] = attrValue.replace(/\S+/g, id => idMap.get(id) ?? id)
         }
+        // A label of a form field in a foreignObject
+        if (attrName === 'for' && node.element === 'label') node.attr[attrName] = idMap.get(attrValue) ?? attrValue
         if (urlAttributes.has(attrName)) node.attr[attrName] = remapUrlReferences(attrValue, idMap)
       })
 
@@ -411,6 +424,7 @@ const canonicalizeJson = (node) => {
 
   return {
     element: node.element,
+    namespace: node.namespace,
     attr,
     children: (node.children || []).map(canonicalizeJson)
   }

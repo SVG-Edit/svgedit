@@ -1,8 +1,6 @@
-import SvgCanvas from '@svgedit/svgcanvas'
+import { isValidPageLength } from '../pageSize.js'
 /* globals svgEditor */
 import imagePropertiesDialogHTML from './imagePropertiesDialog.html'
-
-const { isValidUnit } = SvgCanvas
 
 const template = document.createElement('template')
 template.innerHTML = imagePropertiesDialogHTML
@@ -305,24 +303,20 @@ export class SeImgPropDialog extends HTMLElement {
       }
     }
     const onSaveHandler = () => {
-      const w = this.$canvasWidth.value
-      const h = this.$canvasHeight.value
-      if (w !== 'fit' && !isValidUnit('width', w)) {
-        this.$canvasWidth.parentElement.classList.add('error')
-      } else {
-        this.$canvasWidth.parentElement.classList.remove('error')
-      }
-      if (h !== 'fit' && !isValidUnit('height', h)) {
-        this.$canvasHeight.parentElement.classList.add('error')
-      } else {
-        this.$canvasHeight.parentElement.classList.remove('error')
-      }
+      // The displayed dimensions may be rounded in the selected unit.
+      // Keep the exact resolution for each field that was left alone.
+      const size = svgEditor.svgCanvas.getResolution()
+      const w = this.$canvasWidth.value === this.width ? size.w : this.$canvasWidth.value
+      const h = this.$canvasHeight.value === this.height ? size.h : this.$canvasHeight.value
+      const fit = w === 'fit' && h === 'fit'
+      this.$canvasWidth.parentElement.classList.toggle('error', !fit && !isValidPageLength('width', w, svgEditor.svgCanvas))
+      this.$canvasHeight.parentElement.classList.toggle('error', !fit && !isValidPageLength('height', h, svgEditor.svgCanvas))
       const closeEvent = new CustomEvent('change', {
         detail: {
           title: this.$canvasTitle.value,
           description: this.$canvasDescription.value,
-          w: this.$canvasWidth.value,
-          h: this.$canvasHeight.value,
+          w,
+          h,
           save: this.$imageOptRef.checked ? 'ref' : 'embed',
           dialog: 'close'
         }

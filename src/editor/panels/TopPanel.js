@@ -1,9 +1,10 @@
 /* eslint-disable max-len */
 /* globals seAlert */
 
-import { canMatch } from '../selectMatching.js'
-import { getDrawnStyle } from '../drawnStyle.js'
+import { canMatch, canMatchWidth } from '../selectMatching.js'
+import { getDrawnShapes, getDrawnStyle } from '../drawnStyle.js'
 import SvgCanvas from '@svgedit/svgcanvas'
+import { getDisplayedRotationAngle, getTransformList } from '@svgedit/svgcanvas/core/math.js'
 import topPanelHTML from './TopPanel.html'
 
 const { $qa, $id, $click, isValidUnit, getTypeMap, convertUnit } = SvgCanvas
@@ -130,8 +131,6 @@ class TopPanel {
    * @returns {void}
    */
   update () {
-    let i
-    let len
     // set title
     $qa('#title_panel > p')[0].textContent = this.editor.title
     if (this.selectedElement) {
@@ -143,19 +142,10 @@ class TopPanel {
         case 'g':
         case 'a': {
           // Look for common styles
-          const childs = this.selectedElement.getElementsByTagName('*')
-          let gWidth = null
-          for (i = 0, len = childs.length; i < len; i++) {
-            const swidth = childs[i].getAttribute('stroke-width')
+          const widths = new Set(getDrawnShapes(this.selectedElement)
+            .map(shape => getDrawnStyle(shape, 'stroke-width')))
 
-            if (i === 0) {
-              gWidth = swidth
-            } else if (gWidth !== swidth) {
-              gWidth = null
-            }
-          }
-
-          $id('stroke_width').value = gWidth === null ? '' : gWidth
+          $id('stroke_width').value = widths.size === 1 ? [...widths][0] : ''
           this.editor.bottomPanel.updateColorpickers(false)
           break
         }
@@ -163,20 +153,20 @@ class TopPanel {
           this.editor.bottomPanel.updateColorpickers(false)
 
           $id('stroke_width').value =
-            this.selectedElement.getAttribute('stroke-width') || 1
+            getDrawnStyle(this.selectedElement, 'stroke-width') || 1
           $id('stroke_style').value =
-            this.selectedElement.getAttribute('stroke-dasharray') || 'none'
+            getDrawnStyle(this.selectedElement, 'stroke-dasharray').replace(/, /g, ',') || 'none'
           $id('stroke_style').setAttribute('value', $id('stroke_style').value)
 
           let attr =
-            this.selectedElement.getAttribute('stroke-linejoin') || 'miter'
+            getDrawnStyle(this.selectedElement, 'stroke-linejoin') || 'miter'
 
           if ($id('linejoin_' + attr)) {
             this.setStrokeOpt($id('linejoin_' + attr))
             $id('stroke_linejoin').setAttribute('value', attr)
           }
 
-          attr = this.selectedElement.getAttribute('stroke-linecap') || 'butt'
+          attr = getDrawnStyle(this.selectedElement, 'stroke-linecap') || 'butt'
           if ($id('linecap_' + attr)) {
             this.setStrokeOpt($id('linecap_' + attr))
             $id('stroke_linecap').setAttribute('value', attr)
@@ -187,8 +177,10 @@ class TopPanel {
 
     // All elements including image and group have opacity
     if (this.selectedElement) {
-      const opacPerc =
-        (this.selectedElement.getAttribute('opacity') || 1.0) * 100
+      // While a new shape fades in, only its attribute has the final value
+      const fades = this.selectedElement.getAnimations().length > 0
+      const opacity = (fades && this.selectedElement.getAttribute('opacity')) || getDrawnStyle(this.selectedElement, 'opacity')
+      const opacPerc = (opacity || 1.0) * 100
       $id('opacity').value = opacPerc
       $id('elem_id').value = this.selectedElement.id
       $id('elem_class').value = this.selectedElement.getAttribute('class') ?? ''
@@ -241,9 +233,14 @@ class TopPanel {
 
     const isNode = currentMode === 'pathedit'
     const menuItems = document.getElementById('se-cmenu_canvas')
+    const matchable = elem && !isNode && !this.multiselected && canMatch(elem)
     menuItems.setAttribute(
-      elem && !isNode && !this.multiselected && canMatch(elem) ? 'enablemenuitems' : 'disablemenuitems',
+      matchable ? 'enablemenuitems' : 'disablemenuitems',
       '#same_fill,#same_stroke,#same_type'
+    )
+    menuItems.setAttribute(
+      matchable && canMatchWidth(elem) ? 'enablemenuitems' : 'disablemenuitems',
+      '#same_stroke_width'
     )
 
     this.hideTool('selected_panel')
@@ -264,8 +261,8 @@ class TopPanel {
     if (elem) {
       const elname = elem.nodeName
 
-      const angle = this.editor.svgCanvas.getRotationAngle(elem)
-      $id('angle').value = angle
+      // The field shows the summed angle (or the single rotate() as written)
+      $id('angle').value = getDisplayedRotationAngle(getTransformList(elem))
 
       const blurval = this.editor.svgCanvas.getBlur(elem) * 10
       $id('blur').value = blurval
@@ -332,7 +329,8 @@ class TopPanel {
         // Only these shapes can be converted to a path
         this.toggleButton('tool_topath', ['circle', 'ellipse', 'line', 'polygon', 'polyline', 'rect'].includes(elname))
         this.toggleButton('tool_reorient', elname === 'path')
-        $id('tool_reorient').disabled = angle === 0
+        // Reorient acts on the first rotation, so the button follows the same angle
+        $id('tool_reorient').disabled = this.editor.svgCanvas.getRotationAngle(elem) === 0
       } else {
         const point = this.path.getNodePoint()
         $id('tool_add_subpath').pressed = false
@@ -452,13 +450,15 @@ class TopPanel {
           $id('image_url').value = /^data:/i.test(url) ? '' : url
           if (this.editor.svgCanvas.getMode() === 'image') this.editor.svgCanvas.setImageURL(url)
           // image
-        } else if (tagName === 'g' || tagName === 'use') {
-          this.displayTool('container_panel')
-          const title = this.editor.svgCanvas.getTitle()
-          const label = $id('g_title')
-          label.value = title
-          $id('g_title').disabled = tagName === 'use'
         }
+      }
+
+      const canLabel = ['g', 'use', 'image', 'rect', 'circle', 'ellipse', 'line', 'path', 'polygon', 'polyline']
+      if (!isNode && currentMode !== 'pathedit' && canLabel.includes(tagName)) {
+        this.displayTool('container_panel')
+        const label = $id('g_title')
+        label.value = this.editor.svgCanvas.getTitle(elem)
+        label.disabled = tagName === 'use'
       }
       menuItems.setAttribute(
         // A <use> referencing a local <symbol> is how imported SVG content
@@ -587,7 +587,9 @@ class TopPanel {
    * @type {module}
    */
   changeRectRadius (e) {
-    this.editor.svgCanvas.setRectRadius(e.target.value)
+    // The field shows the radius in the unit of the rulers
+    const { baseUnit } = this.editor.configObj.curConfig
+    this.editor.svgCanvas.setRectRadius(e.target.value * getTypeMap()[baseUnit])
   }
 
   /**
@@ -666,7 +668,9 @@ class TopPanel {
   attrChanger (e) {
     const attr = e.target.getAttribute('data-attr')
     let val = e.target.value
-    const valid = isValidUnit(attr, val, this.selectedElement)
+    // Shapes with a negative size are not drawn
+    const valid = isValidUnit(attr, val, this.selectedElement) &&
+      !(['width', 'height', 'r', 'rx', 'ry'].includes(attr) && Number.parseFloat(val) < 0)
 
     if (!valid) {
       e.target.value = this.selectedElement.getAttribute(attr)
