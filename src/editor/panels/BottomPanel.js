@@ -4,6 +4,13 @@ import BottomPanelHtml from './BottomPanel.html'
 
 const { $id } = SvgCanvas
 
+const isZeroStrokeWidth = (val) => {
+  if (typeof val === 'number') return val === 0
+  if (typeof val !== 'string') return false
+  const trimmed = val.trim()
+  return Boolean(trimmed) && /^[+-]?(?:0+(?:\.0*)?|\.0+)(?:e[+-]?\d+)?(?:px|pt|pc|cm|mm|in|em|ex|%)?$/i.test(trimmed)
+}
+
 /*
  * register actions for left panel
  */
@@ -37,14 +44,19 @@ class BottomPanel {
    */
   changeStrokeWidth (e) {
     let val = e.target.value
+    const isZero = isZeroStrokeWidth(val)
     if (
-      val === 0 &&
+      isZero &&
       this.editor.selectedElement &&
       ['line', 'polyline'].includes(this.editor.selectedElement.nodeName)
     ) {
       val = 1
     }
     this.editor.svgCanvas.setStrokeWidth(val)
+    const applied = this.editor.svgCanvas.getStrokeWidth()
+    if (isZero && !isZeroStrokeWidth(applied)) {
+      e.target.value = applied
+    }
   }
 
   /**

@@ -760,6 +760,13 @@ const setPaintMethod = (type, paint) => {
   }
 }
 
+const isZeroStrokeWidth = (val) => {
+  if (typeof val === 'number') return val === 0
+  if (typeof val !== 'string') return false
+  const trimmed = val.trim()
+  return Boolean(trimmed) && /^[+-]?(?:0+(?:\.0*)?|\.0+)(?:e[+-]?\d+)?(?:px|pt|pc|cm|mm|in|em|ex|%)?$/i.test(trimmed)
+}
+
 /**
 * Sets the stroke width for the current selected elements.
 * When attempting to set a line's width to 0, this changes it to 1 instead.
@@ -770,7 +777,7 @@ const setPaintMethod = (type, paint) => {
 */
 const setStrokeWidthMethod = (val) => {
   const selectedElements = svgCanvas.getSelectedElements()
-  if (val === 0 && ['line', 'path'].includes(svgCanvas.getMode())) {
+  if (isZeroStrokeWidth(val) && ['line', 'path', 'fhpath'].includes(svgCanvas.getMode())) {
     svgCanvas.setStrokeWidth(1)
     return
   }
