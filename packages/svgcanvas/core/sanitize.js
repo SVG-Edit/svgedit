@@ -175,11 +175,12 @@ const htmlAttributes = {
   // drawing cannot submit anything or load a resource through them. The
   // form attribute is kept only so sanitizeNode can point it at no form:
   // a drawing embedded in a host page form must not join that form.
-  input: ['checked', 'disabled', 'form', 'name', 'placeholder', 'type', 'value'],
+  input: ['checked', 'disabled', 'form', 'max', 'min', 'name', 'placeholder', 'readonly', 'step', 'type', 'value'],
   button: ['disabled', 'form', 'type'],
-  textarea: ['cols', 'disabled', 'form', 'name', 'placeholder', 'rows'],
-  select: ['disabled', 'form', 'multiple', 'name'],
-  option: ['selected', 'value'],
+  textarea: ['cols', 'disabled', 'form', 'name', 'placeholder', 'readonly', 'rows'],
+  select: ['disabled', 'form', 'multiple', 'name', 'size'],
+  optgroup: ['disabled', 'label'],
+  option: ['disabled', 'label', 'selected', 'value'],
   label: ['for']
 }
 
@@ -206,7 +207,7 @@ addAttributes(shapes, ['pathLength'])
 // The chosen child inherits paint from its switch. The switch clips and composites it as a group.
 addAttributes(['switch'], [...PAINT_ATTRIBUTES, 'clip-path', 'filter', 'mask', 'opacity'])
 // The shapes in these inherit from them, like the shapes in a group
-addAttributes(['clipPath', 'marker', 'mask', 'pattern'], [
+addAttributes(['defs', 'clipPath', 'marker', 'mask', 'pattern'], [
   ...PAINT_ATTRIBUTES, ...RENDERING_ATTRIBUTES, ...FONT_ATTRIBUTES, ...TEXT_LAYOUT_ATTRIBUTES, 'text-anchor'
 ])
 
@@ -400,26 +401,30 @@ export const sanitizeSvg = (node) => {
  * survive saving and reopening it.
  * @function module:sanitize.syncFormControlState
  * @param {Element} root - The drawing element to check, controls included
+ * @param {Element} [source] - The original drawing when root is a deep copy
  * @returns {void}
  */
-export const syncFormControlState = (root) => {
+export const syncFormControlState = (root, source = root) => {
   const controls = root.querySelectorAll?.('input, textarea, option') ?? []
-  for (const control of controls) {
+  // cloneNode does not preserve all live state, notably selected options.
+  const originals = source === root ? controls : source.querySelectorAll('input, textarea, option')
+  for (const [index, control] of controls.entries()) {
     if (control.namespaceURI !== NS.HTML) continue
+    const original = originals[index]
     if (control.localName === 'textarea') {
-      control.textContent = control.value
+      control.textContent = original.value
     } else if (control.localName === 'option') {
       // Empty boolean attributes are dropped by the serializer
-      if (control.selected) control.setAttribute('selected', 'selected')
+      if (original.selected) control.setAttribute('selected', 'selected')
       else control.removeAttribute('selected')
     } else {
       // A file input value is a fake path, never the chosen file, and a
       // typed password must never be persisted into the saved drawing:
       // drop any value attribute instead of syncing the live one.
       if (control.type === 'password') control.removeAttribute('value')
-      else if (control.type !== 'file') control.setAttribute('value', control.value)
+      else if (control.type !== 'file') control.setAttribute('value', original.value)
       if (control.type === 'checkbox' || control.type === 'radio') {
-        if (control.checked) control.setAttribute('checked', 'checked')
+        if (original.checked) control.setAttribute('checked', 'checked')
         else control.removeAttribute('checked')
       }
     }
@@ -617,6 +622,13 @@ const sanitizeNode = (node, context) => {
       }
     })
 
+    // A boolean HTML attribute can be written as an empty string in XML.
+    // Give it a value so serialization does not drop the enabled flag.
+    if (node.namespaceURI === NS.HTML) {
+      for (const name of ['disabled', 'readonly', 'multiple']) {
+        if (node.getAttribute(name) === '') node.setAttribute(name, name)
+      }
+    }
     // A file or image input acts on whoever opens the drawing, so it keeps
     // the element but loses the type that makes it active.
     const controlType = (node.getAttribute('type') || '').toLowerCase()

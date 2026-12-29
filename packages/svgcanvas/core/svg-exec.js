@@ -94,14 +94,9 @@ const copyWithoutDimming = canvas => {
       else if (original !== undefined) copies[i].setAttribute('opacity', original)
     })
   }
-  return copy
-}
-
-// The path and group tools still operate on the last canvas initialized.
-// Reproduce their save cleanup on a copy without disturbing either live edit.
-const copyForSave = canvas => {
-  const content = canvas.getSvgContent()
-  const copy = copyWithoutDimming(canvas)
+  // Render committed artwork without ending an active path or changing
+  // the default values of embedded controls on the live canvas.
+  syncFormControlState(copy, content)
   const draft = canvas.getDrawnPath()
   if (draft && content.contains(draft)) copy.getElementById(draft.id)?.remove()
   return copy
@@ -117,7 +112,7 @@ const createSvgCanvasToString = canvas => () => {
   // attributes before any copy for saving is made from them.
   syncFormControlState(canvas.getSvgContent())
   const ownsTools = canvas === svgCanvas
-  const content = ownsTools ? canvas.getSvgContent() : copyForSave(canvas)
+  const content = ownsTools ? canvas.getSvgContent() : copyWithoutDimming(canvas)
   while (removeUnusedDefElems(canvas, content) > 0) {} // eslint-disable-line no-empty
 
   if (ownsTools) canvas.pathActions.clear(true)
@@ -711,15 +706,21 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
       }
     })
 
-    // For Firefox: Put all paint elems in defs
+    // Firefox needs paint from hidden layers to be available to other layers.
+    // Moving a pattern between defs can change the paint its children inherit.
     if (isGecko()) {
-      const svgDefs = canvas.findDefs()
-      const findElems = content.querySelectorAll(
-        'linearGradient, radialGradient, pattern'
-      )
-      Array.prototype.forEach.call(findElems, ele => {
-        svgDefs.appendChild(ele)
-      })
+      let target
+      for (const paint of content.querySelectorAll('linearGradient, radialGradient, pattern')) {
+        // Hidden layers can supply paint, but explicitly hidden definitions
+        // must not become visible as a side effect of moving them.
+        if (paint.closest('defs[display="none"]')) continue
+        if (paint.closest('defs') && !paint.closest('g[display="none"]')) continue
+        if (!target) {
+          target = content.ownerDocument.createElementNS(NS.SVG, 'defs')
+          content.prepend(target)
+        }
+        target.append(paint)
+      }
     }
 
     // Set ref element for <use> elements
@@ -778,24 +779,17 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
       })
     })
 
-    // Percentage width/height, so let's base it on visible elements
+    // Infer only the missing or percentage dimension from the artwork.
+    // The other dimension can be a fixed length with intentional margins.
     if (percs) {
       const bb = canvas.getStrokedBBox()
       if (bb && typeof bb === 'object') {
-        attrs.width = bb.width + bb.x
-        attrs.height = bb.height + bb.y
-      } else {
-        if (attrs.width === null || attrs.width === undefined) {
-          attrs.width = 100
-        }
-        if (attrs.height === null || attrs.height === undefined) {
-          attrs.height = 100
-        }
+        attrs.width ??= bb.width + bb.x
+        attrs.height ??= bb.height + bb.y
       }
     }
 
-    // Just in case negative numbers are given or
-    // result from the percs calculation
+    // No visible artwork, invalid lengths or artwork behind the origin.
     if (!Number.isFinite(attrs.width) || attrs.width <= 0) {
       attrs.width = 100
     }
@@ -1117,6 +1111,22 @@ const convertImagesToBase64 = async svgElement => {
   await Promise.all(promises)
 }
 
+// A browser can decode a subpixel SVG as an empty image before drawImage
+// gets a chance to scale it. Map the whole page to the backing pixels on
+// the copy only. The document and the PDF page keep their exact dimensions.
+const sizeExportImage = (canvas, copy, { w, h }) => {
+  const width = Math.ceil(w)
+  const height = Math.ceil(h)
+  if (width !== w || height !== h) {
+    const { x, y } = canvas.getPageOrigin()
+    copy.setAttribute('width', width)
+    copy.setAttribute('height', height)
+    copy.setAttribute('viewBox', `${x} ${y} ${w} ${h}`)
+    copy.setAttribute('preserveAspectRatio', 'none')
+  }
+  return { width, height }
+}
+
 const renderExportImage = async (svg, source, render) => {
   const hasHtml = svg.querySelector('foreignObject')
   const url = URL.createObjectURL(new Blob([source], { type: 'image/svg+xml;charset=utf-8' }))
@@ -1163,7 +1173,7 @@ const createRasterExport = svgCanvas => (
     const mimeType = `image/${type.toLowerCase()}`
     const { issues, issueCodes } = getIssues(svgCanvas)
     const svgClone = copyWithoutDimming(svgCanvas)
-    const { w: width, h: height } = svgCanvas.getResolution()
+    const { width, height } = sizeExportImage(svgCanvas, svgClone, svgCanvas.getResolution())
 
     convertImagesToBase64(svgClone)
       .then(() => {
@@ -1241,17 +1251,18 @@ const createExportPDF = svgCanvas => (
     const orientation = res.w > res.h ? 'landscape' : 'portrait'
     const unit = 'pt'
     const svgElement = copyWithoutDimming(svgCanvas)
+    const { width, height } = sizeExportImage(svgCanvas, svgElement, res)
 
     convertImagesToBase64(svgElement)
       .then(() => {
         const svgData = new XMLSerializer().serializeToString(svgElement)
         const canvas = document.createElement('canvas')
         const ctx = canvas.getContext('2d')
-        canvas.width = res.w
-        canvas.height = res.h
+        canvas.width = width
+        canvas.height = height
 
         return renderExportImage(svgElement, svgData, img => {
-          ctx.drawImage(img, 0, 0, res.w, res.h)
+          ctx.drawImage(img, 0, 0, width, height)
 
           const imgData = canvas.toDataURL('image/png')
           const doc = new JsPDF({ orientation, unit, format: [res.w, res.h] })
@@ -1308,15 +1319,7 @@ const remapIds = (canvas, g, onlyId) => {
   const ids = Object.create(null)
   const urlAttrs = [...canvas.getrefAttrs(), 'style']
   const urlRefs = []
-  const ariaRefs = []
-  // TODO: Handle markers and connectors. These are not yet re-identified properly
-  // as their referring elements do not get remapped.
-  //
-  // <marker id='se_marker_end_svg_7'/>
-  // <polyline id='svg_7' se:connector='svg_1 svg_6' marker-end='url(#se_marker_end_svg_7)'/>
-  //
-  // Problem #1: if svg_1 gets renamed, we do not update the polyline's se:connector attribute
-  // Problem #2: if the polyline svg_7 gets renamed, we do not update the marker id nor the polyline's marker-end attribute
+  const idLists = []
   const refElems = [
     'a',
     'filter',
@@ -1349,7 +1352,12 @@ const remapIds = (canvas, g, onlyId) => {
 
       for (const name of ['aria-labelledby', 'aria-describedby']) {
         const attr = n.getAttributeNode(name)
-        if (attr) ariaRefs.push(attr)
+        if (attr) idLists.push(attr)
+      }
+
+      if (n.localName === 'polyline') {
+        const connector = n.getAttributeNodeNS(NS.SE, 'connector')
+        if (connector) idLists.push(connector)
       }
 
       const href = canvas.getHref(n)
@@ -1396,8 +1404,8 @@ const remapIds = (canvas, g, onlyId) => {
     attr.value = remapUrlReferences(attr.value, urlIds)
   }
 
-  // ARIA references are lists of IDs. Replace each token once, after all IDs are known.
-  for (const attr of ariaRefs) {
+  // Connector endpoints and ARIA references are lists of IDs. Replace each token once.
+  for (const attr of idLists) {
     attr.value = attr.value.replace(/\S+/g, id => newIds[id] ?? id)
   }
 

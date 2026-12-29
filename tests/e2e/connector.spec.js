@@ -189,3 +189,37 @@ test('a drawing opens when a shape has an ID like a connector', async ({ page })
   await expect(page.locator('#svgcontent g:not(.layer) > rect')).toHaveCount(2)
   expect(errors).toEqual([])
 })
+
+test('renaming an endpoint keeps the connector attached through undo, redo and reopening', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" xmlns:se="http://svg-edit.googlecode.com" viewBox="0 0 640 480">
+    <polyline id="conn_line" se:connector="port airport" points="100,100 140,100 180,100" fill="none" stroke="black"/>
+    <circle id="port" cx="80" cy="100" r="20" fill="red"/>
+    <circle id="airport" cx="200" cy="100" r="20" fill="blue"/>
+  </svg>`)
+  const ends = () => page.locator('#conn_line').evaluate(el => el.getAttributeNS('http://svg-edit.googlecode.com', 'connector'))
+  await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    canvas.changeSelectedAttribute('id', 'harbour', [document.getElementById('port')])
+  })
+  expect(await ends()).toBe('harbour airport')
+  await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.undo())
+  expect(await ends()).toBe('port airport')
+  await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.redo())
+  expect(await ends()).toBe('harbour airport')
+  const move = async () => {
+    const delta = await page.evaluate(() => {
+      const canvas = window.svgEditor.svgCanvas
+      canvas.selectOnly([document.getElementById('harbour')])
+      const start = () => document.getElementById('conn_line').points.getItem(0).x
+      const before = start()
+      canvas.moveSelectedElementsInDocument(20, 0)
+      return start() - before
+    })
+    expect(delta).toBeCloseTo(20, 0)
+  }
+  await move()
+  await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+  expect(await ends()).toBe('harbour airport')
+  await move()
+})

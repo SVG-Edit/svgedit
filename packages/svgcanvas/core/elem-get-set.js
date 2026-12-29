@@ -5,6 +5,7 @@
  */
 
 import Paint from './paint.js'
+import { removeLabelReferences } from './label-references.js'
 import { remapStyleSelectors } from './clipboard.js'
 import { NS } from './namespaces.js'
 import {
@@ -176,21 +177,8 @@ const setMetadataText = (canvas, parent, tag, value, command) => {
       replacement.textContent = value
       parent.insertBefore(replacement, nextSibling)
       batch.addSubCommand(new InsertElementCommand(replacement))
-    } else if (node.id && !content.getElementById(node.id)) {
-      const labels = content.querySelectorAll('[aria-labelledby], [aria-describedby]')
-      for (const ref of [content, ...labels]) {
-        const changed = {}
-        for (const name of ['aria-labelledby', 'aria-describedby']) {
-          const old = ref.getAttribute(name)
-          const ids = old?.match(/[^\t\n\r\f ]+/g)
-          if (!ids?.includes(node.id)) continue
-          changed[name] = old
-          const remaining = ids.filter(id => id !== node.id)
-          if (remaining.length) ref.setAttribute(name, remaining.join(' '))
-          else ref.removeAttribute(name)
-        }
-        if (Object.keys(changed).length) batch.addSubCommand(new ChangeElementCommand(ref, changed))
-      }
+    } else {
+      removeLabelReferences(content, [node], batch)
     }
   }
   canvas.addCommandToHistory(batch)
@@ -216,13 +204,15 @@ const createSetResolution = canvas => (x, y) => {
     const elements = canvas.getVisibleElements()
     // The layer bounds include CSS transforms that a group's SVG attributes omit.
     const groups = new Map()
-    const bounds = elements.map(el => {
-      if (!el.matches('g, a, switch') || !el.querySelector('textPath')) return el
+    const targets = elements.map(el => {
+      if (!el.matches('g, a, switch')) return el
       const css = getComputedStyle(el).transform
       if (!css || css === 'none') return el
       groups.set(el, css)
       return el.parentElement.matches('g.layer') ? el.parentElement : el
     })
+    // Several transformed groups may share one layer. Measure it once.
+    const bounds = [...new Set(targets)]
     const bbox = canvas.getStrokedBBox(bounds)
     if (!bbox || !Number.isFinite(bbox.width) || !Number.isFinite(bbox.height)) return false
 

@@ -378,8 +378,9 @@ export const remapJsonReferences = (roots, idMap, source) => {
           }
         }
 
-        // These are lists of IDs. Labels outside the copied subtree stay shared.
-        if (ariaIdLists.has(attrName)) {
+        // The connector extension handles top-level lines in IDsUpdated.
+        // Nested lines need the same mapping as other lists of local IDs.
+        if (ariaIdLists.has(attrName) || (node !== root && attrName === 'se:connector')) {
           node.attr[attrName] = attrValue.replace(/\S+/g, id => idMap.get(id) ?? id)
         }
         // A label of a form field in a foreignObject
