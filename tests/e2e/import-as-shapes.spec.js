@@ -213,3 +213,43 @@ test('strokes crossing the import viewport respect overflow after reopening', as
   const blue = [0, 0, 255, 255]
   expect(samples).toEqual([[blue, [0, 0, 0, 0]], [blue, blue]])
 })
+
+const sharedClip = '<clipPath id="window" clipPathUnits="objectBoundingBox"><rect x=".25" width=".5" height="1"/></clipPath>'
+for (const [effect, attributes, definition] of [
+  ['clip-path', 'clip-path="url(#window)"', sharedClip],
+  ['inline clip', 'id="badge" style="clip-path:url(#window) !important"', sharedClip + '<style>#badge {clip-path:none}</style>'],
+  ['mask', 'mask="url(#window)"', '<mask id="window" maskContentUnits="objectBoundingBox"><rect x=".25" width=".5" height="1" fill="white"/></mask>']
+]) {
+  test(`editable import keeps the root ${effect} shared by two shapes`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    const source = `<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40" ${attributes}>
+      <defs>${definition}</defs>
+      <rect width="40" height="40" fill="red"/>
+      <rect x="40" width="40" height="40" fill="blue"/>
+    </svg>`
+    const result = await page.evaluate(async source => {
+      const canvas = window.svgEditor.svgCanvas
+      const sample = async svg => {
+        const image = new Image()
+        image.src = 'data:image/svg+xml,' + encodeURIComponent(svg)
+        await image.decode()
+        const ctx = document.createElement('canvas').getContext('2d')
+        ctx.drawImage(image, 0, 0)
+        return [10, 30, 50, 70].map(x => [...ctx.getImageData(x, 20, 1, 1).data])
+      }
+      const original = await sample(source)
+      const before = canvas.undoMgr.getUndoStackSize()
+      canvas.importSvgAsShapes(source, { preserveDimension: true })
+      canvas.undoMgr.undo()
+      const undone = canvas.undoMgr.getUndoStackSize() === before && !canvas.getSvgContent().querySelector('rect')
+      canvas.undoMgr.redo()
+      const saved = canvas.getSvgString()
+      canvas.clear()
+      if (!canvas.setSvgString(saved)) throw new Error('Could not reopen import')
+      return { original, undone, reopened: await sample(canvas.getSvgString()) }
+    }, source)
+    expect(result.undone).toBe(true)
+    expect(result.original.map(pixel => pixel[3])).toEqual([0, 255, 255, 0])
+    expect(result.reopened).toEqual(result.original)
+  })
+}

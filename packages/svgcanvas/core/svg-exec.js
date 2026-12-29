@@ -988,13 +988,20 @@ const createImportSvgString = (svgCanvas, asShapes = false) => (xmlString, prese
         // A root transform acts outside the viewBox, before the viewport mapping.
         rootTransform = svg.getAttribute('transform')
         svg.removeAttribute('transform')
-        // Keep the scope of selectors such as #logo .accent when the outer
-        // symbol is removed. Remap the wrapper id together with its stylesheet.
-        if ((svg.id || svg.hasAttribute('class')) && svg.querySelector('style')) {
+        // A root clip or mask needs one bounding box for all the artwork.
+        // Keep it on the same wrapper that preserves selectors like #logo .accent
+        // so the IDs and their references are remapped together.
+        const effects = ['clip-path', 'mask'].filter(name => getUrlFromAttr(svg.getAttribute(name))?.startsWith('#'))
+        if (effects.length || ((svg.id || svg.hasAttribute('class')) && svg.querySelector('style'))) {
           const scope = svg.ownerDocument.createElementNS(NS.SVG, 'g')
-          for (const attr of ['id', 'class']) {
+          for (const attr of ['id', 'class', ...effects]) {
             if (svg.hasAttribute(attr)) scope.setAttribute(attr, svg.getAttribute(attr))
             svg.removeAttribute(attr)
+          }
+          for (const name of effects) {
+            const value = svg.style.getPropertyValue(name)
+            if (value) scope.style.setProperty(name, value, svg.style.getPropertyPriority(name))
+            svg.style.removeProperty(name)
           }
           while (svg.firstChild) scope.append(svg.firstChild)
           svg.append(scope)
