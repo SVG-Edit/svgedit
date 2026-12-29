@@ -354,9 +354,9 @@ const toTransformAttribute = (value) => {
   }
 }
 
-// An SVG being opened has no active stylesheets yet. Parse their transform
-// selectors once, only if the drawing contains an important inline matrix.
-const transformMatcher = root => {
+// Parse transform selectors once per drawing, including when opening an
+// SVG whose stylesheets are not active yet.
+export const transformMatcher = root => {
   const selectors = []
   const collect = rules => {
     for (const rule of rules) {

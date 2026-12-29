@@ -120,3 +120,35 @@ test('moving a text path to a rotated layer keeps the label on its guide', async
   await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
   expect(await position()).toEqual(before)
 })
+
+test('a CSS transform keeps its effect when moving to a rotated layer', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, drawing('translate(400 0) rotate(90)').replace(
+    '<rect id="block"', '<style>#block { transform: translate(35px, 10px) }</style><rect id="block"'
+  ))
+  const block = page.locator('#svgcontent #block')
+  const position = () => block.evaluate(el => {
+    const root = document.getElementById('svgcontent')
+    const { a, b, c, d, e, f } = root.getScreenCTM().inverse().multiply(el.getScreenCTM())
+    return [a, b, c, d, e, f].map(n => Math.round(n * 1000) / 1000 || 0)
+  })
+  const before = await position()
+  await expect(block).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 35, 10)')
+  expect(await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    canvas.selectOnly([document.getElementById('block')])
+    return canvas.moveSelectedToLayer('Target')
+  })).toBe(true)
+  const check = async () => {
+    await expect(page.locator('#target #block')).toHaveCount(1)
+    expect(await position()).toEqual(before)
+  }
+  await check()
+  await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.undo())
+  await expect(page.locator('#source > #block')).toHaveCount(1)
+  expect(await position()).toEqual(before)
+  await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.redo())
+  await check()
+  await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+  await check()
+})
