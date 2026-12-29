@@ -1216,7 +1216,7 @@ export const getStrokedBBox = (elems, addSVGElementsFromJson, pathActions, digit
 
   // A layer's bounds already include the strokes on its visible children.
   const isLayer = elem => elem.parentNode === elem.ownerSVGElement && elem.matches?.('g.layer') && typeof elem.getScreenCTM === 'function'
-  const measure = elem => isLayer(elem) ? getPageBounds(elem, zoom, screenToPage(elem)) : getBBoxWithTransform(elem, addSVGElementsFromJson, pathActions, zoom)
+  const measure = elem => isLayer(elem) ? getPageBounds(elem, zoom, screenToPage(elem), pathActions) : getBBoxWithTransform(elem, addSVGElementsFromJson, pathActions, zoom)
   const padding = elem => isLayer(elem) ? { x: 0, y: 0 } : getStrokeOffsetAtZoom(elem, zoom)
   let fullBb
   elems.forEach(elem => {
