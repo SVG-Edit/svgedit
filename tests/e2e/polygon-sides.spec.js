@@ -77,18 +77,18 @@ test('one undo restores the number of sides and the outline', async ({ page }) =
   await expect(polygon).toHaveAttribute('points', changed)
 })
 
-test('typing a number of sides that starts with 1 keeps the polygon in place', async ({ page }) => {
+test('typing a number of sides changes the polygon once', async ({ page }) => {
   const polygon = page.locator('#shape')
   const sides = page.locator('#polySides input')
   const before = await undoSize(page)
 
   await sides.click()
-  await page.keyboard.type('12')
-  // The polygon waits for the whole number
+  await page.keyboard.type('30')
+  // The polygon waits for the whole number and doesn't become a triangle first
   await expect(polygon).toHaveAttribute('points', squarePoints)
   await page.keyboard.press('Enter')
 
-  await expect(polygon).toHaveAttribute('sides', '12')
+  await expect(polygon).toHaveAttribute('sides', '30')
   const { x, y } = await centerOf(polygon)
   expect(x).toBeCloseTo(200, 1)
   expect(y).toBeCloseTo(200, 1)
