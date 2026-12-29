@@ -98,6 +98,28 @@ for (const [name, content] of Object.entries({
   })
 }
 
+for (const [outer, inner] of [['linearRGB', 'sRGB'], ['sRGB', 'linearRGB']]) {
+  test(`unlink keeps a gradient's own ${inner} rule when its ID changes`, async ({ page }) => {
+    const source = wrap(`<style>#paint { color-interpolation: ${inner} }</style>
+      <symbol id="tile"><defs color-interpolation="${outer}">
+        <linearGradient id="paint" gradientUnits="userSpaceOnUse" x1="0%" x2="200">
+          <stop offset="0" stop-color="red"/><stop offset="1" stop-color="lime"/>
+        </linearGradient>
+      </defs><rect width="200" height="100" fill="url(#paint)"/></symbol>
+      <use id="instance" href="#tile"/>`)
+    const expected = await render(page, source)
+    await setSvgSource(page, source)
+    expect(await render(page, await save(page))).toBe(expected)
+    await page.locator('#instance').click({ position: { x: 50, y: 40 } })
+    await page.locator('#tool_unlink_use').click()
+    await expect(page.locator('#instance')).toHaveCount(0)
+    const saved = await save(page)
+    expect(await render(page, saved)).toBe(expected)
+    await setSvgSource(page, saved)
+    expect(await render(page, await save(page))).toBe(expected)
+  })
+}
+
 for (const [name, rule, group, space = 'linearRGB'] of [
   ['inherits a literal color space', '', ''],
   ['inherits a variable fallback', '', '', 'var(--missing, linearRGB)'],

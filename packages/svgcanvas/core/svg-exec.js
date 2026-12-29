@@ -33,7 +33,7 @@ import { isGecko, isChrome, isWebkit } from '../common/browser.js'
 import * as pathModule from './path.js'
 import { NS } from './namespaces.js'
 import * as draw from './draw.js'
-import { inheritsGradientSpace, syncFormControlState } from './sanitize.js'
+import { inheritsGradientSpace, styleSheetMatcher, syncFormControlState } from './sanitize.js'
 import { addUrlReferences, remapUrlReferences } from './clipboard.js'
 import { getClosest } from '../common/util.js'
 
@@ -646,8 +646,15 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
     // Resolve variables on the original container before Firefox moves the
     // gradient or the picker copies it. New fills must not inherit the fallback.
     if (deferredSpaces.size || (/color-interpolation\s*:/i.test(xmlString) && content.querySelector('style'))) {
+      const isStyled = styleSheetMatcher(content)
       for (const gradient of content.querySelectorAll('linearGradient, radialGradient')) {
-        if (inheritsGradientSpace(gradient) &&
+        // Unlink assigns new IDs, so a rule targeting the original gradient
+        // won't follow the copy. Keep the winning value before the ID changes.
+        if (isStyled(gradient, 'color-interpolation')) {
+          const computed = getComputedStyle(gradient).colorInterpolation
+          const space = ['linearRGB', 'sRGB', 'auto'].find(value => value.toLowerCase() === computed)
+          if (space) gradient.setAttribute('color-interpolation', space)
+        } else if (inheritsGradientSpace(gradient) &&
           getComputedStyle(gradient.parentElement).colorInterpolation === 'linearrgb') {
           gradient.setAttribute('color-interpolation', 'linearRGB')
         }
