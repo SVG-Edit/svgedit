@@ -160,6 +160,11 @@ class Editor extends EditorStartup {
         }
       },
       {
+        key: ['z', true],
+        repeat: false,
+        fn: () => this.leftPanel.clickZoom()
+      },
+      {
         key: [modKey + 'arrowup', true],
         fn: () => {
           this.zoomImage(2)

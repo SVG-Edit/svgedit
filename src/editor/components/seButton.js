@@ -73,7 +73,7 @@ export class ToolButton extends HTMLElement {
    * @returns {any} observed
    */
   static get observedAttributes () {
-    return ['title', 'disabled-hint', 'src', 'pressed', 'disabled', 'size', 'style']
+    return ['title', 'disabled-hint', 'shortcut-hint', 'src', 'pressed', 'disabled', 'size', 'style']
   }
 
   /**
@@ -90,8 +90,9 @@ export class ToolButton extends HTMLElement {
         this.$div.classList.toggle('disabled', this.disabled)
         // Fall through to refresh the tooltip when the tool becomes available.
       case 'title':
+      case 'shortcut-hint':
       case 'disabled-hint': {
-        const shortcut = this.getAttribute('shortcut')
+        const shortcut = this.getAttribute('shortcut-hint') || this.getAttribute('shortcut')
         const hint = this.disabled && this.getAttribute('disabled-hint')
         const title = t(this.title)
         this.$div.title = hint ? `${title} — ${t(hint)}` : `${title} ${shortcut ? `[${t(shortcut)}]` : ''}`

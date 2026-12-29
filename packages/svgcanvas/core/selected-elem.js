@@ -13,6 +13,7 @@ import * as hstry from './history.js'
 import { warn, error } from '../common/logger.js'
 import {
   getStrokedBBoxDefaultVisible,
+  getPageBounds,
   setHref,
   getHref,
   getLocalHrefId,
@@ -400,12 +401,42 @@ const alignSelectedElements = (svgCanvas, type, relativeTo, undoable = true) => 
   const isHorizontalAlign = (type) => ['l', 'c', 'r', 'left', 'center', 'right'].includes(type)
   const isVerticalAlign = (type) => ['t', 'm', 'b', 'top', 'middle', 'bottom'].includes(type)
 
-  for (let i = 0; i < len; ++i) {
-    if (!selectedElements[i]) {
-      break
+  // A selected shape's bounds and translations normally use its parent's
+  // axes. Compare shapes in page coordinates when those axes differ.
+  const frames = new Map()
+  let page
+  for (const elem of selectedElements) {
+    if (!elem) break
+    const parent = elem.parentNode
+    if (!frames.has(parent)) {
+      const layer = parent.closest('g.layer')
+      let frame
+      const style = layer && getComputedStyle(layer)
+      if (layer && (parent !== layer || [style.transform, style.scale, style.rotate, style.translate].some(value => value && value !== 'none'))) {
+        if (!page) {
+          // The transform property omits individual CSS transforms. Map the
+          // page through the outer SVG so the layer matrix includes them all.
+          const root = svgCanvas.getSvgRoot().getScreenCTM()
+          if (!root || root.a * root.d === root.b * root.c) return
+          const offset = svgCanvas.getOffset()
+          const origin = svgCanvas.getPageOrigin()
+          page = new DOMMatrix().multiply(root).translate(offset.x, offset.y)
+            .scale(svgCanvas.getZoom()).translate(-origin.x, -origin.y).inverse()
+        }
+        const screen = parent.getScreenCTM()
+        if (!screen) return
+        const matrix = page.multiply(screen)
+        if (!matrix.is2D || matrix.a * matrix.d === matrix.b * matrix.c) return
+        if (!matrix.isIdentity) frame = { page, inverse: matrix.inverse() }
+      }
+      frames.set(parent, frame)
     }
-    const elem = selectedElements[i]
-    bboxes[i] = getStrokedBBoxDefaultVisible([elem])
+    const frame = frames.get(parent)
+    const box = frame
+      ? getPageBounds(elem, svgCanvas.getZoom(), frame.page, svgCanvas.pathActions)
+      : getStrokedBBoxDefaultVisible([elem], svgCanvas)
+    if (!box) return
+    bboxes.push(box)
   }
 
   // distribute horizontal and vertical align is not support smallest and largest
@@ -462,6 +493,16 @@ const alignSelectedElements = (svgCanvas, type, relativeTo, undoable = true) => 
     [dx, dy] = _getNormalDistances(type, selectedElements, bboxes, minx, maxx, miny, maxy)
   }
 
+  // A displacement is a vector. Only the linear part of the inverse applies.
+  selectedElements.forEach((elem, i) => {
+    const frame = elem && frames.get(elem.parentNode)
+    if (!frame) return
+    const { a, b, c, d } = frame.inverse
+    const x = dx[i]
+    const y = dy[i]
+    dx[i] = a * x + c * y
+    dy[i] = b * x + d * y
+  })
   return moveOnCanvas(svgCanvas, dx, dy, undoable)
 }
 
