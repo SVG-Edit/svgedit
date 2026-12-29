@@ -83,6 +83,23 @@ test.describe('Text tools', () => {
     await expect(label).toBeFocused()
   })
 
+  for (const [side, fraction, expected] of [['right', 0.75, 'שBלום'], ['left', 0.25, 'שלBום']]) {
+    test(`clicking the ${side} half of a Hebrew letter inserts on that side`, async ({ page }) => {
+      await setSvgSource(page, `<svg width="400" height="240" xmlns="http://www.w3.org/2000/svg">
+        <text id="word" direction="rtl" x="300" y="100" font-size="40">שלום</text>
+      </svg>`)
+      const word = page.locator('#word')
+      const { x, y } = await word.evaluate((el, fraction) => {
+        const box = el.getExtentOfChar(1)
+        const point = new DOMPoint(box.x + box.width * fraction, box.y + box.height / 2).matrixTransform(el.getScreenCTM())
+        return { x: point.x, y: point.y }
+      }, fraction)
+      await page.mouse.dblclick(x, y)
+      await page.keyboard.type('B')
+      await expect(word).toHaveText(expected)
+    })
+  }
+
   test('double-clicking text still puts the caret in the drawing', async ({ page }) => {
     await setSvgSource(page, `<svg width="360" height="240" xmlns="http://www.w3.org/2000/svg">
       <text id="word" x="50" y="100" font-size="34">Sky</text>
@@ -93,6 +110,22 @@ test.describe('Text tools', () => {
     await page.keyboard.type('Blue ')
     await expect(word).toHaveText('Blue Sky')
   })
+
+  for (const word of ['café', '中文', 'Αθήνα', 'cafe\u0301']) {
+    test(`double-clicking selects the whole word ${word}`, async ({ page }) => {
+      await setSvgSource(page, `<svg width="480" height="240" xmlns="http://www.w3.org/2000/svg">
+        <text id="word" x="50" y="100" font-size="34">A ${word} Z</text>
+      </svg>`)
+      const label = page.locator('#word')
+      await page.clock.install()
+      await label.dblclick()
+      // The first double-click enters text editing and briefly blocks word selection.
+      await page.clock.fastForward(300)
+      await label.dblclick()
+      await page.keyboard.type('B')
+      await expect(label).toHaveText('A B Z')
+    })
+  }
 
   test.describe('after editing a text', () => {
     const openText = async (page, attributes = '') => {
