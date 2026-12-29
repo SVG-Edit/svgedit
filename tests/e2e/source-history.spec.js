@@ -46,3 +46,45 @@ test('Save follows Undo and Redo of an SVG source edit', async ({ page }) => {
   await page.locator('#tool_redo').click()
   await checkSave('350', '#0000ff')
 })
+
+for (const action of ['Cancel', 'Escape']) {
+  test(`reopening SVG source discards edits closed with ${action}`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="220" height="120">
+      <rect id="tile" width="40" height="40" fill="red"/>
+    </svg>`)
+    const source = page.locator('#svg_source_textarea')
+    await page.locator('#tool_source').click()
+    const original = await source.inputValue()
+    expect(original).toContain('id="tile"')
+    await source.fill(original.replace('id="tile"', 'id="discarded"'))
+    if (action === 'Cancel') await page.locator('#tool_source_cancel').click()
+    else await source.press('Escape')
+    await expect(source).toBeHidden()
+    await expect(page.locator('#tile')).toBeVisible()
+
+    await page.locator('#tool_source').click()
+    expect(await source.inputValue()).toBe(original)
+    await page.locator('#tool_source_save').click()
+    await expect(page.locator('#tile')).toBeVisible()
+    await expect(page.locator('#discarded')).toHaveCount(0)
+  })
+}
+
+test('the dynamic size toggle cannot overwrite an edited source draft', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await page.locator('#tool_source').click()
+  const source = page.locator('#svg_source_textarea')
+  const toggle = page.locator('#tool_source_dynamic')
+  const original = await source.inputValue()
+  const draft = original.replace('</svg>', '<circle r="10"/></svg>')
+  await source.fill(draft)
+  await toggle.evaluate(input => input.click())
+  expect(await source.inputValue()).toBe(draft)
+  await expect(toggle).toBeDisabled()
+
+  await source.fill(original)
+  await expect(toggle).toBeEnabled()
+  await toggle.click()
+  await expect(source).not.toHaveValue(original)
+})

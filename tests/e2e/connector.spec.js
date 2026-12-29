@@ -189,3 +189,123 @@ test('a drawing opens when a shape has an ID like a connector', async ({ page })
   await expect(page.locator('#svgcontent g:not(.layer) > rect')).toHaveCount(2)
   expect(errors).toEqual([])
 })
+
+test('renaming an endpoint keeps the connector attached through undo, redo and reopening', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" xmlns:se="http://svg-edit.googlecode.com" viewBox="0 0 640 480">
+    <polyline id="conn_line" se:connector="port airport" points="100,100 140,100 180,100" fill="none" stroke="black"/>
+    <circle id="port" cx="80" cy="100" r="20" fill="red"/>
+    <circle id="airport" cx="200" cy="100" r="20" fill="blue"/>
+  </svg>`)
+  const ends = () => page.locator('#conn_line').evaluate(el => el.getAttributeNS('http://svg-edit.googlecode.com', 'connector'))
+  await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    canvas.changeSelectedAttribute('id', 'harbour', [document.getElementById('port')])
+  })
+  expect(await ends()).toBe('harbour airport')
+  await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.undo())
+  expect(await ends()).toBe('port airport')
+  await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.redo())
+  expect(await ends()).toBe('harbour airport')
+  const move = async () => {
+    const delta = await page.evaluate(() => {
+      const canvas = window.svgEditor.svgCanvas
+      canvas.selectOnly([document.getElementById('harbour')])
+      const start = () => document.getElementById('conn_line').points.getItem(0).x
+      const before = start()
+      canvas.moveSelectedElementsInDocument(20, 0)
+      return start() - before
+    })
+    expect(delta).toBeCloseTo(20, 0)
+  }
+  await move()
+  await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+  expect(await ends()).toBe('harbour airport')
+  await move()
+})
+
+test('a connector uses the outline and opacity that are set', async ({ page }) => {
+  const errors = []
+  page.on('pageerror', err => errors.push(err.message))
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
+    <g class="layer"><title>Layer 1</title>
+      <rect id="left" x="100" y="100" width="60" height="60" fill="red"/>
+      <rect id="right" x="300" y="100" width="60" height="60" fill="blue"/>
+    </g>
+  </svg>`)
+  await page.evaluate(() => {
+    const { svgCanvas } = window.svgEditor
+    svgCanvas.setColor('stroke', '#00ff00')
+    svgCanvas.setPaintOpacity('stroke', 0.6)
+    svgCanvas.setStrokeWidth(9)
+    svgCanvas.setStrokeAttr('stroke-dasharray', '5,5')
+    svgCanvas.setOpacity(0.5)
+  })
+  await page.locator('#tool_connect').click()
+  const left = await page.locator('#left').boundingBox()
+  const right = await page.locator('#right').boundingBox()
+  await page.mouse.move(left.x + 30, left.y + 30)
+  await page.mouse.down()
+  await page.mouse.move(right.x + 20, right.y + 30, { steps: 4 })
+  await page.mouse.move(right.x + 30, right.y + 30)
+  await page.mouse.up()
+
+  const connector = page.locator('#svgcontent polyline')
+  await expect(connector).toHaveAttribute('se:connector', 'left right')
+  await expect(connector).toHaveAttribute('fill', 'none')
+  await expect(connector).toHaveAttribute('stroke', '#00ff00')
+  await expect(connector).toHaveAttribute('stroke-opacity', '0.6')
+  await expect(connector).toHaveAttribute('stroke-width', '9')
+  await expect(connector).toHaveAttribute('stroke-dasharray', '5,5')
+  await expect(connector).toHaveAttribute('opacity', '0.5')
+  expect(errors).toEqual([])
+})
+
+test('the connector tool gives way to the select tool when shapes have no outline', async ({ page }) => {
+  const errors = []
+  page.on('pageerror', err => errors.push(err.message))
+  await visitAndApproveStorage(page)
+  await page.locator('#tool_connect').click()
+  await page.evaluate(() => {
+    const { svgCanvas } = window.svgEditor
+    svgCanvas.setColor('stroke', 'none')
+    svgCanvas.runExtensions('toolButtonStateUpdate', { nofill: false, nostroke: true })
+  })
+  await expect(page.locator('#tool_connect')).toHaveJSProperty('disabled', true)
+  await expect.poll(() => page.evaluate(() => window.svgEditor.svgCanvas.getMode())).toBe('select')
+  expect(errors).toEqual([])
+})
+
+test('setting the stroke to none cancels a connector that is being drawn', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
+    <g class="layer"><title>Layer 1</title>
+      <rect id="left" x="100" y="100" width="60" height="60" fill="red"/>
+      <rect id="right" x="300" y="100" width="60" height="60" fill="blue"/>
+    </g>
+  </svg>`)
+  await expect(page.locator('#left')).toHaveCount(1)
+  const update = (stroke) => page.evaluate((stroke) => {
+    window.svgEditor.svgCanvas.setColor('stroke', stroke)
+    window.svgEditor.bottomPanel.updateToolButtonState()
+  }, stroke)
+  const connector = page.locator('#svgcontent polyline')
+  const right = await page.locator('#right').boundingBox()
+
+  // Click, move, click also draws a connector
+  await page.locator('#tool_connect').click()
+  await page.locator('#left').click()
+  await page.mouse.move(right.x - 40, right.y + 30, { steps: 4 })
+  await expect(connector).toHaveCount(1)
+  await update('none')
+  await expect(connector).toHaveCount(0)
+
+  await update('#00ff00')
+  await page.locator('#tool_connect').click()
+  await page.locator('#left').click()
+  await page.mouse.move(right.x + 30, right.y + 30, { steps: 4 })
+  await page.mouse.down()
+  await page.mouse.up()
+  await expect(connector).toHaveAttribute('se:connector', 'left right')
+})
