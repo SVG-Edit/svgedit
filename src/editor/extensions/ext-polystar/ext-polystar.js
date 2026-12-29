@@ -218,6 +218,8 @@ export default {
           // A fraction would leave a gap in the outline
           const sides = Math.round(event.target.value)
           event.target.value = sides
+          // Typing 12 starts with 1. Such an outline has no area and would lose the size.
+          if (sides < 3) return
           const batchCmd = new BatchCommand('Change polygon sides')
           let i = selElems.length
           while (i--) {
@@ -236,11 +238,27 @@ export default {
               const edg = elem.getAttribute('edge')
               const inradius = (edg / 2) * cot(Math.PI / sides)
               const circumradius = inradius * sec(Math.PI / sides)
+              let firstAxis = { x: circumradius, y: 0 }
+              let secondAxis = { x: 0, y: circumradius }
+              const previousCount = vertices.length
+              if (previousCount > 2 && previousCount === Number(oldSides) && sides > 2) {
+                // Recover both axes from the first two vertices, as resizing or
+                // flipping changes the outline but not the saved edge length.
+                const step = 2 * Math.PI / previousCount
+                const [cos, sin] = [Math.cos(step), Math.sin(step)]
+                const scale = Math.sin(Math.PI / previousCount) / Math.sin(Math.PI / sides)
+                const second = vertices[1]
+                firstAxis = { x: (first.x - cx) * scale, y: (first.y - cy) * scale }
+                secondAxis = {
+                  x: ((second.x - cx) * scale - firstAxis.x * cos) / sin,
+                  y: ((second.y - cy) * scale - firstAxis.y * cos) / sin
+                }
+              }
               let points = ''
               for (let s = 0; sides >= s; s++) {
                 const angle = (2.0 * Math.PI * s) / sides
-                const x = circumradius * Math.cos(angle) + cx
-                const y = circumradius * Math.sin(angle) + cy
+                const x = firstAxis.x * Math.cos(angle) + secondAxis.x * Math.sin(angle) + cx
+                const y = firstAxis.y * Math.cos(angle) + secondAxis.y * Math.sin(angle) + cy
                 points += x + ',' + y + ' '
               }
               elem.setAttribute('sides', sides)
@@ -257,12 +275,10 @@ export default {
       },
       mouseDown (opts) {
         if (svgCanvas.getMode() === 'star') {
-          const fill = svgCanvas.getColor('fill')
-          const stroke = svgCanvas.getColor('stroke')
-          const strokeWidth = svgCanvas.getStrokeWidth()
           started = true
           newFO = svgCanvas.addSVGElementsFromJson({
             element: 'polygon',
+            curStyles: true,
             attr: {
               cx: opts.start_x,
               cy: opts.start_y,
@@ -272,10 +288,7 @@ export default {
               r: 0,
               radialshift: $id('radialShift').value,
               r2: 0,
-              orient: 'point',
-              fill,
-              stroke,
-              'stroke-width': strokeWidth
+              orient: 'point'
             }
           })
           return {
@@ -283,12 +296,10 @@ export default {
           }
         }
         if (svgCanvas.getMode() === 'polygon') {
-          const fill = svgCanvas.getColor('fill')
-          const stroke = svgCanvas.getColor('stroke')
-          const strokeWidth = svgCanvas.getStrokeWidth()
           started = true
           newFO = svgCanvas.addSVGElementsFromJson({
             element: 'polygon',
+            curStyles: true,
             attr: {
               cx: opts.start_x,
               cy: opts.start_y,
@@ -296,10 +307,7 @@ export default {
               shape: 'regularPoly',
               sides: $id('polySides').value,
               orient: 'x',
-              edge: 0,
-              fill,
-              stroke,
-              'stroke-width': strokeWidth
+              edge: 0
             }
           })
 
@@ -318,9 +326,6 @@ export default {
           const cy = Number(newFO.getAttribute('cy'))
           const point = Number(newFO.getAttribute('point'))
           const orient = newFO.getAttribute('orient')
-          const fill = newFO.getAttribute('fill')
-          const stroke = newFO.getAttribute('stroke')
-          const strokeWidth = Number(newFO.getAttribute('stroke-width'))
           const radialshift = Number(newFO.getAttribute('radialshift'))
 
           // The pointer is in screen pixels, the center in drawing units
@@ -367,9 +372,6 @@ export default {
             }
           }
           newFO.setAttribute('points', polyPoints)
-          newFO.setAttribute('fill', fill)
-          newFO.setAttribute('stroke', stroke)
-          newFO.setAttribute('stroke-width', strokeWidth)
           /* const shape = */ newFO.getAttribute('shape')
 
           return {
@@ -381,9 +383,6 @@ export default {
           const cy = Number(newFO.getAttribute('cy'))
           const sides = Number(newFO.getAttribute('sides'))
           // const orient = newFO.getAttribute('orient');
-          const fill = newFO.getAttribute('fill')
-          const stroke = newFO.getAttribute('stroke')
-          const strokeWidth = Number(newFO.getAttribute('stroke-width'))
 
           // The pointer is in screen pixels, the center in drawing units
           const zoom = svgCanvas.getZoom()
@@ -407,9 +406,6 @@ export default {
 
           // const poly = newFO.createElementNS(NS.SVG, 'polygon');
           newFO.setAttribute('points', points)
-          newFO.setAttribute('fill', fill)
-          newFO.setAttribute('stroke', stroke)
-          newFO.setAttribute('stroke-width', strokeWidth)
           return {
             started: true
           }

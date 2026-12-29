@@ -71,6 +71,40 @@ test('locked artwork resists merging and moving until unlocked', async ({ page }
   await expect(page.locator('#back > #guide')).toHaveCount(1)
 })
 
+test('Delete Layer from the eye icon targets that row and keeps the active artwork', async ({ page }) => {
+  const art = page.locator('#layerlist tr.layer').filter({ hasText: 'Art' })
+  await art.locator('.layervis').click({ button: 'right' })
+  expect(await layer(page)).toBe('Guide')
+  await page.locator('#se-cmenu-layers-list').getByText('Delete Layer', { exact: true }).click()
+  await expect(page.locator('#front #tile')).toBeVisible()
+  await expect(page.locator('#back')).toHaveCount(0)
+  await expect(page.locator('#dot')).toHaveCount(0)
+
+  await page.locator('#tool_undo').click()
+  await expect(page.locator('#back #dot')).toBeVisible()
+  await page.locator('#tool_redo').click()
+  await expect(page.locator('#dot')).toHaveCount(0)
+  const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+  await setSvgSource(page, saved)
+  await expect(page.locator('#front #tile')).toBeVisible()
+  await expect(page.locator('#back')).toHaveCount(0)
+  await expect(page.locator('#dot')).toHaveCount(0)
+})
+
+test('locking a layer while its menu is open cancels the delete', async ({ page }) => {
+  // Keep two layers editable so the last-layer safeguard cannot mask a wrong delete.
+  page.once('dialog', dialog => dialog.accept('Sketch'))
+  await page.locator('#layer_new').click()
+  expect(await layer(page)).toBe('Sketch')
+  const art = page.locator('#layerlist tr.layer').filter({ hasText: 'Art' })
+  await art.locator('.layervis').click({ button: 'right' })
+  await page.evaluate(() => window.svgEditor.svgCanvas.getCurrentDrawing().setLayerLocked('Art', true))
+  await page.locator('#se-cmenu-layers-list').getByText('Delete Layer', { exact: true }).click()
+  expect(await layer(page)).toBe('Sketch')
+  await expect(page.locator('#svgcontent > g.layer > title')).toHaveText(['Art', 'Guide', 'Sketch'])
+  await expect(page.locator('#back #dot')).toBeVisible()
+})
+
 test('right-clicking a locked row or its padlock cannot delete the active layer', async ({ page }) => {
   await page.getByRole('button', { name: 'Lock layer Art', exact: true }).click()
   const menu = page.locator('#se-cmenu-layers-list #se-layer-delete')
@@ -138,4 +172,20 @@ test('fitting the page cannot crop a locked reference or move just the editable 
   await page.getByRole('button', { name: 'Unlock layer Art', exact: true }).click()
   expect(await page.evaluate(() => window.svgEditor.svgCanvas.setResolution('fit'))).toBe(true)
   await expect(page.locator('#reference')).toHaveAttribute('x', '0')
+})
+
+test('a shape that still receives clicks on a locked layer stays out of the selection', async ({ page }) => {
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  const tile = page.locator('#tile')
+  await tile.evaluate(el => { el.style.pointerEvents = 'all' })
+  await page.getByRole('button', { name: 'Lock layer Guide', exact: true }).click()
+  expect(await layer(page)).toBe('Art')
+
+  const selected = () => page.evaluate(() => window.svgEditor.svgCanvas.getSelectedElements().filter(Boolean).map(el => el.id))
+  await tile.click()
+  expect(await selected()).toEqual([])
+  await page.locator('#dot').click()
+  expect(await selected()).toEqual(['dot'])
+  expect(errors).toEqual([])
 })

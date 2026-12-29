@@ -1,4 +1,4 @@
-/* globals seConfirm */
+/* globals seAlert, seConfirm */
 /**
  * @file ext-opensave.js
  *
@@ -34,8 +34,11 @@ const loadExtensionTranslation = async function (svgEditor) {
 export default {
   name,
   async init (_S) {
+    let nextSave = 0
+    let lastSuccessfulSave = 0
     let handle = null
     let documentVersion = 0
+    let openRequest = 0
     const svgEditor = this
     const { svgCanvas } = svgEditor
     const { $id, $click } = svgCanvas
@@ -171,10 +174,14 @@ export default {
       const response = await svgEditor.openPrep()
       if (response === 'Cancel') { return }
       try {
+        const request = ++openRequest
         const blob = await fileOpen({
           mimeTypes: ['image/*']
         })
+        if (request !== openRequest) return
         const svgContent = await blob.text()
+        // A later Open or New takes precedence over a slow file read.
+        if (request !== openRequest) return
         await svgEditor.loadSvgString(svgContent, { resetDocument: true })
         svgEditor.updateCanvas()
         handle = blob.handle
@@ -227,14 +234,28 @@ export default {
         const svg = '<?xml version="1.0"?>\n' + svgCanvas.svgCanvasToString()
         const b64Data = svgCanvas.encode64(svg)
         const blob = b64toBlob(b64Data, 'image/svg+xml')
+        const savingVersion = documentVersion
+        const request = ++nextSave
+        let target = type === 'save' ? handle : null
+        // A deleted file needs a replacement picker, which the user can cancel.
+        if (target) {
+          try {
+            await target.getFile()
+          } catch {
+            target = null
+          }
+          if (savingVersion !== documentVersion || request < lastSuccessfulSave) return
+        }
+        let savedHandle
         try {
-          const savingVersion = documentVersion
-          const savedHandle = await fileSave(blob, {
+          savedHandle = await fileSave(blob, {
             fileName: svgEditor.title,
             extensions: ['.svg']
-          }, type === 'save' ? handle : null)
-          // A previous document's save may finish after New or Open.
-          if (savingVersion !== documentVersion) return
+          }, target, true, picked => { target = picked })
+          // An older write can finish after Save As on the same document.
+          // A cancelled picker must still let a pending save succeed.
+          if (savingVersion !== documentVersion || request < lastSuccessfulSave) return
+          lastSuccessfulSave = request
           // A download succeeds without returning a file handle.
           handle = savedHandle
           if (!handle) return
@@ -244,9 +265,11 @@ export default {
             kind: handle.kind
           })
         } catch (err) {
-          if (err.name !== 'AbortError') {
-            return console.error(err)
-          }
+          if (savingVersion !== documentVersion) return
+          if (!target && err.name === 'AbortError') return
+          console.error(err)
+          // A title update or extension can fail after the file was written.
+          if (!savedHandle) seAlert(svgEditor.i18next.t('opensave.save_error'))
         }
       }
     }
@@ -255,6 +278,7 @@ export default {
       name: svgEditor.i18next.t(`${name}:name`),
       afterClear () {
         documentVersion++
+        openRequest++
         handle = null
       },
       // The callback should be used to load the DOM with the appropriate UI items

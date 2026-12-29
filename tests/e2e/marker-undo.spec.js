@@ -134,6 +134,30 @@ test('removing an arrowhead keeps it on the other shapes that use it', async ({ 
   await expect(page.locator('#shape')).toHaveAttribute('marker-end', 'url(#arrow)')
 })
 
+test('undo removes a new start marker and leaves the shared end marker alone', async ({ page }) => {
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
+    <defs><marker id="mkr_end_owner" se_type="rightarrow"><path d="M0,0 L3,5 Z" fill="#f00"/></marker></defs>
+    <g class="layer">
+      <title>Layer 1</title>
+      <line id="owner" x1="100" y1="100" x2="300" y2="200" stroke="#f00" marker-end="url(#mkr_end_owner)"/>
+      <line id="borrower" x1="100" y1="200" x2="300" y2="300" stroke="#00f" marker-end="url(#mkr_end_owner)"/>
+    </g>
+  </svg>`)
+  await select(page, 'borrower')
+  const borrower = page.locator('#svgcontent #borrower')
+  const before = await undoSize(page)
+  await setMarker(page, 'start', 'box')
+  expect(await undoSize(page)).toBe(before + 1)
+  await expect(borrower).toHaveAttribute('marker-end', 'url(#mkr_end_owner)')
+
+  await page.locator('#tool_undo').click()
+  await expect(borrower).not.toHaveAttribute('marker-start')
+  await expect(borrower).toHaveAttribute('marker-end', 'url(#mkr_end_owner)')
+  await page.locator('#tool_redo').click()
+  expect(await markerType(page, 'start', 'borrower')).toBe('box')
+  await expect(borrower).toHaveAttribute('marker-end', 'url(#mkr_end_owner)')
+})
+
 test('removing the arrowhead of a cloned shape keeps it on the other clones', async ({ page }) => {
   await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
     <g class="layer">

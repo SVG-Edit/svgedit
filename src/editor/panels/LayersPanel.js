@@ -1,4 +1,5 @@
 import SvgCanvas from '@svgedit/svgcanvas'
+import { isVisibleArtwork } from '@svgedit/svgcanvas/core/utilities.js'
 import LayersPanelHtml from './LayersPanel.html'
 
 const { $id, $click } = SvgCanvas
@@ -22,10 +23,18 @@ class LayersPanel {
    * @returns {void}
    */
   lmenuFunc (e) {
-    const action = e?.detail?.trigger
+    const { trigger: action, layerName } = e?.detail ?? {}
+    const canvas = this.editor.svgCanvas
+    // Right-clicking the eye opens the row menu without selecting the layer.
+    if (layerName !== undefined && ['dupe', 'delete', 'merge_down'].includes(action) &&
+      layerName !== canvas.getCurrentDrawing().getCurrentLayerName()) {
+      if (action === 'merge_down' && !canvas.getCurrentDrawing().getMergeTarget(layerName)) return
+      if (!canvas.setCurrentLayer(layerName)) return
+      this.populateLayers()
+    }
     switch (action) {
       case 'show_only':
-        this.showLayers(e.detail.layerName ?? this.editor.svgCanvas.getCurrentDrawing().getCurrentLayerName())
+        this.showLayers(layerName ?? canvas.getCurrentDrawing().getCurrentLayerName())
         break
       case 'show_all':
         this.showLayers()
@@ -40,7 +49,7 @@ class LayersPanel {
         this.mergeLayer()
         break
       case 'merge_all':
-        this.editor.svgCanvas.mergeAllLayers()
+        if (!canvas.mergeAllLayers()) return
         this.updateContextPanel()
         this.populateLayers()
         break
@@ -255,10 +264,7 @@ class LayersPanel {
       visible = getComputedStyle(node).display !== 'none'
     }
     if (visible) {
-      this.objects = canvas.getVisibleElements(parent).filter(el => {
-        const style = getComputedStyle(el)
-        return style.display !== 'none' && style.visibility === 'visible'
-      })
+      this.objects = canvas.getVisibleElements(parent).filter(isVisibleArtwork)
     }
     // Build the list in one batch. On a reorder, only two rows change.
     const rows = list.length === this.objects.length ? null : document.createDocumentFragment()
@@ -391,7 +397,7 @@ class LayersPanel {
     ) {
       return
     }
-    this.editor.svgCanvas.mergeLayer()
+    if (!this.editor.svgCanvas.mergeLayer()) return
     this.updateContextPanel()
     this.populateLayers()
   }

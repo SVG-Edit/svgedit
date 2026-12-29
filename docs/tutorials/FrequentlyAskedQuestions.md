@@ -27,7 +27,9 @@ Right-click a single shape or text object and choose **Select same fill**,
 **Select same stroke** or **Select same type** to select matching objects in
 the current layer. Enter a group first to select within that group. Fill and
 stroke compare the paint, including inherited colors, independently of opacity
-and stroke width.
+and stroke width. Choose **Select same stroke width** to match line weights
+regardless of color. It compares the computed width before transforms and
+ignores shapes with no stroke or a zero width.
 
 **Q: How can I make SVG-edit save files on my server?**
 
@@ -106,6 +108,14 @@ A: Yes, there are two methods you can use as of SVG-edit 2.4.
 
 Layer locks last until you reopen the drawing. They do not change the saved
 file or prevent undoing earlier edits.
+
+**Q: Why do unlocked layers sometimes stay separate when I merge them?**
+
+A: An imported SVG can have artwork between layers, for example a
+`<switch>` that chooses text based on the viewer’s language. Merge Down
+leaves those layers separate to keep that artwork in the same stacking
+order. Merge All checks every pair before merging any layers. Definitions
+such as gradients between layers are fine.
 
 **Q: How do I copy the style of an object to other(s)?**
 
