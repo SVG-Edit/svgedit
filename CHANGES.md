@@ -53,6 +53,7 @@
 - Fix: the context menu of the canvas closes after choosing a command and with Escape.
 - Fix: arrow keys navigate the canvas menu without moving the artwork. Shift+F10 opens it for the selection.
 - Fix: opening a drawing keeps the spaces and line breaks of text with a `white-space` style, such as text from Inkscape.
+- Fix: titles and descriptions on multiline text no longer cause the text editor to join the lines.
 - Fix: opening and saving a drawing keeps the `xml:space` settings that text inherits from SVG groups.
 - Fix: ungrouping, moving or resizing an image without a size while its picture is loading no longer gives it a wrong size.
 - Fix: record text and link changes made through the canvas undo manager.
