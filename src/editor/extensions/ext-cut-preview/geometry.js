@@ -114,10 +114,11 @@ function localTransform (element, style) {
 
 const ignored = new Set(['title', 'desc', 'metadata', 'defs', 'style', 'symbol', 'clipPath', 'mask', 'pattern', 'marker', 'linearGradient', 'radialGradient', 'filter'])
 
-export function inspectLayers (layers) {
+export function inspectLayers (layers, canvas) {
   const paths = []
   const warnings = []
   const seen = new Set()
+  let screenToPage
   // Compose SVG transforms without consolidating the live transform lists.
   // Nested SVG viewports can include the editor's pan offset in Firefox.
   const stack = []
@@ -132,8 +133,22 @@ export function inspectLayers (layers) {
       const raw = element.getAttribute(name)
       if (raw && /NaN|Infinity/i.test(raw)) report('invalid')
     }
-    const matrix = DOMMatrix.fromMatrix(parent)
-    if (style.transform !== 'none') matrix.multiplySelf(localTransform(element, style))
+    let matrix = parent
+    if ([style.translate, style.rotate, style.scale].some(value => value && value !== 'none')) {
+      // The transform property omits individual CSS transforms. The screen
+      // matrix includes them and all ancestors, so map it directly to the page.
+      const screen = element.getScreenCTM?.()
+      if (!screen) return report('unsupported')
+      if (!screenToPage) {
+        const root = canvas.getSvgRoot().getScreenCTM()
+        if (!root) return report('invalid')
+        const offset = canvas.getOffset()
+        const origin = canvas.getPageOrigin()
+        screenToPage = DOMMatrix.fromMatrix(root).translate(offset.x, offset.y)
+          .scale(canvas.getZoom()).translate(-origin.x, -origin.y).inverse()
+      }
+      matrix = screenToPage.multiply(screen)
+    } else if (style.transform !== 'none') matrix = parent.multiply(localTransform(element, style))
     if (['g', 'a'].includes(element.localName)) {
       for (const child of Array.from(element.children).reverse()) stack.push([child, layer, matrix])
       return

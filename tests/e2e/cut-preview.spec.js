@@ -163,3 +163,34 @@ for (const [name, transform, x = 80, y = 20] of [
     expect(points).toEqual([[x, y], [x + 40, y]])
   })
 }
+
+for (const [name, rules, start, end] of [
+  ['rotation on a shape', '#part { rotate: 90deg; translate: 100px 0 }', [80, 10], [80, 50]],
+  ['scale on a group', '#parts { scale: 2 1; transform: translate(5px, 0) }', [30, 20], [110, 20]],
+  ['translation on a layer', '#plate { translate: 30px 10px }', [40, 30], [80, 30]],
+  ['nested transforms', '#plate { translate: 20px 10px } #parts { transform: translate(5px,10px) } #part { scale: 2 1 }', [45, 40], [125, 40]]
+]) {
+  test(`cut preview uses individual CSS transforms with ${name}`, async ({ page }) => {
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200" viewBox="-10 5 300 200">
+      <style>${rules}</style>
+      <g class="layer" id="plate"><title>Plate</title>
+        <g id="parts"><rect id="part" x="10" y="20" width="40" height="15"/></g>
+      </g>
+      <g class="layer"><title>Lines</title>
+        <line id="old" x1="10" y1="20" x2="50" y2="20" stroke="red"/>
+        <line id="edge" x1="${start[0]}" y1="${start[1]}" x2="${end[0]}" y2="${end[1]}" stroke="black"/>
+      </g>
+    </svg>`)
+    await page.evaluate(() => {
+      const editor = window.svgEditor
+      editor.svgCanvas.setZoom(2)
+      editor.updateCanvas(true)
+    })
+    await open(page)
+    const warnings = page.locator('dialog[open] #warnings button').filter({ hasText: 'Repeated straight segment' })
+    expect(await warnings.allTextContents()).toEqual(['Repeated straight segment · Plate / part'])
+    await warnings.click()
+    const points = await page.locator('dialog[open] circle').evaluateAll(nodes => nodes.map(node => [node.cx.baseVal.value, node.cy.baseVal.value]))
+    expect(points).toEqual([start, end])
+  })
+}
