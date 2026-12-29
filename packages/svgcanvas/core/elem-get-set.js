@@ -9,7 +9,7 @@ import { removeLabelReferences } from './label-references.js'
 import { remapStyleSelectors } from './clipboard.js'
 import { NS } from './namespaces.js'
 import {
-  getVisibleElements, getStrokedBBoxDefaultVisible, findDefs,
+  getVisibleElements, getStrokedBBoxDefaultVisible, getPageBounds, screenToPage, findDefs,
   walkTree, getHref, getLocalHrefId, setHref
 } from './utilities.js'
 import {
@@ -371,6 +371,7 @@ const setBBoxZoomMethod = (val, editorW, editorH) => {
   let spacer = 0.85
   let elements
   let bb
+  let measure = level => getStrokedBBoxDefaultVisible(elements, svgCanvas, level)
   const calcZoom = (bb) => {
     if (!bb) { return undefined }
     if (!Number.isFinite(editorW) || !Number.isFinite(editorH) || editorW <= 0 || editorH <= 0) {
@@ -390,7 +391,6 @@ const setBBoxZoomMethod = (val, editorW, editorH) => {
     // fitting zoom without changing the live view on each step.
     const fixed = node => getComputedStyle(node).vectorEffect === 'non-scaling-stroke'
     if (elements?.some(el => fixed(el) || Array.from(el.querySelectorAll('*')).some(fixed))) {
-      const measure = level => getStrokedBBoxDefaultVisible(elements, svgCanvas, level)
       const geometry = measure(Infinity)
       let max = fitSteps(geometry)
       if (!Number.isSafeInteger(max)) return undefined
@@ -430,6 +430,11 @@ const setBBoxZoomMethod = (val, editorW, editorH) => {
     case 'selection': {
       if (!selectedElements[0]) { return undefined }
       elements = selectedElements.filter(Boolean)
+      // The editor centres on page coordinates, even inside a transformed
+      // group. Measure every trial zoom in the same coordinate system.
+      const layer = svgCanvas.getCurrentDrawing().getCurrentLayer()
+      const inverse = screenToPage(layer)
+      measure = level => getPageBounds(elements, level, inverse, svgCanvas.pathActions)
       break
     } case 'canvas': {
       const res = svgCanvas.getResolution()
@@ -440,12 +445,12 @@ const setBBoxZoomMethod = (val, editorW, editorH) => {
       elements = getVisibleElements()
       break
     case 'layer':
-      elements = getVisibleElements(svgCanvas.getCurrentDrawing().getCurrentLayer())
+      elements = [svgCanvas.getCurrentDrawing().getCurrentLayer()]
       break
     default:
       return undefined
   }
-  return calcZoom(elements ? getStrokedBBoxDefaultVisible(elements) : bb)
+  return calcZoom(elements ? measure(zoom) : bb)
 }
 
 /**

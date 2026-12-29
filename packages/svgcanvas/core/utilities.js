@@ -845,18 +845,20 @@ export const getExtraAttributesForConvertToPath = (elem) => {
  * @param {Element} elem - The DOM element to be probed
  * @param {module:utilities.EditorContext#addSVGElementsFromJson} addSVGElementsFromJson - Function to add the path element to the current layer. See canvas.addSVGElementsFromJson
  * @param {module:path.pathActions} pathActions - If a transform exists, `pathActions.resetOrientation()` is used. See: canvas.pathActions.
+ * @param {DOMMatrix} [matrix] - Combined transform when measuring in page coordinates.
  * @returns {DOMRect|false} The resulting path's bounding box object.
  */
 export const getBBoxOfElementAsPath = (
   elem,
   addSVGElementsFromJson,
-  pathActions
+  pathActions,
+  matrix
 ) => {
   // Without its paint, because resetOrientation() adds a copy of a gradient to the drawing
   const { fill, stroke, ...attr } = getExtraAttributesForConvertToPath(elem)
   const path = addSVGElementsFromJson({ element: 'path', attr })
 
-  const eltrans = elem.getAttribute('transform')
+  const eltrans = matrix ? matrix.toString() : elem.getAttribute('transform')
   if (eltrans) {
     path.setAttribute('transform', eltrans)
   }
@@ -1194,7 +1196,7 @@ export const getStrokedBBox = (elems, addSVGElementsFromJson, pathActions, digit
 
   // A layer's bounds already include the strokes on its visible children.
   const isLayer = elem => elem.parentNode === elem.ownerSVGElement && elem.matches?.('g.layer') && typeof elem.getScreenCTM === 'function'
-  const measure = elem => isLayer(elem) ? layerBounds(elem, zoom) : getBBoxWithTransform(elem, addSVGElementsFromJson, pathActions, zoom)
+  const measure = elem => isLayer(elem) ? getPageBounds(elem, zoom, screenToPage(elem), pathActions) : getBBoxWithTransform(elem, addSVGElementsFromJson, pathActions, zoom)
   const padding = elem => isLayer(elem) ? { x: 0, y: 0 } : getStrokeOffsetAtZoom(elem, zoom)
   let fullBb
   elems.forEach(elem => {
@@ -1259,9 +1261,9 @@ export const isVisibleArtwork = element => {
   return style.visibility === 'visible'
 }
 
-// Native group bounds include hidden geometry. Measure the visible shapes in
-// page coordinates, including the layer's CSS or SVG transform.
-const layerBounds = (layer, zoom) => {
+// Include the layer's own CSS or SVG transform when mapping screen coordinates
+// back to the page.
+export const screenToPage = layer => {
   // A nested SVG's screen matrix may describe the viewport rather than
   // its content. Compare the children to their own layer instead.
   const screen = layer.getScreenCTM()
@@ -1269,12 +1271,22 @@ const layerBounds = (layer, zoom) => {
   const style = getComputedStyle(layer)
   const [x, y] = style.transformOrigin.split(' ').map(parseFloat)
   const transform = style.transform === 'none' ? new DOMMatrix() : new DOMMatrix(style.transform)
-  const inverse = new DOMMatrix().translate(x, y).multiply(transform).translate(-x, -y).multiply(screen.inverse())
+  return new DOMMatrix().translate(x, y).multiply(transform).translate(-x, -y).multiply(screen.inverse())
+}
+
+// Native group bounds include hidden geometry. Measure the visible shapes in
+// page coordinates, including their strokes.
+export const getPageBounds = (root, zoom, inverse, pathActions) => {
+  if (!inverse) return null
   let left = Infinity
   let top = Infinity
   let right = -Infinity
   let bottom = -Infinity
   const include = element => {
+    if (Array.isArray(element)) {
+      element.forEach(include)
+      return
+    }
     if (element.matches('g,a')) {
       if (getComputedStyle(element).display !== 'none') Array.from(element.children).forEach(include)
       return
@@ -1284,14 +1296,20 @@ const layerBounds = (layer, zoom) => {
     const box = getBBox(element)
     if (!box || !local) return
     const matrix = inverse.multiply(local)
-    const bounds = transformBox(box.x, box.y, box.width, box.height, matrix).aabox
+    // Rotating a curve's enclosing rectangle overestimates its painted bounds.
+    // Measure the outline in the combined axes, without changing the source.
+    let bounds
+    if (pathActions && (matrix.b || matrix.c) && element.matches('path, circle, ellipse, line, polyline, polygon, rect')) {
+      bounds = getBBoxOfElementAsPath(element, () => document.createElementNS(NS.SVG, 'path'), pathActions, matrix)
+    }
+    bounds ||= transformBox(box.x, box.y, box.width, box.height, matrix).aabox
     const stroke = getStrokeOffsetAtZoom(element, zoom, matrix)
     left = Math.min(left, bounds.x - stroke.x)
     top = Math.min(top, bounds.y - stroke.y)
     right = Math.max(right, bounds.x + bounds.width + stroke.x)
     bottom = Math.max(bottom, bounds.y + bounds.height + stroke.y)
   }
-  include(layer)
+  include(root)
   return left === Infinity ? null : { x: left, y: top, width: right - left, height: bottom - top }
 }
 
