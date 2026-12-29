@@ -1034,10 +1034,23 @@ class PathActions {
     * @returns {void}
     */
   clonePathNode () {
+    // A move starts a sub-path and has no incoming segment to split.
+    const selPts = path.selected_pts.filter(i => [4, 6, 8, 10, 16, 18].includes(path.segs[i]?.type))
+    if (!selPts.length) return
     path.storeD()
 
-    const selPts = path.selected_pts
-    // const {segs} = path;
+    // Splitting changes the last control point. Resolve the smooth segment
+    // and its successor first, including earlier controls they depend on.
+    const smooth = i => [16, 18].includes(path.segs[i]?.type)
+    let expanded = 0
+    for (const index of selPts) {
+      if (!smooth(index) && !smooth(index + 1)) continue
+      let start = index
+      while (start > expanded && smooth(start - 1)) start--
+      const end = Math.min(path.segs.length, index + 2)
+      expandSmoothCurves(Math.max(start, expanded), end)
+      expanded = end
+    }
 
     let i = selPts.length
     const nums = []

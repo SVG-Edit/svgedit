@@ -129,3 +129,34 @@ for (const [name, content] of Object.entries({
     expect(await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())).toBe(saved)
   })
 }
+
+test('opening and saving keep the values and constraints of embedded controls', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="420" height="280">
+    <foreignObject width="420" height="280"><div xmlns="http://www.w3.org/1999/xhtml">
+      <input type="range" min="100" max="200" step="0.5" value="145.5"/>
+      <input type="text" readonly="" value="Reference"/>
+      <textarea readonly="readonly">Read only</textarea>
+      <select size="3">
+        <optgroup label="Zones"><option label="North" value="n" selected="">N</option>
+          <option disabled="" value="s">South</option></optgroup>
+      </select>
+    </div></foreignObject>
+  </svg>`)
+  const root = page.locator('#svgcontent foreignObject')
+  const check = async () => {
+    await expect(root.locator('input[type=range]')).toHaveValue('145.5')
+    await expect(root.locator('input[type=text]')).not.toBeEditable()
+    await expect(root.locator('textarea')).not.toBeEditable()
+    await expect(root.locator('select')).toHaveJSProperty('size', 3)
+    await expect(root.locator('optgroup')).toHaveAttribute('label', 'Zones')
+    await expect(root.locator('option[value=n]')).toHaveJSProperty('label', 'North')
+    await expect(root.locator('option[value=s]')).toBeDisabled()
+    await expect(root.locator('select')).toHaveValue('n')
+  }
+  await check()
+  const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+  await page.reload()
+  await setSvgSource(page, saved)
+  await check()
+})

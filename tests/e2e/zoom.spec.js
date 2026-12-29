@@ -74,6 +74,79 @@ test.describe('Zoom tool', () => {
     await expect(page.locator('#zoom input')).toHaveValue('0.1')
   })
 
+  test('zooming out again after fitting a large page respects the minimum', async ({ page }) => {
+    await page.evaluate(() => {
+      const { svgCanvas, workarea } = window.svgEditor
+      svgCanvas.setResolution(workarea.clientWidth * 800, workarea.clientHeight * 800)
+    })
+    await chooseZoom(page, 'width')
+    await page.locator('#tool_zoom').click()
+    const area = await page.locator('#workarea').boundingBox()
+    await page.keyboard.down('Shift')
+    await page.mouse.click(area.x + area.width / 2, area.y + area.height / 2)
+    await page.keyboard.up('Shift')
+    expect.soft(await readZoom(page)).toBe(0.001)
+    await page.keyboard.press('ControlOrMeta+ArrowDown')
+    expect.soft(await readZoom(page)).toBe(0.001)
+    await expect(page.locator('#zoom input')).toHaveValue('0.1')
+    await page.keyboard.press('ControlOrMeta+ArrowUp')
+    expect(await readZoom(page)).toBe(0.002)
+  })
+
+  test('wheel shortcuts cannot zoom out past a fitted 0.1% view or jump to 1%', async ({ page }) => {
+    await page.evaluate(() => {
+      const { svgCanvas, workarea } = window.svgEditor
+      svgCanvas.setResolution(workarea.clientWidth * 800, 500)
+    })
+    await chooseZoom(page, 'width')
+    await page.locator('#workarea').dispatchEvent('wheel', { altKey: true, deltaY: 100 })
+    expect.soft(await readZoom(page)).toBe(0.001)
+    await chooseZoom(page, 'width')
+    await page.locator('#svgcanvas').evaluate(element => {
+      element.dispatchEvent(new MouseEvent('DOMMouseScroll', { shiftKey: true, detail: 3, bubbles: true }))
+    })
+    expect(await readZoom(page)).toBe(0.001)
+  })
+
+  test('fit to canvas and width stop at 0.1% even when the page is larger', async ({ page }) => {
+    await page.evaluate(() => {
+      const { svgCanvas, workarea } = window.svgEditor
+      svgCanvas.setResolution(500, workarea.clientHeight * 800)
+    })
+    await chooseZoom(page, 'canvas')
+    expect(await readZoom(page)).toBe(0.001)
+    await page.evaluate(() => {
+      const { svgCanvas, workarea } = window.svgEditor
+      svgCanvas.setResolution(workarea.clientWidth * 1200, 500)
+    })
+    for (const preset of ['canvas', 'width']) {
+      await chooseZoom(page, '50')
+      await chooseZoom(page, preset)
+      expect(await readZoom(page)).toBe(0.001)
+      await expect(page.locator('#zoom input')).toHaveValue('0.1')
+    }
+  })
+
+  for (const fixed of [false, true]) {
+    test(`large selections fit without clipping a ${fixed ? 'fixed' : 'scaling'} outline`, async ({ page }) => {
+      const effect = fixed ? 'vector-effect="non-scaling-stroke"' : ''
+      await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="10000" height="1000">
+        <rect id="wide" width="10000" height="500" stroke="red" stroke-width="10" ${effect}/>
+      </svg>`)
+      const fit = await page.locator('#wide').evaluate(rect => {
+        const canvas = window.svgEditor.svgCanvas
+        canvas.selectOnly([rect], true)
+        const { zoom, bbox } = canvas.setBBoxZoom('selection', 200, 200)
+        const minimum = canvas.setBBoxZoom('selection', 10, 200)?.zoom
+        return { zoom, width: bbox.width * zoom, minimum }
+      })
+      // 170px are available after padding. A fixed outline consumes 10px at any zoom.
+      expect(fit.zoom).toBe(0.016)
+      expect(fit.width).toBeLessThanOrEqual(170)
+      expect(fit.minimum).toBe(0.001)
+    })
+  }
+
   test('the presets remain reachable on a short screen', async ({ page }) => {
     await page.setViewportSize({ width: 960, height: 340 })
     await page.locator('#zoom #down').click()

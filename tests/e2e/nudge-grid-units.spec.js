@@ -34,3 +34,15 @@ for (const [unit, step, pixels] of [['px', 10, 10], ['in', 0.25, 24], ['cm', 1, 
     expect(y).toBeCloseTo(96 + pixels * 10, 1)
   })
 }
+
+test('a negative step supplied by an embedding page cannot reverse the arrow keys', async ({ page }) => {
+  await setSvgSource(page, svg)
+  await page.evaluate(() => {
+    const { configObj, svgCanvas } = window.svgEditor
+    Object.assign(configObj.curConfig, { gridSnapping: true, snappingStep: -10 })
+    svgCanvas.selectOnly([document.getElementById('shape')], true)
+    document.activeElement.blur()
+  })
+  await page.keyboard.press('ArrowRight')
+  expect(await page.locator('#shape').evaluate(elem => elem.getBBox().x)).toBe(97)
+})
