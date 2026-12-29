@@ -15,6 +15,7 @@
 - Fix: exporting a page with fractional dimensions keeps the final row and column, even for pages narrower or shorter than a pixel.
 - Fix: PNG and PDF exports no longer report missing dashed lines, blur or embedded HTML that the browser renders.
 - Fix: opening and saving an SVG keeps the order of mixed right-to-left and left-to-right text that uses `unicode-bidi`.
+- Fix: opening a drawing keeps the color, style, thickness and offset of text underlines.
 - Fix: opening a drawing keeps the capitals, shadow, kerning and orientation that a style gives to text.
 - Fix: pressing Z switches to the Zoom tool as shown in its tooltip.
 - Fix: the URL of an image can be typed again, and the field shows the URL of the selected image.
