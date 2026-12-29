@@ -14,6 +14,7 @@ import {
   setHref,
   getHref,
   getLocalHrefId,
+  resolveHrefId,
   getVisibleElements,
   findDefs,
   getRefElem,
@@ -1248,12 +1249,23 @@ const pushClip = (svgCanvas, g, name, batchCmd) => {
   }
 }
 
+// Wireframe substitutes the editor's own fill and stroke for the drawing's.
+const withDrawingPaint = (content, read) => {
+  const wireframe = content.closest('#workarea.wireframe')
+  wireframe?.classList.remove('wireframe')
+  try {
+    return read()
+  } finally {
+    wireframe?.classList.add('wireframe')
+  }
+}
+
 // Removing a group can stop a selector from matching the parent or a child.
 // Read the paint before pushing attributes down, while those rules still apply.
 const readGroupPaint = group => {
   const paint = new Map()
-  if (!group.ownerSVGElement?.querySelector('style')) return paint
-  const properties = ['color', 'fill', 'fill-opacity', 'stroke', 'stroke-opacity', 'stroke-width']
+  const properties = ['color', 'fill', 'fill-opacity', 'stroke', 'stroke-opacity', 'stroke-width',
+    'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit']
   for (const child of group.children) {
     if (isNotDrawn(child) || isDefinition(child) || child.localName === 'style') continue
     const style = getComputedStyle(child)
@@ -1262,21 +1274,42 @@ const readGroupPaint = group => {
   return paint
 }
 
-const restoreGroupPaint = (paint, batchCmd) => {
+const restoreGroupPaint = (svgCanvas, paint, batchCmd) => {
   const changes = []
   for (const [child, properties] of paint) {
     const style = getComputedStyle(child)
     const lost = properties.filter(([name, value]) => value && style.getPropertyValue(name) !== value)
     if (lost.length) changes.push([child, lost])
   }
-  // Leave rules that still match in control of their properties.
+  if (!changes.length) return
+
+  const content = svgCanvas.getSvgContent()
+  const referenced = new Set()
+  for (const use of content.querySelectorAll('use')) {
+    const href = getHref(use)
+    if (href?.startsWith('#')) referenced.add(resolveHrefId(href, content))
+  }
   for (const [child, lost] of changes) {
+    // A use inherits from its own ancestors. Keep the old group's paint
+    // outside the shared shape so each instance still supplies its color.
+    const target = referenced.has(child.id) ? wrapChild(svgCanvas, child, batchCmd) : child
     const old = {}
     for (const [name, value] of lost) {
-      old[name] = child.getAttribute(name)
-      child.setAttribute(name, value)
+      old[name] = target.getAttribute(name)
+      target.setAttribute(name, value)
     }
-    batchCmd.addSubCommand(new ChangeElementCommand(child, old))
+    // Prefer editable presentation attributes. A surviving class selector
+    // can still outrank them, in which case only override that property.
+    const style = getComputedStyle(target)
+    const overrides = lost.filter(([name, value]) => style.getPropertyValue(name) !== value)
+    if (overrides.length) {
+      old.style = target.getAttribute('style')
+      for (const [name, value] of overrides) target.style.setProperty(name, value)
+      for (const [name, value] of overrides) {
+        if (style.getPropertyValue(name) !== value) target.style.setProperty(name, value, 'important')
+      }
+    }
+    batchCmd.addSubCommand(new ChangeElementCommand(target, old))
   }
 }
 
@@ -1807,7 +1840,8 @@ const ungroupSelectedElement = (svgCanvas, g = svgCanvas.getSelectedElements()[0
   // Look for parent "a"
   if (g.tagName === 'g' || g.tagName === 'a') {
     // Before the transform, which can be written into the size of a shape
-    const paint = readGroupPaint(g)
+    const content = g.ownerSVGElement
+    const paint = content?.querySelector('style') && withDrawingPaint(content, () => readGroupPaint(g))
     pushInheritedStyle(g, batchCmd)
     const cmd = pushGroupProperty(svgCanvas, g, true)
     if (cmd) {
@@ -1848,7 +1882,7 @@ const ungroupSelectedElement = (svgCanvas, g = svgCanvas.getSelectedElements()[0
     g.remove()
     batchCmd.addSubCommand(new RemoveElementCommand(g, gNextSibling, parent))
 
-    restoreGroupPaint(paint, batchCmd)
+    if (paint?.size) withDrawingPaint(content, () => restoreGroupPaint(svgCanvas, paint, batchCmd))
     if (!batchCmd.isEmpty()) {
       svgCanvas.addCommandToHistory(batchCmd)
     }

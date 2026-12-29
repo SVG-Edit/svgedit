@@ -352,18 +352,18 @@ const toTransformAttribute = (value) => {
   }
 }
 
-// An SVG being opened has no active stylesheets yet. Parse their transform
-// selectors once, only if the drawing contains an important inline matrix.
-const transformMatcher = root => {
+// An SVG being opened has no active stylesheets yet. Parse the rules once
+// when an inline override could lose to a selector in the drawing.
+const declarationMatcher = root => {
   const selectors = []
   const collect = rules => {
     for (const rule of rules) {
-      if (rule.selectorText && rule.style?.transform) selectors.push(rule.selectorText)
+      if (rule.selectorText && rule.style) selectors.push(rule)
       if (rule.cssRules) collect(rule.cssRules)
     }
   }
   for (const style of root.querySelectorAll('style')) {
-    // An inactive sheet cannot override the editable SVG transform.
+    // An inactive sheet cannot override a presentation attribute.
     const media = style.getAttribute('media')
     if (media && globalThis.matchMedia?.(media).matches === false) continue
     if (!globalThis.CSSStyleSheet?.prototype.replaceSync) return () => true
@@ -371,9 +371,10 @@ const transformMatcher = root => {
     sheet.replaceSync(style.textContent)
     collect(sheet.cssRules)
   }
-  return elem => selectors.some(selector => {
+  return (elem, name) => selectors.some(rule => {
+    if (!rule.style.getPropertyValue(name)) return false
     try {
-      return elem.matches(selector)
+      return elem.matches(rule.selectorText)
     } catch {
       // A sheet can declare namespace prefixes that matches() cannot resolve.
       return true
@@ -526,11 +527,22 @@ const sanitizeNode = (node, context) => {
               warn(`transform ${value} of the drawing itself is not supported and is removed`, null, 'sanitize')
               return
             }
+            // Ungroup pairs a presentation attribute with an inline override
+            // when a surviving rule wins. Preserve that priority for solid
+            // colors only. Paint servers still go through URL validation below.
+            if (valid && ['fill', 'stroke', 'color'].includes(name) &&
+              node.getAttribute(name) === value && /^(?:none|rgba?\([\d.,%\s]+\))$/i.test(value)) {
+              context.matchesDeclaration ??= declarationMatcher(context.root)
+              if (context.matchesDeclaration(node, name)) {
+                node.style.setProperty(name, value, important ? 'important' : '')
+                return
+              }
+            }
             // Keep the inline override only where a stylesheet would win on reopen.
             // Otherwise the editor needs an editable SVG transform attribute.
             if (name === 'transform' && important && valid && /^matrix\([\d.,eE+\s-]+\)$/.test(value)) {
-              context.matchesTransform ??= transformMatcher(context.root)
-              if (context.matchesTransform(node)) {
+              context.matchesDeclaration ??= declarationMatcher(context.root)
+              if (context.matchesDeclaration(node, name)) {
                 node.style.setProperty(name, value, 'important')
                 return
               }
