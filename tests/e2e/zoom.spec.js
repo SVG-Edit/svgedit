@@ -196,3 +196,16 @@ for (const mode of ['selection', 'layer']) {
     expect(Math.abs(fit.dy)).toBeLessThan(10)
   })
 }
+
+test('fit to layer measures a rotated circle by its outline', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+    <g class="layer" transform="rotate(45 100 100)"><title>Art</title>
+      <circle cx="100" cy="100" r="30"/>
+    </g>
+  </svg>`)
+  const fit = await page.evaluate(() => window.svgEditor.svgCanvas.setBBoxZoom('layer', 300, 300))
+  expect(fit.bbox.width).toBeCloseTo(60, 1)
+  expect(fit.bbox.height).toBeCloseTo(60, 1)
+  expect(fit.zoom).toBeCloseTo(4.25, 2)
+})
