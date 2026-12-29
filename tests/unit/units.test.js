@@ -118,6 +118,15 @@ describe('units', function () {
     assert.equal(units.convertToNum('y2', '50%'), 300)
   })
 
+  it('requires decimal notation for unitless SVG lengths', function () {
+    for (const value of ['0x480', '0b11', '0o10', '', '   ', null, false]) {
+      assert.equal(units.isValidUnit('width', value), false, String(value))
+    }
+    for (const value of [0, '0', ' 42 ', '-.25', '+1.5e2', '2E-3']) {
+      assert.equal(units.isValidUnit('width', value), true, String(value))
+    }
+  })
+
   it('rejects overflowing lengths with and without a unit', function () {
     for (const value of ['1e999', '1e999px', '-1e999mm', '1E999%', Infinity, NaN]) {
       assert.equal(units.isValidUnit('x', value), false, String(value))

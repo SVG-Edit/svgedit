@@ -99,7 +99,7 @@ test('the description survives saving and reopening without changing shape descr
   await expect(page.locator('#entry desc')).toHaveText('Entrance')
 })
 
-test('rejects empty and non-positive dimensions before changing the drawing', async ({ page }) => {
+test('rejects invalid dimensions before changing the drawing', async ({ page }) => {
   await open(page)
   const width = page.locator('#canvas_width')
   const height = page.locator('#canvas_height')
@@ -119,6 +119,11 @@ test('rejects empty and non-positive dimensions before changing the drawing', as
     const { w, h } = canvas.getResolution()
     return [w, h, canvas.getDocumentTitle()]
   })
+  expect(await state()).toEqual([640, 480, ''])
+  await width.fill('0x480')
+  await page.locator('#tool_docprops_save').click()
+  await expect(page.locator('label.error #canvas_width')).toBeVisible()
+  await page.locator('se-elix-alert-dialog button').click()
   expect(await state()).toEqual([640, 480, ''])
   await width.fill('1in')
   await close(page, '#tool_docprops_save')
