@@ -463,8 +463,7 @@ export default class ConfigObj {
         } else if (cfgCfg.allowInitialUserOverride === true) {
           extendOrAdd(this.defaultConfig, key, val)
         } else if (this.defaultConfig[key] && typeof this.defaultConfig[key] === 'object' && !Array.isArray(this.defaultConfig[key])) {
-          this.curConfig[key] = {}
-          this.curConfig[key] = mergeDeep(this.curConfig[key], val)
+          this.curConfig[key] = mergeDeep(this.defaultConfig[key], val)
         } else {
           this.curConfig[key] = val
         }
