@@ -40,6 +40,9 @@ for (const [name, content] of Object.entries({
     <foreignObject id="shape" x="60" y="60" width="90" height="60" clip-path="url(#clip)"><div xmlns="http://www.w3.org/1999/xhtml">A few words of text on three lines</div></foreignObject>`,
   'with default values in a group with other ones': `<g stroke-width="12" stroke-dasharray="20" stroke-linecap="round"
     stroke-linejoin="round" stroke-opacity="0.3" fill-opacity="0.3">${defaults}</g>`,
+  'with filter interpolation inherited from defs': `<defs color-interpolation-filters="sRGB">
+    <filter id="blur"><feGaussianBlur stdDeviation="8"/></filter></defs>
+    <g id="shape" filter="url(#blur)"><rect width="80" height="80"/><rect x="80" width="80" height="80" fill="white"/></g>`,
   'in an alpha mask': `<defs><mask id="alpha" style="mask-type:alpha"><circle cx="105" cy="90" r="25" fill="black"/></mask></defs>
     <g mask="url(#alpha)">${plain}</g>`,
   'in a mask with a fill': `<mask id="mask" fill="white"><path d="M70 70h70v40h-70z"/></mask><g mask="url(#mask)">${plain}</g>`,

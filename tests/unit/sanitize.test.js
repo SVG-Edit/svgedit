@@ -419,6 +419,7 @@ describe('sanitize', function () {
   it('sanitizeSvg() keeps how shapes and text are drawn', function () {
     const kept = {
       circle: { 'marker-start': 'url(#dot)', pathLength: '100' },
+      defs: { 'color-interpolation-filters': 'sRGB' },
       ellipse: { 'marker-mid': 'url(#dot)', pathLength: '100' },
       line: { 'font-size': '24', pathLength: '100' },
       clipPath: { 'clip-path': 'url(#clip)', 'clip-rule': 'evenodd' },
