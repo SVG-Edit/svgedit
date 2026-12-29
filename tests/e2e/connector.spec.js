@@ -381,3 +381,29 @@ test('deleting a shape leaves polylines with malformed endpoint pairs alone', as
   await expect(page.locator('#left, #conn_line')).toHaveCount(0)
   await expect(page.locator('#extra, #partial')).toHaveCount(2)
 })
+
+for (const [pair, both] of [['left&#9;right', true], ['left  right', false]]) {
+  test(`pasting a connector with extra whitespace and ${both ? 'both endpoints' : 'one endpoint'}`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, diagram.replace('left right', pair).replace('conn_line', 'route'))
+    const copied = await page.evaluate(async both => {
+      const canvas = window.svgEditor.svgCanvas
+      const ids = both ? ['left', 'right', 'route'] : ['left', 'route']
+      canvas.selectOnly(ids.map(id => document.getElementById(id)))
+      canvas.copySelectedElements()
+      await canvas.pasteElements('in_place')
+      const pasted = canvas.getSelectedElements().filter(Boolean)
+      const circles = pasted.filter(el => el.localName === 'circle')
+      const left = circles.find(el => el.getAttribute('fill') === 'red')
+      const right = circles.find(el => el.getAttribute('fill') === 'blue')
+      return [left?.id, right?.id].filter(Boolean)
+    }, both)
+    expect(copied).toHaveLength(both ? 2 : 1)
+    const line = page.locator('#svgcontent polyline:not(#route)')
+    expect(await line.count()).toBe(both ? 1 : 0)
+    if (both) await expect(line).toHaveAttribute('se:connector', copied.join(' '))
+    await page.locator('#tool_undo').click()
+    await expect(page.locator('#svgcontent circle')).toHaveCount(2)
+    await expect(page.locator('#svgcontent polyline')).toHaveCount(1)
+  })
+}

@@ -40,16 +40,16 @@ export default {
     let started = false
     let connections = []
 
-    const endpointIds = line => line.getAttributeNS(seNs, 'connector')?.trim().split(/\s+/) ?? []
+    const parseEndpoints = value => value?.match(/\S+/g) ?? []
+    const connectorLines = () => svgCanvas.getSvgContent().querySelectorAll('polyline[*|connector]')
 
-    /**
-     * A copied or renamed connector can have any ID. Its endpoint pair
-     * identifies it, and both ends need a point to update.
-     * @returns {Element[]}
-     */
-    const getConnectors = () =>
-      Array.from(svgCanvas.getSvgContent().querySelectorAll('polyline[*|connector]'))
-        .filter(elem => endpointIds(elem).length === 2 && elem.points?.numberOfItems >= 2)
+    // A copied or renamed connector can have any ID. Both ends need a point to update.
+    const endpointIds = line => {
+      const ids = parseEndpoints(line.getAttributeNS(seNs, 'connector'))
+      return ids.length === 2 && line.points?.numberOfItems >= 2 ? ids : null
+    }
+
+    const getConnectors = () => Array.from(connectorLines()).filter(endpointIds)
 
     // Save the original groupSelectedElements method
     const originalGroupSelectedElements = svgCanvas.groupSelectedElements
@@ -383,16 +383,19 @@ export default {
      */
     const reset = () => {
       const dataStorage = svgCanvas.getDataStorage()
-      for (const element of getConnectors()) {
-        const [startId, endId] = endpointIds(element)
-        const start = getElement(startId)
-        const end = getElement(endId)
-        // A shape can be missing, for example after its layer was deleted
-        dataStorage.put(element, 'c_start', startId)
-        dataStorage.put(element, 'c_end', endId)
-        dataStorage.put(element, 'start_bb', start && svgCanvas.getStrokedBBox([start]))
-        dataStorage.put(element, 'end_bb', end && svgCanvas.getStrokedBBox([end]))
-        svgCanvas.getEditorNS(true)
+      for (const element of connectorLines()) {
+        const connData = endpointIds(element)
+        if (connData) {
+          const [start, end] = connData.map(id => getElement(id))
+          // A shape can be missing, for example after its layer was deleted
+          const sbb = start && svgCanvas.getStrokedBBox([start])
+          const ebb = end && svgCanvas.getStrokedBBox([end])
+          dataStorage.put(element, 'c_start', connData[0])
+          dataStorage.put(element, 'c_end', connData[1])
+          dataStorage.put(element, 'start_bb', sbb)
+          dataStorage.put(element, 'end_bb', ebb)
+          svgCanvas.getEditorNS(true)
+        }
       }
     }
 
@@ -679,22 +682,18 @@ export default {
       },
       IDsUpdated (input) {
         const remove = []
-        input.elems.forEach(function (elem) {
-          if ('se:connector' in elem.attr) {
-            elem.attr['se:connector'] = elem.attr['se:connector']
-              .split(' ')
-              .map(function (oldID) {
-                return input.changes[oldID]
-              })
-              .join(' ')
+        for (const elem of input.elems) {
+          if (!('se:connector' in elem.attr)) continue
 
-            // Check validity - the field would be something like 'svg_21 svg_22', but
-            // if one end is missing, it would be 'svg_21' and therefore fail this test
-            if (!/. ./.test(elem.attr['se:connector'])) {
-              remove.push(elem.attr.id)
-            }
+          // A pasted line needs both shapes in the copy, regardless of the
+          // whitespace between their IDs in the original drawing.
+          const ids = parseEndpoints(elem.attr['se:connector'])
+          if (ids.length === 2 && ids.every(id => Object.hasOwn(input.changes, id))) {
+            elem.attr['se:connector'] = ids.map(id => input.changes[id]).join(' ')
+          } else {
+            remove.push(elem.attr.id)
           }
-        })
+        }
         return { remove }
       },
       toolButtonStateUpdate (opts) {
