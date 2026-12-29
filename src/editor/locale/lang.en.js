@@ -205,6 +205,7 @@ export default {
     paste: 'Paste',
     same_fill: 'Select same fill',
     same_stroke: 'Select same stroke',
+    same_stroke_width: 'Select same stroke width',
     same_type: 'Select same type',
     paste_in_place: 'Paste in Place',
     delete: 'Delete',

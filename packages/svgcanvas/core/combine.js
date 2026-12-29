@@ -253,11 +253,12 @@ const combineSelectedElements = (canvas, operation) => {
     batchCmd.addSubCommand(new RemoveElementCommand(elem, nextSibling, parentNode))
   }
   const linkedIds = getLinkedIds(canvas)
+  const getShapes = ({ children }) => [...children].filter(({ localName }) => !['title', 'desc', 'metadata'].includes(localName))
   // Linked copies of an `a` that only has removed shapes need all of it
   const removed = new Set(elems.map(elem => {
     const { parentNode } = elem
     return parentNode.localName === 'a' && linkedIds.has(parentNode.id) &&
-      [...parentNode.childNodes].every(node => elems.includes(node))
+      getShapes(parentNode).every(node => elems.includes(node))
       ? parentNode
       : elem
   }))
@@ -276,7 +277,7 @@ const combineSelectedElements = (canvas, operation) => {
       remove(elem)
     }
     // Don't leave an empty link behind
-    if (parentNode.localName === 'a' && !parentNode.childNodes.length) remove(parentNode)
+    if (parentNode.localName === 'a' && !getShapes(parentNode).length) remove(parentNode)
   }
 
   canvas.addCommandToHistory(batchCmd)

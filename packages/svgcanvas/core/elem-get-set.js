@@ -5,6 +5,7 @@
  */
 
 import Paint from './paint.js'
+import { removeLabelReferences } from './label-references.js'
 import { NS } from './namespaces.js'
 import {
   getVisibleElements, getStrokedBBoxDefaultVisible, findDefs,
@@ -115,14 +116,9 @@ const createGetTitle = canvas => (elem) => {
 * Sets the group/SVG's title content.
 * @function module:elem-get-set.SvgCanvas#setGroupTitle
 * @param {string} val
-* @todo Combine this with `setDocumentTitle`
 * @returns {void}
 */
 const createSetGroupTitle = canvas => (val) => {
-  const {
-    InsertElementCommand, RemoveElementCommand,
-    ChangeElementCommand, BatchCommand
-  } = canvas.history
   const selectedElements = canvas.getSelectedElements()
   const dataStorage = canvas.getDataStorage()
   let elem = selectedElements[0]
@@ -132,65 +128,40 @@ const createSetGroupTitle = canvas => (val) => {
   } else if (dataStorage.has(elem, 'symbol')) {
     elem = dataStorage.get(elem, 'symbol')
   }
-  if (!elem) { return }
+  if (elem) setMetadataText(canvas, elem, 'title', val, 'Set Label')
+}
 
-  const batchCmd = new BatchCommand('Set Label')
-
-  let title = null
-  for (const child of elem.childNodes) {
-    if (child.nodeName === 'title') {
-      title = child
-      break
-    }
-  }
-
-  if (val.length === 0) {
-    if (!title) { return }
-    // Remove title element
-    const { nextSibling } = title
-    title.remove()
-    batchCmd.addSubCommand(new RemoveElementCommand(title, nextSibling, elem))
-  } else if (title) {
-    // Change title contents
-    const oldText = title.textContent
-    if (oldText === val) { return }
-    title.textContent = val
-    batchCmd.addSubCommand(new ChangeElementCommand(title, { '#text': oldText }))
-  } else {
-    // Add title element
-    title = canvas.getDOMDocument().createElementNS(NS.SVG, 'title')
-    title.textContent = val
-    elem.insertBefore(title, elem.firstChild)
-    batchCmd.addSubCommand(new InsertElementCommand(title))
-  }
-
-  if (!batchCmd.isEmpty()) {
-    canvas.addCommandToHistory(batchCmd)
-  }
+const createSetDocumentText = (canvas, tag) => value => {
+  const command = tag === 'title' ? 'Change Image Title' : 'Change Image Description'
+  setMetadataText(canvas, canvas.getSvgContent(), tag, value, command)
 }
 
 /**
- * Edit the document's own title or description, leaving shape metadata alone.
+ * Edit only the parent's own label. A removed title or description can
+ * supply an accessible name to other elements anywhere in the drawing.
  * @param {module:svgcanvas.SvgCanvas} canvas
+ * @param {Element} parent
  * @param {'title'|'desc'} tag
- * @returns {(value: string) => void}
+ * @param {string} value
+ * @param {string} command
+ * @returns {void}
  */
-const createSetDocumentText = (canvas, tag) => value => {
+const setMetadataText = (canvas, parent, tag, value, command) => {
   const {
     InsertElementCommand, RemoveElementCommand,
     ChangeElementCommand, BatchCommand
   } = canvas.history
   const content = canvas.getSvgContent()
-  const node = content.querySelector(`:scope > ${tag}`)
+  const node = parent.querySelector(`:scope > ${tag}`)
   const previous = node?.textContent ?? ''
   if (previous === value && (!node || value || node.firstElementChild)) return
 
-  const batch = new BatchCommand(tag === 'title' ? 'Change Image Title' : 'Change Image Description')
+  const batch = new BatchCommand(command)
   if (!node) {
     const created = canvas.getDOMDocument().createElementNS(NS.SVG, tag)
     created.textContent = value
-    const title = tag === 'desc' && content.querySelector(':scope > title')
-    content.insertBefore(created, title ? title.nextSibling : content.firstChild)
+    const title = tag === 'desc' && parent.querySelector(':scope > title')
+    parent.insertBefore(created, title ? title.nextSibling : parent.firstChild)
     batch.addSubCommand(new InsertElementCommand(created))
   } else if (value && !node.firstElementChild) {
     node.textContent = value
@@ -198,28 +169,15 @@ const createSetDocumentText = (canvas, tag) => value => {
   } else {
     const { nextSibling } = node
     node.remove()
-    batch.addSubCommand(new RemoveElementCommand(node, nextSibling, content))
+    batch.addSubCommand(new RemoveElementCommand(node, nextSibling, parent))
     if (value) {
       // Keep the original subtree for undo when replacing formatted metadata.
       const replacement = node.cloneNode(false)
       replacement.textContent = value
-      content.insertBefore(replacement, nextSibling)
+      parent.insertBefore(replacement, nextSibling)
       batch.addSubCommand(new InsertElementCommand(replacement))
-    } else if (node.id && !content.getElementById(node.id)) {
-      const labels = content.querySelectorAll('[aria-labelledby], [aria-describedby]')
-      for (const ref of [content, ...labels]) {
-        const changed = {}
-        for (const name of ['aria-labelledby', 'aria-describedby']) {
-          const old = ref.getAttribute(name)
-          const ids = old?.match(/[^\t\n\r\f ]+/g)
-          if (!ids?.includes(node.id)) continue
-          changed[name] = old
-          const remaining = ids.filter(id => id !== node.id)
-          if (remaining.length) ref.setAttribute(name, remaining.join(' '))
-          else ref.removeAttribute(name)
-        }
-        if (Object.keys(changed).length) batch.addSubCommand(new ChangeElementCommand(ref, changed))
-      }
+    } else {
+      removeLabelReferences(content, [node], batch)
     }
   }
   canvas.addCommandToHistory(batch)
@@ -245,15 +203,17 @@ const createSetResolution = canvas => (x, y) => {
     const elements = canvas.getVisibleElements()
     // The layer bounds include CSS transforms that a group's SVG attributes omit.
     const groups = new Map()
-    const bounds = elements.map(el => {
-      if (!el.matches('g, a, switch') || !el.querySelector('textPath')) return el
+    const targets = elements.map(el => {
+      if (!el.matches('g, a, switch')) return el
       const css = getComputedStyle(el).transform
       if (!css || css === 'none') return el
       groups.set(el, css)
       return el.parentElement.matches('g.layer') ? el.parentElement : el
     })
+    // Several transformed groups may share one layer. Measure it once.
+    const bounds = [...new Set(targets)]
     const bbox = canvas.getStrokedBBox(bounds)
-    if (!bbox) return false
+    if (!bbox || !Number.isFinite(bbox.width) || !Number.isFinite(bbox.height)) return false
 
     const dx = origin.x - bbox.x
     const dy = origin.y - bbox.y
@@ -283,7 +243,8 @@ const createSetResolution = canvas => (x, y) => {
         const runs = getTextNodes(element).filter(node => node.data.trim() && !node.parentElement.closest('metadata'))
         return runs.length > 0 && runs.every(node => {
           const path = node.parentElement.closest('textPath')
-          return path && sourceMoves(path)
+          // Its own path wins over a linked one
+          return path && !path.hasAttribute('path') && sourceMoves(path)
         })
       }
       // A stylesheet can override the SVG transform. If the attribute had
@@ -297,11 +258,9 @@ const createSetResolution = canvas => (x, y) => {
       let shared = false
       selected.forEach((el, i) => {
         if (!followsSource(el)) {
-          // The nested correction assumes the group moved. CSS can override that move too.
+          // The group has to move with the rest. CSS can override that move.
           const transform = groups.get(el)
-          if (transform && Array.from(el.querySelectorAll('text')).some(followsSource)) {
-            styled.push({ el, transform, matrix: new DOMMatrix(transform), i })
-          }
+          if (transform) styled.push({ el, transform, matrix: new DOMMatrix(transform), i })
           return
         }
         shared = true
@@ -347,12 +306,14 @@ const createSetResolution = canvas => (x, y) => {
       }
     }
     canvas.clearSelection()
-    x = Math.round(bbox.width)
-    y = Math.round(bbox.height)
+    // Round outward so even a subpixel shape fits on a drawable page.
+    x = Math.max(1, Math.ceil(bbox.width))
+    y = Math.max(1, Math.ceil(bbox.height))
   }
 
   const newW = convertToNum('width', x, canvas)
   const newH = convertToNum('height', y, canvas)
+  if (!Number.isFinite(newW) || !Number.isFinite(newH) || newW <= 0 || newH <= 0) return false
   const svgContent = canvas.getSvgContent()
   const resized = newW !== w || newH !== h
   if (resized) {
@@ -417,26 +378,29 @@ const setBBoxZoomMethod = (val, editorW, editorH) => {
     if (!Number.isFinite(bb.width) || !Number.isFinite(bb.height) || bb.width <= 0 || bb.height <= 0) {
       return undefined
     }
-    const wZoom = Math.round((editorW / bb.width) * 100 * spacer) / 100
-    const hZoom = Math.round((editorH / bb.height) * 100 * spacer) / 100
-    let zoom = Math.min(wZoom, hZoom)
+    // The zoom field shows tenths of a percent. Round down so the drawing fits.
+    const steps = 1000
+    const width = editorW * spacer * steps
+    const height = editorH * spacer * steps
+    const fitSteps = box => Math.floor(Math.min(width / box.width, height / box.height))
+    // When even the minimum clips, show as much as the editor permits.
+    let zoom = Math.max(1, fitSteps(bb)) / steps
     // Fixed outlines occupy the same pixels at every zoom. Find the largest
-    // fitting zoom in hundredths without changing the live view on each step.
+    // fitting zoom without changing the live view on each step.
     const fixed = node => getComputedStyle(node).vectorEffect === 'non-scaling-stroke'
     if (elements?.some(el => fixed(el) || Array.from(el.querySelectorAll('*')).some(fixed))) {
       const measure = level => getStrokedBBoxDefaultVisible(elements, svgCanvas, level)
       const geometry = measure(Infinity)
-      let max = Math.floor(Math.min(editorW / geometry.width, editorH / geometry.height) * 100 * spacer)
+      let max = fitSteps(geometry)
       if (!Number.isSafeInteger(max)) return undefined
       let min = 0
       while (min < max) {
         const step = min + Math.ceil((max - min) / 2)
-        const bounds = measure(step / 100)
-        if (bounds.width * step <= editorW * spacer * 100 && bounds.height * step <= editorH * spacer * 100) min = step
+        const bounds = measure(step / steps)
+        if (bounds.width * step <= width && bounds.height * step <= height) min = step
         else max = step - 1
       }
-      if (!min) return undefined
-      zoom = min / 100
+      zoom = Math.max(1, min) / steps
       bb = measure(zoom)
     }
     if (!Number.isFinite(zoom) || zoom <= 0) return undefined
@@ -665,7 +629,7 @@ const findDuplicateGradient = (grad) => {
     }
 
     // The same coordinates paint differently under another transform, unit or spread
-    const sharedAttrs = { gradientTransform: '', gradientUnits: 'objectBoundingBox', spreadMethod: 'pad' }
+    const sharedAttrs = { gradientTransform: '', gradientUnits: 'objectBoundingBox', spreadMethod: 'pad', 'color-interpolation': 'sRGB' }
     if (getHref(grad) !== getHref(og) || Object.entries(sharedAttrs).some(([attr, initial]) => (
       (grad.getAttribute(attr) || initial) !== (og.getAttribute(attr) || initial)
     ))) {
@@ -829,13 +793,24 @@ const applyTextStyle = (canvas, attr, value) => {
 }
 
 /**
+ * @param {Element} elem - A text element
+ * @param {string} name - Name of the property, such as `font-weight`
+ * @returns {string} The style of the text, which it can take from its group or a style sheet
+ */
+const getTextStyle = (elem, name) =>
+  window.getComputedStyle(elem).getPropertyValue(name) || elem.getAttribute(name)
+
+/**
  * Check if all selected text elements are in bold.
  * @function module:svgcanvas.SvgCanvas#getBold
  * @returns {boolean} `true` if all selected elements are bold, `false` otherwise.
  */
 const createGetBold = canvas => () => {
   const textElements = getSelectedTextElements(canvas)
-  return textElements.every(el => el.getAttribute('font-weight') === 'bold')
+  return textElements.every(el => {
+    const weight = getTextStyle(el, 'font-weight')
+    return weight === 'bold' || Number(weight) >= 600
+  })
 }
 
 /**
@@ -911,7 +886,7 @@ const createRemoveTextDecoration = canvas => (value) => {
  */
 const createGetItalic = canvas => () => {
   const textElements = getSelectedTextElements(canvas)
-  return textElements.every(el => el.getAttribute('font-style') === 'italic')
+  return textElements.every(el => getTextStyle(el, 'font-style') === 'italic')
 }
 
 /**

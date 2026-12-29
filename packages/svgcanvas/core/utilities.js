@@ -404,7 +404,7 @@ export const getLocalHrefId = (href) => {
 /**
  * Resolve a local href before assigning new IDs to a tree.
  * @param {string} href - Local fragment including the leading #
- * @param {Element} root - Original tree to check for a literal ID
+ * @param {Element|Set<string>} root - Original tree or its index of literal IDs
  * @returns {string}
  */
 export const resolveHrefId = (href, root) => {
@@ -413,7 +413,8 @@ export const resolveHrefId = (href, root) => {
   // Browsers differ on non-ASCII escapes. Prefer an exact ID when both
   // spellings exist, otherwise try the UTF-8 target before renaming it.
   const raw = href.slice(1)
-  if (!/%[89a-f][0-9a-f]/i.test(raw) || getElement(raw, root)) return raw
+  if (!/%[89a-f][0-9a-f]/i.test(raw)) return raw
+  if (root instanceof Set ? root.has(raw) : getElement(raw, root)) return raw
   try {
     return decodeURIComponent(raw)
   } catch {
@@ -974,8 +975,14 @@ export const convertToPath = (elem, attrs, svgCanvas) => {
 
     batchCmd.addSubCommand(new svgCanvas.history.InsertElementCommand(path))
     path.setAttribute('id', id)
+    // Only the temporary path should be hidden. Restore the shape's own
+    // visibility and accessible name, including links to its title and desc.
     path.removeAttribute('visibility')
-    if (elem.hasAttribute('display')) path.setAttribute('display', elem.getAttribute('display'))
+    for (const { name, value, namespaceURI } of elem.attributes) {
+      if (name.startsWith('aria-') || ['role', 'lang', 'xml:lang', 'visibility', 'display'].includes(name)) {
+        path.setAttributeNS(namespaceURI, name, value)
+      }
+    }
     svgCanvas.addToSelection([path], true)
 
     svgCanvas.addCommandToHistory(batchCmd)
@@ -1014,33 +1021,6 @@ export const getElementDigits = (elem, digits) => {
 }
 
 /**
- * Can the bbox be optimized over the native getBBox? The optimized bbox is the same as the native getBBox when
- * the rotation angle is a multiple of 90 degrees and there are no complex transforms.
- * Getting an optimized bbox can be dramatically slower, so we want to make sure it's worth it.
- *
- * The best example for this is a circle rotate 45 degrees. The circle doesn't get wider or taller when rotated
- * about it's center.
- *
- * The standard, unoptimized technique gets the native bbox of the circle, rotates the box 45 degrees, uses
- * that width and height, and applies any transforms to get the final bbox. This means the calculated bbox
- * is much wider than the original circle. If the angle had been 0, 90, 180, etc. both techniques render the
- * same bbox.
- *
- * The optimization is not needed if the rotation is a multiple 90 degrees. The default technique is to call
- * getBBox then apply the angle and any transforms.
- *
- * @param {Float} angle - The rotation angle in degrees
- * @param {boolean} hasAMatrixTransform - True if there is a matrix transform
- * @returns {boolean} True if the bbox can be optimized.
- */
-const bBoxCanBeOptimizedOverNativeGetBBox = (angle, hasAMatrixTransform) => {
-  const angleModulo90 = angle % 90
-  const closeTo90 = angleModulo90 < -89.99 || angleModulo90 > 89.99
-  const closeTo0 = angleModulo90 > -0.001 && angleModulo90 < 0.001
-  return hasAMatrixTransform || !(closeTo0 || closeTo90)
-}
-
-/**
  * Get bounding box that includes any transforms.
  * @function module:utilities.getBBoxWithTransform
  * @param {Element} elem - The DOM element to be converted
@@ -1063,15 +1043,15 @@ export const getBBoxWithTransform = (
   if (!bb) return null
 
   const tlist = getTransformList(elem)
-  const angle = getRotationAngleFromTransformList(tlist)
-  const hasMatrixXForm = hasMatrixTransform(tlist)
   const { matrix } = transformListToTransform(tlist)
   const hasTransform = !isIdentity(matrix)
   if (zoom && elem.localName === 'g') bb = groupStrokeBounds(elem, bb, matrix, zoom)
 
   if (hasTransform) {
     let goodBb = false
-    if ((angle || hasMatrixXForm) && bBoxCanBeOptimizedOverNativeGetBBox(angle, hasMatrixXForm)) {
+    // A transformed box is tight only when each output coordinate depends
+    // on a single input axis. A skew mixes axes just like an oblique rotation.
+    if (matrix.a * matrix.c || matrix.b * matrix.d) {
       // Get the BBox from the raw path for these elements
       const elemNames = ['ellipse', 'circle', 'path', 'line', 'polyline', 'polygon']
       if (elemNames.includes(elem.tagName)) {
@@ -1285,11 +1265,11 @@ export const getStrokedBBox = (elems, addSVGElementsFromJson, pathActions, digit
 }
 
 // Visibility can be overridden by a child. Display cannot.
-const fitArtwork = element => {
+export const isVisibleArtwork = element => {
   if (!element.getBBox || element.localName === 'clipPath' || !element.matches(visElems + ',switch')) return false
   const style = getComputedStyle(element)
   if (style.display === 'none') return false
-  if (element.matches('g,a')) return Array.from(element.children).some(fitArtwork)
+  if (element.matches('g,a')) return Array.from(element.children).some(isVisibleArtwork)
   return style.visibility === 'visible'
 }
 
@@ -1313,7 +1293,7 @@ const layerBounds = (layer, zoom) => {
       if (getComputedStyle(element).display !== 'none') Array.from(element.children).forEach(include)
       return
     }
-    if (!fitArtwork(element)) return
+    if (!isVisibleArtwork(element)) return
     const local = element.getScreenCTM()
     const box = getBBox(element)
     if (!box || !local) return
@@ -1340,13 +1320,13 @@ const layerBounds = (layer, zoom) => {
  */
 export const getVisibleElements = (parentElement, canvas = svgCanvas) => {
   if (!parentElement) {
-    return getVisibleElements(canvas.getSvgContent(), canvas).filter(fitArtwork).flatMap(element => {
+    return getVisibleElements(canvas.getSvgContent(), canvas).filter(isVisibleArtwork).flatMap(element => {
       if (!element.matches('g.layer')) return [element]
       // Move the whole layer if shifting just its children would leave
       // a transform, clipping path, mask or filter behind.
       const style = getComputedStyle(element)
       if ([style.transform, style.clipPath, style.maskImage, style.filter].some(value => value && value !== 'none')) return [element]
-      return getVisibleElements(element, canvas).filter(fitArtwork)
+      return getVisibleElements(element, canvas).filter(isVisibleArtwork)
     })
   }
 
@@ -1558,12 +1538,14 @@ export const cleanupNewElement = element => {
 export const snapToGrid = (value, canvas = svgCanvas) => {
   const settings = canvas.getSnappingStep ? canvas : svgCanvas
   const unit = settings.getBaseUnit()
-  let stepSize = settings.getSnappingStep()
+  let stepSize = Number(settings.getSnappingStep())
   if (unit !== 'px') {
     stepSize *= getTypeMap()[unit]
   }
-  value = Math.round(value / stepSize) * stepSize
-  return value
+  // An embedded editor can supply a step without opening Preferences.
+  if (!Number.isFinite(stepSize) || stepSize <= 0) return value
+  const snapped = Math.round(value / stepSize) * stepSize
+  return Number.isFinite(snapped) ? snapped : value
 }
 
 /**

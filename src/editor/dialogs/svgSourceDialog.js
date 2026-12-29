@@ -24,6 +24,10 @@ export class SeSvgSourceEditorDialog extends HTMLElement {
     this.$applySec = this._shadowRoot.querySelector('#tool_source_back')
     this.$toggleDynamic = this._shadowRoot.querySelector('#tool_source_dynamic')
     this.$toggleDynamic.checked = svgEditor.configObj.curConfig.dynamicOutput
+    // Toggling size regenerates the source from the drawing, losing pending edits.
+    this.$sourceTxt.addEventListener('input', () => {
+      this.$toggleDynamic.disabled = this.$sourceTxt.value !== this.originalSource
+    })
   }
 
   /**
@@ -54,7 +58,8 @@ export class SeSvgSourceEditorDialog extends HTMLElement {
    * @returns {void}
    */
   attributeChangedCallback (name, oldValue, newValue) {
-    if (oldValue === newValue) return
+    // The drawing may be unchanged even though a cancelled draft is still in the textarea.
+    if (oldValue === newValue && name !== 'value') return
     let node
     switch (name) {
       case 'dialog':
@@ -82,6 +87,8 @@ export class SeSvgSourceEditorDialog extends HTMLElement {
         break
       case 'value':
         this.$sourceTxt.value = newValue
+        this.originalSource = this.$sourceTxt.value
+        this.$toggleDynamic.disabled = false
         break
       case 'tools-source_save':
         this.$saveBtn.textContent = newValue

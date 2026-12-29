@@ -185,6 +185,51 @@ test.describe('Combine shapes', () => {
     })
   }
 
+  for (const [name, content] of [
+    ['title', '<title>Go</title>'],
+    ['description', '<desc>Go</desc>'],
+    ['comment', '<!-- Go -->']
+  ]) {
+    test(`keeps a linked copy of a link with a ${name}`, async ({ page }) => {
+      await open(page, squares.replace(/(<rect id="b".*)$/, `<a id="hot" href="https://example.com">${content}$1</a>`) +
+        '<use id="copy" href="#hot" x="200"/>')
+      const copy = () => page.evaluate(() => {
+        const { width, height } = window.svgEditor.svgCanvas.getElement('copy').getBBox()
+        return [width, height]
+      })
+      await select(page, ['a', 'b'])
+      await combine(page, 'union')
+      expect(await ids(page)).toEqual(['a', 'other', 'copy'])
+      expect(await copy()).toEqual([100, 100])
+      await page.locator('#tool_undo').click()
+      expect(await ids(page)).toEqual(['a', 'other', 'hot', 'copy'])
+      expect(await copy()).toEqual([100, 100])
+      await page.locator('#tool_redo').click()
+      expect(await copy()).toEqual([100, 100])
+
+      await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+      expect(await copy()).toEqual([100, 100])
+    })
+  }
+
+  test('keeps other shapes of a link and removes a link with only a title', async ({ page }) => {
+    await open(page, squares.replace(/(<rect id="b".*)$/, '<a id="hot" href="https://example.com"><title>Go</title>$1' +
+      '<rect id="c" x="300" y="300" width="50" height="50"/></a>') + '<use id="copy" href="#hot" x="200"/>')
+    await select(page, ['a', 'b'])
+    await combine(page, 'union')
+    expect(await ids(page)).toEqual(['a', 'other', 'hot', 'copy'])
+    await expect(page.locator('#hot > #c')).toHaveCount(1)
+    await expect(page.locator('#hot > #b')).toHaveCount(0)
+
+    await open(page, squares.replace(/(<rect id="b".*)$/, '<a id="hot" href="https://example.com"><title>Go</title>$1</a>'))
+    await select(page, ['a', 'b'])
+    await combine(page, 'union')
+    expect(await ids(page)).toEqual(['a', 'other'])
+    await page.locator('#tool_undo').click()
+    expect(await ids(page)).toEqual(['a', 'other', 'hot'])
+    await expect(page.locator('#hot > title + #b')).toHaveCount(1)
+  })
+
   test('keeps the look from a style sheet and the size of dashes', async ({ page }) => {
     await open(page, '<style>rect { fill: rgb(1, 2, 3); stroke-width: 7px }</style>' +
       '<rect id="a" x="100" y="100" width="100" height="100" stroke="#000" stroke-dasharray="10" pathLength="100"/>' +

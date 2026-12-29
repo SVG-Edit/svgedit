@@ -20,6 +20,8 @@ export interface SVGElementInput extends Omit<SVGElementJSON, 'attr' | 'children
 /** DOM attributes are read back as strings. Text nodes keep their position among the children. */
 export interface SVGElementSnapshot {
   element: string
+  /** Set for elements that are not SVG, such as HTML in a foreignObject */
+  namespace?: string
   attr: Record<string, string>
   children: Array<SVGElementSnapshot | string>
 }
@@ -265,7 +267,8 @@ export default class SvgCanvas {
   renameCurrentLayer(newName: string): boolean
   setCurrentLayerPosition(newPos: number): boolean
   setLayerVisibility(name: string, bVisible: boolean): void
-  moveSelectedToLayer(layerName: string): void
+  canMoveSelectedToLayer(layerName: string): boolean
+  moveSelectedToLayer(layerName: string): boolean
   cloneLayer(name?: string): void
   deleteCurrentLayer(): boolean
   

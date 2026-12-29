@@ -58,6 +58,7 @@ import {
   encode64,
   decode64,
   getVisibleElements,
+  isVisibleArtwork,
   init as utilsInit,
   getBBox as utilsGetBBox,
   getStrokedBBoxDefaultVisible,
@@ -1075,20 +1076,17 @@ class SvgCanvas {
   }
 
   /**
-   * Clears the selection, then adds all elements in the current layer to the selection.
+   * Clears the selection, then selects all visible elements in the current layer,
+   * or in the group that is being edited.
    * @function module:svgcanvas.SvgCanvas#selectAllInCurrentLayer
    * @returns {void}
    */
   selectAllInCurrentLayer () {
-    const currentLayer = this.getCurrentDrawing().getCurrentLayer()
-    if (currentLayer) {
-      this.currentMode = 'select'
-      if (this.currentGroup) {
-        this.selectOnly(this.currentGroup.children)
-      } else {
-        this.selectOnly(currentLayer.children)
-      }
-    }
+    if (!this.getCurrentDrawing().getCurrentLayer()) return
+    this.currentMode = 'select'
+    // Hidden shapes stay out, so that deleting or moving everything leaves them alone
+    this.clearSelection(true)
+    this.invertSelection()
   }
 
   /**
@@ -1110,9 +1108,7 @@ class SvgCanvas {
         ? child.firstElementChild
         : child
       if (!target.getBBox) continue
-      const style = getComputedStyle(target)
-      const visible = style.display !== 'none' && style.visibility === 'visible' &&
-        (target === child || getComputedStyle(child).display !== 'none')
+      const visible = isVisibleArtwork(child)
       const wasSelected = selected.has(target) || selected.has(child)
       // Invert only visible objects. A hidden selection stays as it was.
       if (visible !== wasSelected) remaining.push(selected.has(child) ? child : target)
@@ -1394,8 +1390,9 @@ class SvgCanvas {
     this.matrixMultiply = matrixMultiply
     this.hasMatrixTransform = hasMatrixTransform
     this.transformListToTransform = transformListToTransform
-    this.convertToNum = convertToNum
-    this.convertUnit = convertUnit
+    // Use this drawing even after another canvas has initialized the units module.
+    this.convertToNum = (attr, val, container = this, elem) => convertToNum(attr, val, container, elem)
+    this.convertUnit = (val, unit, digits = this.getRoundDigits()) => convertUnit(val, unit || this.getBaseUnit(), digits)
     this.findDefs = () => findDefs(this.svgContent)
     this.getUrlFromAttr = getUrlFromAttr
     this.getHref = getHref
@@ -1422,6 +1419,7 @@ class SvgCanvas {
     this.setCurrentLayerPosition = newPos => draw.setCurrentLayerPosition(newPos, this)
     this.indexCurrentLayer = () => draw.indexCurrentLayer(this)
     this.setLayerVisibility = (layerName, bVisible) => draw.setLayerVisibility(layerName, bVisible, this)
+    this.canMoveSelectedToLayer = layerName => draw.canMoveSelectedToLayer(layerName, this)
     this.moveSelectedToLayer = layerName => draw.moveSelectedToLayer(layerName, this)
     this.mergeLayer = hrService => draw.mergeLayer(hrService, this)
     this.mergeAllLayers = hrService => draw.mergeAllLayers(hrService, this)
