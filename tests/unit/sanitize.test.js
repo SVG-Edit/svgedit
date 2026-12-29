@@ -474,6 +474,7 @@ describe('sanitize', function () {
       ellipse: { 'marker-mid': 'url(#dot)', pathLength: '100' },
       line: { 'font-size': '24', pathLength: '100' },
       clipPath: { 'clip-path': 'url(#clip)', 'clip-rule': 'evenodd' },
+      symbol: { 'clip-path': 'url(#clip)', mask: 'url(#mask)' },
       marker: { fill: 'red', overflow: 'visible', stroke: 'none' },
       mask: { fill: 'white', 'mask-type': 'alpha', stroke: 'black' },
       pattern: { fill: 'red', stroke: 'blue', 'stroke-width': '3' },
