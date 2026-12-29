@@ -26,7 +26,7 @@ const BLENDING_PROPERTIES = ['isolation', 'mix-blend-mode']
 // Properties of text that stay in the style, because Chrome ignores them as attributes.
 // `xml:space` can't stand in for `white-space`: it turns line breaks into spaces.
 const TEXT_STYLE_PROPERTIES = [
-  'white-space', 'font-feature-settings', 'font-kerning', 'font-variation-settings', 'text-orientation',
+  'white-space', 'font-feature-settings', 'font-kerning', 'font-variant-caps', 'font-variant-ligatures', 'font-variant-numeric', 'font-variation-settings', 'text-orientation',
   'text-shadow', 'text-transform'
 ]
 // Attributes that every filter primitive accepts

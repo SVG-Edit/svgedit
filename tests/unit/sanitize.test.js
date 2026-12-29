@@ -476,6 +476,19 @@ describe('sanitize', function () {
     assert.equal(span.style.getPropertyValue('unicode-bidi'), 'isolate')
   })
 
+  it('keeps CSS font variants on text and its parent group', function () {
+    const group = svg.appendChild(createSvgElement('g'))
+    const text = group.appendChild(createSvgElement('text'))
+    group.setAttribute('style', 'font-variant-caps:small-caps')
+    text.setAttribute('style', 'font-variant-ligatures:none;font-variant-numeric:tabular-nums')
+
+    sanitize.sanitizeSvg(group)
+
+    assert.equal(group.style.fontVariantCaps, 'small-caps')
+    assert.equal(text.style.fontVariantLigatures, 'none')
+    assert.equal(text.style.fontVariantNumeric, 'tabular-nums')
+  })
+
   it('sanitizeSvg() keeps how a style attribute draws text', function () {
     const tspan = createSvgElement('tspan')
     tspan.setAttribute('style', 'letter-spacing:6px;visibility:hidden')
