@@ -30,6 +30,14 @@ const getFeGaussianBlurElem = (filterElem) => {
     : null
 }
 
+const FILTER_OFFSET_ATTRS = ['x', 'y', 'width', 'height']
+
+const pendingBlurChanges = new WeakMap()
+
+const getFilterOffsets = (filter) => Object.fromEntries(
+  FILTER_OFFSET_ATTRS.map(attr => [attr, filter.getAttribute(attr)])
+)
+
 const hasMatchingBlurOffsets = (filter) => {
   const blurElem = getFeGaussianBlurElem(filter)
   if (!blurElem) return false
@@ -171,7 +179,33 @@ const finishChange = (canvas = svgCanvas) => {
     canvas.setFilterHidden(false)
     return
   }
+  const pending = pendingBlurChanges.get(curCommand)
+  pendingBlurChanges.delete(curCommand)
   const bCmd = canvas.undoMgr.finishUndoableChange()
+  if (pending) {
+    const { ChangeElementCommand } = canvas.history
+    const { elem, oldElemFilter, filter, oldOffsets } = pending
+    if (canvas.getFilterHidden() && filter) {
+      const blurElem = getFeGaussianBlurElem(filter)
+      if (blurElem) {
+        canvas.setBlurOffsets(filter, blurElem.getAttribute('stdDeviation'))
+      }
+    }
+    if (elem.getAttribute('filter') !== oldElemFilter) {
+      curCommand.addSubCommand(new ChangeElementCommand(elem, { filter: oldElemFilter }))
+    }
+    if (oldOffsets && filter) {
+      const changedOffsets = {}
+      for (const attr of FILTER_OFFSET_ATTRS) {
+        if (filter.getAttribute(attr) !== oldOffsets[attr]) {
+          changedOffsets[attr] = oldOffsets[attr]
+        }
+      }
+      if (Object.keys(changedOffsets).length) {
+        curCommand.addSubCommand(new ChangeElementCommand(filter, changedOffsets))
+      }
+    }
+  }
   if (!bCmd.isEmpty()) {
     curCommand.addSubCommand(bCmd)
   }
@@ -260,17 +294,23 @@ export const setBlur = (val, complete, canvas = svgCanvas) => {
     return
   }
 
+  const oldElemFilter = elem.getAttribute('filter')
+  const isNewFilter = !filter
+
   // Ensure blur filter exists.
-  if (!filter) {
+  if (isNewFilter) {
     filter = createBlurFilter(canvas, elem, val)
     canvas.setFilter(filter)
     batchCmd.addSubCommand(new InsertElementCommand(filter))
   }
 
-  const changes = { filter: elem.getAttribute('filter') }
-  canvas.changeSelectedAttributeNoUndo('filter', `url(#${filter.id})`)
-  batchCmd.addSubCommand(new ChangeElementCommand(elem, changes))
+  const oldOffsets = isNewFilter ? null : getFilterOffsets(filter)
+  const nextFilter = `url(#${filter.id})`
+  if (oldElemFilter !== nextFilter) {
+    canvas.changeSelectedAttributeNoUndo('filter', nextFilter)
+  }
   canvas.setBlurOffsets(filter, val)
+  pendingBlurChanges.set(batchCmd, { elem, oldElemFilter, filter, oldOffsets })
   canvas.setCurCommand(batchCmd)
 
   const blurElem = getFeGaussianBlurElem(filter)
