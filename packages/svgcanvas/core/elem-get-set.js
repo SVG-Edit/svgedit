@@ -202,13 +202,14 @@ const createSetResolution = canvas => (x, y) => {
 
   if (x === 'fit') {
     const elements = canvas.getVisibleElements()
-    // The layer bounds include CSS transforms that a group's SVG attributes omit.
+    // Layer bounds include CSS transforms that the SVG attributes omit.
     const groups = new Map()
     const targets = elements.map(el => {
-      if (!el.matches('g, a, switch')) return el
+      const mixed = el.localName === 'text' && el.querySelector('textPath') && el.querySelector('tspan[x][y]')
+      if (!mixed && !el.matches('g, a, switch')) return el
       const css = getComputedStyle(el).transform
       if (!css || css === 'none') return el
-      groups.set(el, css)
+      if (!mixed) groups.set(el, css)
       return el.parentElement.matches('g.layer') ? el.parentElement : el
     })
     // Several transformed groups may share one layer. Measure it once.
@@ -237,16 +238,27 @@ const createSetResolution = canvas => (x, y) => {
         // Moving an ancestor leaves the referenced geometry unchanged.
         return id && moving.has(root.getElementById(id))
       }
+      const spansToMove = new Set()
       const followsSource = element => {
         if (element?.localName === 'use') return sourceMoves(element)
         if (element?.localName !== 'text' || !element.querySelector('textPath')) return false
-        // Moving the whole text would also move any free-standing words.
-        const runs = getTextNodes(element).filter(node => node.data.trim() && !node.parentElement.closest('metadata'))
-        return runs.length > 0 && runs.every(node => {
-          const path = node.parentElement.closest('textPath')
-          // Its own path wins over a linked one
-          return path && !path.hasAttribute('path') && sourceMoves(path)
-        })
+        // Only compensate a mixed label if every free run has its own position.
+        const spans = []
+        let linked = false
+        for (const node of getTextNodes(element)) {
+          const parent = node.parentElement
+          if (!node.data.trim() || parent.closest('metadata')) continue
+          const path = parent.closest('textPath')
+          if (path) {
+            if (path.hasAttribute('path') || !sourceMoves(path)) return false
+            linked = true
+          } else {
+            if (parent.localName !== 'tspan' || !parent.x?.baseVal.length || !parent.y?.baseVal.length) return false
+            spans.push(parent)
+          }
+        }
+        if (linked) spans.forEach(span => spansToMove.add(span))
+        return linked
       }
       // A stylesheet can override the SVG transform. If the attribute had
       // no effect, apply the same translation to the winning style instead.
@@ -287,8 +299,8 @@ const createSetResolution = canvas => (x, y) => {
       for (const group of moving) {
         if (!group.matches('g, a, switch')) continue
         for (const instance of group.querySelectorAll('use, text')) {
-          if (instance.namespaceURI !== NS.SVG || !followsSource(instance)) continue
-          if (instance.closest('defs, symbol, clipPath, mask, marker, pattern')) continue
+          if (instance.namespaceURI !== NS.SVG || instance.closest('defs, symbol, clipPath, mask, marker, pattern')) continue
+          if (!followsSource(instance)) continue
           const transform = instance.getAttribute('transform')
           const before = instance.localName === 'text' && instance.getCTM()
           const correction = `translate(${-dx} ${-dy})`
@@ -304,6 +316,15 @@ const createSetResolution = canvas => (x, y) => {
             batchCmd.addSubCommand(new ChangeElementCommand(instance, { transform }))
           }
         }
+      }
+      // The path supplies this translation only to the words on it. A
+      // positioned span can contain more than one text node. Move it once.
+      for (const span of spansToMove) {
+        const x = span.getAttribute('x')
+        const y = span.getAttribute('y')
+        span.setAttribute('x', Array.from(span.x.baseVal, length => length.value + dx).join(' '))
+        span.setAttribute('y', Array.from(span.y.baseVal, length => length.value + dy).join(' '))
+        batchCmd.addSubCommand(new ChangeElementCommand(span, { x, y }))
       }
     }
     canvas.clearSelection()

@@ -182,6 +182,9 @@ for (const [layout, artwork, expected, sameLayer] of [
 
 for (const [layout, grouped, styled] of [
   ['plain', false, false],
+  ['mixed', false, false],
+  ['grouped mixed', true, false],
+  ['translated mixed', false, false],
   ['grouped', true, false],
   ['linked', false, false],
   ['separately grouped', false, false],
@@ -191,14 +194,17 @@ for (const [layout, grouped, styled] of [
 ]) {
   test(`fitting keeps a ${layout} label on its path across layers`, async ({ page }) => {
     await visitAndApproveStorage(page)
+    const mixed = layout.endsWith('mixed')
     const groupedRoad = layout === 'separately grouped'
     const road = '<path id="road" d="M80 120H320" stroke="blue" stroke-width="4"/>'
-    const run = '<textPath href="#road" startOffset="12">Bus stop</textPath>'
+    const span = mixed ? '<tspan x="180" y="180" fill="lime">Open</tspan>' : ''
+    const run = '<textPath href="#road" startOffset="12">Bus stop</textPath>' + span
     const places = `<text id="station" fill="red" font-family="Verdana, Helvetica, Arial" font-size="24"><title>Station</title>
       ${layout === 'linked' ? `<a href="#road">${run}</a>` : run}
-    </text><rect x="338" y="102" width="36" height="24" fill="lime"/>`
+    </text><rect x="338" y="102" width="36" height="24" fill="${mixed ? 'black' : 'lime'}"/>`
     await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="490" height="240">
       ${styled ? '<style>#station { transform: scaleX(1.15) }</style>' : ''}
+      ${layout === 'translated mixed' ? '<style>#station { transform: translateY(-20px) }</style>' : ''}
       ${layout === 'group-scaled' ? '<style>#places { transform: scaleY(.85) }</style>' : ''}
       <g class="layer"><title>Roads</title>${groupedRoad ? `<g>${road}</g>` : road}</g>
       <g class="layer"><title>Places</title>${grouped ? `<g id="places">${places}</g>` : places}</g>
@@ -222,7 +228,7 @@ for (const [layout, grouped, styled] of [
           top[c] = Math.min(top[c], Math.floor(i / 4 / image.width))
         }
       }
-      return { width: image.width, colors: counts.map(count => count > 50), offset: [left[0] - left[2], top[0] - top[2]] }
+      return { width: image.width, colors: counts.map(count => count > 50), offset: [0, 1].map(i => [left[i] - left[2], top[i] - top[2]]) }
     })
     const original = await artwork()
     expect(original.colors).toEqual([true, true, true])
