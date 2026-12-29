@@ -77,6 +77,8 @@ for (const [name, content] of Object.entries({
   'that is text without kerning': '<text id="shape" x="20" y="60" font-size="40" style="font-kerning:none">AVAVAV To</text>',
   'that is text with a font feature': '<text id="shape" x="20" y="60" font-size="40" style="font-feature-settings:&quot;kern&quot; 0">AVAVAV To</text>',
   'that is upright vertical text': '<text id="shape" x="60" y="20" font-size="20" style="writing-mode:vertical-rl;text-orientation:upright">Hello</text>',
+  'with visible overflow on embedded HTML': `<foreignObject id="shape" x="30" y="50" width="40" height="30" overflow="visible">
+    <div xmlns="http://www.w3.org/1999/xhtml" style="white-space:nowrap">A long caption</div></foreignObject>`,
   'that is HTML in capitals with a shadow': `<foreignObject id="shape" x="20" y="40" width="200" height="120"><div
     xmlns="http://www.w3.org/1999/xhtml" style="text-transform:uppercase;text-shadow:4px 4px red">hello</div></foreignObject>`,
   'that is HTML with a white-space style': `<foreignObject id="shape" x="20" y="40" width="200" height="120" style="white-space:pre"><div

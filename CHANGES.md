@@ -43,6 +43,7 @@
 - Fix: a new star or polygon uses the dashes, line joins and opacity that are set, like other shapes do.
 - Fix: clicking a shape with its own pointer events on a locked or inactive layer no longer throws an error.
 - Fix: new shapes go on the selected layer when you switch layers while editing a group.
+- Fix: opening a drawing keeps long HTML labels visible beyond their `foreignObject` box when it specifies `overflow="visible"`.
 - Fix: pasting a `foreignObject` keeps the HTML in it visible.
 - Fix: opening a drawing without a viewBox keeps the specified page width or height when the other dimension is missing or a percentage.
 - Fix: moving or resizing an image that has no width or height no longer makes it disappear.
