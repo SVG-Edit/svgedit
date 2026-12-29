@@ -94,6 +94,22 @@ test.describe('Text tools', () => {
     await expect(word).toHaveText('Blue Sky')
   })
 
+  for (const word of ['café', '中文', 'Αθήνα', 'cafe\u0301']) {
+    test(`double-clicking selects the whole word ${word}`, async ({ page }) => {
+      await setSvgSource(page, `<svg width="480" height="240" xmlns="http://www.w3.org/2000/svg">
+        <text id="word" x="50" y="100" font-size="34">A ${word} Z</text>
+      </svg>`)
+      const label = page.locator('#word')
+      await page.clock.install()
+      await label.dblclick()
+      // The first double-click enters text editing and briefly blocks word selection.
+      await page.clock.fastForward(300)
+      await label.dblclick()
+      await page.keyboard.type('B')
+      await expect(label).toHaveText('A B Z')
+    })
+  }
+
   test.describe('after editing a text', () => {
     const openText = async (page, attributes = '') => {
       await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
