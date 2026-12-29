@@ -1,14 +1,19 @@
 #!/usr/bin/env node
 import { execSync } from 'node:child_process'
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, isAbsolute, join, relative, sep } from 'node:path'
 import readline from 'node:readline'
 
 const rootDir = process.cwd()
 const rootPackagePath = join(rootDir, 'package.json')
 
-function readJson (path) {
-  return JSON.parse(readFileSync(path, 'utf8'))
+function readOptional (path) {
+  try {
+    return readFileSync(path, 'utf8')
+  } catch (err) {
+    if (err.code === 'ENOENT') return null
+    throw err
+  }
 }
 
 function parseSemver (version) {
@@ -82,6 +87,12 @@ async function prompt (question) {
 }
 
 function loadPackages () {
+  const originals = new Map()
+  function readJson (path) {
+    const contents = readFileSync(path, 'utf8')
+    originals.set(path, contents)
+    return JSON.parse(contents)
+  }
   const rootPackage = readJson(rootPackagePath)
   const workspacePatterns = Array.isArray(rootPackage.workspaces)
     ? rootPackage.workspaces
@@ -91,7 +102,7 @@ function loadPackages () {
     const packagePath = join(rootDir, path, 'package.json')
     return { path, packagePath, pkg: readJson(packagePath) }
   })
-  return { rootPackage, workspaces }
+  return { rootPackage, workspaces, originals }
 }
 
 async function chooseVersion (current) {
@@ -130,7 +141,7 @@ async function chooseVersion (current) {
 }
 
 async function main () {
-  const { rootPackage, workspaces } = loadPackages()
+  const { rootPackage, workspaces, originals } = loadPackages()
   const workspaceNames = new Set(workspaces.map(({ pkg }) => pkg.name))
   console.log('Current versions:')
   console.log(`- ${rootPackage.name} (root): ${rootPackage.version}`)
@@ -142,28 +153,38 @@ async function main () {
 
   console.log(`\nUpdating all packages to ${newVersion}...`)
   const manifests = [{ packagePath: rootPackagePath, pkg: rootPackage }, ...workspaces]
-  const updated = []
+  // Let npm work on copies so a failed refresh cannot leave a partial release.
+  const staging = mkdtempSync(join(rootDir, '.version-bump-'))
+  const staged = path => {
+    const name = relative(rootDir, path)
+    if (isAbsolute(name) || name.startsWith('..' + sep)) throw new Error('Workspace outside release directory: ' + path)
+    return join(staging, name)
+  }
   try {
     for (const { packagePath, pkg } of manifests) {
-      const original = readFileSync(packagePath)
-      pkg.version = newVersion
       updateWorkspaceDependencyVersions(pkg, workspaceNames, newVersion)
-      const contents = JSON.stringify(pkg, null, 2) + '\n'
-      writeFileSync(packagePath, contents)
-      updated.push({ packagePath, original, contents })
+      pkg.version = newVersion
+      mkdirSync(dirname(staged(packagePath)), { recursive: true })
+      writeFileSync(staged(packagePath), JSON.stringify(pkg, null, 2) + '\n')
     }
+    const lock = join(rootDir, 'package-lock.json')
+    const previousLock = readOptional(lock)
+    originals.set(lock, previousLock)
+    if (previousLock !== null) writeFileSync(staged(lock), previousLock)
 
     console.log('Refreshing package-lock.json...')
     execSync('npm install --package-lock-only --workspaces --include-workspace-root', {
       stdio: 'inherit',
-      cwd: rootDir
+      cwd: staging
     })
-  } catch (err) {
-    for (const { packagePath, original, contents } of updated) {
-      // Preserve any edits made while npm was running.
-      if (readFileSync(packagePath, 'utf8') === contents) writeFileSync(packagePath, original)
+
+    for (const [path, original] of originals) {
+      if (readOptional(path) !== original) throw new Error('File changed during release: ' + path)
     }
-    throw err
+    renameSync(staged(lock), lock)
+    for (const { packagePath } of manifests) renameSync(staged(packagePath), packagePath)
+  } finally {
+    rmSync(staging, { recursive: true, force: true })
   }
 
   console.log('\nDone.')

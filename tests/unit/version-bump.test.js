@@ -30,10 +30,11 @@ it.each(['08.0.0', '8.01.0', '8.0.01', '9007199254740992.0.0'])(
   }
 )
 
-it('restores the root and workspace manifests if npm cannot refresh the lockfile', () => {
+it('keeps the original manifests and lockfile if npm fails mid-refresh', () => {
   const cwd = mkdtempSync(join(tmpdir(), 'svgedit-release-'))
   const root = join(cwd, 'package.json')
   const workspace = join(cwd, 'editor', 'package.json')
+  const lock = join(cwd, 'package-lock.json')
   const originalRoot = JSON.stringify({
     name: 'example',
     version: '7.5.0',
@@ -45,17 +46,24 @@ it('restores the root and workspace manifests if npm cannot refresh the lockfile
     mkdirSync(join(cwd, 'editor'))
     writeFileSync(root, originalRoot)
     writeFileSync(workspace, originalWorkspace)
-    // Run Node by absolute path but keep npm off PATH.
+    writeFileSync(lock, '{}\n')
+    // Simulate npm writing a partial lockfile before returning a failure.
+    const windows = process.platform === 'win32'
+    const stub = windows
+      ? '@echo off\r\necho incomplete>package-lock.json\r\necho simulated failure\r\nexit /b 1\r\n'
+      : '#!/bin/sh\necho incomplete > package-lock.json\necho simulated failure\nexit 1\n'
+    writeFileSync(join(cwd, windows ? 'npm.cmd' : 'npm'), stub, { mode: 0o755 })
     const result = spawnSync(process.execPath, [script], {
       cwd,
       input: 'p\n',
       encoding: 'utf8',
       env: { ...process.env, PATH: cwd, npm_config_offline: 'true', npm_config_ignore_scripts: 'true' }
     })
-    expect(result.stdout).toContain('Refreshing package-lock.json')
+    expect(result.stdout).toContain('simulated failure')
     expect(result.status).toBe(1)
     expect(readFileSync(root, 'utf8')).toBe(originalRoot)
     expect(readFileSync(workspace, 'utf8')).toBe(originalWorkspace)
+    expect(readFileSync(lock, 'utf8')).toBe('{}\n')
   } finally {
     rmSync(cwd, { recursive: true, force: true })
   }
