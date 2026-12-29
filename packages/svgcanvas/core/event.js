@@ -21,6 +21,10 @@ import * as pathModule from './path.js'
 import * as hstry from './history.js'
 import { findPos } from '../../svgcanvas/common/util.js'
 
+const shapeTools = new Set([
+  'rect', 'square', 'ellipse', 'circle', 'line', 'image', 'text', 'fhpath', 'fhrect', 'fhellipse'
+])
+
 const {
   InsertElementCommand,
   BatchCommand,
@@ -319,7 +323,7 @@ const mouseMoveEvent = (evt, svgCanvas, snapToGrid) => {
 
   evt.preventDefault()
 
-  const selectedElements = svgCanvas.getSelectedElements()
+  let selectedElements = svgCanvas.getSelectedElements()
   const zoom = svgCanvas.getZoom()
   const svgRoot = svgCanvas.getSvgRoot()
   const selected = selectedElements[0]
@@ -382,6 +386,11 @@ const mouseMoveEvent = (evt, svgCanvas, snapToGrid) => {
           }
           selectionDelta = { x: dx, y: dy }
           svgCanvas.moveSelectionThresholdReached = true
+          if (svgCanvas.cloneOnDrag) {
+            svgCanvas.cloneOnDrag = false
+            svgCanvas.cloneSelectedElements(0, 0)
+            selectedElements = svgCanvas.getSelectedElements()
+          }
           if (!svgCanvas.hasDragStartTransform) {
             beginDragTransform(svgCanvas, svgRoot, selectedElements)
           }
@@ -813,6 +822,7 @@ const mouseUpEvent = (evt, svgCanvas) => {
   evt.preventDefault()
   const didMoveSelection = svgCanvas.moveSelectionThresholdReached || Boolean(svgCanvas.dragStartTransforms)
   svgCanvas.moveSelectionThresholdReached = false
+  svgCanvas.cloneOnDrag = false
   svgCanvas.resizeStroke?.cancel()
   if (evt.button === 2) { return }
   if (!svgCanvas.getStarted()) { return }
@@ -1257,16 +1267,20 @@ const mouseDownEvent = (evt, svgCanvas, snapToGrid) => {
 
   const rightClick = (evt.button === 2)
 
-  if (evt.altKey) { // duplicate when dragging
-    svgCanvas.cloneSelectedElements(0, 0)
-  }
-
   // Get screenCTM from the first child group of svgcontent
   // Note: svgcontent itself has x/y offset attributes, so we use its first child
   const svgContent = svgCanvas.getSvgContent()
   const rootGroup = svgContent?.querySelector('g')
-  const screenCTM = rootGroup?.getScreenCTM?.()
-  if (!screenCTM) { return }
+  // New shapes and context menu pastes are appended to the current group or layer. Use that
+  // coordinate system for the entire gesture, even if a different layer
+  // or a group in <defs> happens to be first in the document.
+  const placingArtwork = rightClick || shapeTools.has(svgCanvas.getCurrentMode())
+  const parent = placingArtwork
+    ? svgCanvas.getCurrentGroup() || svgCanvas.getCurrentDrawing().getCurrentLayer()
+    : rootGroup
+  const screenCTM = parent?.getScreenCTM?.()
+  if (!screenCTM) return
+  if (placingArtwork && screenCTM.a * screenCTM.d === screenCTM.b * screenCTM.c) return
   svgCanvas.setRootSctm(screenCTM.inverse())
 
   const pt = transformPoint(evt.clientX, evt.clientY, svgCanvas.getrootSctm())
@@ -1344,6 +1358,8 @@ const mouseDownEvent = (evt, svgCanvas, snapToGrid) => {
           svgCanvas.pathActions.clear()
         }
         // else if it's a path, go into pathedit mode in mouseup
+
+        svgCanvas.cloneOnDrag = evt.altKey
 
         // Note: Dummy transform insertion moved to mouseMove to avoid triggering
         // recalculateDimensions on simple clicks. The dummy transform is only needed

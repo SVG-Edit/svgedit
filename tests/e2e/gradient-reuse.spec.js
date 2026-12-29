@@ -13,10 +13,10 @@ const applyGradient = (page, attributes) => page.evaluate((attributes) => {
   svgCanvas.setPaint('fill', { type: 'linearGradient', linearGradient, alpha: 100 })
 }, attributes)
 
-const load = async (page, attribute) => {
+const load = async (page, attribute, defs = '') => {
   await visitAndApproveStorage(page)
   await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
-    <defs>
+    <defs${defs}>
       <linearGradient id="existing" x1="0" y1="0" x2="1" y2="0" ${attribute}>
         <stop offset="0" stop-color="#ff0000" />
         <stop offset="1" stop-color="#0000ff" />
@@ -29,6 +29,14 @@ const load = async (page, attribute) => {
     </g>
   </svg>`)
 }
+
+test('does not reuse a gradient in linear light inherited from defs for a new sRGB fill', async ({ page }) => {
+  await load(page, '', ' color-interpolation="linearRGB"')
+  await applyGradient(page, {})
+  await expect(page.locator('#shape')).toHaveAttribute('fill', /^url\(#/)
+  await expect(page.locator('#shape')).not.toHaveAttribute('fill', 'url(#existing)')
+  await expect(page.locator('#svgcontent linearGradient')).toHaveCount(2)
+})
 
 for (const attribute of ['gradientTransform="rotate(90)"', 'spreadMethod="reflect"', 'color-interpolation="linearRGB"']) {
   test(`does not reuse a gradient that has ${attribute}`, async ({ page }) => {
@@ -181,3 +189,74 @@ test('applying a radial gradient keeps stops from a linear template', async ({ p
 
   expect(stops).toEqual(['#ff0000', '#0000ff'])
 })
+
+for (const mode of ['class', 'style']) {
+  test(`gradient reuse respects a stop's ${mode} when applying a new fill`, async ({ page }) => {
+    await load(page, '')
+    const result = await page.evaluate(mode => {
+      const { svgCanvas } = window.svgEditor
+      const original = document.getElementById('existing')
+      const style = document.createElementNS(original.namespaceURI, 'style')
+      style.textContent = '.ocean { stop-color: blue } .leaf { stop-color: green }'
+      original.parentElement.append(style)
+      const first = original.querySelector('stop')
+      first.removeAttribute('stop-color')
+      first.setAttribute(mode, mode === 'style' ? 'stop-color: blue' : 'ocean')
+      const picked = original.cloneNode(true)
+      picked.removeAttribute('id')
+      picked.querySelector('stop').setAttribute(mode, mode === 'style' ? 'stop-color: green' : 'leaf')
+      const shape = document.getElementById('shape')
+      svgCanvas.selectOnly([shape])
+      const apply = () => {
+        svgCanvas.setPaint('fill', { type: 'linearGradient', linearGradient: picked, alpha: 100 })
+        return shape.getAttribute('fill').slice(5, -1)
+      }
+      const id = apply()
+      return [getComputedStyle(first).stopColor, getComputedStyle(document.getElementById(id).querySelector('stop')).stopColor, id === apply()]
+    }, mode)
+    expect(result).toEqual(['rgb(0, 0, 255)', 'rgb(0, 128, 0)', true])
+  })
+}
+
+for (const [mode, blue, green] of [
+  ['class', 'ocean', 'leaf'],
+  ['style', 'color: blue', 'color: green'],
+  ['color', 'blue', 'green'],
+  ['id', 'existing', null]
+]) {
+  test(`gradient reuse respects the gradient's ${mode} when styling stops`, async ({ page }) => {
+    await load(page, '')
+    const ids = await page.evaluate(({ mode, blue, green }) => {
+      const { svgCanvas } = window.svgEditor
+      const original = document.getElementById('existing')
+      const style = document.createElementNS(original.namespaceURI, 'style')
+      style.textContent = mode === 'id'
+        ? '#existing stop { stop-color: blue }'
+        : '.ocean { color: blue } .leaf { color: green }'
+      svgCanvas.getSvgContent().append(style)
+      original.setAttribute(mode, blue)
+      for (const stop of original.querySelectorAll('stop')) {
+        stop.setAttribute('stop-color', mode === 'id' ? 'green' : 'currentColor')
+      }
+      const picked = original.cloneNode(true)
+      picked.removeAttribute('id')
+      if (green) picked.setAttribute(mode, green)
+      const shape = document.getElementById('shape')
+      svgCanvas.selectOnly([shape])
+      return [1, 2].map(() => {
+        svgCanvas.setPaint('fill', { type: 'linearGradient', linearGradient: picked, alpha: 100 })
+        return shape.getAttribute('fill')
+      })
+    }, { mode, blue, green })
+    expect(ids[0]).not.toBe('url(#existing)')
+    expect(ids[1]).toBe(ids[0])
+    const check = async () => {
+      await expect(page.locator('#svgcontent linearGradient')).toHaveCount(2)
+      await expect(page.locator('#existing stop').first()).toHaveCSS('stop-color', 'rgb(0, 0, 255)')
+      await expect(page.locator(`${ids[0].slice(4, -1)} stop`).first()).toHaveCSS('stop-color', 'rgb(0, 128, 0)')
+    }
+    await check()
+    await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+    await check()
+  })
+}

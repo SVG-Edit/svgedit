@@ -250,7 +250,7 @@ export const blankPageObjectURL = (() => {
 export const convertToXMLReferences = input => {
   let output = ''
   ;[...input].forEach(ch => {
-    const c = ch.charCodeAt()
+    const c = ch.codePointAt(0)
     output += c <= 127 ? ch : `&#${c};`
   })
   return output
@@ -845,18 +845,20 @@ export const getExtraAttributesForConvertToPath = (elem) => {
  * @param {Element} elem - The DOM element to be probed
  * @param {module:utilities.EditorContext#addSVGElementsFromJson} addSVGElementsFromJson - Function to add the path element to the current layer. See canvas.addSVGElementsFromJson
  * @param {module:path.pathActions} pathActions - If a transform exists, `pathActions.resetOrientation()` is used. See: canvas.pathActions.
+ * @param {DOMMatrix} [matrix] - Combined transform when measuring in page coordinates.
  * @returns {DOMRect|false} The resulting path's bounding box object.
  */
 export const getBBoxOfElementAsPath = (
   elem,
   addSVGElementsFromJson,
-  pathActions
+  pathActions,
+  matrix
 ) => {
   // Without its paint, because resetOrientation() adds a copy of a gradient to the drawing
   const { fill, stroke, ...attr } = getExtraAttributesForConvertToPath(elem)
   const path = addSVGElementsFromJson({ element: 'path', attr })
 
-  const eltrans = elem.getAttribute('transform')
+  const eltrans = matrix ? matrix.toString() : elem.getAttribute('transform')
   if (eltrans) {
     path.setAttribute('transform', eltrans)
   }
@@ -897,6 +899,26 @@ export const getBBoxOfElementAsPath = (
   return bb
 }
 
+const pathPaintProperties = [
+  'color', 'fill', 'fill-opacity', 'fill-rule', 'stroke', 'stroke-width', 'stroke-opacity',
+  'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-dasharray', 'stroke-dashoffset',
+  'opacity', 'paint-order', 'vector-effect', 'marker-start', 'marker-mid', 'marker-end',
+  'clip-path', 'mask', 'filter', 'visibility', 'display', 'mix-blend-mode'
+]
+
+// An element selector such as rect.badge stops matching once the same
+// artwork is a path. Compare the actual paint outside the wireframe view.
+const pathPaint = elem => {
+  const wireframe = elem.closest('#workarea.wireframe')
+  wireframe?.classList.remove('wireframe')
+  try {
+    const style = getComputedStyle(elem)
+    return pathPaintProperties.map(name => [name, style.getPropertyValue(name)])
+  } finally {
+    wireframe?.classList.add('wireframe')
+  }
+}
+
 /**
  * Convert selected element to a path.
  * @function module:utilities.convertToPath
@@ -912,6 +934,7 @@ export const getBBoxOfElementAsPath = (
  */
 export const convertToPath = (elem, attrs, svgCanvas) => {
   const batchCmd = new svgCanvas.history.BatchCommand('Convert element to Path')
+  const paint = elem.ownerSVGElement?.querySelector('style') && pathPaint(elem)
 
   const path = svgCanvas.addSVGElementsFromJson({
     element: 'path',
@@ -936,6 +959,11 @@ export const convertToPath = (elem, attrs, svgCanvas) => {
   const d = getPathDFromElement(elem)
   if (d) {
     path.setAttribute('d', d)
+    if (elem.localName === 'polygon') {
+      // A closing line gives the first corner a node, but would also add a middle marker.
+      const marker = getComputedStyle(elem).markerMid
+      if (!marker || marker === 'none') svgCanvas.pathActions.fixEnd(path)
+    }
     path.append(...[...elem.childNodes].map(child => child.cloneNode(true)))
 
     // Replace the current element with the converted one
@@ -967,6 +995,24 @@ export const convertToPath = (elem, attrs, svgCanvas) => {
     for (const { name, value, namespaceURI } of elem.attributes) {
       if (name.startsWith('aria-') || ['role', 'lang', 'xml:lang', 'visibility', 'display'].includes(name)) {
         path.setAttributeNS(namespaceURI, name, value)
+      }
+    }
+    if (paint) {
+      const current = new Map(pathPaint(path))
+      const changes = paint.filter(([name, value]) => value && current.get(name) !== value)
+      // The palette and width field edit presentation attributes. Avoid masking
+      // edits with inline paint unless a surviving rule overrides the attribute.
+      const editable = changes.filter(([name]) => ['fill', 'stroke', 'stroke-width'].includes(name))
+      for (const [name, value] of editable) path.setAttribute(name, value)
+      const painted = editable.length ? new Map(pathPaint(path)) : current
+      const overrides = changes.filter(([name, value]) => painted.get(name) !== value)
+      for (const [name, value] of overrides) path.style.setProperty(name, value)
+      if (overrides.length) {
+        // Escalate only properties that a path-specific !important rule overrides.
+        const applied = new Map(pathPaint(path))
+        for (const [name, value] of overrides) {
+          if (applied.get(name) !== value) path.style.setProperty(name, value, 'important')
+        }
       }
     }
     svgCanvas.addToSelection([path], true)
@@ -1007,33 +1053,6 @@ export const getElementDigits = (elem, digits) => {
 }
 
 /**
- * Can the bbox be optimized over the native getBBox? The optimized bbox is the same as the native getBBox when
- * the rotation angle is a multiple of 90 degrees and there are no complex transforms.
- * Getting an optimized bbox can be dramatically slower, so we want to make sure it's worth it.
- *
- * The best example for this is a circle rotate 45 degrees. The circle doesn't get wider or taller when rotated
- * about it's center.
- *
- * The standard, unoptimized technique gets the native bbox of the circle, rotates the box 45 degrees, uses
- * that width and height, and applies any transforms to get the final bbox. This means the calculated bbox
- * is much wider than the original circle. If the angle had been 0, 90, 180, etc. both techniques render the
- * same bbox.
- *
- * The optimization is not needed if the rotation is a multiple 90 degrees. The default technique is to call
- * getBBox then apply the angle and any transforms.
- *
- * @param {Float} angle - The rotation angle in degrees
- * @param {boolean} hasAMatrixTransform - True if there is a matrix transform
- * @returns {boolean} True if the bbox can be optimized.
- */
-const bBoxCanBeOptimizedOverNativeGetBBox = (angle, hasAMatrixTransform) => {
-  const angleModulo90 = angle % 90
-  const closeTo90 = angleModulo90 < -89.99 || angleModulo90 > 89.99
-  const closeTo0 = angleModulo90 > -0.001 && angleModulo90 < 0.001
-  return hasAMatrixTransform || !(closeTo0 || closeTo90)
-}
-
-/**
  * Get bounding box that includes any transforms.
  * @function module:utilities.getBBoxWithTransform
  * @param {Element} elem - The DOM element to be converted
@@ -1056,15 +1075,15 @@ export const getBBoxWithTransform = (
   if (!bb) return null
 
   const tlist = getTransformList(elem)
-  const angle = getRotationAngleFromTransformList(tlist)
-  const hasMatrixXForm = hasMatrixTransform(tlist)
   const { matrix } = transformListToTransform(tlist)
   const hasTransform = !isIdentity(matrix)
   if (zoom && elem.localName === 'g') bb = groupStrokeBounds(elem, bb, matrix, zoom)
 
   if (hasTransform) {
     let goodBb = false
-    if ((angle || hasMatrixXForm) && bBoxCanBeOptimizedOverNativeGetBBox(angle, hasMatrixXForm)) {
+    // A transformed box is tight only when each output coordinate depends
+    // on a single input axis. A skew mixes axes just like an oblique rotation.
+    if (matrix.a * matrix.c || matrix.b * matrix.d) {
       // Get the BBox from the raw path for these elements
       const elemNames = ['ellipse', 'circle', 'path', 'line', 'polyline', 'polygon']
       if (elemNames.includes(elem.tagName)) {
@@ -1221,7 +1240,7 @@ export const getStrokedBBox = (elems, addSVGElementsFromJson, pathActions, digit
 
   // A layer's bounds already include the strokes on its visible children.
   const isLayer = elem => elem.parentNode === elem.ownerSVGElement && elem.matches?.('g.layer') && typeof elem.getScreenCTM === 'function'
-  const measure = elem => isLayer(elem) ? layerBounds(elem, zoom) : getBBoxWithTransform(elem, addSVGElementsFromJson, pathActions, zoom)
+  const measure = elem => isLayer(elem) ? getPageBounds(elem, zoom, screenToPage(elem), pathActions) : getBBoxWithTransform(elem, addSVGElementsFromJson, pathActions, zoom)
   const padding = elem => isLayer(elem) ? { x: 0, y: 0 } : getStrokeOffsetAtZoom(elem, zoom)
   let fullBb
   elems.forEach(elem => {
@@ -1286,9 +1305,9 @@ export const isVisibleArtwork = element => {
   return style.visibility === 'visible'
 }
 
-// Native group bounds include hidden geometry. Measure the visible shapes in
-// page coordinates, including the layer's CSS or SVG transform.
-const layerBounds = (layer, zoom) => {
+// Include the layer's own CSS or SVG transform when mapping screen coordinates
+// back to the page.
+export const screenToPage = layer => {
   // A nested SVG's screen matrix may describe the viewport rather than
   // its content. Compare the children to their own layer instead.
   const screen = layer.getScreenCTM()
@@ -1296,12 +1315,22 @@ const layerBounds = (layer, zoom) => {
   const style = getComputedStyle(layer)
   const [x, y] = style.transformOrigin.split(' ').map(parseFloat)
   const transform = style.transform === 'none' ? new DOMMatrix() : new DOMMatrix(style.transform)
-  const inverse = new DOMMatrix().translate(x, y).multiply(transform).translate(-x, -y).multiply(screen.inverse())
+  return new DOMMatrix().translate(x, y).multiply(transform).translate(-x, -y).multiply(screen.inverse())
+}
+
+// Native group bounds include hidden geometry. Measure the visible shapes in
+// page coordinates, including their strokes.
+export const getPageBounds = (root, zoom, inverse, pathActions) => {
+  if (!inverse) return null
   let left = Infinity
   let top = Infinity
   let right = -Infinity
   let bottom = -Infinity
   const include = element => {
+    if (Array.isArray(element)) {
+      element.forEach(include)
+      return
+    }
     if (element.matches('g,a')) {
       if (getComputedStyle(element).display !== 'none') Array.from(element.children).forEach(include)
       return
@@ -1311,14 +1340,20 @@ const layerBounds = (layer, zoom) => {
     const box = getBBox(element)
     if (!box || !local) return
     const matrix = inverse.multiply(local)
-    const bounds = transformBox(box.x, box.y, box.width, box.height, matrix).aabox
+    // Rotating a curve's enclosing rectangle overestimates its painted bounds.
+    // Measure the outline in the combined axes, without changing the source.
+    let bounds
+    if (pathActions && (matrix.b || matrix.c) && element.matches('path, circle, ellipse, line, polyline, polygon, rect')) {
+      bounds = getBBoxOfElementAsPath(element, () => document.createElementNS(NS.SVG, 'path'), pathActions, matrix)
+    }
+    bounds ||= transformBox(box.x, box.y, box.width, box.height, matrix).aabox
     const stroke = getStrokeOffsetAtZoom(element, zoom, matrix)
     left = Math.min(left, bounds.x - stroke.x)
     top = Math.min(top, bounds.y - stroke.y)
     right = Math.max(right, bounds.x + bounds.width + stroke.x)
     bottom = Math.max(bottom, bounds.y + bounds.height + stroke.y)
   }
-  include(layer)
+  include(root)
   return left === Infinity ? null : { x: left, y: top, width: right - left, height: bottom - top }
 }
 
