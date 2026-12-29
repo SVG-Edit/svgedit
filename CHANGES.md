@@ -266,6 +266,7 @@
 - Docs: restore the JSDoc build for the radial gradient picker and select options.
 - Docs: show how to configure the editor before initialization (#833)
 - Fix (markers): bring a line back when undoing a middle marker, and keep its dashes, caps and rotation when adding one.
+- Fix (markers): preserve line endpoints given in percentages or physical units and keep the line’s title and description when adding a middle marker.
 - Fix: keep drop shadows, lighting, blend modes and other filter settings when opening and saving SVG files.
 - Fix: keep gradients, filters and markers that only a style sheet refers to when saving, as in files from Illustrator.
 - Testing (UI): collect Playwright coverage from embedded editors.

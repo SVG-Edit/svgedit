@@ -206,11 +206,11 @@ export default {
       // it is needed because midpoint markers don't work with line elements
       if (elem.tagName !== 'line') { return elem }
 
-      // Convert to polyline to accept mid-arrow
-      const x1 = Number(elem.getAttribute('x1'))
-      const x2 = Number(elem.getAttribute('x2'))
-      const y1 = Number(elem.getAttribute('y1'))
-      const y2 = Number(elem.getAttribute('y2'))
+      // Polyline points need numbers in user units, even for 1in or 50%.
+      const x1 = elem.x1.baseVal.value
+      const x2 = elem.x2.baseVal.value
+      const y1 = elem.y1.baseVal.value
+      const y2 = elem.y2.baseVal.value
       const { id } = elem
 
       const midPt = (' ' + ((x1 + x2) / 2) + ',' + ((y1 + y2) / 2) + ' ')
@@ -225,6 +225,11 @@ export default {
         if (!['id', 'x1', 'y1', 'x2', 'y2'].includes(name)) {
           pline.setAttributeNS(namespaceURI, name, value)
         }
+      }
+      // Keep the title and description with the replacement. Undo needs
+      // the originals to stay on the line.
+      for (const child of elem.children) {
+        pline.append(child.cloneNode(true))
       }
       // A line has no inside to fill, but a polyline does
       pline.setAttribute('fill', 'none')
