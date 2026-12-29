@@ -101,21 +101,25 @@ test('the eyedropper colors the arrowhead of a line and can be undone right away
 
 test.describe('the eyedropper on a part of a text', () => {
   const picked = '<rect id="sample" x="450" y="50" width="80" height="60" fill="#00ff00" stroke="#0000ff" stroke-width="3" opacity="0.5"/>'
-  const open = (page, parts) => setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
+  const open = (page, parts, styles = '') => setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
+    ${styles}
     <defs><path id="curve" d="M50 100 H400"/></defs>
     <g class="layer"><title>Layer 1</title>
       <text id="words" x="50" y="100" font-size="40" font-family="sans-serif" fill="#000000">${parts}</text>${picked}
     </g>
   </svg>`)
-  const apply = async (page) => {
-    await page.locator('#sample').click()
-    await page.locator('#tool_eyedropper').click()
+  const clickPart = async (page) => {
     const { x, y } = await page.locator('#part').evaluate(el => {
       const { x, y, width, height } = el.getExtentOfChar(0)
       const point = new DOMPoint(x + width / 4, y + height / 2).matrixTransform(el.getScreenCTM())
       return { x: point.x, y: point.y }
     })
     await page.mouse.click(x, y)
+  }
+  const apply = async (page) => {
+    await page.locator('#sample').click()
+    await page.locator('#tool_eyedropper').click()
+    await clickPart(page)
   }
   // Undo may restore attributes in a different order.
   const copyText = page => page.locator('#words').evaluateHandle(el => el.cloneNode(true))
@@ -246,6 +250,46 @@ test.describe('the eyedropper on a part of a text', () => {
     await expectRestored(page, before)
     await page.locator('#tool_redo').click()
     await expect(part).toHaveCSS('opacity', '0.5')
+  })
+
+  for (const [name, word, selector, priority] of [
+    ['word', '<tspan id="part">world</tspan>', '#part', ''],
+    ['surrounding span', '<tspan id="word"><tspan id="part" font-weight="bold">world</tspan></tspan>', '#word', '!important']
+  ]) {
+    test(`keeps the change inside a ${name} with full opacity from a style sheet`, async ({ page }) => {
+      await open(page, 'Hello ' + word, `<style>${selector} { opacity: 1 ${priority} }</style>`)
+      const target = page.locator(selector)
+      await expect(target).not.toHaveAttribute('opacity')
+      const before = await copyText(page)
+      const steps = await undoSteps(page)
+
+      await apply(page)
+      await expect(page.locator('#words')).toHaveAttribute('fill', '#000000')
+      await expect(page.locator('#words')).not.toHaveAttribute('opacity')
+      await expect(target).toHaveCSS('fill', 'rgb(0, 255, 0)')
+      await expect(target).toHaveCSS('opacity', '0.5')
+      expect(await target.evaluate(el => el.style.getPropertyPriority('opacity'))).toBe(priority.slice(1))
+      await clickPart(page)
+      expect(await undoSteps(page)).toBe(steps + 1)
+      await page.locator('#tool_undo').click()
+      await expectRestored(page, before)
+      await page.locator('#tool_redo').click()
+      await expect(target).toHaveCSS('opacity', '0.5')
+    })
+  }
+
+  test('a full opacity rule on plain lines keeps the line breaks editable', async ({ page }) => {
+    await open(page, '<tspan x="50">Hello</tspan><tspan id="part" x="50" dy="1.2em">world</tspan>',
+      '<style>tspan { opacity: 1 }</style>')
+    const before = await copyText(page)
+    await apply(page)
+    const words = page.locator('#words')
+    await expect(words).toHaveAttribute('opacity', '0.5')
+    await expect(page.locator('#part')).not.toHaveAttribute('opacity')
+    await words.evaluate(el => window.svgEditor.svgCanvas.selectOnly([el], true))
+    await expect(page.locator('#text')).toHaveValue('Hello\nworld')
+    await page.locator('#tool_undo').click()
+    await expectRestored(page, before)
   })
 
   test('repaints a line of a text with a color from a style sheet', async ({ page }) => {

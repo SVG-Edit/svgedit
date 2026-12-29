@@ -7,6 +7,7 @@
  * @copyright 2021 OptimistikSAS
  *
  */
+import { getTextLines } from '@svgedit/svgcanvas/core/text-lines.js'
 import { getDrawnStyle, withoutWireframe } from '../../drawnStyle.js'
 
 const name = 'eyedropper'
@@ -44,8 +45,32 @@ const inheritsPaint = (part) => {
 
 // Opacity applies to the part itself. Even an explicit 1 distinguishes a
 // styled word from a plain line when the sampled shape is translucent.
-const hasOwnOpacity = part => part.hasAttribute('opacity') ||
-  part.style.opacity !== '' || getDrawnStyle(part, 'opacity') !== '1'
+const hasOwnOpacity = (part) => {
+  if (part.hasAttribute('opacity') || part.style.opacity || getDrawnStyle(part, 'opacity') !== '1') return true
+  // A line is part of a single editable text. Painting it as a word would
+  // make the editor join the lines, even for a rule like tspan { opacity: 1 }.
+  if (getTextLines(part.parentElement)) return false
+  // A rule can set a word's opacity to the default. Check whether it wins
+  // over a presentation attribute, which we know was absent.
+  try {
+    part.setAttribute('opacity', '0.5')
+    return getDrawnStyle(part, 'opacity') !== '0.5'
+  } finally {
+    part.removeAttribute('opacity')
+  }
+}
+
+// If a rule still overrides the new opacity attribute, change just this
+// part's style. Keep an existing priority and restore the whole style on Undo.
+const applyPartOpacity = (part, opacity, changes) => {
+  if (!part.matches('text *') || getDrawnStyle(part, 'opacity') === opacity) return
+  changes.style = part.getAttribute('style')
+  const priority = part.style.getPropertyPriority('opacity')
+  part.style.setProperty('opacity', opacity, priority)
+  if (!priority && getDrawnStyle(part, 'opacity') !== opacity) {
+    part.style.setProperty('opacity', opacity, 'important')
+  }
+}
 
 // Paint the text as a whole unless a part has its own paint.
 const getPaintTarget = (elem) => {
@@ -222,11 +247,7 @@ export default {
               if (currentStyle.strokeWidth) { change(target, 'stroke-width', currentStyle.strokeWidth) }
               if (currentStyle.opacity) {
                 change(target, 'opacity', currentStyle.opacity)
-                // An existing inline opacity wins over the new attribute.
-                if (target.style.opacity && target.matches('text *')) {
-                  changes.style = target.getAttribute('style')
-                  target.style.setProperty('opacity', currentStyle.opacity, target.style.getPropertyPriority('opacity'))
-                }
+                applyPartOpacity(target, currentStyle.opacity, changes)
               }
               if (currentStyle.strokeLinecap) { change(target, 'stroke-linecap', currentStyle.strokeLinecap) }
               if (currentStyle.strokeLinejoin) { change(target, 'stroke-linejoin', currentStyle.strokeLinejoin) }
