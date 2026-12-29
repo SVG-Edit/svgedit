@@ -1154,6 +1154,13 @@ class PathActions {
     // the other nodes of its sub-path.
     const starts = path.segs.map(({ mate, index }) => mate ? mate.index : index)
     const selPts = [...path.selected_pts].sort((a, b) => starts[b] - starts[a])
+
+    // A loop can have just one node (M C Z) before the edit. Remember its Z
+    // since deleting earlier nodes changes indices but leaves the close intact.
+    const untouchedLoops = new Set(path.segs
+      .filter(seg => seg.prev === seg && !selPts.includes(seg.index))
+      .map(seg => path.elem.pathSegList.getItem(seg.index + 1)))
+
     for (const pt of selPts) {
       const seg = path.segs[pt - selPts.filter(other => other > starts[pt] && other < pt).length]
       // The cleanup removes a sub-path that has no other nodes
@@ -1177,6 +1184,7 @@ class PathActions {
       while (len--) {
         const item = segList.getItem(len)
         if (item.pathSegType === 1) {
+          if (untouchedLoops.has(item)) continue
           // A point (M ... Z) has no selectable node, so it wasn't deleted.
           if (segList.getItem(len - 1).pathSegType === 2) continue
           if (segList.getItem(len - 2).pathSegType === 2) {

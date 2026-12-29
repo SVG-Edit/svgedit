@@ -39,12 +39,16 @@ describe('path nodes', function () {
   }
 
   const dot = 'M -50.5 50 z'
+  const closedDot = 'M 50 50 L 50 50 z'
+  const loop = 'M 60 60 C 5 5 115 5 60 60 z'
   const line = 'M 0 0 L 10 0 L 20 10 L 30 0'
   const shorter = 'M 0 0 L 20 10 L 30 0'
   it.each([
-    ['before', `${dot} ${line}`, 3, `${dot} ${shorter}`],
-    ['after', `${line} ${dot}`, 1, `${shorter} ${dot}`]
-  ])('keeps a point %s the edited sub-path through delete, undo and redo', function (_, d, node, expected) {
+    ['a point before the line', `${dot} ${line}`, 3, `${dot} ${shorter}`],
+    ['a point after the line', `${line} ${dot}`, 1, `${shorter} ${dot}`],
+    ['an explicitly closed dot', `${closedDot} ${line}`, 4, `${closedDot} ${shorter}`],
+    ['a loop after the line', `${line} ${loop}`, 1, `${shorter} ${loop}`]
+  ])('keeps %s through delete, undo and redo', function (_, d, node, expected) {
     editPath(d)
     const path = svgCanvas.getPathObj()
     expect(path.selected_pts).toHaveLength(1)
@@ -105,6 +109,8 @@ describe('path nodes', function () {
 
   const closed = 'M 0 0 L 10 0 L 20 10 L 30 0 L 0 0 z'
   it.each([
+    ['the selected loop but leaves its twin', `${loop} ${loop} ${line}`, [1], `${loop} ${line}`],
+    ['a closed sub-path reduced to one node', `${loop} M 20 20 L 30 20 L 20 20 z`, [4], loop],
     ['the last node of a closed path and another one', closed, [2, 4], 'M 10 0 L 30 0 L 10 0 z'],
     ['the first two nodes of an open path', 'M 0 0 L 10 0 L 20 10 L 30 0', [0, 1], 'M 20 10 L 30 0'],
     ['all the nodes of a closed sub-path', `${closed} M 50 50 L 60 50`, [1, 2, 3, 4], 'M 50 50 L 60 50'],

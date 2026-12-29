@@ -126,6 +126,7 @@
 - Fix: Clone Node splits quadratic curves, smooth curves and elliptical arcs without changing their outlines.
 - Fix: deleting or adding several nodes of a path at once changes the selected nodes and not others.
 - Fix: editing or deleting nodes in a path with a single-point sub-path keeps the point in place.
+- Fix: deleting a node keeps separate loops and dots elsewhere in the same path.
 - Fix: a slow SVG URL no longer replaces a newer drawing or shows errors for a document that has been closed.
 - Fix: preserve the current drawing when loading an SVG URL returns an HTTP error.
 - Fix: the optional overview shows the whole canvas, and its viewport follows scrolling and panning to the edges.
