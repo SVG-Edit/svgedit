@@ -225,3 +225,33 @@ test('exporting an ungrouped image before it loads keeps its natural size and sc
     return [box.x - origin.e, box.y - origin.f, box.width, box.height].map(Math.round)
   })).toEqual([60, 40, 120, 80])
 })
+
+test('selection export keeps the chosen options without changing the drawing', async ({ page }) => {
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">
+    <foreignObject width="120" height="80">
+      <select xmlns="http://www.w3.org/1999/xhtml"><option>Outside</option></select>
+    </foreignObject>
+    <foreignObject id="form" x="120" width="160" height="180">
+      <div xmlns="http://www.w3.org/1999/xhtml">
+        <select><option selected="selected">North</option><option>South</option></select>
+        <select multiple="multiple"><option>A</option><option selected="selected">B</option><option>C</option></select>
+      </div>
+    </foreignObject>
+  </svg>`)
+  const form = page.locator('#form')
+  const before = await form.evaluate(el => {
+    const [direction, letters] = el.querySelectorAll('select')
+    direction.selectedIndex = 1
+    for (const option of letters.options) option.selected = option.textContent !== 'B'
+    window.svgEditor.svgCanvas.selectOnly([el])
+    return el.outerHTML
+  })
+  const { data } = await download(page, await openExport(page))
+  const selected = await page.evaluate(source => {
+    const svg = new DOMParser().parseFromString(source, 'image/svg+xml')
+    return Array.from(svg.querySelectorAll('option[selected]'), opt => opt.textContent)
+  }, data.toString())
+  expect(selected).toEqual(['South', 'A', 'C'])
+  expect(data.toString()).not.toContain('Outside')
+  expect(await form.evaluate(el => el.outerHTML)).toBe(before)
+})

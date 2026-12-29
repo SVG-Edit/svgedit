@@ -162,6 +162,14 @@ const getSvgFragment = (canvas, elements) => {
       const include = deep || selected.has(child) || ['title', 'desc', 'style'].includes(child.localName)
       if (include || parents.has(child)) node.append(clone(child, include))
     }
+    // Appending options can reset the selection. Match by source node since
+    // controls outside this fragment are absent from the exported drawing.
+    if (el.namespaceURI === NS.HTML && el.localName === 'select') {
+      for (const option of el.options) {
+        const item = copied.get(option)
+        if (item) item.selected = option.selected
+      }
+    }
     return node
   }
   const copy = clone(source, false)
