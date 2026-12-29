@@ -899,6 +899,26 @@ export const getBBoxOfElementAsPath = (
   return bb
 }
 
+const pathPaintProperties = [
+  'color', 'fill', 'fill-opacity', 'fill-rule', 'stroke', 'stroke-width', 'stroke-opacity',
+  'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-dasharray', 'stroke-dashoffset',
+  'opacity', 'paint-order', 'vector-effect', 'marker-start', 'marker-mid', 'marker-end',
+  'clip-path', 'mask', 'filter', 'visibility', 'display', 'mix-blend-mode'
+]
+
+// An element selector such as rect.badge stops matching once the same
+// artwork is a path. Compare the actual paint outside the wireframe view.
+const pathPaint = elem => {
+  const wireframe = elem.closest('#workarea.wireframe')
+  wireframe?.classList.remove('wireframe')
+  try {
+    const style = getComputedStyle(elem)
+    return pathPaintProperties.map(name => [name, style.getPropertyValue(name)])
+  } finally {
+    wireframe?.classList.add('wireframe')
+  }
+}
+
 /**
  * Convert selected element to a path.
  * @function module:utilities.convertToPath
@@ -914,6 +934,7 @@ export const getBBoxOfElementAsPath = (
  */
 export const convertToPath = (elem, attrs, svgCanvas) => {
   const batchCmd = new svgCanvas.history.BatchCommand('Convert element to Path')
+  const paint = elem.ownerSVGElement?.querySelector('style') && pathPaint(elem)
 
   const path = svgCanvas.addSVGElementsFromJson({
     element: 'path',
@@ -974,6 +995,24 @@ export const convertToPath = (elem, attrs, svgCanvas) => {
     for (const { name, value, namespaceURI } of elem.attributes) {
       if (name.startsWith('aria-') || ['role', 'lang', 'xml:lang', 'visibility', 'display'].includes(name)) {
         path.setAttributeNS(namespaceURI, name, value)
+      }
+    }
+    if (paint) {
+      const current = new Map(pathPaint(path))
+      const changes = paint.filter(([name, value]) => value && current.get(name) !== value)
+      // The palette and width field edit presentation attributes. Avoid masking
+      // edits with inline paint unless a surviving rule overrides the attribute.
+      const editable = changes.filter(([name]) => ['fill', 'stroke', 'stroke-width'].includes(name))
+      for (const [name, value] of editable) path.setAttribute(name, value)
+      const painted = editable.length ? new Map(pathPaint(path)) : current
+      const overrides = changes.filter(([name, value]) => painted.get(name) !== value)
+      for (const [name, value] of overrides) path.style.setProperty(name, value)
+      if (overrides.length) {
+        // Escalate only properties that a path-specific !important rule overrides.
+        const applied = new Map(pathPaint(path))
+        for (const [name, value] of overrides) {
+          if (applied.get(name) !== value) path.style.setProperty(name, value, 'important')
+        }
       }
     }
     svgCanvas.addToSelection([path], true)

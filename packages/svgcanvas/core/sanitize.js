@@ -355,18 +355,21 @@ const toTransformAttribute = (value) => {
   }
 }
 
-// Parse transform selectors once per drawing, including when opening an
-// SVG whose stylesheets are not active yet.
-export const transformMatcher = root => {
-  const selectors = []
-  const collect = rules => {
-    for (const rule of rules) {
-      if (rule.selectorText && rule.style?.transform) selectors.push(rule.selectorText)
+// An SVG being opened has no active stylesheets yet. Parse their rules once, only
+// if the drawing contains inline styles, to see which of its elements and
+// properties they style.
+export const styleSheetMatcher = root => {
+  const rules = []
+  const collect = cssRules => {
+    for (const rule of cssRules) {
+      if (rule.media && globalThis.matchMedia?.(rule.media.mediaText).matches === false) continue
+      if (globalThis.CSSSupportsRule && rule instanceof CSSSupportsRule && !CSS.supports(rule.conditionText)) continue
+      if (rule.selectorText && rule.style?.length) rules.push(rule)
       if (rule.cssRules) collect(rule.cssRules)
     }
   }
   for (const style of root.querySelectorAll('style')) {
-    // An inactive sheet cannot override the editable SVG transform.
+    // An inactive sheet cannot override the editable SVG attributes.
     const media = style.getAttribute('media')
     if (media && globalThis.matchMedia?.(media).matches === false) continue
     if (!globalThis.CSSStyleSheet?.prototype.replaceSync) return () => true
@@ -374,14 +377,47 @@ export const transformMatcher = root => {
     sheet.replaceSync(style.textContent)
     collect(sheet.cssRules)
   }
-  return elem => selectors.some(selector => {
-    try {
-      return elem.matches(selector)
-    } catch {
-      // A sheet can declare namespace prefixes that matches() cannot resolve.
-      return true
-    }
+  const rulesByName = new Map()
+  return (elem, name) => {
+    if (!rulesByName.has(name)) rulesByName.set(name, rules.filter(({ style }) => style.getPropertyValue(name)))
+    return rulesByName.get(name).some(({ selectorText }) => {
+      try {
+        return elem.matches(selectorText)
+      } catch {
+        // A sheet can declare namespace prefixes that matches() cannot resolve.
+        return true
+      }
+    })
+  }
+}
+
+// The browser writes a color in an inline style as rgb(), but the editor needs
+// the hexadecimal one that the attribute still has
+const isSameValue = (name, attrValue, value) => {
+  const { style } = document.createElementNS(NS.HTML, 'span')
+  const [before, after] = [attrValue, value].map(text => {
+    style.setProperty(name, text ?? '')
+    return style.getPropertyValue(name)
   })
+  return before === after
+}
+
+// An escape can hide a name in CSS
+const decodeCssEscapes = text => text.replace(/\\(?:([\da-f]{1,6})\s?|([^]))/gi, (match, code, character) =>
+  character ?? String.fromCodePoint(Math.min(Number.parseInt(code, 16), 0x10ffff)))
+
+// Whether a style value can refer to something outside the drawing.
+const hasExternalUrl = value =>
+  /(?:image|image-set|src)\(|url\([\s"']*(?![\s"'#])/i.test(decodeCssEscapes(value))
+
+// A value with a variable or a custom function takes its content from a style sheet,
+// so it can also refer to something outside the drawing if one of the sheets does.
+const hasExternalReference = (value, context) => {
+  if (hasExternalUrl(value)) return true
+  if (!decodeCssEscapes(value).includes('--')) return false
+  context.hasExternalSheet ??= [...context.root.querySelectorAll('style')].some(({ textContent }) =>
+    hasExternalUrl(textContent) || /@import/i.test(decodeCssEscapes(textContent)))
+  return context.hasExternalSheet
 }
 
 /**
@@ -536,8 +572,8 @@ const sanitizeNode = (node, context) => {
             // Keep the inline override only where a stylesheet would win on reopen.
             // Otherwise the editor needs an editable SVG transform attribute.
             if (name === 'transform' && important && valid && /^matrix\([\d.,eE+\s-]+\)$/.test(value)) {
-              context.matchesTransform ??= transformMatcher(context.root)
-              if (context.matchesTransform(node)) {
+              context.isStyled ??= styleSheetMatcher(context.root)
+              if (context.isStyled(node, name)) {
                 node.style.setProperty(name, value, 'important')
                 return
               }
@@ -552,6 +588,14 @@ const sanitizeNode = (node, context) => {
                 node.removeAttribute(name)
               }
               return
+            }
+            // A style sheet has priority over the attribute, but not over the inline style
+            if (name !== 'transform' && valid && !hasExternalReference(value, context)) {
+              context.isStyled ??= styleSheetMatcher(context.root)
+              if (context.isStyled(node, name)) {
+                node.style.setProperty(name, value, important ? 'important' : '')
+                if (isSameValue(name, node.getAttribute(name), value)) return
+              }
             }
             node.setAttribute(name, value)
           }
@@ -610,11 +654,11 @@ const sanitizeNode = (node, context) => {
     // if the element has attributes pointing to a non-local reference,
     // need to remove the attribute
     ['clip-path', 'fill', 'filter', 'marker-end', 'marker-mid', 'marker-start', 'mask', 'stroke'].forEach((attr) => {
-      let val = node.getAttribute(attr)
+      const val = node.getAttribute(attr)
       if (val) {
-        val = getUrlFromAttr(val)
+        const url = getUrlFromAttr(val)
         // simply check for first character being a '#'
-        if (val && val[0] !== '#') {
+        if ((url && url[0] !== '#') || hasExternalUrl(val)) {
           node.setAttribute(attr, '')
           warn(`attribute ${attr} in element ${node.nodeName} pointing to a non-local reference (${val}) is removed: ${node.outerHTML}`, null, 'sanitize')
           node.removeAttribute(attr)

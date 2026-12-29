@@ -8,7 +8,7 @@
 import Layer from './layer.js'
 import HistoryRecordingService from './historyrecording.js'
 
-import { transformMatcher } from './sanitize.js'
+import { styleSheetMatcher } from './sanitize.js'
 import { NS } from './namespaces.js'
 import { getElement, getHref, resolveHrefId } from './utilities.js'
 import { copyElem as utilCopyElem } from './copy-elem.js'
@@ -1266,10 +1266,10 @@ export const moveSelectedToLayer = (layerName, canvas = svgCanvas) => {
   const { BatchCommand, MoveElementCommand, ChangeElementCommand, InsertElementCommand } = canvas.history
   const batchCmd = new BatchCommand('Move Elements to Layer')
   const referenced = new Set()
-  let matchesTransform
+  let isStyled
   if ([...offsets.values()].some(Boolean)) {
     const content = canvas.getSvgContent()
-    matchesTransform = transformMatcher(content)
+    isStyled = styleSheetMatcher(content)
     for (const link of content.querySelectorAll('use, textPath:not([path])')) {
       const href = getHref(link)
       if (href?.startsWith('#')) referenced.add(resolveHrefId(href, content))
@@ -1280,7 +1280,7 @@ export const moveSelectedToLayer = (layerName, canvas = svgCanvas) => {
     const oldNextSibling = elem.nextSibling
     const offset = offsets.get(oldLayer)
     let destination = layer
-    if (offset && (referenced.has(elem.id) || elem.style.transform || matchesTransform(elem))) {
+    if (offset && (referenced.has(elem.id) || elem.style.transform || isStyled(elem, 'transform'))) {
       // A use or textPath includes the target's own transform, and CSS can
       // override it. In either case apply the layer offset on a parent.
       destination = layer.ownerDocument.createElementNS(NS.SVG, 'g')

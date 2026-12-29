@@ -210,3 +210,84 @@ test('converted paths keep accessible names, descriptions and visibility after r
   await expect(page.locator('path#sign > #description')).toHaveText('Porte verte')
   expect(await read()).toEqual(before)
 })
+
+for (const competingRule of ['', 'path.badge {fill: blue !important; stroke: none}']) {
+  const wireframe = Boolean(competingRule)
+  test(`conversion retains paint from element selectors in ${wireframe ? 'wireframe' : 'normal'} view`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+      <style>
+        rect.badge {fill: teal; stroke: red; stroke-width: 6; stroke-dasharray: 8 2; opacity: .6}
+        ${competingRule}
+      </style>
+      <rect id="shape" class="badge" x="20" y="30" width="100" height="80"/>
+    </svg>`)
+    const shape = page.locator('#shape')
+    const read = () => shape.evaluate(el => {
+      const s = getComputedStyle(el)
+      return [s.fill, s.stroke, s.strokeWidth, s.strokeDasharray, s.opacity]
+    })
+    const before = await read()
+    expect(before[0]).toBe('rgb(0, 128, 128)')
+    await shape.click()
+    if (wireframe) await page.locator('#workarea').evaluate(el => el.classList.add('wireframe'))
+    await page.locator('#tool_topath').click()
+    if (wireframe) {
+      await expect(page.locator('#workarea')).toHaveClass(/wireframe/)
+      await page.locator('#workarea').evaluate(el => el.classList.remove('wireframe'))
+    }
+    await expect(page.locator('path#shape')).toHaveCount(1)
+    expect(await read()).toEqual(before)
+    await page.locator('#tool_undo').click()
+    await expect(page.locator('rect#shape')).toHaveCount(1)
+    expect(await read()).toEqual(before)
+    await page.locator('#tool_redo').click()
+    expect(await read()).toEqual(before)
+    // Reopening competing inline and sheet rules is handled separately by the SVG reader.
+    if (!competingRule) {
+      await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+      expect(await read()).toEqual(before)
+    }
+  })
+}
+
+test('the palette can recolor paint retained from a rectangle selector', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+    <style>rect.badge { fill: teal; stroke: navy }</style>
+    <rect id="shape" class="badge" x="20" y="30" width="100" height="80"/>
+  </svg>`)
+  await page.locator('#shape').click()
+  await page.locator('#tool_topath').click()
+  const path = page.locator('path#shape')
+  await expect(path).toHaveCSS('fill', 'rgb(0, 128, 128)')
+  await expect(path).toHaveCSS('stroke', 'rgb(0, 0, 128)')
+  await page.locator('#palette #js-se-palette [data-rgb="#ff0000"]').click()
+  await expect(path).toHaveCSS('fill', 'rgb(255, 0, 0)')
+  await page.locator('#tool_undo').click()
+  await expect(path).toHaveCSS('fill', 'rgb(0, 128, 128)')
+  await page.locator('#tool_redo').click()
+  await expect(path).toHaveCSS('fill', 'rgb(255, 0, 0)')
+})
+
+test('converted stroke width remains editable through undo, redo and reopening', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+    <style>rect.badge { fill: teal; stroke-width: 6 }</style>
+    <rect id="shape" class="badge" stroke="navy" x="40" y="36" width="100" height="80"/>
+  </svg>`)
+  await page.locator('#shape').click()
+  await page.locator('#tool_topath').click()
+  const path = page.locator('path#shape')
+  await expect(path).toHaveCSS('stroke-width', '6px')
+  const width = page.locator('#stroke_width input')
+  await width.fill('12')
+  await width.press('Tab')
+  await expect(path).toHaveCSS('stroke-width', '12px')
+  await page.locator('#tool_undo').click()
+  await expect(path).toHaveCSS('stroke-width', '6px')
+  await page.locator('#tool_redo').click()
+  await expect(path).toHaveCSS('stroke-width', '12px')
+  await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+  await expect(path).toHaveCSS('stroke-width', '12px')
+})
