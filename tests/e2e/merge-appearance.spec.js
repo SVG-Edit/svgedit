@@ -93,3 +93,51 @@ test('merging keeps ID selectors scoped to the original artwork', async ({ page 
   await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
   expect(await colors()).toEqual(before)
 })
+
+for (const lower of [false, true]) {
+  test(`a link to the ${lower ? 'lower' : 'upper'} layer still targets only its artwork after a merge`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    const station = '<g class="layer" id="station"><title>Station</title><rect id="tile" width="40" height="40"/></g>'
+    const link = `<g class="layer"><title>Map</title>
+      <a id="jump" href="#st%61tion"><rect x="80" width="40" height="40"/></a>
+    </g>`
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">
+      ${lower ? station + link : link + station}
+    </svg>`)
+    const check = async count => {
+      await expect(page.locator('#svgcontent g.layer')).toHaveCount(count)
+      const id = await page.locator('#jump').evaluate(el => decodeURIComponent(el.getAttribute('href').slice(1)))
+      const target = page.locator('#svgcontent #' + id)
+      expect(await target.locator('#tile').count()).toBe(1)
+      expect(await target.locator('#jump').count()).toBe(0)
+    }
+    await check(2)
+    await page.evaluate(() => window.svgEditor.svgCanvas.mergeLayer())
+    await check(1)
+    await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.undo())
+    await check(2)
+    await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.redo())
+    await check(1)
+    await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+    await check(1)
+  })
+}
+
+test('Merge All keeps a layer title used in an accessible name', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">
+    <g class="layer"><title>Map</title>
+      <g id="marker" role="img" aria-labelledby="prefix stop"><title id="prefix">Bus</title><circle r="10"/></g>
+    </g>
+    <g class="layer"><title id="stop">Station</title><rect width="40" height="40"/></g>
+    <g class="layer"><title>Road</title><path d="M0 50h200" stroke="black"/></g>
+  </svg>`)
+  const marker = page.locator('#marker')
+  await expect(marker).toHaveAccessibleName('Bus Station')
+  await page.evaluate(() => window.svgEditor.svgCanvas.mergeAllLayers())
+  await expect(page.locator('#svgcontent g.layer')).toHaveCount(1)
+  expect(await page.locator('#stop').count()).toBe(1)
+  await expect(marker).toHaveAccessibleName('Bus Station')
+  await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+  await expect(marker).toHaveAccessibleName('Bus Station')
+})
