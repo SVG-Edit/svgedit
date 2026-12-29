@@ -2,6 +2,8 @@ import { vi } from 'vitest'
 import TopPanel from '../../src/editor/panels/TopPanel.js'
 import Editor from '../../src/editor/Editor.js'
 import { getRotationAngle } from '../../packages/svgcanvas/core/utilities.js'
+import { getTransformList } from '../../packages/svgcanvas/core/math.js'
+import SvgCanvas from '../../packages/svgcanvas/svgcanvas.js'
 
 // Stand-in for any DOM element the top bar writes to
 const makeField = () => ({
@@ -120,5 +122,110 @@ describe('top bar rotation field', () => {
     // rotate(0) rotate(30): reorient() does nothing (first rotation is 0), so the button must be disabled
     expect(reorientDisabledInTopBar(path('rotate(0) rotate(30)'), 'p')).toBe(true)
     expect(reorientDisabledInRotateMode(path('rotate(0) rotate(30)'), 'p')).toBe(true)
+  })
+})
+
+// Regression for mmy-001 (PR #1528): rotations that cancel around different centers.
+// Pressing Enter on the unchanged angle must not move any corner of the rendered rect.
+describe('Enter on the unchanged angle keeps the corners', () => {
+  const RECT_MARKUP = 'rotate(90 240 200) matrix(1 .25 .5 1 -40 -25) rotate(-90 180 140)'
+  let svgCanvas
+
+  const createSvgCanvas = () => {
+    document.body.textContent = ''
+    const svgEditor = document.createElement('div')
+    svgEditor.id = 'svg_editor'
+    const svgcanvas = document.createElement('div')
+    svgcanvas.id = 'svgcanvas'
+    const workarea = document.createElement('div')
+    workarea.id = 'workarea'
+    workarea.append(svgcanvas)
+    const toolsLeft = document.createElement('div')
+    toolsLeft.id = 'tools_left'
+    svgEditor.append(workarea, toolsLeft)
+    document.body.append(svgEditor)
+    svgCanvas = new SvgCanvas(svgcanvas, {
+      canvas_expansion: 3,
+      dimensions: [640, 480],
+      initFill: { color: 'FF0000', opacity: 1 },
+      initStroke: { width: 5, color: '000000', opacity: 1 },
+      initOpacity: 1,
+      imgPath: '../editor/images',
+      langPath: 'locale/',
+      extPath: 'extensions/',
+      extensions: [],
+      initTool: 'select',
+      wireframe: false
+    })
+  }
+
+  // Runs the top bar update on the real element and returns the fields it wrote
+  const runTopBar = (elem) => {
+    const fields = new Map()
+    const spy = vi.spyOn(document, 'getElementById').mockImplementation((fieldId) => {
+      if (!fields.has(fieldId)) fields.set(fieldId, makeField())
+      return fields.get(fieldId)
+    })
+    const editor = { selectedElement: elem, svgCanvas, configObj: { curConfig: { baseUnit: 'px' } } }
+    const topPanel = new TopPanel(editor)
+    topPanel.updateContextPanel()
+    // The mock stays on for the Enter handler, which also writes the reorient button; afterEach restores it
+    expect(spy).toHaveBeenCalled()
+    return { fields, topPanel }
+  }
+
+  // Rendered corners: the transform matrix (product of all transform items) applied to the current x, y, width, height
+  const renderedCorners = (elem) => {
+    const tlist = getTransformList(elem)
+    let m = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }
+    for (let i = 0; i < tlist.numberOfItems; i++) {
+      const t = tlist.getItem(i).matrix
+      m = {
+        a: m.a * t.a + m.c * t.b,
+        b: m.b * t.a + m.d * t.b,
+        c: m.a * t.c + m.c * t.d,
+        d: m.b * t.c + m.d * t.d,
+        e: m.a * t.e + m.c * t.f + m.e,
+        f: m.b * t.e + m.d * t.f + m.f
+      }
+    }
+    const x = Number(elem.getAttribute('x'))
+    const y = Number(elem.getAttribute('y'))
+    const w = Number(elem.getAttribute('width'))
+    const h = Number(elem.getAttribute('height'))
+    return [[x, y], [x + w, y], [x + w, y + h], [x, y + h]].map(([px, py]) => [
+      m.a * px + m.c * py + m.e,
+      m.b * px + m.d * py + m.f
+    ])
+  }
+
+  beforeEach(() => {
+    createSvgCanvas()
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    document.body.textContent = ''
+  })
+
+  it('leaves all four corners in place after Enter without editing the shown angle', () => {
+    const svg = svgCanvas.addSVGElementsFromJson({
+      element: 'rect',
+      attr: { id: 'shape', x: 180, y: 140, width: 80, height: 40, transform: RECT_MARKUP, fill: '#f00' }
+    })
+    svgCanvas.selectOnly([svg], true)
+
+    const before = renderedCorners(svg)
+    const { fields, topPanel } = runTopBar(svg)
+    // Enter on the field: the change handler receives the shown value, as a string from the input
+    const shown = fields.get('angle').value
+    topPanel.changeRotationAngle({ target: { value: String(shown) } })
+    const after = renderedCorners(svg)
+
+    expect(after).toHaveLength(4)
+    before.forEach(([x, y], i) => {
+      expect(after[i][0]).toBeCloseTo(x, 6)
+      expect(after[i][1]).toBeCloseTo(y, 6)
+    })
   })
 })
