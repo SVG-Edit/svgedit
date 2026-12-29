@@ -387,6 +387,8 @@ const styleMatcher = (root, property) => {
   })
 }
 
+export const transformMatcher = root => styleMatcher(root, 'transform')
+
 /**
 * Sanitizes the input node and its children.
 * It only keeps what is allowed from our whitelist defined above.
@@ -559,7 +561,7 @@ const sanitizeNode = (node, context) => {
             // Keep the inline override only where a stylesheet would win on reopen.
             // Otherwise the editor needs an editable SVG transform attribute.
             if (name === 'transform' && important && valid && /^matrix\([\d.,eE+\s-]+\)$/.test(value)) {
-              context.matchesTransform ??= styleMatcher(context.root, 'transform')
+              context.matchesTransform ??= transformMatcher(context.root)
               if (context.matchesTransform(node)) {
                 node.style.setProperty(name, value, 'important')
                 return

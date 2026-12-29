@@ -6,6 +6,33 @@ test.describe('Shapes and images', () => {
     await visitAndApproveStorage(page)
   })
 
+  test('edits a heart drawn from the shape library without reopening the drawing', async ({ page }) => {
+    const library = page.locator('#tool_shapelib')
+    await library.click()
+    await library.locator('[data-shape="heart"]').click()
+    const canvas = await page.locator('#canvasBackground > rect').boundingBox()
+    await page.mouse.move(canvas.x + 100, canvas.y + 100)
+    await page.mouse.down()
+    await page.mouse.move(canvas.x + 300, canvas.y + 300, { steps: 3 })
+    await page.mouse.up()
+    await page.locator('#tool_select').click()
+    const heart = page.locator('#svgcontent path')
+    const d = await heart.getAttribute('d')
+    await heart.dblclick()
+    expect(await page.evaluate(() => window.svgEditor.svgCanvas.getMode())).toBe('pathedit')
+    await expect(heart).toHaveAttribute('d', d)
+    const tip = page.locator('#pathpointgrip_1')
+    await expect(tip).toBeVisible()
+    const box = await tip.boundingBox()
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(box.x + 30, box.y + 15, { steps: 3 })
+    await page.mouse.up()
+    await expect(heart).not.toHaveAttribute('d', d)
+    await page.locator('#tool_undo').click()
+    await expect(heart).toHaveAttribute('d', d)
+  })
+
   test('renders a shape and image', async ({ page }) => {
     await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
       <g class="layer">

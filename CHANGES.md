@@ -15,9 +15,11 @@
 - Fix: PNG and PDF exports no longer report missing dashed lines, blur or embedded HTML that the browser renders.
 - Fix: opening and saving an SVG keeps the order of mixed right-to-left and left-to-right text that uses `unicode-bidi`.
 - Fix: opening a drawing keeps the capitals, shadow, kerning and orientation that a style gives to text.
+- Fix: pressing Z switches to the Zoom tool as shown in its tooltip.
 - Fix: the URL of an image can be typed again, and the field shows the URL of the selected image.
 - Fix: copying a very small rotation from a group to its children keeps the offset from the rotation center.
 - Fix: fitting a large page or selection uses tenths of a percent so the drawing fits even below 1% zoom.
+- Fix: zooming to the selection or layer fits the visible artwork at its position and scale on the page.
 - Fix: drawing a star or polygon follows the pointer when the zoom is not 100%.
 - Fix: undo brings back an arrowhead or other marker that was removed or replaced, and removing one keeps it on other shapes that use it.
 - Fix: distributing shapes with room between them keeps the selection in place even when a smaller shape starts inside a larger one.
@@ -72,6 +74,7 @@
 - Fix: ungrouping a selection changes only its own drawing and undo history when a page has multiple SVG canvases.
 - Fix: changing the number of sides keeps the size and proportions of a polygon that was resized.
 - Fix: moving a linked shape to another layer keeps its hyperlink and the paint and transform set on the link.
+- Fix: moving a selection between scaled or rotated layers keeps the artwork in place.
 - Fix: local SVG hyperlinks follow a renamed destination through undo and redo.
 - Fix: grouping a selection keeps a titled hyperlink around its artwork, including when the link contains several selected shapes.
 - Fix: saving and unlinking copies with escaped IDs keep the artwork shown in the drawing.
@@ -138,6 +141,7 @@
 - Fix: changing the grid color or hiding the rulers in the editor preferences works, and cancelled changes are forgotten.
 - Fix: saving a drawing keeps embedded HTML visible when it is in a `<body>` or another unsupported element.
 - Fix: the eyedropper copies the paint a shape takes from its group or layer, and removes a stroke the source does not have.
+- Fix: applying a gradient distinguishes stop colors set by styles and CSS classes when checking for an existing fill.
 - Fix: applying a radial gradient keeps a zero center distinct from the default, and reuses a gradient whose coordinates are equal but written differently.
 - Fix: saving a drawing keeps the positions of gradient stops even when coordinates are rounded.
 - Fix: saving a drawing keeps gradients, patterns, clip paths and masks that are measured in fractions of a shape.
@@ -219,6 +223,7 @@
 - Fix: undoing a move or flip restores positions and sizes in units such as `%` and `cm`, instead of plain numbers.
 - Fix: hide the buttons to make a link, convert to a path and reorient a path when they do not apply. Making a link of a link put one inside the other.
 - Fix: Open/close sub-path opens closed paths again, and both can be undone.
+- Fix: edit the nodes of shapes drawn from the library and every corner of a polygon converted to a path.
 - Fix: show and change the address of a link around several shapes.
 - Fix: prefer href over xlink:href when opening or importing an SVG.
 - Fix: PNG and PDF exports use the requested drawing when a page has several SVG canvases. They also work without an HTML canvas on the page.
@@ -227,6 +232,7 @@
 - Fix: keep nested SVG artwork in symbols when saving or viewing SVG source.
 - Fix: importing or saving an SVG keeps every filter in a list and gradients with parentheses in quoted style sheet URLs.
 - Fix: undo and redo bring back gradients, blurs and imported drawings that saving had removed while they were not in use.
+- Fix: align shapes to the page inside translated, scaled or rotated layers and groups.
 - Fix: compare heights when aligning top, middle or bottom to the largest or smallest object.
 - Fix: include translations in bounding boxes when a rotation is also present.
 - Fix: aligning a skewed shape places its outline on the page edge instead of leaving a gap.
