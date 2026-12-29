@@ -17,6 +17,7 @@ import './components/index.js'
 import './dialogs/index.js'
 
 import { isMac } from '@svgedit/svgcanvas/common/browser'
+import { getPressedShortcut, normalizeShortcut } from './shortcut.js'
 
 import SvgCanvas from '@svgedit/svgcanvas'
 import ConfigObj from './ConfigObj.js'
@@ -445,7 +446,7 @@ class Editor extends EditorStartup {
         keyval = String(keyval)
         const { fn } = shortcut
         keyval.split('/').forEach((key) => {
-          keyHandler[key] = { fn, pd, repeat: shortcut.repeat !== false }
+          keyHandler[normalizeShortcut(key)] = { fn, pd, repeat: shortcut.repeat !== false }
         })
       }
       return true
@@ -454,10 +455,7 @@ class Editor extends EditorStartup {
     document.addEventListener('keydown', (e) => {
       // only track keyboard shortcuts for the body containing the SVG-Editor
       if (e.target.nodeName !== 'BODY') return
-      // normalize key
-      const key = `${e.altKey ? 'alt+' : ''}${e.shiftKey ? 'shift+' : ''}${
-        e.metaKey ? 'meta+' : ''
-      }${e.ctrlKey ? 'ctrl+' : ''}${e.key.toLowerCase()}`
+      const key = getPressedShortcut(e)
       // return if no shortcut defined for this key
       if (!keyHandler[key] || (e.repeat && !keyHandler[key].repeat)) return
       // launch associated handler and preventDefault if necessary
