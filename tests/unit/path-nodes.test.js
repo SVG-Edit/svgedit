@@ -83,6 +83,26 @@ describe('path nodes', function () {
     expect(getX()).toEqual([0, 10, 15, 20, 30, 40, 50, 60, 70, 80, 90, 95, 100, 110, 120])
   })
 
+  it('adds a node to a semicircle using its corrected radius and leaves the first move alone', function () {
+    const getX = editPath('M0 40 A10 10 0 0 1 80 40', [0, 1])
+    svgCanvas.pathActions.clonePathNode()
+    expect(getX()).toEqual([0, 40, 80])
+    const list = svgCanvas.getElement('shape').pathSegList
+    expect(list.getItem(1).y).toBeCloseTo(0)
+    expect(list.getItem(1).r1).toBe(40)
+    expect(list.getItem(2).r1).toBe(40)
+    expect(svgCanvas.getPathObj().selected_pts).toEqual([1, 2])
+  })
+
+  it('splits a quadratic without changing the following smooth curve or another sub-path', function () {
+    editPath('M0 0 Q10 20 20 0 T40 0 M80 0 Q90 20 100 0 T120 0', [1])
+    svgCanvas.pathActions.clonePathNode()
+    const list = svgCanvas.getElement('shape').pathSegList
+    expect([list.getItem(1).x, list.getItem(1).y]).toEqual([10, 10])
+    expect([list.getItem(3).x1, list.getItem(3).y1]).toEqual([30, -20])
+    expect(list.getItem(6).pathSegType).toBe(18)
+  })
+
   const closed = 'M 0 0 L 10 0 L 20 10 L 30 0 L 0 0 z'
   it.each([
     ['the last node of a closed path and another one', closed, [2, 4], 'M 10 0 L 30 0 L 10 0 z'],

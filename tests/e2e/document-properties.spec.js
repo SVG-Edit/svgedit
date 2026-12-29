@@ -98,3 +98,67 @@ test('the description survives saving and reopening without changing shape descr
   await expect(summary).toHaveCount(0)
   await expect(page.locator('#entry desc')).toHaveText('Entrance')
 })
+
+test('rejects empty and non-positive dimensions before changing the drawing', async ({ page }) => {
+  await open(page)
+  const width = page.locator('#canvas_width')
+  const height = page.locator('#canvas_height')
+  await page.locator('#canvas_title').fill('Resize')
+  await width.fill('-2cm')
+  await height.fill('')
+  await page.locator('#tool_docprops_save').click()
+  await expect(page.locator('label.error')).toHaveCount(2)
+  await page.locator('se-elix-alert-dialog button').click()
+  await width.fill('0')
+  await height.fill('2in')
+  await page.locator('#tool_docprops_save').click()
+  await expect(page.locator('label.error #canvas_width')).toBeVisible()
+  await page.locator('se-elix-alert-dialog button').click()
+  const state = () => page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    const { w, h } = canvas.getResolution()
+    return [w, h, canvas.getDocumentTitle()]
+  })
+  expect(await state()).toEqual([640, 480, ''])
+  await width.fill('1in')
+  await close(page, '#tool_docprops_save')
+  expect(await state()).toEqual([96, 192, 'Resize'])
+})
+
+test('fitting a subpixel shape keeps a usable page and includes its far edge', async ({ page }) => {
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">
+    <rect id="thin" x="10" y="20" width="0.25" height="25.25"/>
+  </svg>`)
+  const sizes = await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    const size = () => {
+      const { w, h } = canvas.getResolution()
+      return [w, h]
+    }
+    canvas.setResolution('fit')
+    const fitted = size()
+    canvas.undoMgr.undo()
+    const undone = size()
+    canvas.undoMgr.redo()
+    return [fitted, undone, size()]
+  })
+  expect(sizes).toEqual([[1, 26], [100, 100], [1, 26]])
+})
+
+test('editing the title in inches preserves the exact page size', async ({ page }) => {
+  await openMainMenu(page)
+  await page.locator('#tool_editor_prefs').click()
+  await page.locator('#base_unit').selectOption('in')
+  await page.locator('#tool_prefs_save').click()
+  await expect(page.locator('#tool_editor_prefs')).toBeHidden()
+  await open(page)
+  await expect(page.locator('#canvas_width')).toHaveValue(/in$/)
+  await page.locator('#canvas_title').fill('Map')
+  await close(page, '#tool_docprops_save')
+  const size = await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    const { w, h } = canvas.getResolution()
+    return [w, h, canvas.getDocumentTitle()]
+  })
+  expect(size).toEqual([640, 480, 'Map'])
+})

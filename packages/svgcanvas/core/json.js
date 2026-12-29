@@ -10,6 +10,9 @@ import { NS } from './namespaces.js'
 
 let defaultCanvas = null
 
+// `tagName` is in capitals for HTML
+const getTagName = (elem) => elem.namespaceURI === NS.HTML ? elem.localName : elem.tagName
+
 /**
  * @function module:json.jsonContext#getSelectedElements
  * @returns {Element[]} the array with selected DOM elements
@@ -41,11 +44,12 @@ export const getJsonFromSvgElements = (data) => {
   if (data.nodeType !== 1) return null
 
   const retval = {
-    element: data.tagName,
-    // namespace: nsMap[data.namespaceURI],
+    element: getTagName(data),
     attr: {},
     children: []
   }
+  // HTML in a foreignObject
+  if (data.namespaceURI && data.namespaceURI !== NS.SVG) retval.namespace = data.namespaceURI
 
   // Iterate attributes
   const attributes = data.attributes
@@ -96,12 +100,12 @@ export const createElementFromJson = (svgCanvas, data) => {
   }
   // if shape is a path but we need to create a rect/ellipse, then remove the path
   const currentLayer = svgCanvas?.getDrawing?.()?.getCurrentLayer?.()
-  if (shape && data.element !== shape.tagName) {
+  const ns = data.namespace || NS.SVG
+  if (shape && (data.element !== getTagName(shape) || ns !== shape.namespaceURI)) {
     shape.remove()
     shape = null
   }
   if (!shape) {
-    const ns = data.namespace || NS.SVG
     shape = doc.createElementNS(ns, data.element)
     if (currentLayer) {
       (svgCanvas.getCurrentGroup() || currentLayer).append(shape)
