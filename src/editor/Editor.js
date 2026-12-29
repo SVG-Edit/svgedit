@@ -28,6 +28,7 @@ import BottomPanel from './panels/BottomPanel.js'
 import LayersPanel from './panels/LayersPanel.js'
 import MainMenu from './MainMenu.js'
 import { getParentsUntil } from '@svgedit/svgcanvas/common/util.js'
+import { getRotationTransformSummary, getTransformList } from '@svgedit/svgcanvas/core/math.js'
 
 const { $id, $click, decode64 } = SvgCanvas
 
@@ -720,7 +721,7 @@ class Editor extends EditorStartup {
     if (!this.multiselected) {
       switch (mode) {
         case 'rotate': {
-          const ang = this.svgCanvas.getRotationAngle(elem)
+          const { rotationAngle: ang } = getRotationTransformSummary(getTransformList(elem))
           $id('angle').value = ang
           ang === 0
             ? $id('tool_reorient').classList.add('disabled')

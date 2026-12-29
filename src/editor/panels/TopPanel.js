@@ -4,6 +4,7 @@
 import { canMatch, canMatchWidth } from '../selectMatching.js'
 import { getDrawnShapes, getDrawnStyle } from '../drawnStyle.js'
 import SvgCanvas from '@svgedit/svgcanvas'
+import { getRotationTransformSummary, getTransformList } from '@svgedit/svgcanvas/core/math.js'
 import topPanelHTML from './TopPanel.html'
 
 const { $qa, $id, $click, isValidUnit, getTypeMap, convertUnit } = SvgCanvas
@@ -260,7 +261,8 @@ class TopPanel {
     if (elem) {
       const elname = elem.nodeName
 
-      const angle = this.editor.svgCanvas.getRotationAngle(elem)
+      // Sum every rotate() so the field matches how the shape is drawn
+      const { rotationAngle: angle } = getRotationTransformSummary(getTransformList(elem))
       $id('angle').value = angle
 
       const blurval = this.editor.svgCanvas.getBlur(elem) * 10
