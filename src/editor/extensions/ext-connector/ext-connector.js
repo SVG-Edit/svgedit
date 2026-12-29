@@ -40,14 +40,16 @@ export default {
     let started = false
     let connections = []
 
+    const endpointIds = line => line.getAttributeNS(seNs, 'connector')?.trim().split(/\s+/) ?? []
+
     /**
-     * Any shape can have an ID that starts with `conn_`, so look for the
-     * attribute that names the two shapes.
+     * A copied or renamed connector can have any ID. Its endpoint pair
+     * identifies it, and both ends need a point to update.
      * @returns {Element[]}
      */
     const getConnectors = () =>
-      Array.from(svgCanvas.getSvgContent().querySelectorAll('[id^="conn_"]'))
-        .filter(elem => elem.hasAttributeNS(seNs, 'connector'))
+      Array.from(svgCanvas.getSvgContent().querySelectorAll('polyline[*|connector]'))
+        .filter(elem => endpointIds(elem).length === 2 && elem.points?.numberOfItems >= 2)
 
     // Save the original groupSelectedElements method
     const originalGroupSelectedElements = svgCanvas.groupSelectedElements
@@ -83,11 +85,9 @@ export default {
     // the shapes with them, so that one undo brings everything back
     svgCanvas.deleteSelectedElements = function (...args) {
       const selected = svgCanvas.getSelectedElements().filter(Boolean)
-      const connectors = Array.from(
-        svgCanvas.getSvgContent().querySelectorAll('[id^="conn_"]')
-      ).filter(connector => {
-        const ids = connector.getAttributeNS(seNs, 'connector')?.split(' ') ?? []
-        return !selected.includes(connector) && ids.some(id => {
+      const connectors = getConnectors().filter(connector => {
+        const ids = endpointIds(connector)
+        return !selected.some(elem => elem.contains(connector)) && ids.some(id => {
           const shape = getElement(id)
           return shape && selected.some(elem => elem.contains(shape))
         })
@@ -209,7 +209,7 @@ export default {
       pts.replaceItem(pt, pos)
 
       // Optionally, set the midpoint
-      if (setMid) {
+      if (setMid && pts.numberOfItems === 3) {
         const ptStart = pts.getItem(0)
         const ptEnd = pts.getItem(pts.numberOfItems - 1)
         setPoint(elem, 1, (ptEnd.x + ptStart.x) / 2, (ptEnd.y + ptStart.y) / 2)
@@ -276,7 +276,7 @@ export default {
 
         // The names in the drawing can change on rename, undo or redo.
         // Refresh the cached bounds only when an endpoint changes.
-        const ids = connector.getAttributeNS(seNs, 'connector').trim().split(/\s+/)
+        const ids = endpointIds(connector)
         for (const [i, pos] of ['start', 'end'].entries()) {
           const id = ids[i]
           const part = id && getElement(id)
@@ -383,24 +383,17 @@ export default {
      */
     const reset = () => {
       const dataStorage = svgCanvas.getDataStorage()
-      // Make sure all connectors have data set
-      const svgContent = svgCanvas.getSvgContent()
-      const elements = svgContent.querySelectorAll('*')
-      elements.forEach(element => {
-        const conn = element.getAttributeNS(seNs, 'connector')
-        if (conn) {
-          const connData = conn.split(' ')
-          const [start, end] = connData.map(id => getElement(id))
-          // A shape can be missing, for example after its layer was deleted
-          const sbb = start && svgCanvas.getStrokedBBox([start])
-          const ebb = end && svgCanvas.getStrokedBBox([end])
-          dataStorage.put(element, 'c_start', connData[0])
-          dataStorage.put(element, 'c_end', connData[1])
-          dataStorage.put(element, 'start_bb', sbb)
-          dataStorage.put(element, 'end_bb', ebb)
-          svgCanvas.getEditorNS(true)
-        }
-      })
+      for (const element of getConnectors()) {
+        const [startId, endId] = endpointIds(element)
+        const start = getElement(startId)
+        const end = getElement(endId)
+        // A shape can be missing, for example after its layer was deleted
+        dataStorage.put(element, 'c_start', startId)
+        dataStorage.put(element, 'c_end', endId)
+        dataStorage.put(element, 'start_bb', start && svgCanvas.getStrokedBBox([start]))
+        dataStorage.put(element, 'end_bb', end && svgCanvas.getStrokedBBox([end]))
+        svgCanvas.getEditorNS(true)
+      }
     }
 
     reset()
