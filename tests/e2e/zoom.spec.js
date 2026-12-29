@@ -14,6 +14,21 @@ test.describe('Zoom tool', () => {
     await visitAndApproveStorage(page)
   })
 
+  test('only plain Z switches from Rectangle to the Zoom tool', async ({ page }) => {
+    const mode = () => page.evaluate(() => window.svgEditor.svgCanvas.getMode())
+    await expect(page.locator('#tool_zoom div[title]')).toHaveAttribute('title', /Z.*Alt.*wheel/i)
+    await page.locator('#tool_select').click()
+    await page.keyboard.press('r')
+    expect(await mode()).toBe('rect')
+    for (const key of ['Shift+z', 'Alt+z']) {
+      await page.keyboard.press(key)
+      expect(await mode()).toBe('rect')
+    }
+    await page.keyboard.press('z')
+    expect(await mode()).toBe('zoom')
+    await expect(page.locator('#tool_zoom')).toHaveAttribute('pressed', 'true')
+  })
+
   test('opens zoom popup and applies selection zoom', async ({ page }) => {
     await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600">
       <rect id="small" x="50" y="40" width="30" height="20"/>
@@ -167,4 +182,45 @@ test.describe('Zoom tool', () => {
     await page.locator('#zoom #arrow-up').click()
     expect(await readZoom(page)).toBe(2.1)
   })
+})
+
+for (const mode of ['selection', 'layer']) {
+  test(`fit to ${mode} uses page coordinates for scaled artwork`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600">
+      <g class="layer" transform="translate(320 220) scale(2)"><title>Art</title>
+        <rect id="badge" x="40" y="20" width="100" height="60"/>
+        <circle cx="210" cy="110" r="15" display="none"/>
+      </g>
+    </svg>`)
+    const badge = page.locator('#badge')
+    await badge.evaluate(el => window.svgEditor.svgCanvas.selectOnly([el], true))
+    await chooseZoom(page, mode)
+    const fit = await badge.evaluate(el => {
+      const box = el.getBoundingClientRect()
+      const area = window.svgEditor.workarea
+      const view = area.getBoundingClientRect()
+      return {
+        dx: box.left + box.width / 2 - view.left - area.clientWidth / 2,
+        dy: box.top + box.height / 2 - view.top - area.clientHeight / 2,
+        coverage: Math.max(box.width / area.clientWidth, box.height / area.clientHeight)
+      }
+    })
+    expect(fit.coverage).toBeCloseTo(0.85, 1)
+    expect(Math.abs(fit.dx)).toBeLessThan(10)
+    expect(Math.abs(fit.dy)).toBeLessThan(10)
+  })
+}
+
+test('fit to layer measures a rotated circle by its outline', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+    <g class="layer" transform="rotate(45 100 100)"><title>Art</title>
+      <circle cx="100" cy="100" r="30"/>
+    </g>
+  </svg>`)
+  const fit = await page.evaluate(() => window.svgEditor.svgCanvas.setBBoxZoom('layer', 300, 300))
+  expect(fit.bbox.width).toBeCloseTo(60, 1)
+  expect(fit.bbox.height).toBeCloseTo(60, 1)
+  expect(fit.zoom).toBeCloseTo(4.25, 2)
 })
