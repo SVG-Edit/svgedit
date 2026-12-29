@@ -374,9 +374,15 @@ export default class ConfigObj {
         const result = document.cookie.match(
           new RegExp('(?:^|;\\s*)' + regexEscape(
             encodeURIComponent(storeKey)
-          ) + '=([^;]+)')
+          ) + '=([^;]*)')
         )
-        this.defaultPrefs[key] = result ? decodeURIComponent(result[1]) : ''
+        if (!result) return
+        try {
+          this.defaultPrefs[key] = decodeURIComponent(result[1])
+        } catch (err) {
+          // Ignore one malformed cookie without skipping the remaining preferences.
+          if (!(err instanceof URIError)) throw err
+        }
       }
     })
   }
