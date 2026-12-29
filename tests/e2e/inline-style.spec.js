@@ -69,6 +69,58 @@ test.describe('Inline styles in a drawing with a style sheet', () => {
     for (const name of ['fill', 'filter', 'stroke']) await expect(page.locator(`#svgcontent #${name}`)).not.toHaveAttribute(name)
   })
 
+  test('request no other file through a variable of the style sheet', async ({ page }) => {
+    const requests = []
+    await page.route('https://example.com/**', route => {
+      requests.push(route.request().url())
+      return route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg"/>' })
+    })
+    const names = ['clip-path', 'fill', 'filter', 'marker-start', 'mask', 'stroke']
+    const initial = names.map(name => /fill|stroke/.test(name) ? 'rgb(255, 0, 0)' : 'none')
+    const url = 'url(https://example.com/a.svg#b)'
+    const cases = [
+      [`:root { --a: ${url} }`, 'var(--a)'],
+      [`:root { --b: ${url}; --a: var(--b) }`, 'var(--a)'],
+      [`:root { --b: ${url} }`, 'var(--none, var(--b))'],
+      [String.raw`:root { --a: u\72l(https://example.com/a.svg#b) }`, String.raw`v\61r(--a)`],
+      [`@property --a { syntax: "*"; inherits: true; initial-value: ${url} }`, 'var(--a)'],
+      [`@function --a() { result: ${url} }`, '--a()'],
+      ['', `var(--none, ${url})`]
+    ]
+    const check = async () => {
+      expect(await page.locator('#svgcontent path').evaluate((path, names) => {
+        const style = getComputedStyle(path)
+        return names.map(name => style.getPropertyValue(name))
+      }, names)).toEqual(initial)
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    }
+    for (const [sheet, value] of cases) {
+      const svg = drawing(`<style>path { fill: red; stroke: red; ${names.filter(name => !/fill|stroke/.test(name)).map(name => `${name}: none`).join('; ')} } ${sheet}</style>`,
+        `<path d="M10 10h90v90h-90z" style="${names.map(name => `${name}: ${value}`).join('; ')}"/>`)
+      await setSvgSource(page, svg)
+      await check()
+      await setSvgSource(page, await source(page))
+      await check()
+      await setSvgSource(page, drawing('', ''))
+      await page.evaluate(svg => window.svgEditor.svgCanvas.importSvgString(svg), svg)
+      await check()
+    }
+    expect(requests).toEqual([])
+  })
+
+  test('keep a variable that refers to a part of the drawing', async ({ page }) => {
+    const svg = drawing('<style>:root { --paint: url(#fade); --edge: blue } rect { fill: red; stroke: red }</style>', `
+      <defs><linearGradient id="fade"><stop stop-color="teal"/></linearGradient></defs>
+      <rect id="shape" width="50" height="50" style="fill:var(--paint);stroke:var(--edge)"/>`)
+    const shape = page.locator('#svgcontent #shape')
+    await setSvgSource(page, svg)
+    for (const reopen of [false, true]) {
+      if (reopen) await setSvgSource(page, await source(page))
+      await expect(shape).toHaveCSS('fill', /#fade/)
+      await expect(shape).toHaveCSS('stroke', 'rgb(0, 0, 255)')
+    }
+  })
+
   test('keep a reference with an escape to a part of the drawing', async ({ page }) => {
     await setSvgSource(page, drawing('<style>rect { fill: red }</style>', String.raw`
       <defs><linearGradient id="a.b"><stop stop-color="blue"/></linearGradient></defs>

@@ -402,11 +402,22 @@ const isSameValue = (name, attrValue, value) => {
   return before === after
 }
 
-// Whether a style value can refer to something outside the drawing. An escape can hide the name of a function.
-const hasExternalUrl = value => {
-  const text = value.replace(/\\(?:([\da-f]{1,6})\s?|([^]))/gi, (match, code, character) =>
-    character ?? String.fromCodePoint(Math.min(Number.parseInt(code, 16), 0x10ffff)))
-  return /(?:image|image-set|src)\(|url\([\s"']*(?![\s"'#])/i.test(text)
+// An escape can hide a name in CSS
+const decodeCssEscapes = text => text.replace(/\\(?:([\da-f]{1,6})\s?|([^]))/gi, (match, code, character) =>
+  character ?? String.fromCodePoint(Math.min(Number.parseInt(code, 16), 0x10ffff)))
+
+// Whether a style value can refer to something outside the drawing.
+const hasExternalUrl = value =>
+  /(?:image|image-set|src)\(|url\([\s"']*(?![\s"'#])/i.test(decodeCssEscapes(value))
+
+// A value with a variable or a custom function takes its content from a style sheet,
+// so it can also refer to something outside the drawing if one of the sheets does.
+const hasExternalReference = (value, context) => {
+  if (hasExternalUrl(value)) return true
+  if (!decodeCssEscapes(value).includes('--')) return false
+  context.hasExternalSheet ??= [...context.root.querySelectorAll('style')].some(({ textContent }) =>
+    hasExternalUrl(textContent) || /@import/i.test(decodeCssEscapes(textContent)))
+  return context.hasExternalSheet
 }
 
 /**
@@ -579,7 +590,7 @@ const sanitizeNode = (node, context) => {
               return
             }
             // A style sheet has priority over the attribute, but not over the inline style
-            if (name !== 'transform' && valid && !hasExternalUrl(value)) {
+            if (name !== 'transform' && valid && !hasExternalReference(value, context)) {
               context.isStyled ??= styleSheetMatcher(context.root)
               if (context.isStyled(node, name)) {
                 node.style.setProperty(name, value, important ? 'important' : '')
