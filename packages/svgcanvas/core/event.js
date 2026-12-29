@@ -1442,8 +1442,6 @@ const mouseDownEvent = (evt, svgCanvas, snapToGrid) => {
       svgCanvas.setControllPoint2('y', 0)
       svgCanvas.setStarted(true)
       svgCanvas.setDAttr(realX + ',' + realY + ' ')
-      // Commented out as doing nothing now:
-      // strokeW = parseFloat(curShape.stroke_width) === 0 ? 1 : curShape.stroke_width;
       svgCanvas.addSVGElementsFromJson({
         element: 'polyline',
         curStyles: true,
@@ -1451,6 +1449,7 @@ const mouseDownEvent = (evt, svgCanvas, snapToGrid) => {
           points: svgCanvas.getDAttr(),
           id: svgCanvas.getNextId(),
           fill: 'none',
+          'stroke-width': Number.parseFloat(curShape.stroke_width) === 0 ? 1 : curShape.stroke_width,
           opacity: curShape.opacity / 2,
           'stroke-linecap': 'round',
           style: 'pointer-events:none'
@@ -1501,7 +1500,7 @@ const mouseDownEvent = (evt, svgCanvas, snapToGrid) => {
       break
     case 'line': {
       svgCanvas.setStarted(true)
-      const strokeW = Number(curShape.stroke_width) === 0 ? 1 : curShape.stroke_width
+      const strokeW = Number.parseFloat(curShape.stroke_width) === 0 ? 1 : curShape.stroke_width
       svgCanvas.addSVGElementsFromJson({
         element: 'line',
         curStyles: true,
