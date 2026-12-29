@@ -143,6 +143,7 @@
 - Fix: opening a drawing keeps the font of text that sets it with the `font` shorthand, like `style="font: bold 40px serif"`.
 - Fix: a clip path or mask moves together with its shape.
 - Fix: ungrouping works when a clip path, mask, marker or pattern is directly in the group.
+- Fix: stars, polygons and shapes from the shape library are drawn under the pointer, at the right size, on a scaled or translated layer or group.
 - Fix: a pattern with `patternUnits="userSpaceOnUse"` moves and flips together with its shape.
 - Fix: moving or flipping a shape keeps its gradient in place on it when the gradient has `gradientUnits="userSpaceOnUse"` or comes from a group or style sheet.
 - Fix: flipping a shape also flips a pattern or picture fill that is measured in fractions of the shape.
