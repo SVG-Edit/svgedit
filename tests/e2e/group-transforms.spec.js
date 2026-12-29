@@ -492,16 +492,34 @@ for (const [transform, zoom] of [['translate(160 0)', 1], ['translate(100 20) sc
   })
 }
 
-for (const [back, front] of [[1, 2], [2, 1]]) {
-  test(`dragging artwork follows the pointer when the front layer is scaled by ${front} and the back by ${back}`, async ({ page }) => {
+for (const { name, back = 1, front = 1, link, grid, css, zoom = 1 } of [
+  { name: 'on a scaled layer', front: 2 },
+  { name: 'above a scaled background', back: 2 },
+  { name: 'inside a scaled link', front: 2, link: 0.5 },
+  { name: 'above a 10x background', back: 10 },
+  { name: 'on the drawing grid above a scaled background', back: 2, grid: true },
+  { name: 'on the drawing grid at 150% zoom', grid: true, zoom: 1.5 },
+  { name: 'on a layer with a CSS scale property', css: true }
+]) {
+  const parcel = '<g id="parcel"><rect x="100" y="80" width="40" height="20" fill="green"/></g>'
+  test(`dragging artwork follows the pointer ${name}`, async ({ page }) => {
     await visitAndApproveStorage(page)
     await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
+      ${css ? '<style>#front { scale: 2 }</style>' : ''}
       <g class="layer" transform="scale(${back})"><title>Back</title><circle cx="20" cy="20" r="5"/></g>
-      <g class="layer" transform="scale(${front})"><title>Front</title>
-        <g id="parcel"><rect x="100" y="80" width="40" height="20" fill="green"/></g>
+      <g id="front" class="layer" transform="scale(${front})"><title>Front</title>
+        ${link ? `<a transform="scale(${link})">${parcel}</a>` : parcel}
       </g>
     </svg>`)
-    await page.evaluate(() => window.svgEditor.svgCanvas.setCurrentLayer('Front'))
+    await page.evaluate(({ snap, scale }) => {
+      const canvas = window.svgEditor.svgCanvas
+      canvas.setCurrentLayer('Front')
+      canvas.setConfig({ gridSnapping: snap, snappingStep: 10 })
+      if (scale !== 1) {
+        canvas.setZoom(scale)
+        window.svgEditor.updateCanvas(true)
+      }
+    }, { snap: Boolean(grid), scale: zoom })
     const shape = page.locator('#svgcontent #parcel')
     const { x, y, width, height } = await shape.boundingBox()
     const expectOffset = async (dx, dy) => {
@@ -509,15 +527,20 @@ for (const [back, front] of [[1, 2], [2, 1]]) {
       expect(box.x - x).toBeCloseTo(dx, 0)
       expect(box.y - y).toBeCloseTo(dy, 0)
     }
-    await page.mouse.move(x + width / 2, y + height / 2)
+    if (css) expect(width).toBeCloseTo(80, 0)
+    const dx = css ? 6 : 30 * zoom
+    const startX = x + width / 2 - (grid ? 3 : 0)
+    const startY = y + height / 2
+    const dy = css ? 0 : (grid ? 10 * zoom : 12)
+    await page.mouse.move(startX, startY)
     await page.mouse.down()
-    await page.mouse.move(x + width / 2 + 30, y + height / 2 + 12, { steps: 3 })
-    await expectOffset(30, 12)
+    await page.mouse.move(startX + dx, startY + dy, { steps: 3 })
+    await expectOffset(dx, dy)
     await page.mouse.up()
-    await expectOffset(30, 12)
+    await expectOffset(dx, dy)
     await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.undo())
     await expectOffset(0, 0)
     await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.redo())
-    await expectOffset(30, 12)
+    await expectOffset(dx, dy)
   })
 }

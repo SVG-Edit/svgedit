@@ -13,6 +13,7 @@ const config: EditorConfig = {
 editor.setConfig(config, { allowInitialUserOverride: true })
 const started: Promise<void> = editor.init()
 await started
+editor.addContextMenuItem({ id: 'inspect', label: 'Inspect', action () { editor.svgCanvas?.getSelectedElements() } })
 editor.setBackground('#fff', 'tracing.png')
 editor.svgCanvas?.setConfig({ show_outside_canvas: false, selectNew: false })
 await editor.loadFromString('<svg xmlns="http://www.w3.org/2000/svg"/>')
@@ -71,6 +72,10 @@ if (editor.svgCanvas) {
   }
   editor.svgCanvas.getVisibleElements()
   editor.svgCanvas.getStrokedBBox()
+  const layer = editor.svgCanvas.getSvgContent()
+  editor.svgCanvas.getStrokedBBox([visible[0]], layer)
+  // @ts-expect-error A reference frame is supported for one target at a time.
+  editor.svgCanvas.getStrokedBBox([visible[0], visible[1]], layer)
   // @ts-expect-error Pass a list of elements, not a single element.
   editor.svgCanvas.getStrokedBBox(visible[0])
   editor.svgCanvas.getId()
