@@ -219,3 +219,22 @@ for (const competingRule of ['', 'path.badge {fill: blue !important; stroke: non
     }
   })
 }
+
+test('the palette can recolor paint retained from a rectangle selector', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+    <style>rect.badge { fill: teal; stroke: navy }</style>
+    <rect id="shape" class="badge" x="20" y="30" width="100" height="80"/>
+  </svg>`)
+  await page.locator('#shape').click()
+  await page.locator('#tool_topath').click()
+  const path = page.locator('path#shape')
+  await expect(path).toHaveCSS('fill', 'rgb(0, 128, 128)')
+  await expect(path).toHaveCSS('stroke', 'rgb(0, 0, 128)')
+  await page.locator('#palette #js-se-palette [data-rgb="#ff0000"]').click()
+  await expect(path).toHaveCSS('fill', 'rgb(255, 0, 0)')
+  await page.locator('#tool_undo').click()
+  await expect(path).toHaveCSS('fill', 'rgb(0, 128, 128)')
+  await page.locator('#tool_redo').click()
+  await expect(path).toHaveCSS('fill', 'rgb(255, 0, 0)')
+})

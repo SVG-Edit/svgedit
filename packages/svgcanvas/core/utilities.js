@@ -993,11 +993,17 @@ export const convertToPath = (elem, attrs, svgCanvas) => {
     if (paint) {
       const current = new Map(pathPaint(path))
       const changes = paint.filter(([name, value]) => value && current.get(name) !== value)
-      for (const [name, value] of changes) path.style.setProperty(name, value)
-      if (changes.length) {
+      // The palette edits presentation attributes. Avoid masking subsequent
+      // edits with inline paint unless a surviving rule overrides the attribute.
+      const colors = changes.filter(([name]) => name === 'fill' || name === 'stroke')
+      for (const [name, value] of colors) path.setAttribute(name, value)
+      const painted = colors.length ? new Map(pathPaint(path)) : current
+      const overrides = changes.filter(([name, value]) => painted.get(name) !== value)
+      for (const [name, value] of overrides) path.style.setProperty(name, value)
+      if (overrides.length) {
         // Escalate only properties that a path-specific !important rule overrides.
         const applied = new Map(pathPaint(path))
-        for (const [name, value] of changes) {
+        for (const [name, value] of overrides) {
           if (applied.get(name) !== value) path.style.setProperty(name, value, 'important')
         }
       }
