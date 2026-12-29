@@ -207,7 +207,7 @@ addAttributes(shapes, ['pathLength'])
 // The chosen child inherits paint from its switch. The switch clips and composites it as a group.
 addAttributes(['switch'], [...PAINT_ATTRIBUTES, 'clip-path', 'filter', 'mask', 'opacity'])
 // Filters inherit their working color space from the surrounding SVG or definitions.
-addAttributes([...containers, 'defs', 'clipPath', 'marker', 'mask', 'pattern'], ['color-interpolation-filters'])
+addAttributes([...containers, 'defs', 'clipPath', 'marker', 'mask', 'pattern', 'foreignObject'], ['color-interpolation-filters'])
 // The shapes in these inherit from them, like the shapes in a group
 addAttributes(['defs', 'clipPath', 'marker', 'mask', 'pattern'], [
   ...PAINT_ATTRIBUTES, ...RENDERING_ATTRIBUTES, ...FONT_ATTRIBUTES, ...TEXT_LAYOUT_ATTRIBUTES, 'text-anchor'
