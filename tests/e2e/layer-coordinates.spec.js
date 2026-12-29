@@ -88,3 +88,35 @@ for (const href of ['href', 'xlink:href']) {
     expect(await bounds()).toEqual(before)
   })
 }
+
+test('moving a text path to a rotated layer keeps the label on its guide', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
+    <g class="layer" transform="translate(60 30) scale(2)"><title>Labels</title>
+      <text id="label" font-size="16"><textPath href="#shape" startOffset="12">Bus stop</textPath></text>
+    </g>
+    <g class="layer" id="target" transform="translate(450 0) rotate(90)"><title>Target</title></g>
+    <g class="layer" transform="translate(60 30) scale(2)"><title>Source</title>
+      <path id="shape" d="M20 80H220" stroke="blue" stroke-width="3" fill="none"/>
+    </g>
+  </svg>`)
+  const position = () => page.locator('#svgcontent text#label').evaluate(el => {
+    const { x, y } = el.getStartPositionOfChar(0)
+    return [Math.round(x), Math.round(y)]
+  })
+  const before = await position()
+  expect(before[0]).toBe(32)
+  await page.locator('#shape').evaluate(el => {
+    const canvas = window.svgEditor.svgCanvas
+    canvas.selectOnly([el], true)
+    canvas.moveSelectedToLayer('Target')
+  })
+  await expect(page.locator('#target #shape')).toHaveCount(1)
+  expect(await position()).toEqual(before)
+  await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.undo())
+  expect(await position()).toEqual(before)
+  await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.redo())
+  expect(await position()).toEqual(before)
+  await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+  expect(await position()).toEqual(before)
+})

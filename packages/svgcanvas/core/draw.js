@@ -1211,8 +1211,8 @@ export const moveSelectedToLayer = (layerName, canvas = svgCanvas) => {
   const referenced = new Set()
   if ([...offsets.values()].some(Boolean)) {
     const content = canvas.getSvgContent()
-    for (const use of content.querySelectorAll('use')) {
-      const href = getHref(use)
+    for (const link of content.querySelectorAll('use, textPath:not([path])')) {
+      const href = getHref(link)
       if (href?.startsWith('#')) referenced.add(resolveHrefId(href, content))
     }
   }
@@ -1222,7 +1222,7 @@ export const moveSelectedToLayer = (layerName, canvas = svgCanvas) => {
     const offset = offsets.get(oldLayer)
     let destination = layer
     if (offset && referenced.has(elem.id)) {
-      // A use instance includes the target's own transform, but not its
+      // A use or textPath includes the target's own transform, but not its
       // ancestors. Keep the layer compensation outside the shared artwork.
       destination = layer.ownerDocument.createElementNS(NS.SVG, 'g')
       destination.setAttribute('transform', offset)
