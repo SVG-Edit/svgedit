@@ -133,6 +133,7 @@ for (const [name, lines, next = '24', following = 'South'] of [
   ['a smaller font on the removed line', '<tspan x="20" font-size="12" dy="1.5em">Bus</tspan>'],
   ['a percentage offset on the next line', '<tspan x="20" dy="24">Bus</tspan>', '10%'],
   ['styled em spacing', '<tspan x="20" dy="1.2em" fill="blue">Bus</tspan>', '1.2em'],
+  ['hidden nested text', '<tspan x="20" dy="24"><tspan display="none">Bus</tspan></tspan>'],
   ['numeric spacing', '<tspan x="20" dy="24">Bus</tspan>'],
   ['two styled lines', '<tspan x="20" dy="12px" fill="red">Bus</tspan><tspan x="20" dy="18">Bus</tspan>']
 ]) {
@@ -164,6 +165,20 @@ for (const [name, lines, next = '24', following = 'South'] of [
     expect(await y()).toBeCloseTo(before)
   })
 }
+
+test('clearing separate lines accounts for earlier shifts only once', async ({ page }) => {
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">
+    <text id="routes" x="20" y="30"><tspan x="20">North</tspan><tspan x="20" dy="12">Bus</tspan><tspan x="20" dy="10">West</tspan><tspan x="20" dy="18"><tspan display="none">Bus</tspan></tspan><tspan x="20" dy="24">South</tspan></text>
+  </svg>`)
+  const positions = () => page.locator('#routes > tspan').evaluateAll(lines =>
+    [lines[2], lines[4]].map(line => line.getStartPositionOfChar(0).y))
+  const before = await positions()
+  const dialog = await open(page)
+  await dialog.getByLabel('Find', { exact: true }).fill('Bus')
+  await dialog.getByRole('button', { name: 'Replace checked' }).click()
+  await expect(page.locator('#routes')).toHaveText('NorthWestSouth')
+  expect(await positions()).toEqual(before)
+})
 
 test('empty imported spans add no spacing and absolute baselines reset it', async ({ page }) => {
   await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">
