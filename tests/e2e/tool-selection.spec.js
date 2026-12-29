@@ -154,3 +154,24 @@ test('cycling the selection updates the stroke tools in both directions', async 
   }
   await expect.poll(() => page.evaluate(() => window.svgEditor.svgCanvas.getColor('stroke'))).toBe('green')
 })
+
+for (const hasTouch of [true, false]) {
+  test.describe(hasTouch ? 'Touch input' : 'Mouse input', () => {
+    test.use({ hasTouch })
+
+    test('selection handles match the input and leave room to rotate', async ({ page }) => {
+      await visitAndApproveStorage(page)
+      await setSvgSource(page, '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480"><rect id="tile" x="160" y="120" width="200" height="140"/></svg>')
+      await page.locator('#tile').click()
+      const resize = page.locator('#selectorGrip_resize_n')
+      const rotate = page.locator('#selectorGrip_rotate')
+      await expect(resize).toBeVisible()
+      const radius = hasTouch ? 10 : 4
+      expect(await resize.getAttribute('r')).toBe(String(radius))
+      expect(await rotate.getAttribute('r')).toBe(String(radius))
+      const north = Number(await resize.getAttribute('cy'))
+      const top = Number(await rotate.getAttribute('cy'))
+      expect(north - top).toBeCloseTo(radius * 5)
+    })
+  })
+}

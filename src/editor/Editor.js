@@ -20,6 +20,7 @@ import { isMac } from '@svgedit/svgcanvas/common/browser'
 
 import SvgCanvas from '@svgedit/svgcanvas'
 import ConfigObj from './ConfigObj.js'
+import { appendCommand } from './contextmenu.js'
 import EditorStartup from './EditorStartup.js'
 import LeftPanel from './panels/LeftPanel.js'
 import TopPanel from './panels/TopPanel.js'
@@ -857,13 +858,10 @@ class Editor extends EditorStartup {
     if (!zInfo) {
       return
     }
-    const zoomlevel = zInfo.zoom
+    // A shift-click halves the current zoom, even after fitting at 0.1%.
+    const zoomlevel = Math.max(0.001, zInfo.zoom)
     const bb = zInfo.bbox
-
-    if (zoomlevel < 0.001) {
-      this.changeZoom(0.1)
-      return
-    }
+    if (zoomlevel !== zInfo.zoom) this.svgCanvas.setZoom(zoomlevel)
 
     $id('zoom').value = (this.svgCanvas.getZoom() * 100).toFixed(1)
 
@@ -981,7 +979,7 @@ class Editor extends EditorStartup {
    */
   zoomImage (multiplier) {
     const resolution = this.svgCanvas.getResolution()
-    multiplier = multiplier ? resolution.zoom * multiplier : 1
+    multiplier = multiplier ? Math.max(0.001, resolution.zoom * multiplier) : 1
     // setResolution(res.w * multiplier, res.h * multiplier, true);
     $id('zoom').value = (multiplier * 100).toFixed(1)
     this.svgCanvas.setCurrentZoom(multiplier)
@@ -1016,6 +1014,16 @@ class Editor extends EditorStartup {
   pasteInCenter () {
     this.svgCanvas.pasteElements(() => {
       const { workarea } = this
+      // Paste moves shapes in the coordinates of the destination group.
+      // Resolve it here, since the view can change during a clipboard conflict.
+      const parent = this.svgCanvas.getCurrentGroup() || this.svgCanvas.getCurrentDrawing().getCurrentLayer()
+      const matrix = parent?.getScreenCTM()
+      if (matrix && matrix.a * matrix.d !== matrix.b * matrix.c) {
+        const area = workarea.getBoundingClientRect()
+        const center = new DOMPoint(area.x + workarea.clientLeft + workarea.clientWidth / 2,
+          area.y + workarea.clientTop + workarea.clientHeight / 2)
+        return center.matrixTransform(matrix.inverse())
+      }
       const zoom = this.svgCanvas.getZoom()
       const offset = this.svgCanvas.getOffset()
       const origin = this.svgCanvas.getPageOrigin()
@@ -1049,8 +1057,10 @@ class Editor extends EditorStartup {
         const { baseUnit, snappingStep } = this.configObj.curConfig
         const unit = this.svgCanvas.getTypeMap()[baseUnit] || 1
         const multi = this.svgCanvas.getZoom() * snappingStep * unit
-        dx *= multi
-        dy *= multi
+        if (Number.isFinite(multi) && multi > 0) {
+          dx *= multi
+          dy *= multi
+        }
       }
       if (this.svgCanvas.getMode() === 'pathedit') {
         this.svgCanvas.pathActions.moveSelectedNodes(dx, dy)
@@ -1296,6 +1306,14 @@ class Editor extends EditorStartup {
    * @returns {Promise<ArbitraryCallbackResult>} Resolves when all callbacks, including the supplied have resolved
    */
   ready (cb) {
+    // A startup callback can itself await ready() or a loader built on it.
+    // Run that work now and include it in the final readiness signal.
+    if (this.startupTasks) {
+      const task = Promise.resolve().then(cb)
+      // Observe failures immediately even when another callback takes longer.
+      this.startupTasks.push(task.then(() => null, error => ({ error })))
+      return task
+    }
     return new Promise((resolve, reject) => {
       if (this.isReady) {
         resolve(cb())
@@ -1311,22 +1329,24 @@ class Editor extends EditorStartup {
    * @returns {Promise<void>} Resolves to `undefined` if all callbacks succeeded and rejects otherwise
    */
   async runCallbacks () {
+    const queued = this.callbacks.splice(0)
+    this.startupTasks = []
     try {
-      await Promise.all(
-        this.callbacks.map(([cb]) => {
-          return cb()
-        })
-      )
+      const results = await Promise.all(queued.map(([cb]) => cb()))
+      // An asynchronous callback can register further work while we wait.
+      while (this.startupTasks.length) {
+        const completed = await Promise.all(this.startupTasks.splice(0))
+        const failed = completed.find(Boolean)
+        if (failed) throw failed.error
+      }
+      this.isReady = true
+      queued.forEach(([, resolve], index) => resolve(results[index]))
     } catch (err) {
-      this.callbacks.forEach(([, , reject]) => {
-        reject()
-      })
+      queued.forEach(([, , reject]) => reject(err))
       throw err
+    } finally {
+      this.startupTasks = null
     }
-    this.callbacks.forEach(([, resolve]) => {
-      resolve()
-    })
-    this.isReady = true
   }
 
   /**
@@ -1359,39 +1379,43 @@ class Editor extends EditorStartup {
    * @param {PlainObject} [opts={}] May contain properties: `cache`, `callback`
    * @param {boolean} [opts.cache]
    * @param {boolean} [opts.noAlert]
-   * @returns {Promise<void>} Resolves to `undefined` or rejects upon bad loading of
-   *   the SVG (or upon failure to parse the loaded string) when `noAlert` is
-   *   enabled
+   * @returns {Promise<string|undefined>} The SVG on success, or undefined
+   *   when superseded or after reporting an error. Rejects on error with noAlert.
    */
   loadFromURL (url, { cache, noAlert } = {}) {
-    return this.ready(() => {
-      return new Promise((resolve, reject) => {
-        fetch(url, { cache: cache ? 'force-cache' : 'no-cache' })
-          .then(async (response) => {
-            if (!response.ok) {
-              if (noAlert) {
-                reject(new Error('URLLoadFail'))
-                return
-              }
-              seAlert(this.i18next.t('notification.URLLoadFail'))
-              resolve()
-              return
-            }
-            const str = await response.text()
-            this.loadSvgString(str, { noAlert })
-            resolve(str)
-          })
-          .catch((error) => {
-            if (noAlert) {
-              reject(new Error('URLLoadFail'))
-              return
-            }
-            seAlert(
-              this.i18next.t('notification.URLLoadFail') + ': \n' + error
-            )
-            resolve()
-          })
-      })
+    return this.ready(async () => {
+      // A later URL can still be downloading. Clear and successful document
+      // replacements also change the drawing without starting another fetch.
+      const request = Symbol('loadFromURL')
+      this.latestURLRequest = request
+      const drawing = this.svgCanvas.getCurrentDrawing()
+      const superseded = () => this.latestURLRequest !== request ||
+        this.svgCanvas.getCurrentDrawing() !== drawing
+
+      let str
+      try {
+        const response = await fetch(url, { cache: cache ? 'force-cache' : 'no-cache' })
+        if (superseded()) return
+        if (response.ok) str = await response.text()
+      } catch (error) {
+        if (superseded()) return
+        if (noAlert) throw new Error('URLLoadFail')
+        seAlert(this.i18next.t('notification.URLLoadFail') + ': \n' + error)
+        return
+      }
+      if (superseded()) return
+      if (str === undefined) {
+        if (noAlert) throw new Error('URLLoadFail')
+        seAlert(this.i18next.t('notification.URLLoadFail'))
+        return
+      }
+      try {
+        this.loadSvgString(str, { noAlert: true })
+        return str
+      } catch (error) {
+        if (noAlert) throw new Error('URLLoadFail', { cause: error })
+        seAlert(this.i18next.t('notification.errorLoadingSVG'))
+      }
     })
   }
 
@@ -1404,22 +1428,26 @@ class Editor extends EditorStartup {
    */
   loadFromDataURI (str, { noAlert } = {}) {
     return this.ready(() => {
-      let base64 = false
-      let pre = str.match(/^data:image\/svg\+xml;base64,/)
-      if (pre) {
-        base64 = true
-      } else {
-        pre = str.match(/^data:image\/svg\+xml(?:;|;utf8)?,/)
+      try {
+        const header = /^data:image\/svg\+xml(?:;(?:utf8|charset=(?:utf-?8|"utf-8"))?)?(;base64)?,/i.exec(str)
+        if (!header) throw new Error('Invalid SVG data URI')
+        // Percent escapes are allowed in both plain and base64 payloads.
+        const payload = decodeURIComponent(str.slice(header[0].length))
+        this.loadSvgString(header[1] ? decode64(payload) : payload, { noAlert: true })
+      } catch (error) {
+        if (noAlert) throw error
+        seAlert(this.i18next.t('notification.errorLoadingSVG'))
       }
-      if (pre) {
-        pre = pre[0]
-      }
-      const src = str.slice(pre.length)
-      return this.loadSvgString(
-        base64 ? decode64(src) : decodeURIComponent(src),
-        { noAlert }
-      )
     })
+  }
+
+  /**
+   * Add a canvas context menu command after initialization.
+   * @param {module:contextmenu.MenuItem} item
+   * @returns {void}
+   */
+  addContextMenuItem (item) {
+    appendCommand(this.canvMenu, item)
   }
 
   /**

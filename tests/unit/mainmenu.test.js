@@ -47,6 +47,7 @@ describe('MainMenu', () => {
       setDocumentTitle: vi.fn(),
       setDocumentDescription: vi.fn(),
       getDocumentDescription: vi.fn(() => 'Map of the park'),
+      convertToNum: (_attr, value) => Number(value),
       setResolution: vi.fn().mockReturnValue(true),
       getResolution: vi.fn(() => ({ w: 120, h: 80 })),
       getDocumentTitle: vi.fn(() => 'Doc'),
@@ -64,6 +65,7 @@ describe('MainMenu', () => {
       rulers: { display: vi.fn(), updateRulers: vi.fn() },
       setBackground: vi.fn(),
       updateCanvas: vi.fn(),
+      topPanel: { updateContextPanel: vi.fn() },
       customExportPDF: false,
       customExportImage: false
     }

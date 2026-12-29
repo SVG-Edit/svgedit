@@ -89,6 +89,21 @@ describe('json', () => {
     expect(layer.contains(circle)).toBe(true)
   })
 
+  it('addSVGElementsFromJson() keeps HTML and does not reuse an SVG element with the same name and id for it', () => {
+    const object = createSvgElement('foreignObject')
+    object.innerHTML = '<a xmlns="http://www.w3.org/1999/xhtml" id="same">Link</a>'
+    const json = getJsonFromSvgElements(object)
+    expect(json.children[0]).toMatchObject({ element: 'a', namespace: 'http://www.w3.org/1999/xhtml' })
+
+    const svgLink = createSvgElement('a')
+    svgLink.id = 'same'
+    layer.append(svgLink)
+    const copy = addSVGElementsFromJson(json).firstChild
+    expect(copy).not.toBe(svgLink)
+    expect(copy.localName).toBe('a')
+    expect(copy.namespaceURI).toBe('http://www.w3.org/1999/xhtml')
+  })
+
   it('addSVGElementsFromJson() replaces children when reusing an element by id', () => {
     const group = createSvgElement('g')
     group.id = 'reuse'
