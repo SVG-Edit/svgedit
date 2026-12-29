@@ -141,9 +141,20 @@ export const addUrlReferences = (value, references, kind = 'visual') => {
     if (!id) continue
     const fragment = decodeUrlId(id)
     addReference(references, fragment, kind)
-    // A filter can be shared through url(#badge%5Fblur) and url(#badge_blur).
-    // Keep the original spelling for remapping and decode the URL only once.
-    if (fragment.includes('%')) addReference(references, getLocalHrefId('#' + fragment), kind)
+    if (!fragment.includes('%')) continue
+
+    // Browsers differ on UTF-8 escapes. Track both possible targets without
+    // rewriting the URL or decoding a percent escape twice.
+    let decoded = getLocalHrefId('#' + fragment)
+    if (decoded === null) {
+      try {
+        decoded = decodeURIComponent(fragment)
+      } catch {
+        // Malformed escapes can still refer to the literal ID above.
+        continue
+      }
+    }
+    addReference(references, decoded, kind)
   }
 }
 

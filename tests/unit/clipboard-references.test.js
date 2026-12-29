@@ -37,6 +37,14 @@ describe('local clipboard references', () => {
     expect(refs.has('badge_blur')).toBe(false)
   })
 
+  it('keeps both spellings of UTF-8 filter IDs and leaves invalid escapes literal', () => {
+    const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect')
+    rect.setAttribute('filter', 'url(#caf%C3%A9_blur) url(#bad%C3%28) url(#next)')
+    expect([...getElementReferences(rect).keys()]).toEqual(['caf%C3%A9_blur', 'café_blur', 'bad%C3%28', 'next'])
+    rect.setAttribute('filter', 'url(#caf%25C3%25A9_blur)')
+    expect([...getElementReferences(rect).keys()]).toEqual(['caf%25C3%25A9_blur', 'caf%C3%A9_blur'])
+  })
+
   it('leaves malformed and external references alone', () => {
     const style = 'fill: url(#paint(1)); stroke: url("other.svg#paint(1)"); marker-end: url("#tip\')'
     const root = { element: 'path', attr: { style } }
