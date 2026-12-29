@@ -14,6 +14,21 @@ test.describe('Zoom tool', () => {
     await visitAndApproveStorage(page)
   })
 
+  test('only plain Z switches from Rectangle to the Zoom tool', async ({ page }) => {
+    const mode = () => page.evaluate(() => window.svgEditor.svgCanvas.getMode())
+    await expect(page.locator('#tool_zoom div[title]')).toHaveAttribute('title', /Z.*Alt.*wheel/i)
+    await page.locator('#tool_select').click()
+    await page.keyboard.press('r')
+    expect(await mode()).toBe('rect')
+    for (const key of ['Shift+z', 'Alt+z']) {
+      await page.keyboard.press(key)
+      expect(await mode()).toBe('rect')
+    }
+    await page.keyboard.press('z')
+    expect(await mode()).toBe('zoom')
+    await expect(page.locator('#tool_zoom')).toHaveAttribute('pressed', 'true')
+  })
+
   test('opens zoom popup and applies selection zoom', async ({ page }) => {
     await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600">
       <rect id="small" x="50" y="40" width="30" height="20"/>
