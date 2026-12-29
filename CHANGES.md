@@ -150,6 +150,7 @@
 - Fix: unlinking a symbol keeps the size of artwork in percentages and of symbols without a size inside it.
 - Fix: opening a drawing or unlinking a symbol keeps the look of gradients with `gradientUnits="userSpaceOnUse"` (#283).
 - Fix: unlinking a `use` of a shape, text or group keeps the original and leaves a copy in its place.
+- Fix: unlinking a copy keeps its clip path and mask on the artwork, including when the symbol has a viewBox.
 - Fix: unlinking a `use` keeps its opacity, filter, outline width and other styles.
 - Fix: ungrouping or unlinking keeps every `use` of a shape in the group in place, instead of moving or scaling it twice.
 - Fix: ungrouping or unlinking a scaled shape keeps its outline width, dashes and rounded corners.
