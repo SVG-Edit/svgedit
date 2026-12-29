@@ -74,6 +74,7 @@
 - Fix (markers): bring a line back when undoing a middle marker, and keep its dashes, caps and rotation when adding one.
 - Fix: keep drop shadows, lighting, blend modes and other filter settings when opening and saving SVG files.
 - Fix: keep gradients, filters and markers that only a style sheet refers to when saving, as in files from Illustrator.
+- Fix: opening a drawing from Illustrator that needs Illustrator for a part of it no longer shows a blank page. A `<switch>` keeps the conditions of its children.
 - Testing (UI): collect Playwright coverage from embedded editors.
 - Docs: show how to load the sample React extension and serve extension assets (#1088).
 
