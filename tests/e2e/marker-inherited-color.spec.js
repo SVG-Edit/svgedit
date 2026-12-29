@@ -27,6 +27,31 @@ test('an arrowhead takes the color its line gets from a style sheet', async ({ p
   await expect(arrow).toHaveAttribute('stroke', '#00ff00')
 })
 
+for (const [source, attributes, color] of [
+  ['a style sheet', 'class="lime"', '#00ff00'],
+  ['a stroke attribute', 'stroke="#0000ff" stroke-width="5"', '#0000ff']
+]) {
+  test(`undoing line deletion keeps the arrowhead color from ${source}`, async ({ page }) => {
+    await open(page, `<line id="shape" ${attributes} x1="100" y1="100" x2="200" y2="100"/>`)
+    const line = page.locator('#shape')
+    await line.click({ force: true, position: { x: 20, y: 0 } })
+    await addArrowhead(page)
+    const arrow = page.locator('#mkr_end_shape path')
+    const checkColor = async () => {
+      await expect(line).toHaveAttribute('marker-end', 'url(#mkr_end_shape)')
+      await expect(arrow).toHaveAttribute('fill', color)
+      await expect(arrow).toHaveAttribute('stroke', color)
+    }
+    await checkColor()
+    await page.locator('#tool_delete').click()
+    await expect(line).toHaveCount(0)
+    await page.locator('#tool_undo').click()
+    await checkColor()
+    await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+    await checkColor()
+  })
+}
+
 test('an arrowhead takes the color its line gets from a group', async ({ page }) => {
   await open(page, `<g id="group" stroke="#ff0000" stroke-width="5">
     <line id="shape" x1="100" y1="100" x2="200" y2="100"/>

@@ -287,6 +287,8 @@ export default {
     */
     const colorChanged = (elem) => {
       const color = getDrawnStyle(elem, 'stroke')
+      // A deleted shape has no computed stroke. Keep its marker color for undo.
+      if (!color) return
 
       mtypes.forEach((pos) => {
         const marker = getLinked(elem, 'marker-' + pos)
