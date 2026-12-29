@@ -250,8 +250,7 @@ class EditorStartup {
     moveLayerSelect.addEventListener('change', async (evt) => {
       const destLayer = evt.detail.value
       const drawing = this.svgCanvas.getCurrentDrawing()
-      const destination = drawing.getLayerByName(destLayer)
-      if (!destination || !this.svgCanvas.getSelectedElements().some(el => el && el.parentNode !== destination)) return
+      if (!this.svgCanvas.canMoveSelectedToLayer(destLayer)) return
       if (!promptMoveLayerOnce) {
         const message = this.i18next.t('notification.QmoveElemsToLayer').replace('%s', destLayer)
         if (await seConfirm(message) !== 'Ok') {
@@ -260,7 +259,7 @@ class EditorStartup {
         }
         promptMoveLayerOnce = true
       }
-      this.svgCanvas.moveSelectedToLayer(destLayer)
+      if (!this.svgCanvas.moveSelectedToLayer(destLayer)) return
       this.svgCanvas.clearSelection()
       this.layersPanel.populateLayers()
     })
@@ -377,7 +376,8 @@ class EditorStartup {
     this.workarea.addEventListener('wheel', (e) => {
       if (e.altKey) {
         e.preventDefault()
-        this.svgCanvas.setZoom(e.deltaY > 0 ? this.svgCanvas.getZoom() * 0.9 : this.svgCanvas.getZoom() * 1.1, true)
+        const factor = e.deltaY > 0 ? 0.9 : 1.1
+        this.svgCanvas.setZoom(Math.max(0.001, this.svgCanvas.getZoom() * factor), true)
         this.updateCanvas(true)
         $id('zoom').value = (this.svgCanvas.getZoom() * 100).toFixed(1)
       }
