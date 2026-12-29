@@ -590,3 +590,98 @@ test('Find Layer activates the exact duplicate title matched by the keyboard', a
   expect(await current()).toBe('back')
   await expect(page.locator('#layerlist .layersel .layername')).toHaveText('Art')
 })
+
+test('moving a linked shape to another layer keeps its link, transform and paint', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
+    <g class="layer" id="source"><title>Source</title>
+      <a id="map" href="map.svg" transform="translate(20 10)" fill="red"><rect id="shape" x="80" y="80" width="100" height="60"/></a>
+    </g>
+    <g class="layer" id="destination"><title>Destination</title></g>
+  </svg>`)
+  await page.locator('div#sidepanel_handle').first().click()
+  await page.locator('#layerlist td.layername').getByText('Source', { exact: true }).click()
+  await page.locator('#shape').click()
+  await page.locator('#selLayerNames select').selectOption('Destination')
+  await page.locator('se-elix-alert-dialog').getByRole('button', { name: 'Ok', exact: true }).click()
+
+  const check = async layer => {
+    const link = page.locator(`#${layer} > #map`)
+    await expect(link).toHaveAttribute('href', 'map.svg')
+    await expect(link).toHaveAttribute('transform', 'translate(20 10)')
+    await expect(link.locator('#shape')).toHaveCSS('fill', 'rgb(255, 0, 0)')
+  }
+  await check('destination')
+  await page.locator('#tool_undo').click()
+  await check('source')
+  await page.locator('#tool_redo').click()
+  await check('destination')
+  await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+  await check('destination')
+})
+
+test('moving from inside a link leaves its other artwork on the source layer', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
+    <g class="layer" id="destination"><title>Destination</title></g>
+    <g class="layer" id="source"><title>Source</title>
+      <a id="map" href="map.svg"><rect id="shape" width="60" height="60"/><circle id="dot" cx="100" cy="80" r="20"/></a>
+    </g>
+  </svg>`)
+  await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    canvas.setContext('map')
+    canvas.selectOnly([document.getElementById('shape')])
+    canvas.moveSelectedToLayer('Destination')
+  })
+  await expect(page.locator('#source > #map > #dot')).toHaveCount(1)
+  await expect(page.locator('#destination > #shape')).toHaveCount(1)
+  await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.undo())
+  await expect(page.locator('#map > #shape + #dot')).toHaveCount(1)
+})
+
+test('moving all children of a link keeps them together through undo and redo', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">
+    <g class="layer" id="target"><title>Target</title></g>
+    <g class="layer" id="source"><title>Source</title>
+      <a id="map" href="map.svg"><title>Map</title><rect id="shape" width="40" height="20"/><circle id="dot" cx="80" cy="40" r="10"/></a>
+    </g>
+  </svg>`)
+  const states = await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    const where = () => document.querySelector('#map > #shape + #dot')?.parentNode.parentNode.id
+    canvas.selectOnly([document.getElementById('shape'), document.getElementById('dot')])
+    canvas.moveSelectedToLayer('Target')
+    const moved = where()
+    canvas.undoMgr.undo()
+    const undone = where()
+    canvas.undoMgr.redo()
+    return [moved, undone, where()]
+  })
+  expect(states).toEqual(['target', 'source', 'target'])
+})
+
+test('a link with a group stays intact and needs no prompt on its own layer', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">
+    <g class="layer" id="source"><title>Source</title>
+      <a id="map" href="map.svg"><g transform="translate(10 20)" fill="red"><rect id="shape" width="40" height="20"/></g></a>
+    </g>
+    <g class="layer" id="target"><title>Target</title></g>
+  </svg>`)
+  const result = await page.evaluate(async () => {
+    const canvas = window.svgEditor.svgCanvas
+    const shape = document.getElementById('shape')
+    canvas.setCurrentLayer('Target')
+    canvas.selectOnly([shape])
+    const before = canvas.undoMgr.getUndoStackSize()
+    document.getElementById('selLayerNames').dispatchEvent(new CustomEvent('change', { detail: { value: 'Source' } }))
+    await new Promise(resolve => requestAnimationFrame(resolve))
+    return [canvas.getSelectedElements().includes(shape), canvas.undoMgr.getUndoStackSize() === before]
+  })
+  expect(result).toEqual([true, true])
+  await expect(page.locator('se-elix-alert-dialog').getByRole('button', { name: 'Ok', exact: true })).toBeHidden()
+  await page.evaluate(() => window.svgEditor.svgCanvas.moveSelectedToLayer('Target'))
+  await expect(page.locator('#target > #map > g > #shape')).toHaveCSS('fill', 'rgb(255, 0, 0)')
+})

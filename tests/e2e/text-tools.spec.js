@@ -284,3 +284,31 @@ test.describe('Text tools', () => {
     })
   })
 })
+
+test('opening and saving preserves spacing inherited from SVG groups', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  const source = `<svg width="400" height="160" xmlns="http://www.w3.org/2000/svg">
+    <g class="layer"><title>Layer 1</title>
+      <g id="labels" xml:space="preserve">
+        <text id="labelA" x="20" y="30">A    B</text>
+        <g id="reset" xml:space="default"><text id="labelB" x="20" y="70">C    D</text></g>
+      </g>
+    </g>
+  </svg>`
+  // Browsers differ in how they render xml:space on a group. Compare with the
+  // original markup rendered by the same browser, outside the editor.
+  const counts = svg => page.evaluate(markup => {
+    const drawing = new DOMParser().parseFromString(markup, 'image/svg+xml').documentElement
+    document.body.append(drawing)
+    const result = [...drawing.querySelectorAll('text')].map(text => text.getNumberOfChars())
+    drawing.remove()
+    return result
+  }, svg)
+  const before = await counts(source)
+  await setSvgSource(page, source)
+  const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+  expect(await counts(saved)).toEqual(before)
+  await setSvgSource(page, saved)
+  await expect(page.locator('#labels')).toHaveAttribute('xml:space', 'preserve')
+  await expect(page.locator('#reset')).toHaveAttribute('xml:space', 'default')
+})

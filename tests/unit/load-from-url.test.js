@@ -95,6 +95,48 @@ describe('Editor.loadFromURL', () => {
     })
   }
 
+  it('ignores a superseded body even when the second request is still pending', async () => {
+    let finish
+    const body = new Promise(resolve => { finish = resolve })
+    let respond
+    fetchMock.mockResolvedValueOnce({ ok: true, text: () => body })
+      .mockReturnValueOnce(new Promise(resolve => { respond = resolve }))
+    const slow = editor.loadFromURL('/slow.svg')
+    await Promise.resolve()
+    const latest = editor.loadFromURL('/latest.svg')
+    finish(drawing('stale'))
+    await expect(slow).resolves.toBeUndefined()
+    expect(load).not.toHaveBeenCalled()
+    respond(new Response(drawing('latest')))
+    await latest
+    expect(editor.svgCanvas.getElement('latest')).not.toBeNull()
+  })
+
+  it('ignores a failed request for an old document', async () => {
+    let fail
+    fetchMock.mockReturnValue(new Promise((resolve, reject) => { fail = reject }))
+    const slow = editor.loadFromURL('/slow.svg')
+    editor.svgCanvas.clear()
+    fail(new TypeError('network failure'))
+    await expect(slow).resolves.toBeUndefined()
+    expect(alert).not.toHaveBeenCalled()
+  })
+
+  it('reports a malformed SVG once without a second network error', async () => {
+    fetchMock.mockResolvedValue(new Response('<svg>'))
+    await expect(editor.loadFromURL('/broken.svg')).resolves.toBeUndefined()
+    expect(alert).toHaveBeenCalledExactlyOnceWith('notification.errorLoadingSVG')
+    expect(editor.svgCanvas.getElement('original')).not.toBeNull()
+  })
+
+  it('rejects malformed SVG with noAlert and keeps the parse error', async () => {
+    fetchMock.mockResolvedValue(new Response('<svg>'))
+    await expect(editor.loadFromURL('/broken.svg', { noAlert: true })).rejects.toMatchObject({
+      message: 'URLLoadFail', cause: { message: 'Error loading SVG' }
+    })
+    expect(alert).not.toHaveBeenCalled()
+  })
+
   it('rejects failed network requests with noAlert', async () => {
     fetchMock.mockRejectedValue(new TypeError('network failure'))
     await expect(editor.loadFromURL('/network.svg', { noAlert: true })).rejects.toThrow('URLLoadFail')

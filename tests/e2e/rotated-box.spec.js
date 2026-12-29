@@ -79,3 +79,29 @@ test('reorienting a rotated path keeps the shape of its arcs', async ({ page }) 
   const after = await outline()
   after.forEach((value, i) => expect(value).toBeCloseTo(before[i], 0))
 })
+
+for (const [transform, direction, edge] of [['skewX(45)', 'r', 640], ['skewY(45)', 'b', 480]]) {
+  test(`aligning a triangle with ${transform} puts its actual tip on the page edge`, async ({ page }) => {
+    await open(page, `<polygon id="shape" points="20,20 120,20 20,100" transform="${transform}"/>`)
+    const shape = page.locator('#shape')
+    const read = () => shape.evaluate((el, horizontal) => {
+      const inverse = el.parentElement.getScreenCTM().inverse()
+      return Math.max(...Array.from(el.points, point => {
+        const pt = point.matrixTransform(el.getScreenCTM()).matrixTransform(inverse)
+        return horizontal ? pt.x : pt.y
+      }))
+    }, direction === 'r')
+    const before = await read()
+    await shape.evaluate((el, direction) => {
+      const canvas = window.svgEditor.svgCanvas
+      canvas.selectOnly([el], true)
+      canvas.alignSelectedElements(direction, 'page')
+    }, direction)
+    expect(await read()).toBeCloseTo(edge, 1)
+    await page.locator('#tool_undo').click()
+    expect(await read()).toBeCloseTo(before, 1)
+    await page.locator('#tool_redo').click()
+    expect(await read()).toBeCloseTo(edge, 1)
+    await expect(page.locator('#svgcontent path')).toHaveCount(0)
+  })
+}

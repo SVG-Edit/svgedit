@@ -274,30 +274,16 @@ export default {
         let addThis = false // Flag to indicate whether to add this connector
         const parts = [] // To hold the starting and ending elements connected by the connector
 
-        // Loop through the connector ends ("start" and "end")
+        // The names in the drawing can change on rename, undo or redo.
+        // Refresh the cached bounds only when an endpoint changes.
+        const ids = connector.getAttributeNS(seNs, 'connector').trim().split(/\s+/)
         for (const [i, pos] of ['start', 'end'].entries()) {
-          // Fetch connected element and its bounding box
-          let part = dataStorage.get(connector, `c_${pos}`)
-
-          // If part is null or undefined, fetch it and store it
-          if (!part) {
-            part = document.getElementById(
-              connector.getAttributeNS(seNs, 'connector').split(' ')[i]
-            )
-            if (part) {
-              dataStorage.put(connector, `c_${pos}`, part.id)
-              dataStorage.put(
-                connector,
-                `${pos}_bb`,
-                svgCanvas.getStrokedBBox([part])
-              )
-            }
-          } else {
-            // If part is already stored, fetch it by ID
-            part = document.getElementById(part)
+          const id = ids[i]
+          const part = id && getElement(id)
+          if (part && dataStorage.get(connector, `c_${pos}`) !== id) {
+            dataStorage.put(connector, `c_${pos}`, id)
+            dataStorage.put(connector, `${pos}_bb`, svgCanvas.getStrokedBBox([part]))
           }
-
-          // Add the part to the parts array
           parts.push(part)
         }
 
