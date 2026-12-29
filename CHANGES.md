@@ -1,6 +1,7 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
+- Fix: the rotation angle shown in the top bar adds up every rotation of a shape, such as `rotate(30) rotate(20)`, as the drawing does.
 - Fix: fitting the page keeps text on a path in place when the same label also has separately positioned words.
 - Fix: double-clicking a word while editing text selects the whole word, including accented letters and non-Latin scripts.
 - Fix: changing one arrowhead takes one Undo step and leaves shared arrowheads at the other end intact.
@@ -28,6 +29,7 @@
 - Fix: a drawing with a shape whose ID starts with `conn_` opens again.
 - Fix: use a layer's own title instead of a shape's tooltip and allow untitled layers to be renamed and restored with Undo.
 - Fix: opening a drawing keeps CSS transforms with units, such as `style="transform: rotate(45deg)"`.
+- Fix: the shortcuts Ctrl+Shift+arrow, Ctrl+Shift+[, Ctrl+Shift+] and Ctrl+Shift+L work, and undo and redo use the Command key on a Mac.
 - Fix: opening a drawing keeps text on the right side of a path, and text with a path of its own.
 - Fix: switching Layer View off keeps the layers hidden that were hidden before.
 - Fix: copies of a nested SVG keep their position and size when its group is removed.
@@ -181,8 +183,10 @@
 - Fix: flipping an image works again, and a mirrored image stays mirrored when it is moved.
 - Fix: converting a shape to a path keeps its visibility, language and accessibility information.
 - Fix: converting a shape to a path keeps its opacity, class, title and other styles, and the rounded corners of a rectangle.
+- Fix: Convert to Path keeps the fill and outline set by rules that match the original shape type.
 - Fix: converting a dashed circle, ellipse or rounded rectangle to a path keeps its dashes in place.
 - Fix: opening a drawing keeps the `pathLength` of a shape, which sets the size of its dashes, for example in a ring chart.
+- Fix: opening a drawing keeps the inline style of a shape that a style sheet also styles, for example the colors of a Mermaid diagram.
 - Fix: converting a dashed rectangle with an `ry` of 0 to a path keeps its dashes in place in Firefox too.
 - Fix: converting a shape to a path works with units and percentages, and when a line leaves out coordinates that are 0.
 - Fix: clearing a line in Find and Replace keeps later text in position when the spacing uses em or percentages.
@@ -203,6 +207,7 @@
 - Fix: keep the opacity and blur of a group when ungrouping it, and undo it in one step.
 - Fix: keep the clip path and mask of a group when ungrouping it.
 - Fix (polystar): keep a polygon in place when its number of sides changes, and undo the change in one step.
+- Fix (polystar): wait for the whole number when typing the sides of a polygon, and show its real number of sides after an invalid one.
 - Fix: save the right drawing when several SVG canvases share a page.
 - Fix: load a drawing into the requested SVG canvas without replacing another canvas’s drawing.
 - Fix: keep viewport updates and backgrounds separate when two SVG canvases share a page.
