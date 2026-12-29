@@ -86,7 +86,7 @@ const svgAndMathMLAttributes = {
   switch: ['requiredFeatures', 'systemLanguage'],
   symbol: [...ACCESSIBILITY_ATTRIBUTES, ...FONT_ATTRIBUTES, 'fill', 'fill-opacity', 'fill-rule', 'filter', 'opacity', 'overflow', 'preserveAspectRatio', 'requiredFeatures', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'viewBox', 'width', 'height'],
   text: [...FONT_ATTRIBUTES, 'clip-path', 'clip-rule', 'alignment-baseline', 'dominant-baseline', 'dx', 'dy', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'mask', 'opacity', 'requiredFeatures', 'rotate', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'text-anchor', 'letter-spacing', 'word-spacing', 'text-decoration', 'textLength', 'lengthAdjust', 'x', 'xml:space', 'y'],
-  textPath: ['clip-path', 'dominant-baseline', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'href', 'lengthAdjust', 'mask', 'method', 'opacity', 'requiredFeatures', 'spacing', 'startOffset', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'textLength', 'xlink:href'],
+  textPath: ['clip-path', 'dominant-baseline', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'href', 'lengthAdjust', 'mask', 'method', 'opacity', 'path', 'requiredFeatures', 'side', 'spacing', 'startOffset', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'textLength', 'xlink:href'],
   title: [],
   tspan: [...FONT_ATTRIBUTES, 'clip-path', 'clip-rule', 'dx', 'dy', 'alignment-baseline', 'baseline-shift', 'dominant-baseline', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'mask', 'opacity', 'requiredFeatures', 'rotate', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'text-anchor', 'textLength', 'lengthAdjust', 'x', 'xml:space', 'y'],
   use: ['clip-path', 'clip-rule', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'height', 'href', 'mask', 'opacity', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'width', 'x', 'xlink:href', 'y', 'overflow'],
@@ -175,11 +175,12 @@ const htmlAttributes = {
   // drawing cannot submit anything or load a resource through them. The
   // form attribute is kept only so sanitizeNode can point it at no form:
   // a drawing embedded in a host page form must not join that form.
-  input: ['checked', 'disabled', 'form', 'name', 'placeholder', 'type', 'value'],
+  input: ['checked', 'disabled', 'form', 'max', 'min', 'name', 'placeholder', 'readonly', 'step', 'type', 'value'],
   button: ['disabled', 'form', 'type'],
-  textarea: ['cols', 'disabled', 'form', 'name', 'placeholder', 'rows'],
-  select: ['disabled', 'form', 'multiple', 'name'],
-  option: ['selected', 'value'],
+  textarea: ['cols', 'disabled', 'form', 'name', 'placeholder', 'readonly', 'rows'],
+  select: ['disabled', 'form', 'multiple', 'name', 'size'],
+  optgroup: ['disabled', 'label'],
+  option: ['disabled', 'label', 'selected', 'value'],
   label: ['for']
 }
 
@@ -194,6 +195,8 @@ const graphics = [...shapes, 'foreignObject', 'image']
 addAttributes([...containers, ...textElements, ...graphics], [...RENDERING_ATTRIBUTES, ...ACCESSIBILITY_ATTRIBUTES])
 addAttributes(['a', 'g', 'svg', 'switch', 'use', ...textElements, ...graphics], ['transform-origin'])
 addAttributes([...containers, ...textElements], [...FONT_ATTRIBUTES, ...TEXT_LAYOUT_ATTRIBUTES, 'text-anchor'])
+// Text can inherit its spacing from a group, or reset it nearer the label.
+addAttributes([...containers, ...textElements, 'defs', 'clipPath', 'marker', 'mask', 'pattern'], ['xml:space'])
 addAttributes(['foreignObject', ...Object.keys(htmlAttributes)], ['unicode-bidi'])
 // Lengths such as 2em or 3ex depend on the element's own font.
 addAttributes(graphics, FONT_ATTRIBUTES)
@@ -204,7 +207,7 @@ addAttributes(shapes, ['pathLength'])
 // The chosen child inherits paint from its switch. The switch clips and composites it as a group.
 addAttributes(['switch'], [...PAINT_ATTRIBUTES, 'clip-path', 'filter', 'mask', 'opacity'])
 // The shapes in these inherit from them, like the shapes in a group
-addAttributes(['clipPath', 'marker', 'mask', 'pattern'], [
+addAttributes(['defs', 'clipPath', 'marker', 'mask', 'pattern'], [
   ...PAINT_ATTRIBUTES, ...RENDERING_ATTRIBUTES, ...FONT_ATTRIBUTES, ...TEXT_LAYOUT_ATTRIBUTES, 'text-anchor'
 ])
 
@@ -352,18 +355,21 @@ const toTransformAttribute = (value) => {
   }
 }
 
-// An SVG being opened has no active stylesheets yet. Parse the rules once
-// when an inline override could lose to a selector in the drawing.
-const declarationMatcher = root => {
-  const selectors = []
-  const collect = rules => {
-    for (const rule of rules) {
-      if (rule.selectorText && rule.style) selectors.push(rule)
+// An SVG being opened has no active stylesheets yet. Parse their rules once, only
+// if the drawing contains inline styles, to see which of its elements and
+// properties they style.
+export const styleSheetMatcher = root => {
+  const rules = []
+  const collect = cssRules => {
+    for (const rule of cssRules) {
+      if (rule.media && globalThis.matchMedia?.(rule.media.mediaText).matches === false) continue
+      if (globalThis.CSSSupportsRule && rule instanceof CSSSupportsRule && !CSS.supports(rule.conditionText)) continue
+      if (rule.selectorText && rule.style?.length) rules.push(rule)
       if (rule.cssRules) collect(rule.cssRules)
     }
   }
   for (const style of root.querySelectorAll('style')) {
-    // An inactive sheet cannot override a presentation attribute.
+    // An inactive sheet cannot override the editable SVG attributes.
     const media = style.getAttribute('media')
     if (media && globalThis.matchMedia?.(media).matches === false) continue
     if (!globalThis.CSSStyleSheet?.prototype.replaceSync) return () => true
@@ -371,15 +377,47 @@ const declarationMatcher = root => {
     sheet.replaceSync(style.textContent)
     collect(sheet.cssRules)
   }
-  return (elem, name) => selectors.some(rule => {
-    if (!rule.style.getPropertyValue(name)) return false
-    try {
-      return elem.matches(rule.selectorText)
-    } catch {
-      // A sheet can declare namespace prefixes that matches() cannot resolve.
-      return true
-    }
+  const rulesByName = new Map()
+  return (elem, name) => {
+    if (!rulesByName.has(name)) rulesByName.set(name, rules.filter(({ style }) => style.getPropertyValue(name)))
+    return rulesByName.get(name).some(({ selectorText }) => {
+      try {
+        return elem.matches(selectorText)
+      } catch {
+        // A sheet can declare namespace prefixes that matches() cannot resolve.
+        return true
+      }
+    })
+  }
+}
+
+// The browser writes a color in an inline style as rgb(), but the editor needs
+// the hexadecimal one that the attribute still has
+const isSameValue = (name, attrValue, value) => {
+  const { style } = document.createElementNS(NS.HTML, 'span')
+  const [before, after] = [attrValue, value].map(text => {
+    style.setProperty(name, text ?? '')
+    return style.getPropertyValue(name)
   })
+  return before === after
+}
+
+// An escape can hide a name in CSS
+const decodeCssEscapes = text => text.replace(/\\(?:([\da-f]{1,6})\s?|([^]))/gi, (match, code, character) =>
+  character ?? String.fromCodePoint(Math.min(Number.parseInt(code, 16), 0x10ffff)))
+
+// Whether a style value can refer to something outside the drawing.
+const hasExternalUrl = value =>
+  /(?:image|image-set|src)\(|url\([\s"']*(?![\s"'#])/i.test(decodeCssEscapes(value))
+
+// A value with a variable or a custom function takes its content from a style sheet,
+// so it can also refer to something outside the drawing if one of the sheets does.
+const hasExternalReference = (value, context) => {
+  if (hasExternalUrl(value)) return true
+  if (!decodeCssEscapes(value).includes('--')) return false
+  context.hasExternalSheet ??= [...context.root.querySelectorAll('style')].some(({ textContent }) =>
+    hasExternalUrl(textContent) || /@import/i.test(decodeCssEscapes(textContent)))
+  return context.hasExternalSheet
 }
 
 /**
@@ -399,26 +437,30 @@ export const sanitizeSvg = (node) => {
  * survive saving and reopening it.
  * @function module:sanitize.syncFormControlState
  * @param {Element} root - The drawing element to check, controls included
+ * @param {Element} [source] - The original drawing when root is a deep copy
  * @returns {void}
  */
-export const syncFormControlState = (root) => {
+export const syncFormControlState = (root, source = root) => {
   const controls = root.querySelectorAll?.('input, textarea, option') ?? []
-  for (const control of controls) {
+  // cloneNode does not preserve all live state, notably selected options.
+  const originals = source === root ? controls : source.querySelectorAll('input, textarea, option')
+  for (const [index, control] of controls.entries()) {
     if (control.namespaceURI !== NS.HTML) continue
+    const original = originals[index]
     if (control.localName === 'textarea') {
-      control.textContent = control.value
+      control.textContent = original.value
     } else if (control.localName === 'option') {
       // Empty boolean attributes are dropped by the serializer
-      if (control.selected) control.setAttribute('selected', 'selected')
+      if (original.selected) control.setAttribute('selected', 'selected')
       else control.removeAttribute('selected')
     } else {
       // A file input value is a fake path, never the chosen file, and a
       // typed password must never be persisted into the saved drawing:
       // drop any value attribute instead of syncing the live one.
       if (control.type === 'password') control.removeAttribute('value')
-      else if (control.type !== 'file') control.setAttribute('value', control.value)
+      else if (control.type !== 'file') control.setAttribute('value', original.value)
       if (control.type === 'checkbox' || control.type === 'radio') {
-        if (control.checked) control.setAttribute('checked', 'checked')
+        if (original.checked) control.setAttribute('checked', 'checked')
         else control.removeAttribute('checked')
       }
     }
@@ -527,22 +569,11 @@ const sanitizeNode = (node, context) => {
               warn(`transform ${value} of the drawing itself is not supported and is removed`, null, 'sanitize')
               return
             }
-            // Ungroup pairs a presentation attribute with an inline override
-            // when a surviving rule wins. Preserve that priority for solid
-            // colors only. Paint servers still go through URL validation below.
-            if (valid && ['fill', 'stroke', 'color'].includes(name) &&
-              node.getAttribute(name) === value && /^(?:none|rgba?\([\d.,%\s]+\))$/i.test(value)) {
-              context.matchesDeclaration ??= declarationMatcher(context.root)
-              if (context.matchesDeclaration(node, name)) {
-                node.style.setProperty(name, value, important ? 'important' : '')
-                return
-              }
-            }
             // Keep the inline override only where a stylesheet would win on reopen.
             // Otherwise the editor needs an editable SVG transform attribute.
             if (name === 'transform' && important && valid && /^matrix\([\d.,eE+\s-]+\)$/.test(value)) {
-              context.matchesDeclaration ??= declarationMatcher(context.root)
-              if (context.matchesDeclaration(node, name)) {
+              context.isStyled ??= styleSheetMatcher(context.root)
+              if (context.isStyled(node, name)) {
                 node.style.setProperty(name, value, 'important')
                 return
               }
@@ -557,6 +588,14 @@ const sanitizeNode = (node, context) => {
                 node.removeAttribute(name)
               }
               return
+            }
+            // A style sheet has priority over the attribute, but not over the inline style
+            if (name !== 'transform' && valid && !hasExternalReference(value, context)) {
+              context.isStyled ??= styleSheetMatcher(context.root)
+              if (context.isStyled(node, name)) {
+                node.style.setProperty(name, value, important ? 'important' : '')
+                if (isSameValue(name, node.getAttribute(name), value)) return
+              }
             }
             node.setAttribute(name, value)
           }
@@ -615,11 +654,11 @@ const sanitizeNode = (node, context) => {
     // if the element has attributes pointing to a non-local reference,
     // need to remove the attribute
     ['clip-path', 'fill', 'filter', 'marker-end', 'marker-mid', 'marker-start', 'mask', 'stroke'].forEach((attr) => {
-      let val = node.getAttribute(attr)
+      const val = node.getAttribute(attr)
       if (val) {
-        val = getUrlFromAttr(val)
+        const url = getUrlFromAttr(val)
         // simply check for first character being a '#'
-        if (val && val[0] !== '#') {
+        if ((url && url[0] !== '#') || hasExternalUrl(val)) {
           node.setAttribute(attr, '')
           warn(`attribute ${attr} in element ${node.nodeName} pointing to a non-local reference (${val}) is removed: ${node.outerHTML}`, null, 'sanitize')
           node.removeAttribute(attr)
@@ -627,6 +666,13 @@ const sanitizeNode = (node, context) => {
       }
     })
 
+    // A boolean HTML attribute can be written as an empty string in XML.
+    // Give it a value so serialization does not drop the enabled flag.
+    if (node.namespaceURI === NS.HTML) {
+      for (const name of ['disabled', 'readonly', 'multiple']) {
+        if (node.getAttribute(name) === '') node.setAttribute(name, name)
+      }
+    }
     // A file or image input acts on whoever opens the drawing, so it keeps
     // the element but loses the type that makes it active.
     const controlType = (node.getAttribute('type') || '').toLowerCase()

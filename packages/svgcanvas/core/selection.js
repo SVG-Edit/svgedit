@@ -242,15 +242,14 @@ const getMouseTargetMethod = (canvas, evt) => {
   const overlay = canvas.selectorManager.selectorParentGroup
   if (overlay.contains(mouseTarget)) return overlay
 
-  while (
-    !mouseTarget?.parentNode?.isSameNode(
-      canvas.getCurrentGroup() || currentLayer
-    )
-  ) {
+  const parent = canvas.getCurrentGroup() || currentLayer
+  while (mouseTarget.parentNode) {
+    if (mouseTarget.parentNode === parent) return mouseTarget
     mouseTarget = mouseTarget.parentNode
   }
 
-  return mouseTarget
+  // A shape outside the active layer or group can have its own pointer-events.
+  return svgRoot
 }
 /**
  * @typedef {module:svgcanvas.ExtensionMouseDownStatus|module:svgcanvas.ExtensionMouseUpStatus|module:svgcanvas.ExtensionIDsUpdatedStatus|module:locale.ExtensionLocaleData[]|void} module:svgcanvas.ExtensionStatus

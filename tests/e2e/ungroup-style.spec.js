@@ -169,3 +169,32 @@ test('ungroup leaves a referenced child free to inherit each instance color', as
   await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
   expect(await pixels()).toEqual(before)
 })
+
+test('ungroup keeps a gradient and dashed outline over competing rules on reopen', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="150">
+    <defs><linearGradient id="ink"><stop stop-color="red"/><stop offset="1" stop-color="blue"/></linearGradient></defs>
+    <style>
+      .face { fill: none; stroke: navy; stroke-width: 2px; stroke-dasharray: none }
+      .sign .face { fill: url(#ink); stroke-width: 6px; stroke-dasharray: 5 3 }
+    </style>
+    <g class="layer"><title>Art</title>
+      <g id="sign" class="sign"><rect id="face" class="face" x="20" y="20" width="100" height="80"/></g>
+    </g>
+  </svg>`)
+  const face = page.locator('#face')
+  const paint = () => face.evaluate(elem => {
+    const { fill, strokeWidth, strokeDasharray } = getComputedStyle(elem)
+    return [fill, strokeWidth, strokeDasharray]
+  })
+  const before = await paint()
+  expect(before[0]).toContain('#ink')
+  expect(before[1]).toBe('6px')
+  expect(before[2]).not.toBe('none')
+  await face.click()
+  await page.locator('#tool_ungroup').click()
+  await expect(page.locator('#sign')).toHaveCount(0)
+  expect(await paint()).toEqual(before)
+  await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+  expect(await paint()).toEqual(before)
+})
