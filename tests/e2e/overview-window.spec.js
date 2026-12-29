@@ -2,7 +2,7 @@ import { test, expect } from './fixtures.js'
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/index.html?extensions=ext-overview_window&storagePrompt=false')
-  await page.waitForFunction(() => window.svgEditor?.isReady)
+  await page.waitForFunction(() => window.svgEditor?.isReady && window.svgEditor.extensionsAdded)
   await page.evaluate(() => {
     const editor = window.svgEditor
     editor.layersPanel.toggleSidePanel(true)

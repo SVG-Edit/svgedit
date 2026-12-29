@@ -338,7 +338,7 @@ const mouseMoveEvent = (evt, svgCanvas, snapToGrid) => {
 
   evt.preventDefault()
 
-  const selectedElements = svgCanvas.getSelectedElements()
+  let selectedElements = svgCanvas.getSelectedElements()
   const zoom = svgCanvas.getZoom()
   const svgRoot = svgCanvas.getSvgRoot()
   const selected = selectedElements[0]
@@ -392,6 +392,11 @@ const mouseMoveEvent = (evt, svgCanvas, snapToGrid) => {
           selectionDelta = getDragDelta(svgCanvas, parent, dx, dy)
           if (!selectionDelta) { return }
           svgCanvas.moveSelectionThresholdReached = true
+          if (svgCanvas.cloneOnDrag) {
+            svgCanvas.cloneOnDrag = false
+            svgCanvas.cloneSelectedElements(0, 0)
+            selectedElements = svgCanvas.getSelectedElements()
+          }
           if (!svgCanvas.hasDragStartTransform) {
             beginDragTransform(svgCanvas, svgRoot, selectedElements)
           }
@@ -828,6 +833,7 @@ const mouseUpEvent = (evt, svgCanvas) => {
   evt.preventDefault()
   const didMoveSelection = svgCanvas.moveSelectionThresholdReached || Boolean(svgCanvas.dragStartTransforms)
   svgCanvas.moveSelectionThresholdReached = false
+  svgCanvas.cloneOnDrag = false
   svgCanvas.resizeStroke?.cancel()
   if (evt.button === 2) { return }
   if (!svgCanvas.getStarted()) { return }
@@ -1272,10 +1278,6 @@ const mouseDownEvent = (evt, svgCanvas, snapToGrid) => {
 
   const rightClick = (evt.button === 2)
 
-  if (evt.altKey) { // duplicate when dragging
-    svgCanvas.cloneSelectedElements(0, 0)
-  }
-
   let mouseTarget = getSelectionTarget(svgCanvas.getMouseTarget(evt))
   // A transformed background must not change the threshold or grid for
   // dragging artwork. Grips and other tools still use their own coordinates.
@@ -1378,6 +1380,8 @@ const mouseDownEvent = (evt, svgCanvas, snapToGrid) => {
           svgCanvas.pathActions.clear()
         }
         // else if it's a path, go into pathedit mode in mouseup
+
+        svgCanvas.cloneOnDrag = evt.altKey
 
         // Note: Dummy transform insertion moved to mouseMove to avoid triggering
         // recalculateDimensions on simple clicks. The dummy transform is only needed
