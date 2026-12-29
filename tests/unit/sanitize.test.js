@@ -39,6 +39,58 @@ describe('sanitize', function () {
     console.warn = originalWarn
   })
 
+  it('keeps inherited gradient colors local to each defs', function () {
+    svg.innerHTML = `
+      <defs style="color-interpolation:linearRGB">
+        <linearGradient id="a"/>
+        <radialGradient id="b" color-interpolation="sRGB"/>
+        <radialGradient id="c" color-interpolation="inherit"/>
+        <g color-interpolation="sRGB"><linearGradient id="inner"/></g>
+      </defs>
+      <defs><linearGradient id="d" href="#a"/></defs>`
+    sanitize.sanitizeSvg(svg)
+    const space = id => svg.querySelector(id).getAttribute('color-interpolation')
+    assert.equal(space('#a'), 'linearRGB')
+    assert.equal(space('#b'), 'sRGB')
+    assert.equal(space('#c'), 'linearRGB')
+    assert.equal(space('#inner'), 'sRGB')
+    assert.isNull(space('#d'))
+    assert.isNull(space('defs'))
+  })
+
+  it.each(['pattern', 'marker', 'mask', 'clipPath'])('inherits the color space from a %s', function (tag) {
+    svg.innerHTML = `<defs color-interpolation="sRGB">
+      <${tag} style="color-interpolation:linearRGB"><linearGradient/></${tag}>
+      <radialGradient/>
+    </defs>`
+    sanitize.sanitizeSvg(svg)
+    assert.equal(svg.querySelector('linearGradient').getAttribute('color-interpolation'), 'linearRGB')
+    assert.equal(svg.querySelector('radialGradient').getAttribute('color-interpolation'), 'sRGB')
+  })
+
+  it.each(['INHerit', 'UNSET', 'revert', 'revert-layer', 'bogus'])('inherits through %s on a gradient', function (value) {
+    svg.innerHTML = `<defs color-interpolation="linearRGB">
+      <radialGradient color-interpolation="${value}"/>
+    </defs>`
+    sanitize.sanitizeSvg(svg)
+    assert.equal(svg.querySelector('radialGradient').getAttribute('color-interpolation'), 'linearRGB')
+  })
+
+  it('distinguishes resetting the color space from reverting to the inherited value', function () {
+    svg.innerHTML = `<defs color-interpolation="linearRGB">
+      <g color-interpolation="INITIAL"><linearGradient id="reset"/></g>
+      <g color-interpolation="revert"><linearGradient id="parent"/></g>
+      <g color-interpolation="sRGB" style="color-interpolation:revert-layer"><linearGradient id="attr"/></g>
+      <linearGradient id="custom" color-interpolation="var(--tone, sRGB)"/>
+    </defs>`
+    sanitize.sanitizeSvg(svg)
+    const space = id => svg.querySelector(id).getAttribute('color-interpolation')
+    assert.equal(space('#reset'), 'sRGB')
+    assert.equal(space('#parent'), 'linearRGB')
+    assert.equal(space('#attr'), 'sRGB')
+    assert.equal(space('#custom'), 'var(--tone, sRGB)')
+  })
+
   it('sanitizeSvg() strips ws from style attr', function () {
     const rect = createSvgElement('rect')
     rect.setAttribute('style', 'stroke: blue ;\t\tstroke-width :\t\t40; vector-effect: non-scaling-stroke;')

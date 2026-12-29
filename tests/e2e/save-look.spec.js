@@ -98,6 +98,53 @@ for (const [name, content] of Object.entries({
   })
 }
 
+for (const [outer, inner] of [['linearRGB', 'sRGB'], ['sRGB', 'linearRGB']]) {
+  test(`unlink keeps a gradient's own ${inner} rule when its ID changes`, async ({ page }) => {
+    const source = wrap(`<style>#paint { color-interpolation: ${inner} }</style>
+      <symbol id="tile"><defs color-interpolation="${outer}">
+        <linearGradient id="paint" gradientUnits="userSpaceOnUse" x1="0%" x2="200">
+          <stop offset="0" stop-color="red"/><stop offset="1" stop-color="lime"/>
+        </linearGradient>
+      </defs><rect width="200" height="100" fill="url(#paint)"/></symbol>
+      <use id="instance" href="#tile"/>`)
+    const expected = await render(page, source)
+    await setSvgSource(page, source)
+    expect(await render(page, await save(page))).toBe(expected)
+    await page.locator('#instance').click({ position: { x: 50, y: 40 } })
+    await page.locator('#tool_unlink_use').click()
+    await expect(page.locator('#instance')).toHaveCount(0)
+    const saved = await save(page)
+    expect(await render(page, saved)).toBe(expected)
+    await setSvgSource(page, saved)
+    expect(await render(page, await save(page))).toBe(expected)
+  })
+}
+
+for (const [name, rule, group, space = 'linearRGB'] of [
+  ['inherits a literal color space', '', ''],
+  ['inherits a variable fallback', '', '', 'var(--missing, linearRGB)'],
+  ['inherits through an unset variable', '', 'color-interpolation="var(--missing)"'],
+  ['uses the variable on defs before the fallback', 'defs { --space: sRGB }', '', 'var(--space, linearRGB)'],
+  ['overrides defs', '.ink { color-interpolation: sRGB }', 'class="ink"'],
+  ['overrides sRGB with linear light', '.ink { color-interpolation: linearRGB }', 'class="ink"', 'sRGB'],
+  ['only affects matching groups', '.ink { color-interpolation: sRGB }', 'class="other"'],
+  ['respects an inline override', '.ink { color-interpolation: sRGB }', 'class="ink" style="color-interpolation:linearRGB"'],
+  ['respects an important rule', '.ink { color-interpolation: sRGB !important }', 'class="ink" style="color-interpolation:linearRGB"']
+]) {
+  test(`gradient under a styled group: ${name}`, async ({ page }) => {
+    const source = wrap(`${rule ? `<style>${rule}</style>` : ''}
+      <defs color-interpolation="${space}"><g ${group}>
+        <linearGradient id="paint"><stop offset="0" stop-color="red"/><stop offset="1" stop-color="lime"/></linearGradient>
+      </g></defs><rect width="200" height="100" fill="url(#paint)"/>`)
+    const expected = await render(page, source)
+    await setSvgSource(page, source)
+    const saved = await save(page)
+    expect(await render(page, saved)).toBe(expected)
+    await setSvgSource(page, saved)
+    expect(await render(page, await save(page))).toBe(expected)
+  })
+}
+
 const stripes = '<stop offset="0.5" stop-color="gold"/><stop offset="0.5" stop-color="teal"/>'
 const heart = 'M0.5 0.875 L0.125 0.4375 A0.1875 0.1875 0 0 1 0.5 0.3125 A0.1875 0.1875 0 0 1 0.875 0.4375 Z'
 for (const [name, defs, attrs] of [

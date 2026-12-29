@@ -189,6 +189,9 @@ const addAttributes = (elements, attrs) => {
   for (const element of elements) svgWhiteList_[element] = [...new Set([...svgWhiteList_[element], ...attrs])]
 }
 const containers = ['a', 'g', 'svg', 'switch', 'symbol', 'use']
+const resourceContainers = ['defs', 'clipPath', 'marker', 'mask', 'pattern']
+const gradientContainers = [...containers, ...resourceContainers]
+addAttributes(gradientContainers, ['color-interpolation'])
 const textElements = ['text', 'textPath', 'tspan']
 const shapes = ['circle', 'ellipse', 'line', 'path', 'polygon', 'polyline', 'rect']
 const graphics = [...shapes, 'foreignObject', 'image']
@@ -207,7 +210,7 @@ addAttributes(shapes, ['pathLength'])
 // The chosen child inherits paint from its switch. The switch clips and composites it as a group.
 addAttributes(['switch'], [...PAINT_ATTRIBUTES, 'clip-path', 'filter', 'mask', 'opacity'])
 // The shapes in these inherit from them, like the shapes in a group
-addAttributes(['defs', 'clipPath', 'marker', 'mask', 'pattern'], [
+addAttributes(resourceContainers, [
   ...PAINT_ATTRIBUTES, ...RENDERING_ATTRIBUTES, ...FONT_ATTRIBUTES, ...TEXT_LAYOUT_ATTRIBUTES, 'text-anchor'
 ])
 
@@ -425,10 +428,11 @@ const hasExternalReference = (value, context) => {
 * It only keeps what is allowed from our whitelist defined above.
 * @function module:sanitize.sanitizeSvg
 * @param {Text|Element} node - The DOM element to be checked (we'll also check its children) or text node to be cleaned up
+* @param {Set<Element>} [deferredSpaces] - Containers awaiting live color resolution
 * @returns {void}
 */
-export const sanitizeSvg = (node) => {
-  sanitizeNode(node, { root: node })
+export const sanitizeSvg = (node, deferredSpaces) => {
+  sanitizeNode(node, { root: node, deferredSpaces })
 }
 
 /**
@@ -465,6 +469,16 @@ export const syncFormControlState = (root, source = root) => {
       }
     }
   }
+}
+
+export const inheritsGradientSpace = node => {
+  const space = node.getAttribute('color-interpolation')?.trim()
+  const keyword = space?.toLowerCase()
+  // Invalid declarations leave the inherited color in effect. Let the
+  // browser recognize values such as var(--space, sRGB) as well.
+  const valid = space && (globalThis.CSS?.supports?.('color-interpolation', space) ??
+    (['linearrgb', 'srgb', 'auto', 'initial'].includes(keyword) || keyword.startsWith('var(')))
+  return !valid || ['inherit', 'unset', 'revert', 'revert-layer'].includes(keyword)
 }
 
 const sanitizeNode = (node, context) => {
@@ -563,6 +577,15 @@ const sanitizeNode = (node, context) => {
           // Now check that this attribute is supported, and do not let a value the
           // browser would ignore replace an existing attribute
           if (allowedAttrs.includes(name) && (valid || !node.hasAttribute(name))) {
+            // Rolling back the inline layer exposes the presentation attribute.
+            if (name === 'color-interpolation') {
+              if (value.toLowerCase() === 'revert-layer') return
+              context.isStyled ??= styleSheetMatcher(context.root)
+              if (valid && context.isStyled(node, name) && !hasExternalReference(value, context)) {
+                node.style.setProperty(name, value, important ? 'important' : '')
+                return
+              }
+            }
             // CSS turns the root around its center, but the attribute turns it around 0,0,
             // which can move the whole drawing off the page
             if (name === 'transform' && node === context.root && node.localName === 'svg') {
@@ -600,6 +623,36 @@ const sanitizeNode = (node, context) => {
             node.setAttribute(name, value)
           }
         })
+      }
+    }
+
+    // The picker and duplicate check read the gradient itself. Keep the
+    // inherited value there, so new gradients added to defs stay independent.
+    if (gradientContainers.includes(elementName) && (context.gradientSpace || node.hasAttribute('color-interpolation'))) {
+      context.isStyled ??= styleSheetMatcher(context.root)
+      const space = node.getAttribute('color-interpolation')?.trim().toLowerCase()
+      // Variables resolve on the original container, not on the gradient.
+      // If substitution fails, the outer color still needs to be inherited.
+      if (space?.startsWith('var(')) {
+        context.deferredSpaces?.add(node)
+        if (context.gradientSpace) {
+          context.gradientSource.setAttribute('color-interpolation', context.gradientSpace)
+          context.deferredSpaces?.add(context.gradientSource)
+        }
+        context = { ...context, gradientSpace: null }
+      } else if (context.isStyled(node, 'color-interpolation')) {
+        context = { ...context, gradientSpace: null }
+      } else if (space !== undefined) {
+        const value = ['linearRGB', 'sRGB', 'auto'].find(value => value.toLowerCase() === space)
+        if (value || space === 'initial') {
+          context = { ...context, gradientSpace: value || 'sRGB', gradientSource: node }
+        }
+        node.removeAttribute('color-interpolation')
+      }
+    }
+    if (context.gradientSpace && (elementName === 'linearGradient' || elementName === 'radialGradient')) {
+      if (inheritsGradientSpace(node)) {
+        node.setAttribute('color-interpolation', context.gradientSpace)
       }
     }
 
