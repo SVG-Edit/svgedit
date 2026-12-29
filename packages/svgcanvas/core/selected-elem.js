@@ -97,23 +97,7 @@ const stackingObject = (canvas, element) => {
  * @fires module:selected-elem.SvgCanvas#event:changed
  * @returns {void}
  */
-const moveToTopSelectedElem = svgCanvas => {
-  const [selected] = svgCanvas.getSelectedElements()
-  if (selected) {
-    const t = stackingObject(svgCanvas, selected)
-    const oldParent = t.parentNode
-    const oldNextSibling = t.nextSibling
-    t.parentNode.append(t)
-    // If the element actually moved position, add the command and fire the changed
-    // event handler.
-    if (oldNextSibling !== t.nextSibling) {
-      svgCanvas.addCommandToHistory(
-        new MoveElementCommand(t, oldNextSibling, oldParent, 'top')
-      )
-      svgCanvas.call('changed', [t])
-    }
-  }
-}
+const moveToTopSelectedElem = svgCanvas => stackSelection(svgCanvas, 'top')
 
 /**
  * Repositions the selected element to the top in the DOM to appear under
@@ -123,35 +107,7 @@ const moveToTopSelectedElem = svgCanvas => {
  * @fires module:selected-elem.SvgCanvas#event:changed
  * @returns {void}
  */
-const moveToBottomSelectedElem = svgCanvas => {
-  const [selected] = svgCanvas.getSelectedElements()
-  if (selected) {
-    let t = stackingObject(svgCanvas, selected)
-    const oldParent = t.parentNode
-    const oldNextSibling = t.nextSibling
-    let firstChild = t.parentNode.firstElementChild
-    if (firstChild?.tagName === 'title') {
-      firstChild = firstChild.nextElementSibling
-    }
-    // This can probably be removed, as the defs should not ever apppear
-    // inside a layer group
-    if (firstChild?.tagName === 'defs') {
-      firstChild = firstChild.nextElementSibling
-    }
-    if (!firstChild) {
-      return
-    }
-    t = t.parentNode.insertBefore(t, firstChild)
-    // If the element actually moved position, add the command and fire the changed
-    // event handler.
-    if (oldNextSibling !== t.nextSibling) {
-      svgCanvas.addCommandToHistory(
-        new MoveElementCommand(t, oldNextSibling, oldParent, 'bottom')
-      )
-      svgCanvas.call('changed', [t])
-    }
-  }
-}
+const moveToBottomSelectedElem = svgCanvas => stackSelection(svgCanvas, 'bottom')
 
 /**
  * Moves the select element up or down the stack, based on the visibly
@@ -162,55 +118,42 @@ const moveToBottomSelectedElem = svgCanvas => {
  * @fires module:selected-elem.SvgCanvas#event:changed
  * @returns {void}
  */
-const moveUpDownSelected = (svgCanvas, dir) => {
-  const selectedElements = svgCanvas.getSelectedElements()
-  const selected = selectedElements[0]
-  if (!selected) {
-    return
-  }
+const moveUpDownSelected = (svgCanvas, dir) => stackSelection(svgCanvas, dir)
 
-  const t = stackingObject(svgCanvas, selected)
-  svgCanvas.setCurBBoxes([])
-  let closest
-  let foundCur
-  // jQuery sorts this list
-  const list = svgCanvas.getIntersectionList(
-    getStrokedBBoxDefaultVisible([t], svgCanvas), t
-  )
-  if (dir === 'Down') {
-    list.reverse()
-  }
+const stackSelection = (canvas, direction) => {
+  const selected = canvas.getSelectedElements().filter(Boolean)
+  const roots = new Set(selected.map(el => stackingObject(canvas, el)))
+  const forward = direction === 'top' || direction === 'Up'
+  const step = direction === 'Up' || direction === 'Down'
+  const sibling = forward ? 'nextElementSibling' : 'previousElementSibling'
+  const batch = new BatchCommand(`Move ${direction}`)
+  const changed = []
+  if (step) canvas.setCurBBoxes([])
 
-  Array.prototype.forEach.call(list, el => {
-    if (!foundCur) {
-      if (el === t) {
-        foundCur = true
-      }
-      return true
+  // Selection is front to back. Move the leading object first, then let
+  // each follower cross the same sibling without overtaking the leader.
+  for (const elem of forward ? roots : [...roots].reverse()) {
+    const overlaps = step && new Set(canvas.getIntersectionList(
+      getStrokedBBoxDefaultVisible([elem], canvas), elem
+    ))
+    let target
+    for (let node = elem[sibling]; node && !roots.has(node); node = node[sibling]) {
+      if (node.matches('title, desc, metadata, defs, style')) continue
+      if (step && !overlaps.has(node)) continue
+      target = node
+      if (step) break
     }
-    if (closest === undefined) {
-      closest = el
-    }
-    return false
-  })
-  if (!closest) {
-    return
-  }
+    if (!target) continue
 
-  const oldParent = t.parentNode
-  const oldNextSibling = t.nextSibling
-  if (dir === 'Down') {
-    closest.insertAdjacentElement('beforebegin', t)
-  } else {
-    closest.insertAdjacentElement('afterend', t)
+    const parent = elem.parentNode
+    const next = elem.nextSibling
+    parent.insertBefore(elem, forward ? target.nextSibling : target)
+    batch.addSubCommand(new MoveElementCommand(elem, next, parent, direction))
+    changed.push(elem)
   }
-  // If the element actually moved position, add the command and fire the changed
-  // event handler.
-  if (oldNextSibling !== t.nextSibling) {
-    svgCanvas.addCommandToHistory(
-      new MoveElementCommand(t, oldNextSibling, oldParent, `Move ${dir}`)
-    )
-    svgCanvas.call('changed', [t])
+  if (!batch.isEmpty()) {
+    canvas.addCommandToHistory(batch)
+    canvas.call('changed', changed)
   }
 }
 
