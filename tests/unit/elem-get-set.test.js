@@ -208,6 +208,17 @@ describe('elem-get-set', () => {
     expect(historyStack).toHaveLength(0)
   })
 
+  it('rejects unusable page dimensions without updating history or the drawing', () => {
+    canvas.getPageOrigin = () => ({ x: 0, y: 0 })
+    for (const size of [0, -1, Infinity, '']) {
+      expect(canvas.setResolution(size, 200)).toBe(false)
+      expect(canvas.setResolution(200, size)).toBe(false)
+    }
+    expect(canvas.getResolution()).toMatchObject({ w: 100, h: 100 })
+    expect(historyStack).toHaveLength(0)
+    expect(canvas.call).not.toHaveBeenCalled()
+  })
+
   it('setBBoxZoom() returns the computed zoom for zero-size bbox', () => {
     canvas.zoom = 1
     canvas.selectedElements = [createSvgElement('rect')]

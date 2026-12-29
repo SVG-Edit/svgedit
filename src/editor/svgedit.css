@@ -56,6 +56,16 @@
   left: 0;
 }
 
+/* Chromium 158 treats an SVG image's auto attribute as zero, but honors
+   the CSS value. Keep specificity at zero so drawing styles still win. */
+:where(#svgcontent image[width="auto" i]) {
+  width: auto;
+}
+
+:where(#svgcontent image[height="auto" i]) {
+  height: auto;
+}
+
 #workarea {
   grid-area: workarea;
   background-color: #A0A0A0;

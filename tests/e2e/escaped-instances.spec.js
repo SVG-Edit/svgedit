@@ -1,0 +1,75 @@
+import { test, expect } from './fixtures.js'
+import { clickDrawing, setSvgSource, visitAndApproveStorage } from './helpers.js'
+
+test('unlinking a copy finds the shape the browser draws for an escaped fragment', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">
+    <g class="layer"><title>Layer 1</title>
+      <rect id="original" x="20" y="20" width="40" height="40" fill="red"/>
+      <circle id="%6Friginal" cx="30" cy="100" r="8"/>
+      <use id="instance" href="#%6Friginal" x="100"/>
+    </g>
+  </svg>`)
+  const instance = page.locator('#instance')
+  expect(await instance.evaluate(use => use.getBBox().width)).toBe(40)
+  await clickDrawing(page, 140, 40)
+  await page.locator('#tool_unlink_use').click()
+  const check = async () => {
+    await expect(instance).toHaveCount(0)
+    await expect(page.locator('#svgcontent .layer > rect')).toHaveCount(2)
+    await expect(page.locator('#svgcontent .layer > rect:not(#original)')).toHaveAttribute('x', '120')
+    await expect(page.locator('#svgcontent .layer > circle')).toHaveCount(1)
+  }
+  await check()
+  await page.locator('#tool_undo').click()
+  await expect(instance).toHaveAttribute('href', '#%6Friginal')
+  await page.locator('#tool_redo').click()
+  await check()
+})
+
+test('saving keeps a symbol referenced only by an escaped fragment', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">
+    <defs><symbol id="icon" viewBox="0 0 20 20"><rect width="20" height="20"/></symbol></defs>
+    <g class="layer"><title>Layer 1</title>
+      <use id="instance" href="#%69con" x="30" width="20" height="20"/>
+    </g>
+  </svg>`)
+  const width = () => page.locator('#instance').evaluate(use => use.getBBox().width)
+  expect(await width()).toBe(20)
+  const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+  expect(await width()).toBe(20)
+  await setSvgSource(page, saved)
+  await expect(page.locator('#svgcontent symbol#icon')).toHaveCount(1)
+  expect(await width()).toBe(20)
+})
+
+test('saving UTF-8 links checks literal IDs without searching the drawing for each link', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  const result = await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    canvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">
+      <defs><symbol id="π"><rect width="10" height="10"/></symbol>
+        <symbol id="%CF%80"><circle r="8"/></symbol>
+        <symbol id="café"><rect width="5" height="5"/></symbol>
+      </defs>
+      <g class="layer"><title>Layer 1</title><use href="#%CF%80"/><use id="other" href="#café"/></g>
+    </svg>`)
+    const root = canvas.getSvgContent()
+    // A caller can also set an escaped URL after the drawing has loaded.
+    canvas.setHref(root.querySelector('#other'), '#caf%C3%A9')
+    const query = root.querySelector
+    let searches = 0
+    root.querySelector = function (selector) {
+      if (selector.includes('%')) searches++
+      return query.call(this, selector)
+    }
+    try {
+      canvas.removeUnusedDefElems()
+    } finally {
+      delete root.querySelector
+    }
+    return { searches, ids: Array.from(root.querySelectorAll('symbol'), symbol => symbol.id) }
+  })
+  expect(result).toEqual({ searches: 0, ids: ['%CF%80', 'café'] })
+})

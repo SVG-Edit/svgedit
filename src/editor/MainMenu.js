@@ -1,8 +1,9 @@
 /* globals seAlert */
 import SvgCanvas from '@svgedit/svgcanvas'
+import { isValidPageLength } from './pageSize.js'
 import { showFindText } from './dialogs/findText.js'
 
-const { $id, $click, convertUnit, isValidUnit } = SvgCanvas
+const { $id, $click, convertUnit } = SvgCanvas
 const homePage = 'https://github.com/SVG-Edit/svgedit'
 
 /**
@@ -48,11 +49,9 @@ class MainMenu {
   saveDocProperties (e) {
     const { title, description, w, h, save } = e.detail
 
-    if (w !== 'fit' && !isValidUnit('width', w)) {
-      seAlert(this.editor.i18next.t('notification.invalidAttrValGiven'))
-      return false
-    }
-    if (h !== 'fit' && !isValidUnit('height', h)) {
+    const fit = w === 'fit' && h === 'fit'
+    if (!fit && (!isValidPageLength('width', w, this.editor.svgCanvas) ||
+      !isValidPageLength('height', h, this.editor.svgCanvas))) {
       seAlert(this.editor.i18next.t('notification.invalidAttrValGiven'))
       return false
     }
@@ -100,7 +99,9 @@ class MainMenu {
 
     // set grid setting
     this.editor.configObj.curConfig.gridSnapping = gridsnappingon
-    this.editor.configObj.curConfig.snappingStep = gridsnappingstep
+    // Keep the last usable step if the field is cleared or mistyped.
+    const step = Number(gridsnappingstep)
+    if (Number.isFinite(step) && step > 0) this.editor.configObj.curConfig.snappingStep = step
     // The grid can't be drawn with a color that the browser doesn't know
     if (globalThis.CSS?.supports?.('color', gridcolor) ?? true) {
       this.editor.configObj.curConfig.gridColor = gridcolor
