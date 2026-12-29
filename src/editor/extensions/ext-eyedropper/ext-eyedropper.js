@@ -42,14 +42,18 @@ const inheritsPaint = (part) => {
   }
 }
 
-// Paint the text as a whole unless a part has its own paint. Opacity is
-// applied to the part separately, unlike the inherited paint properties.
+// Opacity applies to the part itself. Even an explicit 1 distinguishes a
+// styled word from a plain line when the sampled shape is translucent.
+const hasOwnOpacity = part => part.hasAttribute('opacity') ||
+  part.style.opacity !== '' || getDrawnStyle(part, 'opacity') !== '1'
+
+// Paint the text as a whole unless a part has its own paint.
 const getPaintTarget = (elem) => {
   const text = elem.closest('text')
   if (!text || elem === text) return elem
   return withoutWireframe(elem, () => {
     let part = elem
-    while (part !== text && getDrawnStyle(part, 'opacity') === '1' && inheritsPaint(part)) {
+    while (part !== text && !hasOwnOpacity(part) && inheritsPaint(part)) {
       part = part.parentElement
     }
     return part
@@ -216,7 +220,14 @@ export default {
               if (currentStyle.strokePaint) { change(target, 'stroke', currentStyle.strokePaint) }
               if (currentStyle.strokeOpacity) { change(target, 'stroke-opacity', currentStyle.strokeOpacity) }
               if (currentStyle.strokeWidth) { change(target, 'stroke-width', currentStyle.strokeWidth) }
-              if (currentStyle.opacity) { change(target, 'opacity', currentStyle.opacity) }
+              if (currentStyle.opacity) {
+                change(target, 'opacity', currentStyle.opacity)
+                // An existing inline opacity wins over the new attribute.
+                if (target.style.opacity && target.matches('text *')) {
+                  changes.style = target.getAttribute('style')
+                  target.style.setProperty('opacity', currentStyle.opacity, target.style.getPropertyPriority('opacity'))
+                }
+              }
               if (currentStyle.strokeLinecap) { change(target, 'stroke-linecap', currentStyle.strokeLinecap) }
               if (currentStyle.strokeLinejoin) { change(target, 'stroke-linejoin', currentStyle.strokeLinejoin) }
 

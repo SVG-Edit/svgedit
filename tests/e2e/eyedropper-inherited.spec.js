@@ -174,6 +174,7 @@ test.describe('the eyedropper on a part of a text', () => {
   })
 
   for (const [property, value] of Object.entries({
+    opacity: '1',
     'fill-opacity': '0.2',
     'stroke-opacity': '0.2',
     'stroke-width': '1',
@@ -202,6 +203,7 @@ test.describe('the eyedropper on a part of a text', () => {
     'a word with the test color as its fill': 'Hello <tspan id="part" fill="#123456">world</tspan>',
     'a word with the test color as its outline': 'Hello <tspan id="part" stroke="#123456">world</tspan>',
     'a word with an opacity of its own': 'Hello <tspan id="part" opacity="0.2">world</tspan>',
+    'a word explicitly set to full opacity': 'Hello <tspan id="part" opacity="1">world</tspan>',
     'a word with the default stroke width from a style sheet': '<style>.word { stroke-width: 1px }</style>Hello <tspan id="part" class="word">world</tspan>',
     'a word with a color from a style sheet': '<style>.word { fill: #ff0000 }</style>Hello <tspan id="part" class="word">world</tspan>',
     'a word with the color of the text from a style sheet': '<style>.word { fill: #000000 }</style>Hello <tspan id="part" class="word">world</tspan>',
@@ -223,6 +225,28 @@ test.describe('the eyedropper on a part of a text', () => {
       await expectRestored(page, before)
     })
   }
+
+  test('keeps a change inside a word with full opacity in its style', async ({ page }) => {
+    await open(page, 'Hello <tspan id="part">world</tspan>')
+    const part = page.locator('#part')
+    // Opening the file can turn an inline opacity into an attribute.
+    await part.evaluate(el => el.style.setProperty('opacity', '1', 'important'))
+    await expect(part).not.toHaveAttribute('opacity')
+    const before = await copyText(page)
+    const steps = await undoSteps(page)
+
+    await apply(page)
+    await expect(part).toHaveCSS('opacity', '0.5')
+    expect(await part.evaluate(el => el.style.getPropertyPriority('opacity'))).toBe('important')
+    await expect(part).toHaveCSS('fill', 'rgb(0, 255, 0)')
+    await expect(page.locator('#words')).toHaveAttribute('fill', '#000000')
+    await expect(page.locator('#words')).not.toHaveAttribute('opacity')
+    expect(await undoSteps(page)).toBe(steps + 1)
+    await page.locator('#tool_undo').click()
+    await expectRestored(page, before)
+    await page.locator('#tool_redo').click()
+    await expect(part).toHaveCSS('opacity', '0.5')
+  })
 
   test('repaints a line of a text with a color from a style sheet', async ({ page }) => {
     await open(page, '<style>#words { fill: #ff0000 }</style><tspan id="part" x="50">Hello</tspan>')
