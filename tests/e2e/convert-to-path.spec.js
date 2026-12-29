@@ -238,3 +238,25 @@ test('the palette can recolor paint retained from a rectangle selector', async (
   await page.locator('#tool_redo').click()
   await expect(path).toHaveCSS('fill', 'rgb(255, 0, 0)')
 })
+
+test('converted stroke width remains editable through undo, redo and reopening', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+    <style>rect.badge { fill: teal; stroke-width: 6 }</style>
+    <rect id="shape" class="badge" stroke="navy" x="40" y="36" width="100" height="80"/>
+  </svg>`)
+  await page.locator('#shape').click()
+  await page.locator('#tool_topath').click()
+  const path = page.locator('path#shape')
+  await expect(path).toHaveCSS('stroke-width', '6px')
+  const width = page.locator('#stroke_width input')
+  await width.fill('12')
+  await width.press('Tab')
+  await expect(path).toHaveCSS('stroke-width', '12px')
+  await page.locator('#tool_undo').click()
+  await expect(path).toHaveCSS('stroke-width', '6px')
+  await page.locator('#tool_redo').click()
+  await expect(path).toHaveCSS('stroke-width', '12px')
+  await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+  await expect(path).toHaveCSS('stroke-width', '12px')
+})
