@@ -432,7 +432,7 @@ describe('sanitize', function () {
       image: { 'font-size': '20', 'image-rendering': 'pixelated', visibility: 'hidden' },
       foreignObject: { 'clip-path': 'url(#clip)', filter: 'url(#blur)', 'font-family': 'monospace', mask: 'url(#mask)', visibility: 'hidden' },
       use: { 'marker-mid': 'url(#dot)', opacity: '0.5', 'paint-order': 'stroke', visibility: 'hidden' },
-      g: { direction: 'rtl', 'dominant-baseline': 'hanging', 'font-variant': 'small-caps', 'image-rendering': 'pixelated', 'letter-spacing': '6', 'marker-start': 'url(#dot)', visibility: 'hidden' },
+      g: { 'alignment-baseline': 'middle', 'baseline-shift': '20', direction: 'rtl', 'dominant-baseline': 'hanging', 'font-variant': 'small-caps', 'image-rendering': 'pixelated', 'letter-spacing': '6', 'marker-start': 'url(#dot)', visibility: 'hidden' },
       a: { 'font-size': '20', 'text-anchor': 'middle', 'text-decoration': 'underline' },
       text: { 'baseline-shift': '12', dx: '20', dy: '10', 'font-variant': 'small-caps', rotate: '30', 'text-rendering': 'geometricPrecision', 'unicode-bidi': 'embed', 'writing-mode': 'vertical-rl' },
       tspan: { 'baseline-shift': 'super', 'letter-spacing': '6', 'paint-order': 'stroke', 'text-decoration': 'underline', 'word-spacing': '4' },

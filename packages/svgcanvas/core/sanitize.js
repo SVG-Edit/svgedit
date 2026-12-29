@@ -195,7 +195,8 @@ const graphics = [...shapes, 'foreignObject', 'image']
 addAttributes([...containers, ...textElements, ...graphics], [...RENDERING_ATTRIBUTES, ...ACCESSIBILITY_ATTRIBUTES])
 addAttributes(['a', 'g', 'svg', 'switch', 'use', ...textElements, ...graphics], ['transform-origin'])
 addAttributes([...containers, ...textElements], [...FONT_ATTRIBUTES, ...TEXT_LAYOUT_ATTRIBUTES, 'text-anchor'])
-addAttributes(textElements, ['alignment-baseline', 'baseline-shift'])
+// A label can explicitly inherit its baseline from a container.
+addAttributes([...containers, ...textElements], ['alignment-baseline', 'baseline-shift'])
 // Text can inherit its spacing from a group, or reset it nearer the label.
 addAttributes([...containers, ...textElements, 'defs', 'clipPath', 'marker', 'mask', 'pattern'], ['xml:space'])
 addAttributes(['foreignObject', ...Object.keys(htmlAttributes)], ['unicode-bidi'])
