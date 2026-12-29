@@ -16,7 +16,7 @@ import {
   convertToNum
 } from './units.js'
 import { getParents } from '../common/util.js'
-import { getTextNodes } from './text-content.js'
+import { getTextNodes, keepsSpaces } from './text-content.js'
 import { getTextValue } from './text-lines.js'
 
 let svgCanvas = null
@@ -202,13 +202,14 @@ const createSetResolution = canvas => (x, y) => {
 
   if (x === 'fit') {
     const elements = canvas.getVisibleElements()
-    // The layer bounds include CSS transforms that a group's SVG attributes omit.
-    const groups = new Map()
+    // Layer bounds include CSS transforms that the SVG attributes omit.
+    const transforms = new Map()
     const targets = elements.map(el => {
-      if (!el.matches('g, a, switch')) return el
+      const mixed = el.localName === 'text' && el.querySelector('textPath') && el.querySelector('tspan[x][y]')
+      if (!mixed && !el.matches('g, a, switch')) return el
       const css = getComputedStyle(el).transform
       if (!css || css === 'none') return el
-      groups.set(el, css)
+      transforms.set(el, css)
       return el.parentElement.matches('g.layer') ? el.parentElement : el
     })
     // Several transformed groups may share one layer. Measure it once.
@@ -216,6 +217,9 @@ const createSetResolution = canvas => (x, y) => {
     const bbox = canvas.getStrokedBBox(bounds)
     if (!bbox || !Number.isFinite(bbox.width) || !Number.isFinite(bbox.height)) return false
 
+    // Round outward so even a subpixel shape fits on a drawable page.
+    x = Math.max(1, Math.ceil(bbox.width))
+    y = Math.max(1, Math.ceil(bbox.height))
     const dx = origin.x - bbox.x
     const dy = origin.y - bbox.y
     if (dx || dy) {
@@ -237,16 +241,41 @@ const createSetResolution = canvas => (x, y) => {
         // Moving an ancestor leaves the referenced geometry unchanged.
         return id && moving.has(root.getElementById(id))
       }
+      const spansToMove = new Set()
       const followsSource = element => {
         if (element?.localName === 'use') return sourceMoves(element)
         if (element?.localName !== 'text' || !element.querySelector('textPath')) return false
-        // Moving the whole text would also move any free-standing words.
-        const runs = getTextNodes(element).filter(node => node.data.trim() && !node.parentElement.closest('metadata'))
-        return runs.length > 0 && runs.every(node => {
-          const path = node.parentElement.closest('textPath')
-          // Its own path wins over a linked one
-          return path && !path.hasAttribute('path') && sourceMoves(path)
-        })
+        // Only compensate a mixed label if every free run has its own position.
+        const spans = []
+        let linked = false
+        for (const node of getTextNodes(element)) {
+          const parent = node.parentElement
+          const space = !node.data.trim()
+          if ((space && !keepsSpaces(node)) || parent.closest('metadata')) continue
+          const path = parent.closest('textPath')
+          if (path) {
+            if (path.hasAttribute('path') || !sourceMoves(path)) return false
+            linked = true
+          } else {
+            // Inline styling can wrap the word inside its positioned span.
+            let span = parent.closest('tspan[x], tspan[y]')
+            if (!span && space) {
+              // Unpositioned spaces follow the previous run. Leading
+              // spaces instead use the label's own starting position.
+              if (linked || spans.length) continue
+              span = element
+            }
+            while (span && !(span.x.baseVal.length && span.y.baseVal.length)) {
+              if (span === element) return false
+              spans.push(span)
+              span = span.parentElement.closest('tspan[x], tspan[y]')
+            }
+            if (!span) return false
+            spans.push(span)
+          }
+        }
+        if (linked) spans.forEach(span => spansToMove.add(span))
+        return linked
       }
       // A stylesheet can override the SVG transform. If the attribute had
       // no effect, apply the same translation to the winning style instead.
@@ -259,8 +288,8 @@ const createSetResolution = canvas => (x, y) => {
       let shared = false
       selected.forEach((el, i) => {
         if (!followsSource(el)) {
-          // The group has to move with the rest. CSS can override that move.
-          const transform = groups.get(el)
+          // The whole element has to move with the rest. CSS can override that move.
+          const transform = transforms.get(el)
           if (transform) styled.push({ el, transform, matrix: new DOMMatrix(transform), i })
           return
         }
@@ -287,8 +316,8 @@ const createSetResolution = canvas => (x, y) => {
       for (const group of moving) {
         if (!group.matches('g, a, switch')) continue
         for (const instance of group.querySelectorAll('use, text')) {
-          if (instance.namespaceURI !== NS.SVG || !followsSource(instance)) continue
-          if (instance.closest('defs, symbol, clipPath, mask, marker, pattern')) continue
+          if (instance.namespaceURI !== NS.SVG || instance.closest('defs, symbol, clipPath, mask, marker, pattern')) continue
+          if (!followsSource(instance)) continue
           const transform = instance.getAttribute('transform')
           const before = instance.localName === 'text' && instance.getCTM()
           const correction = `translate(${-dx} ${-dy})`
@@ -305,11 +334,26 @@ const createSetResolution = canvas => (x, y) => {
           }
         }
       }
+      // Match the path's local shift once per span. The label's transform
+      // is already accounted for above. Keep units relative to the new page.
+      const shift = (list, delta, size) => {
+        for (const length of list) {
+          const value = length.value + delta
+          if (length.unitType === SVGLength.SVG_LENGTHTYPE_PERCENTAGE) {
+            length.valueInSpecifiedUnits = value * 100 / size
+          } else {
+            length.value = value
+          }
+        }
+      }
+      for (const span of spansToMove) {
+        const before = { x: span.getAttribute('x'), y: span.getAttribute('y') }
+        shift(span.x.baseVal, dx, x)
+        shift(span.y.baseVal, dy, y)
+        batchCmd.addSubCommand(new ChangeElementCommand(span, before))
+      }
     }
     canvas.clearSelection()
-    // Round outward so even a subpixel shape fits on a drawable page.
-    x = Math.max(1, Math.ceil(bbox.width))
-    y = Math.max(1, Math.ceil(bbox.height))
   }
 
   const newW = convertToNum('width', x, canvas)
