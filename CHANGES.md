@@ -73,6 +73,7 @@
 - Fix: ungrouping a selection changes only its own drawing and undo history when a page has multiple SVG canvases.
 - Fix: changing the number of sides keeps the size and proportions of a polygon that was resized.
 - Fix: moving a linked shape to another layer keeps its hyperlink and the paint and transform set on the link.
+- Fix: moving a selection between scaled or rotated layers keeps the artwork in place.
 - Fix: local SVG hyperlinks follow a renamed destination through undo and redo.
 - Fix: grouping a selection keeps a titled hyperlink around its artwork, including when the link contains several selected shapes.
 - Fix: saving and unlinking copies with escaped IDs keep the artwork shown in the drawing.
