@@ -33,7 +33,7 @@ import { isGecko, isChrome, isWebkit } from '../common/browser.js'
 import * as pathModule from './path.js'
 import { NS } from './namespaces.js'
 import * as draw from './draw.js'
-import { syncFormControlState } from './sanitize.js'
+import { inheritsGradientSpace, syncFormControlState } from './sanitize.js'
 import { addUrlReferences, remapUrlReferences } from './clipboard.js'
 import { getClosest } from '../common/util.js'
 
@@ -573,7 +573,8 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
       return false
     }
 
-    canvas.prepareSvg(newDoc)
+    const deferredSpaces = new Set()
+    canvas.prepareSvg(newDoc, deferredSpaces)
     const newContent = newDoc.documentElement
     if (/transform-/i.test(xmlString)) applyTransformOrigins(newContent)
     canvas.scaledRectResize?.cancel()
@@ -642,15 +643,16 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
     canvas.getSvgRoot().append(canvas.getSvgContent())
     const content = canvas.getSvgContent()
 
-    // Group rules only take effect once the SVG is live. Keep inherited
-    // linear light when Firefox moves the paint or the picker copies it.
-    if (/color-interpolation\s*:/i.test(xmlString) && content.querySelector('style')) {
+    // Resolve variables on the original container before Firefox moves the
+    // gradient or the picker copies it. New fills must not inherit the fallback.
+    if (deferredSpaces.size || (/color-interpolation\s*:/i.test(xmlString) && content.querySelector('style'))) {
       for (const gradient of content.querySelectorAll('linearGradient, radialGradient')) {
-        if (!gradient.hasAttribute('color-interpolation') &&
+        if (inheritsGradientSpace(gradient) &&
           getComputedStyle(gradient.parentElement).colorInterpolation === 'linearrgb') {
           gradient.setAttribute('color-interpolation', 'linearRGB')
         }
       }
+      for (const node of deferredSpaces) node.removeAttribute('color-interpolation')
     }
 
     canvas.current_drawing_ = new draw.Drawing(

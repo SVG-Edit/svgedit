@@ -99,6 +99,10 @@ for (const [name, content] of Object.entries({
 }
 
 for (const [name, rule, group, space = 'linearRGB'] of [
+  ['inherits a literal color space', '', ''],
+  ['inherits a variable fallback', '', '', 'var(--missing, linearRGB)'],
+  ['inherits through an unset variable', '', 'color-interpolation="var(--missing)"'],
+  ['uses the variable on defs before the fallback', 'defs { --space: sRGB }', '', 'var(--space, linearRGB)'],
   ['overrides defs', '.ink { color-interpolation: sRGB }', 'class="ink"'],
   ['overrides sRGB with linear light', '.ink { color-interpolation: linearRGB }', 'class="ink"', 'sRGB'],
   ['only affects matching groups', '.ink { color-interpolation: sRGB }', 'class="other"'],
@@ -106,7 +110,7 @@ for (const [name, rule, group, space = 'linearRGB'] of [
   ['respects an important rule', '.ink { color-interpolation: sRGB !important }', 'class="ink" style="color-interpolation:linearRGB"']
 ]) {
   test(`gradient under a styled group: ${name}`, async ({ page }) => {
-    const source = wrap(`<style>${rule}</style>
+    const source = wrap(`${rule ? `<style>${rule}</style>` : ''}
       <defs color-interpolation="${space}"><g ${group}>
         <linearGradient id="paint"><stop offset="0" stop-color="red"/><stop offset="1" stop-color="lime"/></linearGradient>
       </g></defs><rect width="200" height="100" fill="url(#paint)"/>`)

@@ -392,10 +392,11 @@ const styleMatcher = (root, property) => {
 * It only keeps what is allowed from our whitelist defined above.
 * @function module:sanitize.sanitizeSvg
 * @param {Text|Element} node - The DOM element to be checked (we'll also check its children) or text node to be cleaned up
+* @param {Set<Element>} [deferredSpaces] - Containers awaiting live color resolution
 * @returns {void}
 */
-export const sanitizeSvg = (node) => {
-  sanitizeNode(node, { root: node })
+export const sanitizeSvg = (node, deferredSpaces) => {
+  sanitizeNode(node, { root: node, deferredSpaces })
 }
 
 /**
@@ -432,6 +433,16 @@ export const syncFormControlState = (root, source = root) => {
       }
     }
   }
+}
+
+export const inheritsGradientSpace = node => {
+  const space = node.getAttribute('color-interpolation')?.trim()
+  const keyword = space?.toLowerCase()
+  // Invalid declarations leave the inherited color in effect. Let the
+  // browser recognize values such as var(--space, sRGB) as well.
+  const valid = space && (globalThis.CSS?.supports?.('color-interpolation', space) ??
+    (['linearrgb', 'srgb', 'auto', 'initial'].includes(keyword) || keyword.startsWith('var(')))
+  return !valid || ['inherit', 'unset', 'revert', 'revert-layer'].includes(keyword)
 }
 
 const sanitizeNode = (node, context) => {
@@ -575,27 +586,28 @@ const sanitizeNode = (node, context) => {
     // inherited value there, so new gradients added to defs stay independent.
     if (gradientContainers.includes(elementName) && (context.gradientSpace || node.hasAttribute('color-interpolation'))) {
       context.matchesSpace ??= styleMatcher(context.root, 'color-interpolation')
-      // An explicit value on the gradient would mask a rule on its group.
-      // Leave the cascade to the browser for that part of the drawing.
-      if (context.matchesSpace(node)) {
+      const space = node.getAttribute('color-interpolation')?.trim().toLowerCase()
+      // Variables resolve on the original container, not on the gradient.
+      // If substitution fails, the outer color still needs to be inherited.
+      if (space?.startsWith('var(')) {
+        context.deferredSpaces?.add(node)
+        if (context.gradientSpace) {
+          context.gradientSource.setAttribute('color-interpolation', context.gradientSpace)
+          context.deferredSpaces?.add(context.gradientSource)
+        }
         context = { ...context, gradientSpace: null }
-      } else if (node.hasAttribute('color-interpolation')) {
-        const space = node.getAttribute('color-interpolation').trim().toLowerCase()
+      } else if (context.matchesSpace(node)) {
+        context = { ...context, gradientSpace: null }
+      } else if (space !== undefined) {
         const value = ['linearRGB', 'sRGB', 'auto'].find(value => value.toLowerCase() === space)
         if (value || space === 'initial') {
-          context = { ...context, gradientSpace: value || 'sRGB' }
+          context = { ...context, gradientSpace: value || 'sRGB', gradientSource: node }
         }
         node.removeAttribute('color-interpolation')
       }
     }
     if (context.gradientSpace && (elementName === 'linearGradient' || elementName === 'radialGradient')) {
-      const space = node.getAttribute('color-interpolation')?.trim()
-      const keyword = space?.toLowerCase()
-      // Invalid declarations leave the inherited color in effect. Let the
-      // browser recognize values such as var(--space, sRGB) as well.
-      const valid = space && (globalThis.CSS?.supports?.('color-interpolation', space) ??
-        (['linearrgb', 'srgb', 'auto', 'initial'].includes(keyword) || keyword.startsWith('var(')))
-      if (!valid || ['inherit', 'unset', 'revert', 'revert-layer'].includes(keyword)) {
+      if (inheritsGradientSpace(node)) {
         node.setAttribute('color-interpolation', context.gradientSpace)
       }
     }
