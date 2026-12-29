@@ -73,6 +73,33 @@ test('opening and saving keep form and inline HTML elements in a foreignObject',
   await expect(reopened.locator('button')).toHaveAttribute('type', 'button')
 })
 
+test('embedded controls keep explicit and referenced names when a drawing is reopened', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="120">
+    <text id="report" y="20">Sales</text>
+    <text id="period" y="40">Q1</text>
+    <text id="help" y="60">Show details for</text>
+    <foreignObject x="160" width="140" height="80">
+      <div xmlns="http://www.w3.org/1999/xhtml">
+        <input type="text" aria-label="Email"/>
+        <button aria-labelledby="report period" aria-describedby="help period">Go</button>
+      </div>
+    </foreignObject>
+  </svg>`)
+  const saved = await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    canvas.changeSelectedAttribute('id', 'quarter', [document.getElementById('period')])
+    return canvas.getSvgString()
+  })
+  await page.reload()
+  await setSvgSource(page, saved)
+  const controls = page.locator('#svgcontent foreignObject')
+  await expect(controls.locator('input')).toHaveAccessibleName('Email')
+  const button = controls.locator('button')
+  await expect(button).toHaveAccessibleName('Sales Q1')
+  await expect(button).toHaveAccessibleDescription('Show details for Q1')
+})
+
 const html = 'xmlns="http://www.w3.org/1999/xhtml"'
 for (const [name, content] of Object.entries({
   'a paragraph in a body': `<body ${html}><p>Order <span>one</span> <span>two</span> now</p></body>`,
@@ -102,3 +129,34 @@ for (const [name, content] of Object.entries({
     expect(await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())).toBe(saved)
   })
 }
+
+test('opening and saving keep the values and constraints of embedded controls', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="420" height="280">
+    <foreignObject width="420" height="280"><div xmlns="http://www.w3.org/1999/xhtml">
+      <input type="range" min="100" max="200" step="0.5" value="145.5"/>
+      <input type="text" readonly="" value="Reference"/>
+      <textarea readonly="readonly">Read only</textarea>
+      <select size="3">
+        <optgroup label="Zones"><option label="North" value="n" selected="">N</option>
+          <option disabled="" value="s">South</option></optgroup>
+      </select>
+    </div></foreignObject>
+  </svg>`)
+  const root = page.locator('#svgcontent foreignObject')
+  const check = async () => {
+    await expect(root.locator('input[type=range]')).toHaveValue('145.5')
+    await expect(root.locator('input[type=text]')).not.toBeEditable()
+    await expect(root.locator('textarea')).not.toBeEditable()
+    await expect(root.locator('select')).toHaveJSProperty('size', 3)
+    await expect(root.locator('optgroup')).toHaveAttribute('label', 'Zones')
+    await expect(root.locator('option[value=n]')).toHaveJSProperty('label', 'North')
+    await expect(root.locator('option[value=s]')).toBeDisabled()
+    await expect(root.locator('select')).toHaveValue('n')
+  }
+  await check()
+  const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+  await page.reload()
+  await setSvgSource(page, saved)
+  await check()
+})

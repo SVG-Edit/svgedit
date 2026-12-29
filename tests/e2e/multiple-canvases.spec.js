@@ -22,6 +22,59 @@ test.beforeEach(async ({ page }) => {
   })
 })
 
+test('standalone SVG canvases can export without a canvas element on the page', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const canvas = window.makeCanvas('a', [40, 20])
+    const png = await canvas.rasterExport('PNG')
+    URL.revokeObjectURL(png.bloburl)
+    const pdf = await canvas.exportPDF('', 'arraybuffer')
+    return [png.datauri.startsWith('data:image/png'), new TextDecoder().decode(pdf.output.slice(0, 5))]
+  })
+  expect(result).toEqual([true, '%PDF-'])
+})
+
+test('PNG and PDF exports use the requested drawing and notify its listeners', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    document.body.append(document.createElement('canvas'))
+    const events = []
+    const make = (id, width, color) => {
+      const canvas = window.makeCanvas(id, [width, 20])
+      canvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="20">
+        <title>Drawing ${id}</title><rect width="20" height="20" fill="${color}"/>
+      </svg>`)
+      canvas.bind('exported', () => events.push(id + ' PNG'))
+      canvas.bind('exportedPDF', () => events.push(id + ' PDF'))
+      return canvas
+    }
+    const a = make('a', 60, 'red')
+    const b = make('b', 30, 'blue')
+    const other = b.getSvgContent().querySelector('rect')
+    b.selectOnly([other])
+    const png = await a.rasterExport('PNG')
+    URL.revokeObjectURL(png.bloburl)
+    const image = new Image()
+    image.src = png.datauri
+    await image.decode()
+    const ctx = new OffscreenCanvas(1, 1).getContext('2d')
+    ctx.drawImage(image, 0, 0)
+    const pdf = await a.exportPDF('', 'arraybuffer')
+    return {
+      events,
+      width: image.width,
+      color: [...ctx.getImageData(0, 0, 1, 1).data],
+      title: new TextDecoder().decode(pdf.output).includes('Drawing a'),
+      stillSelected: b.getSelectedElements()[0] === other
+    }
+  })
+  expect(result).toEqual({
+    events: ['a PNG', 'a PDF'],
+    width: 60,
+    color: [255, 0, 0, 255],
+    title: true,
+    stillSelected: true
+  })
+})
+
 test('two canvases keep their own size, background and update callbacks', async ({ page }) => {
   const result = await page.evaluate(() => {
     const updates = []
@@ -673,6 +726,63 @@ test('rotation reads and updates only the requested selection and its grips', as
   expect([result.undone, result.redone]).toEqual([0, 90])
 })
 
+test('a move keeps percentage geometry relative to the canvas being edited', async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const a = window.makeCanvas('a', [200, 100])
+    const tile = a.addSVGElementsFromJson({
+      element: 'rect', attr: { id: 'tile', x: '10%', y: '20%', width: '25%', height: '50%' }
+    })
+    const box = () => {
+      const { x, y, width, height } = tile.getBBox()
+      return [x, y, width, height].map(Math.round)
+    }
+    const before = box()
+    const b = window.makeCanvas('b', [800, 300])
+    a.selectOnly([tile], true)
+    a.moveSelectedElements(10, 5)
+    const moved = box()
+    a.undoMgr.undo()
+    const undone = box()
+    a.undoMgr.redo()
+    return [before, moved, undone, box(), b.undoMgr.getUndoStackSize()]
+  })
+  expect(result).toEqual([[20, 20, 50, 50], [30, 25, 50, 50], [20, 20, 50, 50], [30, 25, 50, 50], 0])
+})
+
+test('instance length helpers default to their own size, unit and precision', async ({ page }) => {
+  const values = await page.evaluate(() => {
+    const a = window.makeCanvas('a', [200, 100], 'in')
+    a.setSvgOption('round_digits', 2)
+    const b = window.makeCanvas('b', [800, 300])
+    b.setSvgOption('round_digits', 0)
+    const read = canvas => [canvas.convertToNum('x', '25%'), canvas.convertToNum('y', '50%'), canvas.convertUnit(120)]
+    return [read(a), read(b), a.convertUnit(120, 'px'), a.convertUnit(120, 'in', 1), a.convertToNum('x', '25%', b)]
+  })
+  expect(values).toEqual([[50, 50, 1.25], [200, 150, 120], 120, 1.3, 200])
+})
+
+test('remapping positioned text converts span offsets in the same viewport as the parent', async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const a = window.makeCanvas('a', [200, 100])
+    a.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">
+      <text x="10%" y="20%" font-size="10">A<tspan x="25%" y="50%">B<tspan x="40% 60%" y="70%">CD</tspan></tspan>
+        <tspan font-size="8px">E</tspan><tspan font-size="150%">F</tspan>
+      </text>
+    </svg>`)
+    const text = a.getSvgContent().querySelector('text')
+    const [span, nested, fixed, relative] = text.querySelectorAll('tspan')
+    window.makeCanvas('b', [800, 300])
+    const matrix = a.getSvgRoot().createSVGMatrix().translate(10, 5).scale(2)
+    a.remapElement(text, { x: 20, y: 20 }, matrix)
+    const values = list => Array.from(list.baseVal, length => length.value)
+    return [text, span, nested, fixed, relative].map(node => [values(node.x), values(node.y), getComputedStyle(node).fontSize])
+  })
+  expect(result).toEqual([
+    [[50], [45], '20px'], [[110], [105], '20px'], [[170, 250], [145], '20px'],
+    [[], [], '16px'], [[], [], '30px']
+  ])
+})
+
 test('recalculating a selection writes the geometry and undo step to its own canvas', async ({ page }) => {
   const result = await page.evaluate(() => {
     const a = window.makeCanvas('a', [160, 100])
@@ -1076,4 +1186,42 @@ test('segment type, blur and gradient edits keep resource IDs and path edits on 
   expect(result.blurValues).toEqual(['4', '1'])
   expect(result.distinctGradients).toBe(true)
   expect(result.fills).toEqual(result.gradRefs)
+})
+
+test('dragging in either canvas draws in that canvas and records its own undo step', async ({ page }) => {
+  const origins = await page.evaluate(() => {
+    window.drawings = ['a', 'b'].map(id => {
+      const canvas = window.makeCanvas(id, [200, 160])
+      canvas.updateCanvas(200, 160)
+      Object.assign(canvas.getCurConfig(), { gridSnapping: true, snappingStep: id === 'a' ? 10 : 5 })
+      canvas.setMode('rect')
+      return canvas
+    })
+    return window.drawings.map(canvas => {
+      const { e, f } = canvas.getSvgContent().querySelector('g').getScreenCTM()
+      return [e, f]
+    })
+  })
+  const shapes = () => page.evaluate(() => window.drawings.map(canvas =>
+    [...canvas.getSvgContent().querySelectorAll('rect')].map(rect =>
+      ['x', 'y', 'width', 'height'].map(name => Number(rect.getAttribute(name))))
+  ))
+  const drag = async (index, x, y, dx, dy) => {
+    const [left, top] = origins[index]
+    await page.mouse.move(left + x, top + y)
+    await page.mouse.down()
+    await page.mouse.move(left + x + dx, top + y + dy, { steps: 3 })
+    await page.mouse.up()
+  }
+  await drag(0, 24, 34, 50, 40)
+  expect(await shapes()).toEqual([[[20, 30, 50, 40]], []])
+  await drag(1, 64, 34, 54, 44)
+  expect(await shapes()).toEqual([[[20, 30, 50, 40]], [[65, 35, 55, 45]]])
+  await page.evaluate(() => window.drawings[0].setMode('select'))
+  await drag(0, 40, 50, 54, 44)
+  expect(await shapes()).toEqual([[[70, 70, 50, 40]], [[65, 35, 55, 45]]])
+  await page.evaluate(() => window.drawings[0].undoMgr.undo())
+  expect(await shapes()).toEqual([[[20, 30, 50, 40]], [[65, 35, 55, 45]]])
+  await page.evaluate(() => window.drawings[0].undoMgr.undo())
+  expect(await shapes()).toEqual([[], [[65, 35, 55, 45]]])
 })

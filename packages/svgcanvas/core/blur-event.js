@@ -5,6 +5,8 @@
  * @copyright 2011 Jeff Schiller
  */
 
+import { addUrlReferences } from './clipboard.js'
+
 let svgCanvas = null
 
 /**
@@ -22,18 +24,38 @@ export const init = (canvas) => {
  */
 const getFeGaussianBlurElem = (filterElem) => {
   if (!filterElem || filterElem.nodeType !== 1) return null
-  return filterElem.querySelector('feGaussianBlur') || filterElem.firstElementChild
+  const { children } = filterElem
+  return children.length === 1 && children[0].localName === 'feGaussianBlur'
+    ? children[0]
+    : null
+}
+
+const isUnsharedBlurFilter = (canvas, elem, filter) => {
+  if (!filter || !getFeGaussianBlurElem(filter) || !filter.id) return false
+  const root = canvas.getSvgContent?.()
+  if (!root) return true
+  const refs = new Map()
+  for (const node of [root, ...root.querySelectorAll('[filter], [style], style')]) {
+    if (node !== elem) {
+      addUrlReferences(node.getAttribute('filter'), refs)
+    }
+    addUrlReferences(node.getAttribute('style'), refs)
+    if (node.localName === 'style') {
+      addUrlReferences(node.textContent, refs)
+    }
+    if (refs.has(filter.id)) return false
+  }
+  return true
 }
 
 const findElementBlurFilter = (canvas, elem) => {
   const filterAttr = elem.getAttribute('filter')
   if (filterAttr) {
     const refFilter = canvas.getRefElem?.(filterAttr)
-    if (refFilter && getFeGaussianBlurElem(refFilter)) {
-      return refFilter
-    }
+    return isUnsharedBlurFilter(canvas, elem, refFilter) ? refFilter : null
   }
-  return canvas.getElement(`${elem.id}_blur`)
+  const fallback = elem.id ? canvas.getElement?.(`${elem.id}_blur`) : null
+  return isUnsharedBlurFilter(canvas, elem, fallback) ? fallback : null
 }
 
 const getUniqueBlurFilterId = (canvas, elemId) => {
@@ -96,7 +118,7 @@ export const setBlurNoUndo = (val, canvas = svgCanvas) => {
       filter = createBlurFilter(canvas, elem, val)
     }
 
-    if (canvas.getFilterHidden() || !elem.getAttribute('filter')) {
+    if (canvas.getFilterHidden() || canvas.getRefElem?.(elem.getAttribute('filter')) !== filter) {
       canvas.changeSelectedAttributeNoUndo('filter', `url(#${filter.id})`)
       canvas.setFilterHidden(false)
     }

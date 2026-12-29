@@ -1,0 +1,130 @@
+import SvgCanvas from '../../packages/svgcanvas/svgcanvas.js'
+import extMarkers from '../../src/editor/extensions/ext-markers/ext-markers.js'
+
+const line = (id, stroke = '#f00', attrs = '') => `<line id="${id}" x1="10" y1="20" x2="80" y2="90" stroke="${stroke}" ${attrs}/>`
+const defs = id => `<defs><marker id="${id}" se_type="rightarrow"><path d="M0,0 L3,5 Z" fill="#f00" stroke="#f00"/></marker></defs>`
+const svgSource = (body, definitions = '') => `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">${definitions}<g class="layer"><title>Layer 1</title>${body}</g></svg>`
+const sharedEndMarkerDrawing = svgSource(
+  line('owner', '#f00', 'marker-end="url(#mkr_end_owner)"') +
+  line('borrower', '#00f', 'marker-end="url(#mkr_end_owner)"'),
+  defs('mkr_end_owner')
+)
+
+let canvas, extension
+const select = (...ids) => canvas.selectOnly(ids.map(id => canvas.getElement(id)), true)
+const marker = (pos, value) => document.getElementById(`${pos}_marker_list_opts`).dispatchEvent(new CustomEvent('change', { detail: { value } }))
+const attr = (id, name) => canvas.getElement(id).getAttribute(name)
+const fill = id => canvas.getElement(id).firstElementChild.getAttribute('fill')
+const undo = () => canvas.undoMgr.undo()
+const redo = () => canvas.undoMgr.redo()
+const reset = src => canvas.setSvgString(src)
+
+beforeEach(async () => {
+  document.body.innerHTML = '<div id="svg_editor"><div id="workarea"><div id="svgcanvas"></div></div><div id="tools_left"></div><div id="tools_top"></div></div>'
+  canvas = new SvgCanvas(document.getElementById('svgcanvas'), { dimensions: [640, 480] })
+  extension = await extMarkers.init.call({ svgCanvas: canvas, i18next: { language: 'en', addResourceBundle () {}, t: key => key.endsWith('langList') ? [] : key } })
+  extension.callback()
+  canvas.bind('changed', (_win, elems) => extension.elementChanged({ elems }))
+})
+
+it('undo keeps the color of a shared marker whose id starts with the other line’s number', () => {
+  reset(svgSource(line('shape', '#00f', 'marker-end="url(#mkr_end_2_shape)"') + line('2_shape', '#f00', 'marker-end="url(#mkr_end_2_shape)"'), defs('mkr_end_2_shape')))
+  expect(attr('2_shape', 'marker-end')).toBe('url(#mkr_end_2_shape)')
+  expect(fill('mkr_end_2_shape')).toBe('#f00')
+  select('shape')
+  marker('end', 'nomarker')
+  undo()
+  expect(attr('shape', 'marker-end')).toBe('url(#mkr_end_2_shape)')
+  expect(fill('mkr_end_2_shape')).toBe('#f00')
+})
+
+it('adds a start marker in one undo step and retains the shared end marker', () => {
+  reset(sharedEndMarkerDrawing)
+  select('borrower')
+  const before = canvas.undoMgr.getUndoStackSize()
+  marker('start', 'box')
+  expect(attr('borrower', 'marker-start')).toBe('url(#mkr_start_borrower)')
+  expect(attr('borrower', 'marker-end')).toBe('url(#mkr_end_owner)')
+  expect(canvas.undoMgr.getUndoStackSize()).toBe(before + 1)
+  undo()
+  expect(attr('borrower', 'marker-start')).toBeNull()
+  expect(attr('borrower', 'marker-end')).toBe('url(#mkr_end_owner)')
+  redo()
+  expect(attr('borrower', 'marker-start')).toBe('url(#mkr_start_borrower)')
+  expect(attr('borrower', 'marker-end')).toBe('url(#mkr_end_owner)')
+  expect(fill('mkr_end_owner')).toBe('#f00')
+})
+
+it('keeps Redo available after choosing no marker for an already empty position', () => {
+  reset(sharedEndMarkerDrawing)
+  select('borrower')
+  marker('start', 'box')
+  undo()
+  select('borrower')
+  marker('start', 'nomarker')
+  expect(attr('borrower', 'marker-start')).toBeNull()
+  expect(canvas.undoMgr.getRedoStackSize()).toBe(1)
+  redo()
+  expect(attr('borrower', 'marker-start')).toBe('url(#mkr_start_borrower)')
+  expect(attr('borrower', 'marker-end')).toBe('url(#mkr_end_owner)')
+})
+
+it('undoes and redoes marker edits at two positions after saving', () => {
+  reset(sharedEndMarkerDrawing)
+  select('borrower')
+  marker('start', 'box')
+  marker('end', 'nomarker')
+  canvas.getSvgString()
+  undo()
+  expect(attr('borrower', 'marker-end')).toBe('url(#mkr_end_owner)')
+  expect(attr('borrower', 'marker-start')).toBe('url(#mkr_start_borrower)')
+  undo()
+  expect(attr('borrower', 'marker-start')).toBeNull()
+  canvas.getSvgString()
+  redo()
+  expect(attr('borrower', 'marker-start')).toBe('url(#mkr_start_borrower)')
+  expect(attr('borrower', 'marker-end')).toBe('url(#mkr_end_owner)')
+  redo()
+  expect(attr('borrower', 'marker-end')).toBeNull()
+  expect(attr('owner', 'marker-end')).toBe('url(#mkr_end_owner)')
+  expect(fill('mkr_end_owner')).toBe('#f00')
+})
+
+it('restores a shared marker pruned on save after both lines removed it', () => {
+  reset(sharedEndMarkerDrawing)
+  select('borrower')
+  marker('end', 'nomarker')
+  select('owner')
+  marker('end', 'nomarker')
+  canvas.getSvgString()
+  expect(canvas.getElement('mkr_end_owner')).toBeNull()
+  undo()
+  expect(attr('owner', 'marker-end')).toBe('url(#mkr_end_owner)')
+  expect(attr('borrower', 'marker-end')).toBeNull()
+  undo()
+  expect(attr('borrower', 'marker-end')).toBe('url(#mkr_end_owner)')
+  expect(fill('mkr_end_owner')).toBe('#f00')
+})
+
+it('adding, replacing, saving, and continuing a different branch works in one drawing', () => {
+  reset(svgSource(line('shape')))
+  select('shape')
+  marker('end', 'rightarrow')
+  marker('end', 'box')
+  canvas.getSvgString()
+  undo()
+  canvas.getSvgString()
+  undo()
+  canvas.getSvgString()
+  redo()
+  redo()
+  expect(attr('shape', 'marker-end')).toBe('url(#mkr2_end_shape)')
+  undo()
+  select('shape')
+  marker('end', 'leftarrow')
+  canvas.getSvgString()
+  undo()
+  redo()
+  expect(attr('shape', 'marker-end')).toBe('url(#mkr2_end_shape)')
+  expect(attr('mkr2_end_shape', 'se_type')).toBe('leftarrow')
+})

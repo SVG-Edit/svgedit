@@ -46,11 +46,41 @@ for (const [name, content] of Object.entries({
   'in a clip path with a clip rule and a clip path': `<clipPath id="round"><circle cx="105" cy="90" r="40"/></clipPath>
     <clipPath id="ring" clip-path="url(#round)" clip-rule="evenodd"><path d="M50 50h110v80h-110z M90 80h30v20h-30z"/></clipPath>
     <g clip-path="url(#ring)">${plain}</g>`,
+  'with a marker inheriting its color from defs': `<defs fill="red">
+    <marker id="dot" markerWidth="8" markerHeight="8" refX="4" refY="4"><circle cx="4" cy="4" r="4"/></marker>
+    </defs><path id="shape" d="M30 30h100" stroke="blue" stroke-width="5" marker-end="url(#dot)"/>`,
+  'with a pattern inheriting its outline from defs': `<defs style="stroke: blue; stroke-width: 5">
+    <pattern id="tile" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M0 0L20 20"/></pattern>
+    </defs><rect id="shape" width="120" height="80" fill="url(#tile)"/>`,
   'with a marker that has a fill and shows what is outside of it': `<marker id="arrow" style="overflow:visible" fill="red" orient="auto">
     <path d="M0 0 -8 -5v10z"/></marker><path id="shape" d="M60 60h90" stroke="teal" stroke-width="5" marker-end="url(#arrow)"/>`,
   'with a pattern that has an outline': `<pattern id="hatch" width="10" height="10" patternUnits="userSpaceOnUse" stroke="red" stroke-width="3">
     <path d="M0 0 10 10"/></pattern><rect id="shape" x="60" y="60" width="90" height="60" fill="url(#hatch)"/>`,
   'with an ry of 0': '<rect id="shape" x="60" y="60" width="90" height="60" rx="20" ry="0"/>',
+  'with markers from a shorthand': `<marker id="dot" markerWidth="6" markerHeight="6" refX="3" refY="3" style="overflow:visible"><circle cx="3" cy="3" r="3"/></marker>
+    <path id="shape" d="M60 60h90v60" fill="none" stroke="teal" stroke-width="5" style="marker:url(#dot)"/>`,
+  'without the end marker of a shorthand': `<marker id="dot" markerWidth="6" markerHeight="6" refX="3" refY="3"><circle cx="3" cy="3" r="3"/></marker>
+    <g style="marker:url(#dot)"><path id="shape" d="M60 60h90v60" fill="none" stroke="teal" stroke-width="5" style="marker-end:none"/></g>`,
+  'with isolated right-to-left text': '<text id="shape" x="20" y="60" font-size="24">Item <tspan direction="rtl" style="unicode-bidi:isolate">123 שלום</tspan> (2026)</text>',
+  'with inline unicode-bidi overriding a style sheet': `<style>.mixed { unicode-bidi: normal }</style>
+    <text id="shape" x="20" y="60" font-size="24">Item <tspan class="mixed" direction="rtl" style="unicode-bidi:isolate">123 שלום</tspan> (2026)</text>`,
+  'that is text with a white-space style': '<text id="shape" x="20" y="60" font-size="20" style="white-space:pre">a      b\n   c</text>',
+  'that is text with a white-space style on one line': `<text id="shape" x="20" y="60" font-size="20" xml:space="preserve">a      b<tspan x="20" y="90"
+    style="white-space:normal">c      d</tspan></text>`,
+  'that is text on the other side of a path': `<defs><path id="curve" d="M20 100Q150 20 280 100"/></defs>
+    <text id="shape" font-size="20"><textPath href="#curve" side="right">hello you</textPath></text>`,
+  'that is text on a path of its own': '<text id="shape" font-size="20"><textPath path="M20 100Q150 20 280 100">hello you</textPath></text>',
+  'that is text in capitals': '<g style="text-transform:uppercase"><text id="shape" x="20" y="60" font-size="24">hello <tspan style="text-transform:none">you</tspan></text></g>',
+  'that is linked text in capitals': '<a href="https://example.org" style="text-transform:uppercase"><text id="shape" x="20" y="60" font-size="24">hello</text></a>',
+  'that is a copy of text in definitions with a shadow': '<defs style="text-shadow:4px 4px red"><text id="word" font-size="24">hello</text></defs><use id="shape" href="#word" x="20" y="60"/>',
+  'that is text with a shadow': '<text id="shape" x="20" y="60" font-size="24" style="text-shadow:4px 4px red">hello</text>',
+  'that is text without kerning': '<text id="shape" x="20" y="60" font-size="40" style="font-kerning:none">AVAVAV To</text>',
+  'that is text with a font feature': '<text id="shape" x="20" y="60" font-size="40" style="font-feature-settings:&quot;kern&quot; 0">AVAVAV To</text>',
+  'that is upright vertical text': '<text id="shape" x="60" y="20" font-size="20" style="writing-mode:vertical-rl;text-orientation:upright">Hello</text>',
+  'that is HTML in capitals with a shadow': `<foreignObject id="shape" x="20" y="40" width="200" height="120"><div
+    xmlns="http://www.w3.org/1999/xhtml" style="text-transform:uppercase;text-shadow:4px 4px red">hello</div></foreignObject>`,
+  'that is HTML with a white-space style': `<foreignObject id="shape" x="20" y="40" width="200" height="120" style="white-space:pre"><div
+    xmlns="http://www.w3.org/1999/xhtml">a      b<p style="white-space:pre-wrap">c      d</p><p style="white-space:normal">e      f</p></div></foreignObject>`,
   'with an rx of 0': '<rect id="shape" x="60" y="60" width="90" height="60" rx="0" ry="20"/>',
   'that is text with a font shorthand': '<g font-weight="bold"><text id="shape" x="60" y="100" style="font: italic 40px serif">Text</text></g>',
   'with an ry of 0 and an rx from a style sheet': '<style>.round { rx: 20px }</style><rect id="shape" class="round" x="60" y="60" width="90" height="60" ry="0"/>'
@@ -74,6 +104,8 @@ for (const [name, defs, attrs] of [
   ['with a striped gradient', `<linearGradient id="paint" x2="0.0125" spreadMethod="repeat">${stripes}</linearGradient>`, 'fill="url(#paint)"'],
   ['with a gradient that covers a small part of it', '<linearGradient id="paint" x1="0.498" x2="0.502"><stop offset="0" stop-color="gold"/><stop offset="1" stop-color="teal"/></linearGradient>', 'fill="url(#paint)"'],
   ['with rings', `<radialGradient id="paint" cx="0.375" r="0.0375" spreadMethod="repeat">${stripes}</radialGradient>`, 'fill="url(#paint)"'],
+  ['with a radial gradient that starts from a circle', '<radialGradient id="paint" fr="30%"><stop offset="0" stop-color="gold"/><stop offset="1" stop-color="teal"/></radialGradient>', 'fill="url(#paint)"'],
+  ['with a gradient in linear light', '<linearGradient id="paint" color-interpolation="linearRGB"><stop offset="0" stop-color="red"/><stop offset="1" stop-color="lime"/></linearGradient>', 'fill="url(#paint)"'],
   ['with a pattern', '<pattern id="paint" width="0.0125" height="1"><rect width="2" height="200" fill="teal"/></pattern>', 'fill="url(#paint)"'],
   ['with a clip path', `<clipPath id="clip" clipPathUnits="objectBoundingBox"><path d="${heart}"/></clipPath>`, 'clip-path="url(#clip)"'],
   ['with a mask', '<mask id="mask" maskContentUnits="objectBoundingBox"><circle cx="0.4375" cy="0.5" r="0.1875" fill="white"/></mask>', 'mask="url(#mask)"']
@@ -86,6 +118,31 @@ for (const [name, defs, attrs] of [
 
     await setSvgSource(page, saved)
     expect(await save(page)).toBe(saved)
+  })
+}
+
+// Opening a drawing converts these to fractions of the shape
+for (const [name, shapes] of [
+  ['one shape', '<rect x="20" y="20" width="160" height="80" fill="url(#paint)"/>'],
+  ['two shapes', '<rect x="20" y="20" width="160" height="80" fill="url(#paint)"/><rect x="60" y="120" width="200" height="60" fill="url(#paint)"/>']
+]) {
+  test(`saving keeps the start and the color space of a gradient in pixels on ${name}`, async ({ page }) => {
+    const source = wrap(`<defs><radialGradient id="paint" gradientUnits="userSpaceOnUse" cx="110" cy="120" r="100" fr="35"
+      color-interpolation="linearRGB"><stop offset="0" stop-color="red"/><stop offset="1" stop-color="lime"/></radialGradient></defs>${shapes}`)
+    await setSvgSource(page, source)
+    const difference = await page.evaluate(async svgs => {
+      const [a, b] = await Promise.all(svgs.map(async svg => {
+        const image = new Image()
+        image.src = 'data:image/svg+xml,' + encodeURIComponent(svg)
+        await image.decode()
+        const context = Object.assign(document.createElement('canvas'), { width: 400, height: 300 }).getContext('2d')
+        context.drawImage(image, 0, 0)
+        return context.getImageData(0, 0, 400, 300).data
+      }))
+      return a.reduce((most, value, i) => Math.max(most, Math.abs(value - b[i])), 0)
+    }, [source, await save(page)])
+    // Rounding can change a color by a few steps
+    expect(difference).toBeLessThan(8)
   })
 }
 
@@ -195,4 +252,37 @@ test('a new shape has no other default attributes, except where its group has ot
   await save(page)
   await expect(inside).toHaveCSS('stroke', 'none')
   await expect(inside).toHaveCSS('stroke-width', '1px')
+})
+
+const tile = `<pattern id="tile" width="20" height="20" patternUnits="userSpaceOnUse">
+  <rect width="10" height="10"/><rect x="10" y="10" width="10" height="10" fill="green"/></pattern>`
+for (const [name, paint] of Object.entries({
+  'a separate defs': `<defs>${tile}</defs>`,
+  'a separate blue defs': `<defs fill="blue">${tile}</defs>`,
+  'the layer': tile
+})) {
+  test(`a pattern in ${name} keeps its own color next to a red marker`, async ({ page }) => {
+    const source = wrap(`<defs fill="red">
+      <marker id="dot" markerWidth="8" markerHeight="8" refX="4" refY="4"><circle cx="4" cy="4" r="4"/></marker>
+      </defs>${paint}
+      <rect width="120" height="80" fill="url(#tile)"/>
+      <path d="M30 100h100" stroke="blue" stroke-width="5" marker-end="url(#dot)"/>`)
+    const expected = await render(page, source)
+    await setSvgSource(page, source)
+    const saved = await save(page)
+    expect(await render(page, saved)).toBe(expected)
+    await setSvgSource(page, saved)
+    expect(await render(page, await save(page))).toBe(expected)
+  })
+}
+
+test('a pattern in explicitly hidden defs stays hidden after saving and reopening', async ({ page }) => {
+  const source = wrap(`<defs display="none">${tile}</defs>
+    <rect width="120" height="80" fill="url(#tile)"/>`)
+  const expected = await render(page, source)
+  await setSvgSource(page, source)
+  const saved = await save(page)
+  expect(await render(page, saved)).toBe(expected)
+  await setSvgSource(page, saved)
+  expect(await render(page, await save(page))).toBe(expected)
 })

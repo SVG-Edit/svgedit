@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.js'
-import { setSvgSource, visitAndApproveStorage } from './helpers.js'
+import { clickDrawing, setSvgSource, visitAndApproveStorage } from './helpers.js'
 
 async function expectOutlineMidpoint (page, index, midpoint) {
   await page.locator(`#pathpointgrip_${index}`).click({ force: true })
@@ -16,6 +16,36 @@ async function expectOutlineMidpoint (page, index, midpoint) {
 test.describe('Control points', () => {
   test.beforeEach(async ({ page }) => {
     await visitAndApproveStorage(page)
+  })
+
+  test('deleting a node on a line keeps the separate dot', async ({ page }) => {
+    await setSvgSource(page, `<svg width="480" height="360" xmlns="http://www.w3.org/2000/svg">
+      <path id="line" d="M60 60z M100 100L200 100L300 100" fill="none"
+        stroke="black" stroke-width="12" stroke-linecap="round"/>
+    </svg>`)
+    const line = page.locator('#line')
+    const commands = async () => (await line.getAttribute('d')).match(/[a-z]|-?[\d.]+/gi)
+    const before = await commands()
+    await clickDrawing(page, 200, 100, { clickCount: 2 })
+    await page.locator('#pathpointgrip_3').click()
+    await page.locator('#tool_node_delete').click()
+    expect(await commands()).toEqual('M 60 60 z M 100 100 L 300 100'.split(' '))
+    await page.locator('#tool_undo').click()
+    expect(await commands()).toEqual(before)
+  })
+
+  test('deleting a node on a line keeps a separate loop after reopening', async ({ page }) => {
+    await setSvgSource(page, `<svg width="400" height="235" xmlns="http://www.w3.org/2000/svg">
+      <path id="route" d="M60 60C5 5 115 5 60 60z M100 100L200 100L300 100"
+        fill="none" stroke="black" stroke-width="12"/>
+    </svg>`)
+    await clickDrawing(page, 200, 100, { clickCount: 2 })
+    await page.locator('#pathpointgrip_4').click()
+    await page.locator('#tool_node_delete').click()
+    const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+    await setSvgSource(page, saved)
+    const d = await page.locator('#route').getAttribute('d')
+    expect(d.match(/[a-z]|-?[\d.]+/gi)).toEqual('M 60 60 C 5 5 115 5 60 60 z M 100 100 L 300 100'.split(' '))
   })
 
   test('dragging arc path control points keeps path valid', async ({ page }) => {

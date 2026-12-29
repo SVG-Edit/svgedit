@@ -55,7 +55,8 @@ export default class Paint {
       // Copy missing attributes from referenced gradient (matches SVG href inheritance).
       for (const attr of referenced.attributes || []) {
         const name = attr.name
-        if (name === 'id' || name === 'href' || name === 'xlink:href') continue
+        // A gradient doesn't take `color-interpolation` from the one it links to.
+        if (['id', 'href', 'xlink:href', 'color-interpolation'].includes(name)) continue
         // Linear and radial gradients can share stops and common attributes, not geometry.
         if (referencedTag !== cloneTag &&
           !['gradientUnits', 'gradientTransform', 'spreadMethod'].includes(name)) continue

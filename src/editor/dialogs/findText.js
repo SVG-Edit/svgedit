@@ -1,0 +1,229 @@
+import { getTextLines, setTextValue } from '@svgedit/svgcanvas/core/text-lines.js'
+import template from './findText.html'
+
+// Inline formatting can split a word across multiple text nodes. Start a
+// separate search run at each positioned line and skip non-rendered metadata.
+const textRuns = element => {
+  const runs = [[]]
+  const visit = parent => {
+    for (const node of parent.childNodes) {
+      if (node.nodeType === 3 || node.nodeType === 4) {
+        if (node.data) runs.at(-1).push(node)
+      } else if (['a', 'tspan', 'textPath'].includes(node.localName)) {
+        // A match inherits its first character's formatting. Keep both
+        // ends of a link or path separate from the surrounding label.
+        const separate = node.localName === 'textPath' || node.localName === 'a'
+        if (separate || node.matches('[x], [y], [dy]')) runs.push([])
+        visit(node)
+        if (separate) runs.push([])
+      }
+    }
+  }
+  visit(element)
+  return runs.filter(run => run.length)
+}
+
+const findChanges = (nodes, pattern, replacement) => {
+  const values = nodes.map(node => node.data)
+  const before = values.join('')
+  const matches = []
+  let size = before.length
+  for (const match of before.matchAll(pattern)) {
+    size += replacement.length - match[0].length
+    if (matches.length >= 2000 || size > 65536 || before.length > 65536) return null
+    matches.push(match)
+  }
+  if (!matches.length) return
+  // Work backwards so offsets stay valid. A replacement inherits the
+  // first character's formatting, leaving the other spans in place.
+  let i = nodes.length - 1
+  let start = before.length - values[i].length
+  for (const match of matches.reverse()) {
+    const end = match.index + match[0].length
+    if (match[0] === replacement) continue
+    while (start >= end) start -= nodes[--i].data.length
+    const suffix = values[i].slice(end - start)
+    const last = i
+    while (start > match.index) {
+      values[i] = i === last ? suffix : ''
+      start -= nodes[--i].data.length
+    }
+    const tail = i === last ? suffix : ''
+    values[i] = values[i].slice(0, match.index - start) + replacement + tail
+  }
+  return { nodes, before, values, after: values.join('') }
+}
+
+// Imported lines may use fixed offsets instead of the editor's em spacing.
+// Empty spans no longer advance the pen. Carry their offsets only across
+// consecutive positioned lines, never past an absolute baseline.
+const collectLineOffsets = (element, replacements, offsets) => {
+  let carry = 0
+  for (const line of element.childNodes) {
+    if (line.nodeType === 3 && !line.data.trim()) continue
+    if (line.localName !== 'tspan' || !line.hasAttribute('x') || line.hasAttribute('y') ||
+      line.children.length || line.dy.baseVal.numberOfItems > 1) {
+      carry = 0
+      continue
+    }
+    if (!line.textContent) continue
+    // Resolve each offset in its own font and viewport before adding it.
+    const dy = line.dy.baseVal[0]?.value ?? 0
+    if (Array.from(line.childNodes).every(node => !(replacements.get(node) ?? node.textContent))) {
+      carry += dy
+    } else if (carry) {
+      offsets.set(line, dy + carry)
+      carry = 0
+    }
+  }
+}
+
+export const showFindText = async editor => {
+  const canvas = editor.svgCanvas
+  const menu = canvas.$id('main_button').$menu
+  await menu.close()
+  if (!menu.closeFinished) await menu.whenClosed()
+  if (canvas.getMode() === 'textedit') canvas.textActions.clear()
+  const host = document.createElement('div')
+  const root = host.attachShadow({ mode: 'open' })
+  root.append(document.createRange().createContextualFragment(template))
+  const dialog = root.querySelector('dialog')
+  dialog.addEventListener('keydown', event => event.stopPropagation())
+  dialog.addEventListener('keyup', event => event.stopPropagation())
+  const form = root.querySelector('form')
+  const results = root.querySelector('#results')
+  const output = root.querySelector('output')
+  const submit = root.querySelector('[type=submit]')
+  const { find, replacement, exact } = form.elements
+  const t = key => editor.i18next.t(key)
+  for (const el of root.querySelectorAll('[data-key]')) el.textContent = t(el.dataset.key)
+
+  const drawing = canvas.getCurrentDrawing()
+  const texts = []
+  for (let i = 0; i < drawing.getNumLayers(); i++) {
+    const name = drawing.getLayerName(i)
+    const layer = drawing.getLayerByName(name)
+    if (drawing.isLayerLocked?.(name)) continue
+    for (const element of layer.querySelectorAll('text')) {
+      if (element.namespaceURI !== 'http://www.w3.org/2000/svg' ||
+        element.closest('defs, symbol, clipPath, mask, pattern, marker, foreignObject, metadata')) continue
+      for (const nodes of textRuns(element)) texts.push({ element, name, nodes })
+    }
+  }
+
+  let changes = []
+  const skipped = new Set()
+  const update = () => {
+    submit.disabled = !changes.some(({ nodes, before, after }) => before !== after && !skipped.has(nodes))
+  }
+  let generation = 0
+  const preview = async () => {
+    const request = ++generation
+    submit.disabled = true
+    const rows = document.createDocumentFragment()
+    const pending = []
+    let size = 0
+    let start = performance.now()
+    changes = []
+    results.replaceChildren()
+    output.textContent = ''
+    if (find.value) {
+      const escaped = find.value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      const pattern = new RegExp(escaped, exact.checked ? 'gu' : 'giu')
+      for (const { nodes, name, element } of texts) {
+        if (performance.now() - start > 8) {
+          await new Promise(resolve => setTimeout(resolve, 0))
+          if (request !== generation || !dialog.open) return
+          start = performance.now()
+        }
+        const change = findChanges(nodes, pattern, replacement.value)
+        if (change === undefined) continue
+        // Never offer to apply an incomplete preview.
+        if (change === null || pending.length >= 250 ||
+          size + change.before.length + change.after.length > 500000) {
+          output.textContent = t('findText.limit')
+          return
+        }
+        size += change.before.length + change.after.length
+        pending.push({ element, ...change })
+        const row = document.createElement('label')
+        const check = document.createElement('input')
+        check.type = 'checkbox'
+        check.checked = !skipped.has(nodes)
+        check.onchange = () => {
+          if (check.checked) skipped.delete(nodes)
+          else skipped.add(nodes)
+          update()
+        }
+        const details = document.createElement('div')
+        const layer = document.createElement('small')
+        layer.textContent = name
+        const after = document.createElement('ins')
+        after.textContent = change.after || '∅'
+        details.append(layer, change.before, ' → ', after)
+        row.append(check, details)
+        rows.append(row)
+      }
+      results.append(rows)
+      changes = pending
+      output.textContent = t('findText.matches') + ' · ' + changes.length
+    }
+    update()
+  }
+  find.oninput = () => { skipped.clear(); preview() }
+  replacement.oninput = preview
+  exact.onchange = preview
+  root.querySelector('[type=button]').onclick = () => dialog.close()
+  form.onsubmit = event => {
+    event.preventDefault()
+    const edits = changes.filter(({ nodes, before, after }) => before !== after && !skipped.has(nodes))
+    if (!edits.length) return
+    if (edits.some(({ element, nodes, before }) => !canvas.getSvgContent().contains(element) ||
+      nodes.some(node => !element.contains(node)) || nodes.map(node => node.data).join('') !== before)) {
+      dialog.close()
+      return
+    }
+    const elements = [...new Set(edits.map(edit => edit.element))]
+    canvas.clearSelection()
+    canvas.undoMgr.beginUndoableChange('#text', elements)
+    // Empty tspans do not advance the baseline. Update each multiline
+    // label once so the editor can carry that spacing to the next line.
+    const replacements = new Map()
+    for (const { nodes, values } of edits) {
+      nodes.forEach((node, i) => replacements.set(node, values[i]))
+    }
+    const offsets = new Map()
+    for (const element of elements) {
+      const lines = getTextLines(element)
+      if (!lines) {
+        collectLineOffsets(element, replacements, offsets)
+        continue
+      }
+      const values = lines.map(line => Array.from(line.childNodes, node => {
+        const value = replacements.get(node) ?? node.textContent
+        replacements.delete(node)
+        return value
+      }).join(''))
+      setTextValue(element, values.join('\n'))
+    }
+    for (const [node, value] of replacements) node.data = value
+    const batch = canvas.undoMgr.finishUndoableChange()
+    if (offsets.size) {
+      canvas.undoMgr.beginUndoableChange('dy', [...offsets.keys()])
+      for (const [line, dy] of offsets) {
+        // Assign in user units while keeping the next line's original unit.
+        const length = line.dy.baseVal[0]
+        if (length) length.value = dy
+        else line.setAttribute('dy', dy)
+      }
+      batch.addSubCommand(canvas.undoMgr.finishUndoableChange())
+    }
+    batch.notifySubcommands = false
+    canvas.addCommandToHistory(batch)
+    canvas.call('changed', elements)
+    dialog.close()
+  }
+  dialog.onclose = () => host.remove()
+  editor.$container.append(host)
+  dialog.showModal()
+}

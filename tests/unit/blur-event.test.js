@@ -121,4 +121,118 @@ describe('blur-event', () => {
     svgCanvas.undoMgr.redo()
     expect(rect.hasAttribute('filter')).toBe(false)
   })
+
+  it('creates a separate blur filter when sharing a blur filter and keeps other shapes unchanged', () => {
+    svgCanvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
+      <defs><filter id="soft"><feGaussianBlur stdDeviation="2"/></filter></defs>
+      <g class="layer"><title>Layer 1</title>
+        <rect id="one" width="30" height="30" filter="url(#soft)"/>
+        <rect id="two" x="60" width="30" height="30" filter="url(#soft)"/>
+      </g>
+    </svg>`)
+
+    const one = svgCanvas.getSvgContent().querySelector('#one')
+    const two = svgCanvas.getSvgContent().querySelector('#two')
+    const soft = svgCanvas.getSvgContent().querySelector('#soft')
+
+    svgCanvas.selectOnly([one], true)
+    svgCanvas.setBlurNoUndo(5)
+    expect(one.getAttribute('filter')).not.toBe('url(#soft)')
+    expect(svgCanvas.getBlur(one)).toBe('5')
+    expect(two.getAttribute('filter')).toBe('url(#soft)')
+    expect(soft.querySelector('feGaussianBlur').getAttribute('stdDeviation')).toBe('2')
+    expect(svgCanvas.getBlur(two)).toBe('2')
+
+    // Reset to shared filter and test preview, commit, undo, and redo
+    one.setAttribute('filter', 'url(#soft)')
+    svgCanvas.getSvgContent().querySelector(`#${one.id}_blur`)?.remove()
+    svgCanvas.undoMgr.resetUndoStack()
+
+    svgCanvas.setBlur(4, false)
+    expect(one.getAttribute('filter')).not.toBe('url(#soft)')
+    expect(svgCanvas.getBlur(one)).toBe('4')
+    expect(svgCanvas.getBlur(two)).toBe('2')
+
+    svgCanvas.setBlurNoUndo(7)
+    expect(svgCanvas.getBlur(one)).toBe('7')
+    expect(svgCanvas.getBlur(two)).toBe('2')
+
+    svgCanvas.setBlur(7, true)
+    expect(svgCanvas.getBlur(one)).toBe('7')
+    expect(svgCanvas.getBlur(two)).toBe('2')
+    expect(soft.querySelector('feGaussianBlur').getAttribute('stdDeviation')).toBe('2')
+
+    svgCanvas.undoMgr.undo()
+    expect(one.getAttribute('filter')).toBe('url(#soft)')
+    expect(svgCanvas.getBlur(one)).toBe('2')
+    expect(svgCanvas.getBlur(two)).toBe('2')
+
+    svgCanvas.undoMgr.redo()
+    expect(one.getAttribute('filter')).not.toBe('url(#soft)')
+    expect(svgCanvas.getBlur(one)).toBe('7')
+    expect(svgCanvas.getBlur(two)).toBe('2')
+
+    // Also verify single-step setBlur(7, true) on a shared filter
+    one.setAttribute('filter', 'url(#soft)')
+    svgCanvas.getSvgContent().querySelector(`#${one.id}_blur`)?.remove()
+    svgCanvas.undoMgr.resetUndoStack()
+    svgCanvas.selectOnly([one], true)
+    svgCanvas.setBlur(7, true)
+    expect(one.getAttribute('filter')).not.toBe('url(#soft)')
+    expect(svgCanvas.getBlur(one)).toBe('7')
+    expect(svgCanvas.getBlur(two)).toBe('2')
+    expect(soft.querySelector('feGaussianBlur').getAttribute('stdDeviation')).toBe('2')
+    svgCanvas.undoMgr.undo()
+    expect(one.getAttribute('filter')).toBe('url(#soft)')
+    expect(svgCanvas.getBlur(two)).toBe('2')
+    svgCanvas.undoMgr.redo()
+    expect(svgCanvas.getBlur(one)).toBe('7')
+    expect(svgCanvas.getBlur(two)).toBe('2')
+  })
+
+  it('creates a separate blur filter instead of mutating a non-blur filter', () => {
+    svgCanvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
+      <defs>
+        <filter id="offset"><feOffset dx="1" dy="1"/></filter>
+        <filter id="composite"><feGaussianBlur stdDeviation="2"/><feOffset dx="2" dy="2"/></filter>
+      </defs>
+      <g class="layer"><title>Layer 1</title>
+        <rect id="shifted" width="30" height="30" filter="url(#offset)"/>
+        <rect id="shadowed" x="50" width="30" height="30" filter="url(#composite)"/>
+      </g>
+    </svg>`)
+
+    const rect = svgCanvas.getSvgContent().querySelector('#shifted')
+    const offset = svgCanvas.getSvgContent().querySelector('#offset')
+    const feOffset = offset.querySelector('feOffset')
+
+    svgCanvas.selectOnly([rect], true)
+    svgCanvas.setBlur(7, true)
+
+    expect(rect.getAttribute('filter')).toBe('url(#shifted_blur)')
+    expect(svgCanvas.getBlur(rect)).toBe('7')
+    expect(feOffset.hasAttribute('stdDeviation')).toBe(false)
+    expect(feOffset.getAttribute('dx')).toBe('1')
+    expect(feOffset.getAttribute('dy')).toBe('1')
+
+    svgCanvas.undoMgr.undo()
+    expect(rect.getAttribute('filter')).toBe('url(#offset)')
+    expect(feOffset.hasAttribute('stdDeviation')).toBe(false)
+
+    // Also verify direct setBlurNoUndo attaches a new blur filter instead of leaving url(#offset)
+    svgCanvas.selectOnly([rect], true)
+    svgCanvas.setBlurNoUndo(6)
+    expect(rect.getAttribute('filter')).toBe('url(#shifted_blur)')
+    expect(svgCanvas.getBlur(rect)).toBe('6')
+    expect(feOffset.hasAttribute('stdDeviation')).toBe(false)
+
+    // A composite filter (feGaussianBlur + feOffset) is also left untouched
+    const shadowed = svgCanvas.getSvgContent().querySelector('#shadowed')
+    const compositeBlur = svgCanvas.getSvgContent().querySelector('#composite feGaussianBlur')
+    svgCanvas.selectOnly([shadowed], true)
+    svgCanvas.setBlur(5, true)
+    expect(shadowed.getAttribute('filter')).toBe('url(#shadowed_blur)')
+    expect(svgCanvas.getBlur(shadowed)).toBe('5')
+    expect(compositeBlur.getAttribute('stdDeviation')).toBe('2')
+  })
 })

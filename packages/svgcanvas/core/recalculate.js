@@ -15,7 +15,7 @@ import {
   findDefs
 } from './utilities.js'
 import { BatchCommand, ChangeElementCommand, InsertElementCommand } from './history.js'
-import { getGradientAttribute, remapElement } from './coords.js'
+import { getAutoSizes, getGradientAttribute, remapElement } from './coords.js'
 import {
   isIdentity,
   matrixMultiply,
@@ -41,6 +41,8 @@ const geometryLimitedElements = new Set([
 
 // Their content would not be mirrored by a new position and size
 const elementsWithContent = new Set(['foreignObject', 'image'])
+// Size of an image without a size of its own or a picture
+const DEFAULT_SIZE = { width: 300, height: 150 }
 
 const isMirrored = (matrix) => matrix.a < 0 || matrix.d < 0
 
@@ -439,20 +441,20 @@ export const updateClipPath = (attr, tx, ty, elem, svgCanvas = defaultCanvas) =>
   if (!cpXform) {
     const tag = (path.tagName || '').toLowerCase()
     if (tag === 'rect') {
-      const x = convertToNum('x', path.getAttribute('x') || 0) + tx
-      const y = convertToNum('y', path.getAttribute('y') || 0) + ty
+      const x = convertToNum('x', path.getAttribute('x') || 0, svgCanvas, path) + tx
+      const y = convertToNum('y', path.getAttribute('y') || 0, svgCanvas, path) + ty
       path.setAttribute('x', x)
       path.setAttribute('y', y)
     } else if (tag === 'circle' || tag === 'ellipse') {
-      const cx = convertToNum('cx', path.getAttribute('cx') || 0) + tx
-      const cy = convertToNum('cy', path.getAttribute('cy') || 0) + ty
+      const cx = convertToNum('cx', path.getAttribute('cx') || 0, svgCanvas, path) + tx
+      const cy = convertToNum('cy', path.getAttribute('cy') || 0, svgCanvas, path) + ty
       path.setAttribute('cx', cx)
       path.setAttribute('cy', cy)
     } else if (tag === 'line') {
-      path.setAttribute('x1', convertToNum('x1', path.getAttribute('x1') || 0) + tx)
-      path.setAttribute('y1', convertToNum('y1', path.getAttribute('y1') || 0) + ty)
-      path.setAttribute('x2', convertToNum('x2', path.getAttribute('x2') || 0) + tx)
-      path.setAttribute('y2', convertToNum('y2', path.getAttribute('y2') || 0) + ty)
+      path.setAttribute('x1', convertToNum('x1', path.getAttribute('x1') || 0, svgCanvas, path) + tx)
+      path.setAttribute('y1', convertToNum('y1', path.getAttribute('y1') || 0, svgCanvas, path) + ty)
+      path.setAttribute('x2', convertToNum('x2', path.getAttribute('x2') || 0, svgCanvas, path) + tx)
+      path.setAttribute('y2', convertToNum('y2', path.getAttribute('y2') || 0, svgCanvas, path) + ty)
     } else if (tag === 'polyline' || tag === 'polygon') {
       const points = (path.getAttribute('points') || '').trim()
       if (points) {
@@ -512,7 +514,7 @@ export const updateClipPath = (attr, tx, ty, elem, svgCanvas = defaultCanvas) =>
 export const recalculateDimensions = (selected, svgCanvas = defaultCanvas) => {
   if (!selected) return null
 
-  if (selected.tagName === 'g' || selected.tagName === 'a') {
+  if (['a', 'g', 'switch'].includes(selected.tagName)) {
     const tlist = getTransformList(selected)
     if (!tlist?.numberOfItems) return null
 
@@ -614,6 +616,7 @@ export const recalculateDimensions = (selected, svgCanvas = defaultCanvas) => {
 
   // Store initial values affected by reducing the transform list
   let changes = {}
+  let sizeIsUnknown = false
   let initial = null
   let attrs = []
 
@@ -659,12 +662,22 @@ export const recalculateDimensions = (selected, svgCanvas = defaultCanvas) => {
 
   // Collect initial attribute values
   if (attrs.length) {
+    const autoSizes = getAutoSizes(selected)
     attrs.forEach(attr => {
+      if (autoSizes.includes(attr)) return
       // An ellipse takes a missing radius from the other one
       const otherRadius = { rx: 'ry', ry: 'rx' }[attr]
       const source = otherRadius && !selected.hasAttribute(attr) ? otherRadius : attr
-      changes[attr] = convertToNum(source, selected.getAttribute(source), undefined, selected)
+      changes[attr] = convertToNum(source, selected.getAttribute(source), svgCanvas, selected)
     })
+    // An image with automatic dimensions takes them from the picture
+    if (autoSizes.length) {
+      const box = getBBox(selected)
+      for (const attr of autoSizes) changes[attr] = box?.[attr] ?? 0
+      // Chrome reports the default size until the picture is loaded
+      sizeIsUnknown = autoSizes.some(attr => !changes[attr]) ||
+        autoSizes.every(attr => changes[attr] === DEFAULT_SIZE[attr])
+    }
   } else if (gsvg) {
     // Special case for GSVG elements
     changes = {
@@ -683,7 +696,8 @@ export const recalculateDimensions = (selected, svgCanvas = defaultCanvas) => {
   // Save the start transform value
   initial.transform = svgCanvas.getStartTransform() || ''
 
-  if (['text', 'tspan', 'use'].includes(selected.tagName)) {
+  // A picture that isn't loaded has no size to scale yet, so its transform stays as well
+  if (sizeIsUnknown || ['text', 'tspan', 'use'].includes(selected.tagName)) {
     const before = transformListSignature(tlist)
     normalizeRetainedTransformList(selected, tlist, svgroot)
     if (tlist.numberOfItems === 0) {
@@ -1023,8 +1037,8 @@ export const recalculateDimensions = (selected, svgCanvas = defaultCanvas) => {
     let x = 0
     let y = 0
     if (['use', 'image', 'text', 'tspan'].includes(selected.tagName)) {
-      x = convertToNum('x', selected.getAttribute('x') || '0', undefined, selected)
-      y = convertToNum('y', selected.getAttribute('y') || '0', undefined, selected)
+      x = convertToNum('x', selected.getAttribute('x') || '0', svgCanvas, selected)
+      y = convertToNum('y', selected.getAttribute('y') || '0', svgCanvas, selected)
     }
 
     if (!preservesMatrix) {
@@ -1054,10 +1068,10 @@ export const recalculateDimensions = (selected, svgCanvas = defaultCanvas) => {
     if (angle) {
       if (selected.localName === 'image') {
         // Use the center of the image as the rotation center
-        const xAttr = convertToNum('x', selected.getAttribute('x') || '0', undefined, selected)
-        const yAttr = convertToNum('y', selected.getAttribute('y') || '0', undefined, selected)
-        const width = convertToNum('width', selected.getAttribute('width') || '0', undefined, selected)
-        const height = convertToNum('height', selected.getAttribute('height') || '0', undefined, selected)
+        const xAttr = convertToNum('x', selected.getAttribute('x') || '0', svgCanvas, selected)
+        const yAttr = convertToNum('y', selected.getAttribute('y') || '0', svgCanvas, selected)
+        const width = convertToNum('width', selected.getAttribute('width') || '0', svgCanvas, selected)
+        const height = convertToNum('height', selected.getAttribute('height') || '0', svgCanvas, selected)
         const cx = xAttr + width / 2
         const cy = yAttr + height / 2
         oldcenter = { x: cx, y: cy }

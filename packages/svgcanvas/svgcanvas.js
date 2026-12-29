@@ -58,6 +58,7 @@ import {
   encode64,
   decode64,
   getVisibleElements,
+  isVisibleArtwork,
   init as utilsInit,
   getBBox as utilsGetBBox,
   getStrokedBBoxDefaultVisible,
@@ -209,7 +210,7 @@ class SvgCanvas {
     clearInit(this)
     this.clearSvgContentElement()
     // Current `draw.Drawing` object.
-    this.current_drawing_ = new draw.Drawing(this.svgContent, this.idprefix)
+    this.current_drawing_ = new draw.Drawing(this.svgContent, this.idprefix, this)
     // Float displaying the current zoom level (1 = 100%, .5 = 50%, etc.).
     this.zoom = 1
 
@@ -921,7 +922,7 @@ class SvgCanvas {
     this.clearSvgContentElement()
     resetClipboardDocumentId(this.svgContent)
     // create new document
-    this.current_drawing_ = new draw.Drawing(this.svgContent)
+    this.current_drawing_ = new draw.Drawing(this.svgContent, undefined, this)
     // create empty first layer
     this.createLayer()
     // clear the undo stack
@@ -1054,14 +1055,14 @@ class SvgCanvas {
       return
     }
 
-    // find every element and remove it from our array copy
+    const removed = new Set(elemsToRemove)
     const newSelectedItems = []
     const len = this.selectedElements.length
     for (let i = 0; i < len; ++i) {
       const elem = this.selectedElements[i]
       if (elem) {
         // keep the item
-        if (!elemsToRemove.includes(elem)) {
+        if (!removed.has(elem)) {
           newSelectedItems.push(elem)
         } else {
           // remove the item and its selector
@@ -1074,20 +1075,46 @@ class SvgCanvas {
   }
 
   /**
-   * Clears the selection, then adds all elements in the current layer to the selection.
+   * Clears the selection, then selects all visible elements in the current layer,
+   * or in the group that is being edited.
    * @function module:svgcanvas.SvgCanvas#selectAllInCurrentLayer
    * @returns {void}
    */
   selectAllInCurrentLayer () {
-    const currentLayer = this.getCurrentDrawing().getCurrentLayer()
-    if (currentLayer) {
-      this.currentMode = 'select'
-      if (this.currentGroup) {
-        this.selectOnly(this.currentGroup.children)
-      } else {
-        this.selectOnly(currentLayer.children)
-      }
+    if (!this.getCurrentDrawing().getCurrentLayer()) return
+    this.currentMode = 'select'
+    // Hidden shapes stay out, so that deleting or moving everything leaves them alone
+    this.clearSelection(true)
+    this.invertSelection()
+  }
+
+  /**
+   * Toggle the selection of visible objects in the active layer or group.
+   * @function module:svgcanvas.SvgCanvas#invertSelection
+   * @returns {void}
+   */
+  invertSelection () {
+    const parent = this.currentGroup || this.getCurrentDrawing().getCurrentLayer()
+    if (!parent) return
+    for (let node = parent; node; node = node.parentElement) {
+      if (getComputedStyle(node).display === 'none') return
     }
+    const selected = new Set(this.getSelectedElements())
+    const remaining = []
+    for (const child of parent.children) {
+      if (!child.matches(visElems + ',switch')) continue
+      const target = child.localName === 'a' && child.children.length === 1
+        ? child.firstElementChild
+        : child
+      if (!target.getBBox) continue
+      const visible = isVisibleArtwork(child)
+      const wasSelected = selected.has(target) || selected.has(child)
+      // Invert only visible objects. A hidden selection stays as it was.
+      if (visible !== wasSelected) remaining.push(selected.has(child) ? child : target)
+    }
+    this.currentMode = 'select'
+    if (remaining.length) this.selectOnly(remaining, true)
+    else this.clearSelection()
   }
 
   getOpacity () {
@@ -1362,8 +1389,9 @@ class SvgCanvas {
     this.matrixMultiply = matrixMultiply
     this.hasMatrixTransform = hasMatrixTransform
     this.transformListToTransform = transformListToTransform
-    this.convertToNum = convertToNum
-    this.convertUnit = convertUnit
+    // Use this drawing even after another canvas has initialized the units module.
+    this.convertToNum = (attr, val, container = this, elem) => convertToNum(attr, val, container, elem)
+    this.convertUnit = (val, unit, digits = this.getRoundDigits()) => convertUnit(val, unit || this.getBaseUnit(), digits)
     this.findDefs = () => findDefs(this.svgContent)
     this.getUrlFromAttr = getUrlFromAttr
     this.getHref = getHref
@@ -1390,6 +1418,7 @@ class SvgCanvas {
     this.setCurrentLayerPosition = newPos => draw.setCurrentLayerPosition(newPos, this)
     this.indexCurrentLayer = () => draw.indexCurrentLayer(this)
     this.setLayerVisibility = (layerName, bVisible) => draw.setLayerVisibility(layerName, bVisible, this)
+    this.canMoveSelectedToLayer = layerName => draw.canMoveSelectedToLayer(layerName, this)
     this.moveSelectedToLayer = layerName => draw.moveSelectedToLayer(layerName, this)
     this.mergeLayer = hrService => draw.mergeLayer(hrService, this)
     this.mergeAllLayers = hrService => draw.mergeAllLayers(hrService, this)
