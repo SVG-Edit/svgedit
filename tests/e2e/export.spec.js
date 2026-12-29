@@ -7,6 +7,35 @@ test.describe('Export', () => {
     await visitAndApproveStorage(page)
   })
 
+  test('a dashed line and a blurred edge render without missing-feature warnings', async ({ page }) => {
+    const result = await page.evaluate(async () => {
+      const canvas = window.svgEditor.svgCanvas
+      canvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="80" height="60">
+        <defs><filter id="soft"><feGaussianBlur stdDeviation="3"/></filter></defs>
+        <path d="M0 10H80" stroke="red" stroke-width="4" stroke-dasharray="10 10"/>
+        <rect x="20" y="25" width="40" height="30" filter="url(#soft)"/>
+      </svg>`)
+      const { datauri, bloburl, issues, issueCodes } = await canvas.rasterExport('PNG', 1)
+      URL.revokeObjectURL(bloburl)
+      const image = new Image()
+      image.src = datauri
+      await image.decode()
+      const ctx = document.createElement('canvas').getContext('2d')
+      ctx.drawImage(image, 0, 0)
+      const alpha = (x, y) => ctx.getImageData(x, y, 1, 1).data[3]
+      return { dash: alpha(5, 10), gap: alpha(15, 10), edge: alpha(19, 40), issues, issueCodes }
+    })
+    expect(result.dash).toBe(255)
+    expect(result.gap).toBe(0)
+    expect(result.edge).toBeGreaterThan(0)
+    expect(result.edge).toBeLessThan(255)
+    expect(result.issueCodes).toEqual([])
+    expect(result.issues).toEqual([])
+    const notice = page.locator('se-elix-alert-dialog')
+    await expect(notice).toContainText('save this image as a PNG file')
+    await expect(notice).not.toContainText('Also note the following issues')
+  })
+
   test('raster export prefers SVG 2 href over the XLink fallback', async ({ page }) => {
     const pixel = (color) => `<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="${color}"/></svg>`
     await page.route('**/fallback.svg', route => route.fulfill({ contentType: 'image/svg+xml', body: pixel('red') }))
@@ -224,7 +253,7 @@ test.describe('PDF export outside Chrome', () => {
 
 test('PNG and PDF export support embedded HTML alongside SVG shapes', async ({ page }) => {
   await visitAndApproveStorage(page)
-  const { colors, bytes } = await page.evaluate(async () => {
+  const { colors, bytes, pngIssues, pdfIssues } = await page.evaluate(async () => {
     const canvas = window.svgEditor.svgCanvas
     canvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40">
       <rect width="80" height="40" fill="red"/>
@@ -242,9 +271,12 @@ test('PNG and PDF export support embedded HTML alongside SVG shapes', async ({ p
     ctx.drawImage(png, 0, 0)
     const colors = [30, 60].map(x => Array.from(ctx.getImageData(x, 30, 1, 1).data))
     const pdf = await canvas.exportPDF('', 'arraybuffer')
-    return { colors, bytes: Array.from(new Uint8Array(pdf.output)) }
+    return { colors, bytes: Array.from(new Uint8Array(pdf.output)), pngIssues: result.issueCodes, pdfIssues: pdf.issueCodes }
   })
   expect(colors).toEqual([[0, 0, 255, 255], [255, 0, 0, 255]])
+
+  expect(pngIssues).toEqual([])
+  expect(pdfIssues).toEqual([])
 
   // jsPDF writes this opaque PNG as an uncompressed RGB image. Check the page
   // draws it and sample the same two pixels from the embedded image stream.

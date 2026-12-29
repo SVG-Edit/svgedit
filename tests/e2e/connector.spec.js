@@ -100,3 +100,126 @@ test('a connector follows its shape during a document move', async ({ page }) =>
     for (const delta of pair) expect(delta).toBeCloseTo(i === 1 ? 0 : 30, 0)
   }
 })
+
+test('deleting a connected shape deletes its connector, and one undo restores both', async ({ page }) => {
+  const errors = []
+  page.on('pageerror', err => errors.push(err.message))
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
+    <g class="layer"><title>Layer 1</title>
+      <rect id="left" x="100" y="100" width="60" height="60" fill="red"/>
+      <rect id="right" x="300" y="100" width="60" height="60" fill="blue"/>
+    </g>
+  </svg>`)
+  await page.locator('#tool_connect').click()
+  const left = await page.locator('#left').boundingBox()
+  const right = await page.locator('#right').boundingBox()
+  await page.mouse.move(left.x + 30, left.y + 30)
+  await page.mouse.down()
+  await page.mouse.move(right.x + 20, right.y + 30, { steps: 4 })
+  await page.mouse.move(right.x + 30, right.y + 30)
+  await page.mouse.up()
+  const connector = page.locator('#svgcontent polyline')
+  await expect(connector).toHaveAttribute('se:connector', 'left right')
+  await expect.poll(() => page.evaluate(() => (
+    window.svgEditor.svgCanvas.undoMgr.getNextUndoCommandText()
+  ))).toBe('Create polyline')
+
+  await page.locator('#tool_select').click()
+  await page.locator('#left').click()
+  await page.keyboard.press('Delete')
+  await expect(page.locator('#left')).toHaveCount(0)
+  await expect(connector).toHaveCount(0)
+  await expect(page.locator('#right')).toHaveCount(1)
+
+  await page.locator('#tool_undo').click()
+  await expect(page.locator('#left')).toHaveCount(1)
+  await expect(connector).toHaveCount(1)
+
+  // The connector still follows the shape
+  const before = await connector.getAttribute('points')
+  await page.locator('#left').click()
+  await page.keyboard.press('Shift+ArrowDown')
+  await expect(connector).not.toHaveAttribute('points', before)
+  expect(errors).toEqual([])
+})
+
+test('a drawing opens when a shape of a connector is missing', async ({ page }) => {
+  const errors = []
+  page.on('pageerror', err => errors.push(err.message))
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" xmlns:se="http://svg-edit.googlecode.com" width="640" height="480">
+    <g class="layer"><title>Layer 1</title>
+      <polyline id="conn_1" se:connector="gone right" points="160,130 230,130 300,130" fill="none" stroke="black"/>
+      <rect id="right" x="300" y="100" width="60" height="60" fill="blue"/>
+    </g>
+  </svg>`)
+  await expect(page.locator('#right')).toHaveCount(1)
+  await expect(page.locator('se-elix-alert-dialog')).toHaveCount(0)
+
+  await page.locator('#tool_select').click()
+  await page.locator('#right').click()
+  await page.keyboard.press('ArrowDown')
+  await expect(page.locator('#right')).not.toHaveAttribute('y', '100')
+  await expect(page.locator('#conn_1')).toHaveCount(1)
+  expect(errors).toEqual([])
+})
+
+test('a drawing opens when a shape has an ID like a connector', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
+    <g class="layer"><title>Layer 1</title>
+      <rect id="conn_box" x="100" y="100" width="60" height="60" fill="red"/>
+      <rect id="other" x="300" y="100" width="60" height="60" fill="blue"/>
+    </g>
+  </svg>`)
+  const box = page.locator('#conn_box')
+  await expect(box).toHaveCount(1)
+  await expect(page.locator('se-elix-alert-dialog')).toHaveCount(0)
+
+  // It is no connector, so it can be moved and grouped like other shapes
+  const errors = []
+  page.on('pageerror', err => errors.push(err.message))
+  await page.locator('#tool_select').click()
+  await box.click()
+  await page.keyboard.press('ArrowRight')
+  await expect(box).toHaveAttribute('x', '110')
+  await page.locator('#other').click({ modifiers: ['Shift'] })
+  await page.locator('#tool_group_elements').click()
+  await expect(page.locator('#svgcontent g:not(.layer) > rect')).toHaveCount(2)
+  expect(errors).toEqual([])
+})
+
+test('renaming an endpoint keeps the connector attached through undo, redo and reopening', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" xmlns:se="http://svg-edit.googlecode.com" viewBox="0 0 640 480">
+    <polyline id="conn_line" se:connector="port airport" points="100,100 140,100 180,100" fill="none" stroke="black"/>
+    <circle id="port" cx="80" cy="100" r="20" fill="red"/>
+    <circle id="airport" cx="200" cy="100" r="20" fill="blue"/>
+  </svg>`)
+  const ends = () => page.locator('#conn_line').evaluate(el => el.getAttributeNS('http://svg-edit.googlecode.com', 'connector'))
+  await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    canvas.changeSelectedAttribute('id', 'harbour', [document.getElementById('port')])
+  })
+  expect(await ends()).toBe('harbour airport')
+  await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.undo())
+  expect(await ends()).toBe('port airport')
+  await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.redo())
+  expect(await ends()).toBe('harbour airport')
+  const move = async () => {
+    const delta = await page.evaluate(() => {
+      const canvas = window.svgEditor.svgCanvas
+      canvas.selectOnly([document.getElementById('harbour')])
+      const start = () => document.getElementById('conn_line').points.getItem(0).x
+      const before = start()
+      canvas.moveSelectedElementsInDocument(20, 0)
+      return start() - before
+    })
+    expect(delta).toBeCloseTo(20, 0)
+  }
+  await move()
+  await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+  expect(await ends()).toBe('harbour airport')
+  await move()
+})

@@ -199,6 +199,7 @@ export default {
     paste: 'Coller',
     same_fill: 'Même remplissage',
     same_stroke: 'Même contour',
+    same_stroke_width: 'Même épaisseur de contour',
     same_type: 'Même type',
     paste_in_place: 'Coller sur place',
     delete: 'Supprimer',

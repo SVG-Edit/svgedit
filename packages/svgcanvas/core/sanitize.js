@@ -43,7 +43,7 @@ const PAINT_ATTRIBUTES = [
  * @type {PlainObject}
  */
 /* eslint-disable max-len */
-const svgGenericWhiteList = ['class', 'color', 'id', 'display', 'transform', 'style']
+const svgGenericWhiteList = ['class', 'color', 'id', 'display', 'transform', 'style', 'lang']
 const svgAndMathMLAttributes = {
   // SVG Elements
   a: ['clip-path', 'clip-rule', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'href', 'mask', 'opacity', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'xlink:href', 'xlink:title'],
@@ -86,7 +86,7 @@ const svgAndMathMLAttributes = {
   switch: ['requiredFeatures', 'systemLanguage'],
   symbol: [...ACCESSIBILITY_ATTRIBUTES, ...FONT_ATTRIBUTES, 'fill', 'fill-opacity', 'fill-rule', 'filter', 'opacity', 'overflow', 'preserveAspectRatio', 'requiredFeatures', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'viewBox', 'width', 'height'],
   text: [...FONT_ATTRIBUTES, 'clip-path', 'clip-rule', 'alignment-baseline', 'dominant-baseline', 'dx', 'dy', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'mask', 'opacity', 'requiredFeatures', 'rotate', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'text-anchor', 'letter-spacing', 'word-spacing', 'text-decoration', 'textLength', 'lengthAdjust', 'x', 'xml:space', 'y'],
-  textPath: ['clip-path', 'dominant-baseline', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'href', 'lengthAdjust', 'mask', 'method', 'opacity', 'requiredFeatures', 'spacing', 'startOffset', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'textLength', 'xlink:href'],
+  textPath: ['clip-path', 'dominant-baseline', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'href', 'lengthAdjust', 'mask', 'method', 'opacity', 'path', 'requiredFeatures', 'side', 'spacing', 'startOffset', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'textLength', 'xlink:href'],
   title: [],
   tspan: [...FONT_ATTRIBUTES, 'clip-path', 'clip-rule', 'dx', 'dy', 'alignment-baseline', 'baseline-shift', 'dominant-baseline', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'mask', 'opacity', 'requiredFeatures', 'rotate', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'text-anchor', 'textLength', 'lengthAdjust', 'x', 'xml:space', 'y'],
   use: ['clip-path', 'clip-rule', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'height', 'href', 'mask', 'opacity', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'width', 'x', 'xlink:href', 'y', 'overflow'],
@@ -146,9 +146,9 @@ const svgAndMathMLAttributes = {
 const htmlAttributes = {
   div: [],
   p: [],
-  li: [],
+  li: ['value', 'type'],
   pre: [],
-  ol: [],
+  ol: ['reversed', 'start', 'type'],
   ul: [],
   span: [],
   hr: [],
@@ -175,11 +175,12 @@ const htmlAttributes = {
   // drawing cannot submit anything or load a resource through them. The
   // form attribute is kept only so sanitizeNode can point it at no form:
   // a drawing embedded in a host page form must not join that form.
-  input: ['checked', 'disabled', 'form', 'name', 'placeholder', 'type', 'value'],
+  input: ['checked', 'disabled', 'form', 'max', 'min', 'name', 'placeholder', 'readonly', 'step', 'type', 'value'],
   button: ['disabled', 'form', 'type'],
-  textarea: ['cols', 'disabled', 'form', 'name', 'placeholder', 'rows'],
-  select: ['disabled', 'form', 'multiple', 'name'],
-  option: ['selected', 'value'],
+  textarea: ['cols', 'disabled', 'form', 'name', 'placeholder', 'readonly', 'rows'],
+  select: ['disabled', 'form', 'multiple', 'name', 'size'],
+  optgroup: ['disabled', 'label'],
+  option: ['disabled', 'label', 'selected', 'value'],
   label: ['for']
 }
 
@@ -188,8 +189,8 @@ const addAttributes = (elements, attrs) => {
   for (const element of elements) svgWhiteList_[element] = [...new Set([...svgWhiteList_[element], ...attrs])]
 }
 const containers = ['a', 'g', 'svg', 'switch', 'symbol', 'use']
-const resourceContainers = ['clipPath', 'marker', 'mask', 'pattern']
-const gradientContainers = ['defs', ...containers, ...resourceContainers]
+const resourceContainers = ['defs', 'clipPath', 'marker', 'mask', 'pattern']
+const gradientContainers = [...containers, ...resourceContainers]
 addAttributes(gradientContainers, ['color-interpolation'])
 const textElements = ['text', 'textPath', 'tspan']
 const shapes = ['circle', 'ellipse', 'line', 'path', 'polygon', 'polyline', 'rect']
@@ -197,6 +198,8 @@ const graphics = [...shapes, 'foreignObject', 'image']
 addAttributes([...containers, ...textElements, ...graphics], [...RENDERING_ATTRIBUTES, ...ACCESSIBILITY_ATTRIBUTES])
 addAttributes(['a', 'g', 'svg', 'switch', 'use', ...textElements, ...graphics], ['transform-origin'])
 addAttributes([...containers, ...textElements], [...FONT_ATTRIBUTES, ...TEXT_LAYOUT_ATTRIBUTES, 'text-anchor'])
+// Text can inherit its spacing from a group, or reset it nearer the label.
+addAttributes([...containers, ...textElements, 'defs', 'clipPath', 'marker', 'mask', 'pattern'], ['xml:space'])
 addAttributes(['foreignObject', ...Object.keys(htmlAttributes)], ['unicode-bidi'])
 // Lengths such as 2em or 3ex depend on the element's own font.
 addAttributes(graphics, FONT_ATTRIBUTES)
@@ -204,6 +207,8 @@ addAttributes(graphics, FONT_ATTRIBUTES)
 addAttributes([...containers, 'circle', 'ellipse', 'rect'], MARKER_ATTRIBUTES)
 // Dashes and text on a path are measured in it
 addAttributes(shapes, ['pathLength'])
+// The chosen child inherits paint from its switch. The switch clips and composites it as a group.
+addAttributes(['switch'], [...PAINT_ATTRIBUTES, 'clip-path', 'filter', 'mask', 'opacity'])
 // The shapes in these inherit from them, like the shapes in a group
 addAttributes(resourceContainers, [
   ...PAINT_ATTRIBUTES, ...RENDERING_ATTRIBUTES, ...FONT_ATTRIBUTES, ...TEXT_LAYOUT_ATTRIBUTES, 'text-anchor'
@@ -399,26 +404,30 @@ export const sanitizeSvg = (node) => {
  * survive saving and reopening it.
  * @function module:sanitize.syncFormControlState
  * @param {Element} root - The drawing element to check, controls included
+ * @param {Element} [source] - The original drawing when root is a deep copy
  * @returns {void}
  */
-export const syncFormControlState = (root) => {
+export const syncFormControlState = (root, source = root) => {
   const controls = root.querySelectorAll?.('input, textarea, option') ?? []
-  for (const control of controls) {
+  // cloneNode does not preserve all live state, notably selected options.
+  const originals = source === root ? controls : source.querySelectorAll('input, textarea, option')
+  for (const [index, control] of controls.entries()) {
     if (control.namespaceURI !== NS.HTML) continue
+    const original = originals[index]
     if (control.localName === 'textarea') {
-      control.textContent = control.value
+      control.textContent = original.value
     } else if (control.localName === 'option') {
       // Empty boolean attributes are dropped by the serializer
-      if (control.selected) control.setAttribute('selected', 'selected')
+      if (original.selected) control.setAttribute('selected', 'selected')
       else control.removeAttribute('selected')
     } else {
       // A file input value is a fake path, never the chosen file, and a
       // typed password must never be persisted into the saved drawing:
       // drop any value attribute instead of syncing the live one.
       if (control.type === 'password') control.removeAttribute('value')
-      else if (control.type !== 'file') control.setAttribute('value', control.value)
+      else if (control.type !== 'file') control.setAttribute('value', original.value)
       if (control.type === 'checkbox' || control.type === 'radio') {
-        if (control.checked) control.setAttribute('checked', 'checked')
+        if (original.checked) control.setAttribute('checked', 'checked')
         else control.removeAttribute('checked')
       }
     }
@@ -475,7 +484,9 @@ const sanitizeNode = (node, context) => {
        !(attrNsURI === NS.XMLNS && REVERSE_NS[attr.value])) {
         // Special case: allow href attribute even without namespace if it's in the whitelist
         const isHrefAttribute = (attrLocalName === 'href' && allowedAttrs.includes('href'))
-        if (!isHrefAttribute) {
+        // lang and xml:lang have the same local name but may appear together.
+        const isXmlLang = attrLocalName === 'lang' && attrNsURI === NS.XML
+        if (!isHrefAttribute && !isXmlLang) {
           // Bypassing the whitelist to allow se: and oi: prefixes
           // We can add specific namepaces on demand for now.
           // Is there a more appropriate way to do this?
@@ -652,6 +663,13 @@ const sanitizeNode = (node, context) => {
       }
     })
 
+    // A boolean HTML attribute can be written as an empty string in XML.
+    // Give it a value so serialization does not drop the enabled flag.
+    if (node.namespaceURI === NS.HTML) {
+      for (const name of ['disabled', 'readonly', 'multiple']) {
+        if (node.getAttribute(name) === '') node.setAttribute(name, name)
+      }
+    }
     // A file or image input acts on whoever opens the drawing, so it keeps
     // the element but loses the type that makes it active.
     const controlType = (node.getAttribute('type') || '').toLowerCase()

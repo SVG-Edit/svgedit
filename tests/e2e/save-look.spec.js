@@ -46,6 +46,12 @@ for (const [name, content] of Object.entries({
   'in a clip path with a clip rule and a clip path': `<clipPath id="round"><circle cx="105" cy="90" r="40"/></clipPath>
     <clipPath id="ring" clip-path="url(#round)" clip-rule="evenodd"><path d="M50 50h110v80h-110z M90 80h30v20h-30z"/></clipPath>
     <g clip-path="url(#ring)">${plain}</g>`,
+  'with a marker inheriting its color from defs': `<defs fill="red">
+    <marker id="dot" markerWidth="8" markerHeight="8" refX="4" refY="4"><circle cx="4" cy="4" r="4"/></marker>
+    </defs><path id="shape" d="M30 30h100" stroke="blue" stroke-width="5" marker-end="url(#dot)"/>`,
+  'with a pattern inheriting its outline from defs': `<defs style="stroke: blue; stroke-width: 5">
+    <pattern id="tile" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M0 0L20 20"/></pattern>
+    </defs><rect id="shape" width="120" height="80" fill="url(#tile)"/>`,
   'with a marker that has a fill and shows what is outside of it': `<marker id="arrow" style="overflow:visible" fill="red" orient="auto">
     <path d="M0 0 -8 -5v10z"/></marker><path id="shape" d="M60 60h90" stroke="teal" stroke-width="5" marker-end="url(#arrow)"/>`,
   'with a pattern that has an outline': `<pattern id="hatch" width="10" height="10" patternUnits="userSpaceOnUse" stroke="red" stroke-width="3">
@@ -61,6 +67,9 @@ for (const [name, content] of Object.entries({
   'that is text with a white-space style': '<text id="shape" x="20" y="60" font-size="20" style="white-space:pre">a      b\n   c</text>',
   'that is text with a white-space style on one line': `<text id="shape" x="20" y="60" font-size="20" xml:space="preserve">a      b<tspan x="20" y="90"
     style="white-space:normal">c      d</tspan></text>`,
+  'that is text on the other side of a path': `<defs><path id="curve" d="M20 100Q150 20 280 100"/></defs>
+    <text id="shape" font-size="20"><textPath href="#curve" side="right">hello you</textPath></text>`,
+  'that is text on a path of its own': '<text id="shape" font-size="20"><textPath path="M20 100Q150 20 280 100">hello you</textPath></text>',
   'that is text in capitals': '<g style="text-transform:uppercase"><text id="shape" x="20" y="60" font-size="24">hello <tspan style="text-transform:none">you</tspan></text></g>',
   'that is linked text in capitals': '<a href="https://example.org" style="text-transform:uppercase"><text id="shape" x="20" y="60" font-size="24">hello</text></a>',
   'that is a copy of text in definitions with a shadow': '<defs style="text-shadow:4px 4px red"><text id="word" font-size="24">hello</text></defs><use id="shape" href="#word" x="20" y="60"/>',
@@ -264,4 +273,37 @@ test('a new shape has no other default attributes, except where its group has ot
   await save(page)
   await expect(inside).toHaveCSS('stroke', 'none')
   await expect(inside).toHaveCSS('stroke-width', '1px')
+})
+
+const tile = `<pattern id="tile" width="20" height="20" patternUnits="userSpaceOnUse">
+  <rect width="10" height="10"/><rect x="10" y="10" width="10" height="10" fill="green"/></pattern>`
+for (const [name, paint] of Object.entries({
+  'a separate defs': `<defs>${tile}</defs>`,
+  'a separate blue defs': `<defs fill="blue">${tile}</defs>`,
+  'the layer': tile
+})) {
+  test(`a pattern in ${name} keeps its own color next to a red marker`, async ({ page }) => {
+    const source = wrap(`<defs fill="red">
+      <marker id="dot" markerWidth="8" markerHeight="8" refX="4" refY="4"><circle cx="4" cy="4" r="4"/></marker>
+      </defs>${paint}
+      <rect width="120" height="80" fill="url(#tile)"/>
+      <path d="M30 100h100" stroke="blue" stroke-width="5" marker-end="url(#dot)"/>`)
+    const expected = await render(page, source)
+    await setSvgSource(page, source)
+    const saved = await save(page)
+    expect(await render(page, saved)).toBe(expected)
+    await setSvgSource(page, saved)
+    expect(await render(page, await save(page))).toBe(expected)
+  })
+}
+
+test('a pattern in explicitly hidden defs stays hidden after saving and reopening', async ({ page }) => {
+  const source = wrap(`<defs display="none">${tile}</defs>
+    <rect width="120" height="80" fill="url(#tile)"/>`)
+  const expected = await render(page, source)
+  await setSvgSource(page, source)
+  const saved = await save(page)
+  expect(await render(page, saved)).toBe(expected)
+  await setSvgSource(page, saved)
+  expect(await render(page, await save(page))).toBe(expected)
 })

@@ -313,3 +313,52 @@ test('import remaps local image and UTF-8 references without guessing at literal
   })
   expect(result).toEqual(['rect', 'rect', 'path', 'ellipse'])
 })
+
+test('import scales the displayed SVG dimensions independently of viewBox units', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="300"/>')
+  const sizes = await page.evaluate(async () => {
+    const canvas = window.svgEditor.svgCanvas
+    const source = units => `<svg xmlns="http://www.w3.org/2000/svg" width="500" height="200" viewBox="0 0 ${5 * units} ${2 * units}">
+      <rect width="${5 * units}" height="${2 * units}"/>
+    </svg>`
+    // Measure what the saved SVG paints. Browsers disagree about the
+    // bounding box of a use element referencing a scaled symbol.
+    const size = async el => {
+      const doc = new DOMParser().parseFromString(canvas.getSvgString(), 'image/svg+xml')
+      for (const copy of doc.querySelectorAll('use')) {
+        if (copy.id !== el.id) copy.remove()
+      }
+      const img = new Image()
+      img.src = 'data:image/svg+xml,' + encodeURIComponent(new XMLSerializer().serializeToString(doc))
+      await img.decode()
+      const target = document.createElement('canvas')
+      target.width = img.width
+      target.height = img.height
+      const ctx = target.getContext('2d')
+      ctx.drawImage(img, 0, 0)
+      const pixels = ctx.getImageData(0, 0, img.width, img.height).data
+      const rows = new Set()
+      const cols = new Set()
+      for (let i = 0; i < pixels.length / 4; i++) {
+        if (pixels[4 * i + 3] > 127) {
+          rows.add(Math.floor(i / img.width))
+          cols.add(i % img.width)
+        }
+      }
+      return [cols.size, rows.size]
+    }
+    const initial = []
+    for (const units of [10, 100, 200]) {
+      initial.push(await size(canvas.importSvgString(source(units), false, false, true)))
+    }
+    initial.push(await size(canvas.importSvgString(source(10), true, false, true)))
+    canvas.setResolution(600, 600)
+    const repeated = canvas.importSvgString(source(100), false, false, true)
+    const after = await size(repeated)
+    canvas.undoMgr.undo()
+    canvas.undoMgr.redo()
+    return [...initial, after, await size(repeated)]
+  })
+  expect(sizes).toEqual([[100, 40], [100, 40], [100, 40], [500, 200], [200, 80], [200, 80]])
+})
