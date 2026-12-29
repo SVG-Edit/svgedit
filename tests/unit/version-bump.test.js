@@ -1,6 +1,6 @@
 // @vitest-environment node
-import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -29,3 +29,34 @@ it.each(['08.0.0', '8.01.0', '8.0.01', '9007199254740992.0.0'])(
     }
   }
 )
+
+it('restores the root and workspace manifests if npm cannot refresh the lockfile', () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'svgedit-release-'))
+  const root = join(cwd, 'package.json')
+  const workspace = join(cwd, 'editor', 'package.json')
+  const originalRoot = JSON.stringify({
+    name: 'example',
+    version: '7.5.0',
+    workspaces: ['editor'],
+    dependencies: { editor: '7.5.0' }
+  })
+  const originalWorkspace = JSON.stringify({ name: 'editor', version: '7.5.0' })
+  try {
+    mkdirSync(join(cwd, 'editor'))
+    writeFileSync(root, originalRoot)
+    writeFileSync(workspace, originalWorkspace)
+    // Run Node by absolute path but keep npm off PATH.
+    const result = spawnSync(process.execPath, [script], {
+      cwd,
+      input: 'p\n',
+      encoding: 'utf8',
+      env: { ...process.env, PATH: cwd, npm_config_offline: 'true', npm_config_ignore_scripts: 'true' }
+    })
+    expect(result.stdout).toContain('Refreshing package-lock.json')
+    expect(result.status).toBe(1)
+    expect(readFileSync(root, 'utf8')).toBe(originalRoot)
+    expect(readFileSync(workspace, 'utf8')).toBe(originalWorkspace)
+  } finally {
+    rmSync(cwd, { recursive: true, force: true })
+  }
+})

@@ -11,10 +11,6 @@ function readJson (path) {
   return JSON.parse(readFileSync(path, 'utf8'))
 }
 
-function writeJson (path, data) {
-  writeFileSync(path, JSON.stringify(data, null, 2) + '\n')
-}
-
 function parseSemver (version) {
   const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(version.trim())
   if (!match) return null
@@ -145,20 +141,30 @@ async function main () {
   const newVersion = await chooseVersion(rootPackage.version)
 
   console.log(`\nUpdating all packages to ${newVersion}...`)
-  rootPackage.version = newVersion
-  updateWorkspaceDependencyVersions(rootPackage, workspaceNames, newVersion)
-  writeJson(rootPackagePath, rootPackage)
-  for (const ws of workspaces) {
-    ws.pkg.version = newVersion
-    updateWorkspaceDependencyVersions(ws.pkg, workspaceNames, newVersion)
-    writeJson(ws.packagePath, ws.pkg)
-  }
+  const manifests = [{ packagePath: rootPackagePath, pkg: rootPackage }, ...workspaces]
+  const updated = []
+  try {
+    for (const { packagePath, pkg } of manifests) {
+      const original = readFileSync(packagePath)
+      pkg.version = newVersion
+      updateWorkspaceDependencyVersions(pkg, workspaceNames, newVersion)
+      const contents = JSON.stringify(pkg, null, 2) + '\n'
+      writeFileSync(packagePath, contents)
+      updated.push({ packagePath, original, contents })
+    }
 
-  console.log('Refreshing package-lock.json...')
-  execSync('npm install --package-lock-only --workspaces --include-workspace-root', {
-    stdio: 'inherit',
-    cwd: rootDir
-  })
+    console.log('Refreshing package-lock.json...')
+    execSync('npm install --package-lock-only --workspaces --include-workspace-root', {
+      stdio: 'inherit',
+      cwd: rootDir
+    })
+  } catch (err) {
+    for (const { packagePath, original, contents } of updated) {
+      // Preserve any edits made while npm was running.
+      if (readFileSync(packagePath, 'utf8') === contents) writeFileSync(packagePath, original)
+    }
+    throw err
+  }
 
   console.log('\nDone.')
   console.log(`\nMake sure to update any relevant documentation and changelogs for version ${newVersion}...`)
