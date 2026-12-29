@@ -163,9 +163,9 @@ class LayersPanel {
       const visible = only === undefined || name === only
       if (drawing.getLayerVisibility(name) === visible) continue
       const layer = drawing.getLayerByName(name)
-      const display = layer.getAttribute('display')
+      const oldDisplay = canvas.history.getLayerDisplay(layer)
       drawing.setLayerVisibility(name, visible)
-      batch.addSubCommand(new ChangeElementCommand(layer, { display }))
+      batch.addSubCommand(new ChangeElementCommand(layer, oldDisplay))
     }
 
     // Layer View would hide the other layers again on layersChanged.
