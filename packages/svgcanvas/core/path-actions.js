@@ -1155,11 +1155,12 @@ class PathActions {
     const starts = path.segs.map(({ mate, index }) => mate ? mate.index : index)
     const selPts = [...path.selected_pts].sort((a, b) => starts[b] - starts[a])
 
-    // A loop can have just one node (M C Z) before the edit. Remember its Z
-    // since deleting earlier nodes changes indices but leaves the close intact.
-    const untouchedLoops = new Set(path.segs
-      .filter(seg => seg.prev === seg && !selPts.includes(seg.index))
-      .map(seg => path.elem.pathSegList.getItem(seg.index + 1)))
+    // Deleting nodes shifts indices, and getItem can return a fresh object.
+    // The Z commands stay in order until cleanup removes a closed sub-path.
+    const keepLoop = path.segs.filter(seg => seg.type === 1).map(close => {
+      const node = path.segs[close.index - 1]
+      return node.prev === node && !selPts.includes(node.index)
+    })
 
     for (const pt of selPts) {
       const seg = path.segs[pt - selPts.filter(other => other > starts[pt] && other < pt).length]
@@ -1181,13 +1182,16 @@ class PathActions {
 
       if (len <= 1) { return true }
 
+      let closeIndex = keepLoop.length
       while (len--) {
         const item = segList.getItem(len)
         if (item.pathSegType === 1) {
-          if (untouchedLoops.has(item)) continue
+          closeIndex--
+          if (keepLoop[closeIndex]) continue
           // A point (M ... Z) has no selectable node, so it wasn't deleted.
           if (segList.getItem(len - 1).pathSegType === 2) continue
           if (segList.getItem(len - 2).pathSegType === 2) {
+            keepLoop.splice(closeIndex, 1)
             remItems(len - 2, 3)
             cleanup()
             break

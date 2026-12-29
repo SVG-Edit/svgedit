@@ -63,6 +63,17 @@ describe('path nodes', function () {
     expect(commands()).toBe(expected)
   })
 
+  it('keeps the unselected loop when getItem returns fresh segments', function () {
+    editPath(`${line} ${closedDot} ${loop}`, [1, 5])
+    const shape = svgCanvas.getElement('shape')
+    const list = shape.pathSegList
+    const getItem = list.getItem.bind(list)
+    // PathDataListShim builds a new segment on every read.
+    list.getItem = index => getItem(index).clone()
+    svgCanvas.pathActions.deletePathNode()
+    expect(shape.getAttribute('d')).toBe(`${shorter} ${loop}`)
+  })
+
   it('leaves a point alone when there are no nodes to select or delete', function () {
     editPath(dot)
     expect(svgCanvas.getPathObj().selected_pts).toEqual([])
