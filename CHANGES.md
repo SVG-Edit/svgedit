@@ -2,6 +2,7 @@
 
 ## Unreleased
 - Fix: the rotation angle shown in the top bar adds up every rotation of a shape, such as `rotate(30) rotate(20)`, as the drawing does.
+- Fix: fitting the page keeps text on a path in place when the same label also has separately positioned words.
 - Fix: double-clicking a word while editing text selects the whole word, including accented letters and non-Latin scripts.
 - Fix: changing one arrowhead takes one Undo step and leaves shared arrowheads at the other end intact.
 - Compatibility fix: images with automatic width or height are visible and editable again in Chromium 158.
