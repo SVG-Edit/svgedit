@@ -232,7 +232,8 @@ class TextActions {
     }
     const charbb = this.#chardata[charpos]
     const mid = charbb.x + charbb.width / 2
-    if (mouseX > mid) {
+    // Right-to-left characters end to the left of their start.
+    if (charbb.width < 0 ? mouseX < mid : mouseX > mid) {
       charpos++
     }
     return charpos
