@@ -250,7 +250,7 @@ export const blankPageObjectURL = (() => {
 export const convertToXMLReferences = input => {
   let output = ''
   ;[...input].forEach(ch => {
-    const c = ch.charCodeAt()
+    const c = ch.codePointAt(0)
     output += c <= 127 ? ch : `&#${c};`
   })
   return output
