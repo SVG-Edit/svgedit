@@ -27,6 +27,9 @@ const getFeGaussianBlurElem = (filterElem) => {
   return filterElem.querySelector('feGaussianBlur') || filterElem.firstElementChild
 }
 
+const expandedRegion = { x: '-50%', y: '-50%', width: '200%', height: '200%' }
+const blurRegion = deviation => Number(deviation) > 3 ? expandedRegion : null
+
 // A name derived from a shape ID may already belong to an imported
 // definition. Only edit a simple blur used exclusively by this shape.
 const editableBlur = (elem) => {
@@ -37,9 +40,14 @@ const editableBlur = (elem) => {
   const base = `${elem.id}_blur`
   if (filter.id !== base && !filter.id.startsWith(`${base}_`)) return null
 
+  // Undo recomputes the region from the old deviation. Keep an imported
+  // region intact if that would not restore all four attributes.
+  const region = blurRegion(filter.firstElementChild.getAttribute('stdDeviation'))
+  if (Object.keys(expandedRegion).some(name => filter.getAttribute(name) !== (region?.[name] ?? null))) return null
+
   const refs = new Map()
   const content = svgCanvas.getSvgContent()
-  for (const other of content.querySelectorAll('[filter], [style*="url" i], style')) {
+  for (const other of [content, ...content.querySelectorAll('[filter], [style*="url" i], style')]) {
     if (other === elem) continue
     addUrlReferences(other.getAttribute('filter'), refs)
     addUrlReferences(other.getAttribute('style'), refs)
@@ -149,21 +157,11 @@ export const setBlurOffsets = (filterElem, stdDev) => {
     return
   }
 
-  stdDev = Number(stdDev) || 0
-
-  if (stdDev > 3) {
-    // TODO: Create algorithm here where size is based on expected blur
-    svgCanvas.assignAttributes(filterElem, {
-      x: '-50%',
-      y: '-50%',
-      width: '200%',
-      height: '200%'
-    }, 100)
+  const region = blurRegion(stdDev)
+  if (region) {
+    svgCanvas.assignAttributes(filterElem, region, 100)
   } else {
-    filterElem.removeAttribute('x')
-    filterElem.removeAttribute('y')
-    filterElem.removeAttribute('width')
-    filterElem.removeAttribute('height')
+    for (const name of Object.keys(expandedRegion)) filterElem.removeAttribute(name)
   }
 }
 

@@ -49,3 +49,33 @@ test('consecutive blur previews reuse their own filter when another shape uses a
   await expect(page.locator('#svgcontent filter')).toHaveCount(2)
   expect(await badge.evaluate(el => Number(window.svgEditor.svgCanvas.getBlur(el)))).toBe(8)
 })
+
+for (const [name, id, region, root] of [
+  ['root filter', 'badge_blur', '', 'filter="url(#badge_blur)"'],
+  ['root style', 'badge_blur', '', 'style="filter:url(#badge_blur)"'],
+  ['custom region', 'badge_blur_1', 'x="0" y="0" width="50%" height="100%"', '']
+]) {
+  test(`changing blur preserves the ${name} through undo and redo`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, `<svg width="320" height="140" xmlns="http://www.w3.org/2000/svg" ${root}>
+      <defs><filter id="${id}" ${region}><feGaussianBlur stdDeviation="2"/></filter></defs>
+      <rect id="badge" x="40" y="40" width="70" height="60" fill="red" filter="url(#${id})"/>
+    </svg>`)
+    const badge = page.locator('#badge')
+    const original = () => page.locator(`#svgcontent #${id}`).evaluate(el => el.outerHTML)
+    const before = await original()
+    await badge.evaluate(el => {
+      const canvas = window.svgEditor.svgCanvas
+      canvas.selectOnly([el], true)
+      canvas.setBlur(6, true)
+    })
+    expect(await original()).toBe(before)
+    await expect(badge).not.toHaveAttribute('filter', `url(#${id})`)
+    await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.undo())
+    await expect(badge).toHaveAttribute('filter', `url(#${id})`)
+    expect(await original()).toBe(before)
+    await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.redo())
+    expect(await original()).toBe(before)
+    expect(await badge.evaluate(el => Number(window.svgEditor.svgCanvas.getBlur(el)))).toBe(6)
+  })
+}
