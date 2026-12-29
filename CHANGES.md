@@ -1,8 +1,10 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
+- Fix: double-clicking a word while editing text selects the whole word, including accented letters and non-Latin scripts.
 - Fix: changing one arrowhead takes one Undo step and leaves shared arrowheads at the other end intact.
 - Compatibility fix: images with automatic width or height are visible and editable again in Chromium 158.
+- Fix: clicking a right-to-left letter places the cursor on the side you clicked.
 - Fix: a setting turned off in the URL, such as `?showRulers=false`, stays off instead of being turned on.
 - Fix: a file that finishes opening late no longer replaces a newer drawing or its save destination.
 - Fix: opening a drawing keeps the inner circle (`fr`) and the color space (`color-interpolation`) of gradients.
@@ -15,6 +17,7 @@
 - Fix: the URL of an image can be typed again, and the field shows the URL of the selected image.
 - Fix: copying a very small rotation from a group to its children keeps the offset from the rotation center.
 - Fix: fitting a large page or selection uses tenths of a percent so the drawing fits even below 1% zoom.
+- Fix: zooming to the selection or layer fits the visible artwork at its position and scale on the page.
 - Fix: drawing a star or polygon follows the pointer when the zoom is not 100%.
 - Fix: undo brings back an arrowhead or other marker that was removed or replaced, and removing one keeps it on other shapes that use it.
 - Fix: distributing shapes with room between them keeps the selection in place even when a smaller shape starts inside a larger one.
@@ -32,6 +35,7 @@
 - Fix: keep the fill, outline and clipping of artwork inside a switch.
 - Fix: merging layers keeps their transforms, opacity, inherited paint and ID references on the original artwork.
 - Fix: Merge Down and Merge All leave layers in place if merging would move artwork behind an intervening `<switch>`.
+- Fix: dragging with Alt copies the shape under the pointer or all selected shapes, and drawing with Alt no longer leaves copies of the selected shape behind.
 - Fix: a new star or polygon uses the dashes, line joins and opacity that are set, like other shapes do.
 - Fix: clicking a shape with its own pointer events on a locked or inactive layer no longer throws an error.
 - Fix: new shapes go on the selected layer when you switch layers while editing a group.
@@ -76,6 +80,7 @@
 - Fix: keyboard paste centres shapes in the visible area even inside a transformed layer or group.
 - Fix: pasting a linked copy after deleting its source restores the missing artwork and keeps links to surviving shapes.
 - Fix: pasted SVG groups and shapes keep their own accessible names and descriptions when the originals are removed.
+- Fix: a new connector uses the stroke, dashes and opacity that are set, like other lines do.
 - Fix: Duplicate Layer keeps the layer’s position, opacity and inherited paint when copying its artwork.
 - Fix: deleting the original selection, group or layer no longer breaks linked shapes, text on a path, gradients, patterns, clips, masks, filters or markers in the copy.
 - Fix: shape tools and Paste from the canvas menu place artwork at the pointer when the current layer, a background layer or the group being edited is scaled or translated.
@@ -126,12 +131,14 @@
 - Fix: Clone Node splits quadratic curves, smooth curves and elliptical arcs without changing their outlines.
 - Fix: deleting or adding several nodes of a path at once changes the selected nodes and not others.
 - Fix: editing or deleting nodes in a path with a single-point sub-path keeps the point in place.
+- Fix: deleting a node keeps separate loops and dots elsewhere in the same path.
 - Fix: a slow SVG URL no longer replaces a newer drawing or shows errors for a document that has been closed.
 - Fix: preserve the current drawing when loading an SVG URL returns an HTTP error.
 - Fix: the optional overview shows the whole canvas, and its viewport follows scrolling and panning to the edges.
 - Fix: changing the grid color or hiding the rulers in the editor preferences works, and cancelled changes are forgotten.
 - Fix: saving a drawing keeps embedded HTML visible when it is in a `<body>` or another unsupported element.
 - Fix: the eyedropper copies the paint a shape takes from its group or layer, and removes a stroke the source does not have.
+- Fix: applying a gradient distinguishes stop colors set by styles and CSS classes when checking for an existing fill.
 - Fix: applying a radial gradient keeps a zero center distinct from the default, and reuses a gradient whose coordinates are equal but written differently.
 - Fix: saving a drawing keeps the positions of gradient stops even when coordinates are rounded.
 - Fix: saving a drawing keeps gradients, patterns, clip paths and masks that are measured in fractions of a shape.
