@@ -209,3 +209,46 @@ for (const mode of ['class', 'style']) {
     expect(result).toEqual(['rgb(0, 0, 255)', 'rgb(0, 128, 0)', true])
   })
 }
+
+for (const [mode, blue, green] of [
+  ['class', 'ocean', 'leaf'],
+  ['style', 'color: blue', 'color: green'],
+  ['color', 'blue', 'green'],
+  ['id', 'existing', null]
+]) {
+  test(`gradient reuse respects the gradient's ${mode} when styling stops`, async ({ page }) => {
+    await load(page, '')
+    const ids = await page.evaluate(({ mode, blue, green }) => {
+      const { svgCanvas } = window.svgEditor
+      const original = document.getElementById('existing')
+      const style = document.createElementNS(original.namespaceURI, 'style')
+      style.textContent = mode === 'id'
+        ? '#existing stop { stop-color: blue }'
+        : '.ocean { color: blue } .leaf { color: green }'
+      svgCanvas.getSvgContent().append(style)
+      original.setAttribute(mode, blue)
+      for (const stop of original.querySelectorAll('stop')) {
+        stop.setAttribute('stop-color', mode === 'id' ? 'green' : 'currentColor')
+      }
+      const picked = original.cloneNode(true)
+      picked.removeAttribute('id')
+      if (green) picked.setAttribute(mode, green)
+      const shape = document.getElementById('shape')
+      svgCanvas.selectOnly([shape])
+      return [1, 2].map(() => {
+        svgCanvas.setPaint('fill', { type: 'linearGradient', linearGradient: picked, alpha: 100 })
+        return shape.getAttribute('fill')
+      })
+    }, { mode, blue, green })
+    expect(ids[0]).not.toBe('url(#existing)')
+    expect(ids[1]).toBe(ids[0])
+    const check = async () => {
+      await expect(page.locator('#svgcontent linearGradient')).toHaveCount(2)
+      await expect(page.locator('#existing stop').first()).toHaveCSS('stop-color', 'rgb(0, 0, 255)')
+      await expect(page.locator(`${ids[0].slice(4, -1)} stop`).first()).toHaveCSS('stop-color', 'rgb(0, 128, 0)')
+    }
+    await check()
+    await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+    await check()
+  })
+}

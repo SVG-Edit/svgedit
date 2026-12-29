@@ -5,6 +5,7 @@
  */
 
 import Paint from './paint.js'
+import { remapStyleSelectors } from './clipboard.js'
 import { NS } from './namespaces.js'
 import {
   getVisibleElements, getStrokedBBoxDefaultVisible, findDefs,
@@ -640,8 +641,18 @@ const getGradientCoordinates = (grad) => {
 // The picker can supply a detached gradient. Compare the authored styles
 // and classes on both the gradient and its stops, since computed values
 // on the detached copy do not include rules from the drawing.
-const sameGradientStyle = (a, b) => ['class', 'style', 'color'].every(name =>
-  a.getAttribute(name) === b.getAttribute(name))
+const sameGradientStyle = (a, b, styles) => {
+  if (['class', 'style', 'color'].some(name => a.getAttribute(name) !== b.getAttribute(name))) return false
+  if (a.id === b.id || !styles.length) return true
+
+  // Reuse the selector parser so escaped IDs and [id="..."] count, but
+  // colors in declarations do not. Only probe the text, never edit the sheet.
+  const ids = new Map()
+  for (const id of [a.id, b.id]) {
+    if (id) ids.set(id, id + '-copy')
+  }
+  return !styles.some(css => remapStyleSelectors(css, ids, null) !== css)
+}
 
 /**
 * Check if exact gradient already exists.
@@ -658,11 +669,12 @@ const findDuplicateGradient = (grad) => {
   }
   const defs = findDefs()
   const existingGrads = defs.querySelectorAll('linearGradient, radialGradient')
+  const styles = Array.from(svgCanvas.getSvgContent().querySelectorAll('style'), el => el.textContent)
   let i = existingGrads.length
   const coordinates = getGradientCoordinates(grad)
   while (i--) {
     const og = existingGrads[i]
-    if (og.tagName !== grad.tagName || !sameGradientStyle(og, grad)) {
+    if (og.tagName !== grad.tagName || !sameGradientStyle(og, grad, styles)) {
       continue
     }
     const ogCoordinates = getGradientCoordinates(og)
@@ -691,7 +703,7 @@ const findDuplicateGradient = (grad) => {
       const stop = stops[j]
       const ostop = ostops[j]
 
-      if (!sameGradientStyle(stop, ostop) ||
+      if (!sameGradientStyle(stop, ostop, styles) ||
         stop.getAttribute('offset') !== ostop.getAttribute('offset') ||
         stop.getAttribute('stop-opacity') !== ostop.getAttribute('stop-opacity') ||
         stop.getAttribute('stop-color') !== ostop.getAttribute('stop-color')) {
