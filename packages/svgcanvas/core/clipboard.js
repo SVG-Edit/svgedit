@@ -1,3 +1,5 @@
+import { getLocalHrefId } from './utilities.js'
+
 const CLIPBOARD_DATA_VERSION = 2
 const documentIds = new WeakMap()
 let documentSequence = 0
@@ -353,6 +355,16 @@ export const remapJsonElementIds = (roots, idMap) => {
  * @returns {void}
  */
 export const remapJsonReferences = (roots, idMap, source) => {
+  // URL fragments decode percent escapes once. ARIA lists and ID selectors
+  // use literal IDs, even when they contain the same percent signs.
+  const urlIds = {
+    get (id) {
+      const target = getLocalHrefId('#' + id) ?? id
+      const replacement = idMap.get(target)
+      // A shared ID can itself contain an escape. Keep its URL spelling.
+      return replacement === target ? undefined : replacement
+    }
+  }
   const hrefs = new Map(idMap)
   const sheets = []
   roots.forEach((root) => {
@@ -385,7 +397,7 @@ export const remapJsonReferences = (roots, idMap, source) => {
         }
         // A label of a form field in a foreignObject
         if (attrName === 'for' && node.element === 'label') node.attr[attrName] = idMap.get(attrValue) ?? attrValue
-        if (urlAttributes.has(attrName)) node.attr[attrName] = remapUrlReferences(attrValue, idMap)
+        if (urlAttributes.has(attrName)) node.attr[attrName] = remapUrlReferences(attrValue, urlIds)
       })
 
       if (node.element === 'style' && Array.isArray(node.children)) {
@@ -399,7 +411,7 @@ export const remapJsonReferences = (roots, idMap, source) => {
   // Only href selectors should follow that spelling, not other ID selectors.
   for (const node of sheets) {
     const css = node.children.join('')
-    const updated = remapStyleSelectors(remapUrlReferences(css, idMap), idMap, hrefs)
+    const updated = remapStyleSelectors(remapUrlReferences(css, urlIds), idMap, hrefs)
     if (updated !== css) node.children = [updated]
   }
 }
