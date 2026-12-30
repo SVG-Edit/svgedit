@@ -94,6 +94,31 @@ test.describe('Clipboard', () => {
     await expect(secondPage.locator('#svgcontent circle')).toHaveCount(1)
   })
 
+  test('a paste waiting for dependencies cannot change a new drawing', async ({ page }) => {
+    await setSvgSource(page, REFERENCED_DEFS_SVG)
+    const result = await page.evaluate(async () => {
+      const canvas = window.svgEditor.svgCanvas
+      canvas.selectOnly([document.getElementById('testUse')])
+      canvas.copySelectedElements()
+      canvas.clear()
+      const pending = canvas.pasteElements('in_place')
+      canvas.clear()
+      const root = canvas.getSvgContent()
+      const before = root.innerHTML
+      const depth = canvas.undoMgr.getUndoStackSize()
+      await pending
+      return {
+        unchanged: root.innerHTML === before,
+        history: canvas.undoMgr.getUndoStackSize() - depth
+      }
+    })
+    expect(result).toEqual({ unchanged: true, history: 0 })
+    // The same clipboard can still be pasted intentionally in this drawing.
+    await page.evaluate(() => window.svgEditor.svgCanvas.pasteElements('in_place'))
+    await expect(page.locator('#svgcontent use[href="#testSymbol"]')).toHaveCount(1)
+    await expect(page.locator('#svgcontent defs #testGradient')).toHaveCount(1)
+  })
+
   test('copies recursively referenced defs to another tab', async ({ page, context }) => {
     await setSvgSource(page, REFERENCED_DEFS_SVG)
     await expect(page.locator('#testUse')).toBeVisible()
