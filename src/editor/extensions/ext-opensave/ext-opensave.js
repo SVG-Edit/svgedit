@@ -67,7 +67,20 @@ export default {
         // Setting close toggles the dialog, so don't reopen it after Cancel.
         if (prompt.dialog.opened) prompt.close = true
       }
+      // Undo can restore the same drawing before a pending read finishes.
+      // Retire this import on the first replacement, even if the read stalls.
+      const root = svgCanvas.getSvgRoot()
       const reader = new FileReader()
+      let cancelled = false
+      const cancelImport = () => {
+        cancelled = true
+        reader.onload = null
+        if (reader.readyState === FileReader.LOADING) reader.abort()
+        // A synchronous Clear can run while the drop dialog is opening.
+        queueMicrotask(() => prompt.dialog.close())
+      }
+      root.addEventListener('drawingreplaced', cancelImport, { once: true })
+      prompt.dialog.whenClosed().then(() => root.removeEventListener('drawingreplaced', cancelImport))
       reader.onerror = finishImport
       reader.onabort = finishImport
       if (file.type.includes('svg')) {
@@ -129,7 +142,7 @@ export default {
           img.style.opacity = 0
           img.addEventListener('error', finishImport)
           img.addEventListener('load', () => {
-            if (!prompt.dialog.opened) return
+            if (cancelled || !prompt.dialog.opened) return
             imgWidth = img.offsetWidth || img.naturalWidth || img.width
             imgHeight = img.offsetHeight || img.naturalHeight || img.height
             insertNewImage(imgWidth, imgHeight)
