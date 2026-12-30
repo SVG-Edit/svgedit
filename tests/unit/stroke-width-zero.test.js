@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import SvgCanvas from '../../packages/svgcanvas/svgcanvas.js'
 import BottomPanel from '../../src/editor/panels/BottomPanel.js'
+import connectorExtension from '../../src/editor/extensions/ext-connector/ext-connector.js'
 
 const makeCanvas = () => {
   const container = document.createElement('div')
@@ -314,5 +315,38 @@ describe('zero stroke width guard for lines and paths', () => {
 
     expect(canvas.getSvgContent().querySelector('polyline').getAttribute('stroke-width')).toBe('0')
     expect(Number(canvas.getStrokeWidth())).toBe(0)
+  })
+
+  // Creates a connector through the extension, after a rect kept the width
+  const startConnector = async (width) => {
+    const [, , rect] = addShapes()
+    const extension = await connectorExtension.init.call(
+      { svgCanvas: canvas, i18next: { language: 'en', addResourceBundle: () => {}, t: key => key } },
+      { svgroot: canvas.getSvgRoot() })
+    const widened = []
+    canvas.bind('strokeWidthWidened', (_win, value) => widened.push(value))
+    canvas.clearSelection()
+    canvas.setMode('rect')
+    canvas.setStrokeWidth(width)
+    canvas.setMode('connector')
+    extension.mouseDown({ event: { target: rect }, start_x: 20, start_y: 60 })
+    const connector = canvas.getSvgContent().querySelector('[id^="conn_"]')
+    return { connector, widened }
+  }
+
+  it.each(['0', '0.0', '0px', '0rem', ' 0 ', 0])('widens a zero width of %j for a new connector', async (width) => {
+    const { connector, widened } = await startConnector(width)
+
+    expect(drawnWidth(connector)).toBe('1')
+    expect(canvas.getStrokeWidth()).toBe(1)
+    expect(widened).toEqual([1])
+  })
+
+  it.each(['0x10', '0X10', ' 0x10', '0b11', '0o7', '', '  '])('does not widen a width of %j for a new connector', async (width) => {
+    const { connector, widened } = await startConnector(width)
+
+    expect(connector).not.toBeNull()
+    expect(canvas.getStrokeWidth()).toBe(width)
+    expect(widened).toEqual([])
   })
 })
