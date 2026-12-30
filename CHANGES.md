@@ -102,6 +102,7 @@
 - Fix: opening a drawing keeps the color space that blurs and other filters inherit from their container.
 - Fix: keep filter frequencies and transfer curves when rounding SVG coordinates.
 - Fix: preserve spaces and line breaks in embedded HTML when opening and saving drawings.
+- Fix: importing an SVG keeps form labels connected to their own controls when the drawing already uses the same IDs.
 - Fix: duplicating a shape or layer keeps embedded HTML and connects copied labels to their own form controls.
 - Fix: embedded controls keep slider ranges, read-only fields and the names and disabled state of choices when opening and saving.
 - Fix: opening a drawing keeps form and inline formatting HTML elements inside a `foreignObject`, instead of keeping only their text (#187).
