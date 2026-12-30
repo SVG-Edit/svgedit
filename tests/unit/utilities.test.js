@@ -174,7 +174,11 @@ describe('utilities', function () {
   it('Test svgedit.utilities.convertToXMLReferences() function', function () {
     const convert = utilities.convertToXMLReferences
     assert.equal(convert('ABC'), 'ABC')
-    // assert.equal(convert('�BC'), '&#192;BC');
+    const text = 'Aé😀𠮷'
+    const refs = convert(text)
+    assert.equal(refs, 'A&#233;&#128512;&#134071;')
+    const xml = new DOMParser().parseFromString(`<text>${refs}</text>`, 'image/svg+xml')
+    assert.equal(xml.documentElement.textContent, text)
   })
 
   it('Test svgedit.utilities.bboxToObj() function', function () {

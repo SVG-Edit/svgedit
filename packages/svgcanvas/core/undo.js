@@ -23,6 +23,15 @@ const {
 
 let activeCanvas = null
 
+// A title edit does not change the order of layers. Rebuild the name lookup
+// without switching subsequent drawing to the topmost layer.
+const refreshLayerNames = canvas => {
+  const drawing = canvas.getCurrentDrawing()
+  const index = drawing.indexCurrentLayer()
+  draw.identifyLayers(canvas)
+  if (index >= 0) drawing.setCurrentLayer(drawing.getLayerName(index))
+}
+
 /**
 * @function module:undo.init
 * @param {module:undo.undoContext} undoContext
@@ -88,9 +97,11 @@ export const getUndoManager = (canvas = activeCanvas) => {
             draw.identifyLayers(canvas)
           }
         } else if (cmdType === 'InsertElementCommand' || cmdType === 'RemoveElementCommand') {
-          if (cmd.parent === canvas.getSvgContent()) {
-            draw.identifyLayers(canvas)
-          }
+          // The first rename of an untitled layer inserts its title.
+          const layerTitle = cmd.elem?.tagName === 'title' &&
+            cmd.parent?.parentNode === canvas.getSvgContent() && cmd.parent.classList.contains('layer')
+          if (layerTitle) refreshLayerNames(canvas)
+          else if (cmd.parent === canvas.getSvgContent()) draw.identifyLayers(canvas)
           if (cmd.elem?.tagName === 'use') {
             canvas.setUseData(cmd.elem)
           }
@@ -99,7 +110,7 @@ export const getUndoManager = (canvas = activeCanvas) => {
           if (cmd.elem.tagName === 'title' &&
             cmd.elem.parentNode.parentNode === canvas.getSvgContent()
           ) {
-            draw.identifyLayers(canvas)
+            refreshLayerNames(canvas)
           }
           const values = isApply ? cmd.newValues : cmd.oldValues
           // If stdDeviation was changed, update the blur.
@@ -140,7 +151,9 @@ export const ffClone = (elem, svgCanvas = activeCanvas) => {
   return clone
 }
 
-// Local links, uses and text paths must follow their target in one history step.
+const escapeCssChar = c => '\\' + c.codePointAt(0).toString(16) + ' '
+
+// Local links, uses, text paths and styles must follow their target in one history step.
 const renameElement = (svgCanvas, elem, newId, recordHistory) => {
   const oldId = elem.id
   if (oldId === newId) return
@@ -188,7 +201,7 @@ const renameElement = (svgCanvas, elem, newId, recordHistory) => {
       }
       if (previous.href) {
         // An exact href selector contains a quoted CSS string, not an identifier.
-        const quoted = newHref.slice(1).replace(/["'\\\f]/g, c => '\\' + c.charCodeAt(0).toString(16) + ' ')
+        const quoted = newHref.slice(1).replace(/["'\\\f]/g, escapeCssChar)
         hrefs.set(previous.href.slice(1), quoted)
       }
       setHref(ref, newHref)
@@ -199,20 +212,32 @@ const renameElement = (svgCanvas, elem, newId, recordHistory) => {
         batch.notifySubcommands = false
       }
     }
-    // Exact href selectors match the spelling in the attribute, including
-    // percent escapes. Keep unrelated ID selectors and literal strings intact.
-    if (hrefs.size) {
-      for (const style of content.querySelectorAll('style')) {
-        const css = style.textContent
-        const updated = remapStyleSelectors(css, new Map(), hrefs)
-        if (updated === css) continue
-        style.textContent = updated
-        batch?.addSubCommand(new hstry.ChangeElementCommand(style, { '#text': css }))
-      }
+    // ID selectors use the literal ID, while href selectors match the encoded fragment.
+    const ids = new Map([[oldId, elem.id.replace(/^[\d-]|[^\w-]/gu, escapeCssChar)]])
+    for (const style of content.querySelectorAll('style')) {
+      const css = style.textContent
+      const updated = remapStyleSelectors(css, ids, hrefs)
+      if (updated === css) continue
+      style.textContent = updated
+      batch?.addSubCommand(new hstry.ChangeElementCommand(style, { '#text': css }))
     }
     // ARIA references are lists of plain IDs, including on the outer SVG.
     // A new ID containing a separator cannot be expressed as a single token.
     if (!/[\t\n\f\r ]/.test(elem.id)) {
+      // Connector endpoints are two plain IDs. Keep the pair in the same
+      // undo step as the rename, even when the extension isn't loaded.
+      for (const line of content.querySelectorAll('polyline')) {
+        const attr = line.getAttributeNodeNS(NS.SE, 'connector')
+        if (!attr) continue
+        const value = attr.value
+        const updated = value.replace(/\S+/g, id => id === oldId ? elem.id : id)
+        if (updated === value) continue
+        attr.value = updated
+        if (batch) {
+          batch.addSubCommand(new hstry.ChangeElementCommand(line, { [attr.name]: value }))
+          batch.notifySubcommands = false
+        }
+      }
       const labels = content.querySelectorAll('[aria-labelledby], [aria-describedby]')
       for (const ref of [content, ...labels]) {
         if (ref.namespaceURI !== NS.SVG && ref.namespaceURI !== NS.HTML) continue
@@ -263,7 +288,7 @@ export const changeSelectedAttributeNoUndoMethod = (attr, newValue, elems, svgCa
     svgCanvas.pathActions.moveNode(attr, newValue)
   }
   let i = elems.length
-  const noXYElems = ['g', 'polyline', 'path']
+  const noXYElems = ['g', 'a', 'switch', 'polyline', 'path']
   const changed = new Set()
 
   while (i--) {

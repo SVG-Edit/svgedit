@@ -250,8 +250,7 @@ class EditorStartup {
     moveLayerSelect.addEventListener('change', async (evt) => {
       const destLayer = evt.detail.value
       const drawing = this.svgCanvas.getCurrentDrawing()
-      const destination = drawing.getLayerByName(destLayer)
-      if (!destination || !this.svgCanvas.getSelectedElements().some(el => el && el.parentNode !== destination)) return
+      if (!this.svgCanvas.canMoveSelectedToLayer(destLayer)) return
       if (!promptMoveLayerOnce) {
         const message = this.i18next.t('notification.QmoveElemsToLayer').replace('%s', destLayer)
         if (await seConfirm(message) !== 'Ok') {
@@ -260,7 +259,7 @@ class EditorStartup {
         }
         promptMoveLayerOnce = true
       }
-      this.svgCanvas.moveSelectedToLayer(destLayer)
+      if (!this.svgCanvas.moveSelectedToLayer(destLayer)) return
       this.svgCanvas.clearSelection()
       this.layersPanel.populateLayers()
     })
@@ -377,7 +376,8 @@ class EditorStartup {
     this.workarea.addEventListener('wheel', (e) => {
       if (e.altKey) {
         e.preventDefault()
-        this.svgCanvas.setZoom(e.deltaY > 0 ? this.svgCanvas.getZoom() * 0.9 : this.svgCanvas.getZoom() * 1.1, true)
+        const factor = e.deltaY > 0 ? 0.9 : 1.1
+        this.svgCanvas.setZoom(Math.max(0.001, this.svgCanvas.getZoom() * factor), true)
         this.updateCanvas(true)
         $id('zoom').value = (this.svgCanvas.getZoom() * 100).toFixed(1)
       }
@@ -535,6 +535,7 @@ class EditorStartup {
           break
         case 'same_fill':
         case 'same_stroke':
+        case 'same_stroke_width':
         case 'same_type':
           selectMatching(this.svgCanvas, action.slice('same_'.length))
           break
@@ -625,20 +626,16 @@ class EditorStartup {
 
     this.enableOrDisableClipboard()
 
-    window.addEventListener('beforeunload', function (e) {
-    // Suppress warning if page is empty
-      if (undoMgr.getUndoStackSize() === 0) {
-        this.showSaveWarning = false
+    window.addEventListener('beforeunload', (e) => {
+      if (this.configObj.curConfig.no_save_warning) return
+      // Typing is recorded as one undo step when the edit ends. The user
+      // can cancel closing the page and continue the same edit.
+      const changed = this.showSaveWarning && undoMgr.getUndoStackSize() > 0
+      if (changed || this.svgCanvas.textActions.hasPendingEdit()) {
+        e.preventDefault()
+        e.returnValue = this.i18next.t('notification.unsavedChanges')
       }
-
-      // showSaveWarning is set to 'false' when the page is saved.
-      if (!this.configObj.curConfig.no_save_warning && this.showSaveWarning) {
-      // Browser already asks question about closing the page
-        e.returnValue = this.i18next.t('notification.unsavedChanges') // Firefox needs this when beforeunload set by addEventListener (even though message is not used)
-        return this.i18next.t('notification.unsavedChanges')
-      }
-      return true
-    }.bind(this))
+    })
 
     // Use HTML5 File API: http://www.w3.org/TR/FileAPI/
     // if browser has HTML5 File API support, then we will show the open menu item

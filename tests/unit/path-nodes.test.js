@@ -39,12 +39,16 @@ describe('path nodes', function () {
   }
 
   const dot = 'M -50.5 50 z'
+  const closedDot = 'M 50 50 L 50 50 z'
+  const loop = 'M 60 60 C 5 5 115 5 60 60 z'
   const line = 'M 0 0 L 10 0 L 20 10 L 30 0'
   const shorter = 'M 0 0 L 20 10 L 30 0'
   it.each([
-    ['before', `${dot} ${line}`, 3, `${dot} ${shorter}`],
-    ['after', `${line} ${dot}`, 1, `${shorter} ${dot}`]
-  ])('keeps a point %s the edited sub-path through delete, undo and redo', function (_, d, node, expected) {
+    ['a point before the line', `${dot} ${line}`, 3, `${dot} ${shorter}`],
+    ['a point after the line', `${line} ${dot}`, 1, `${shorter} ${dot}`],
+    ['an explicitly closed dot', `${closedDot} ${line}`, 4, `${closedDot} ${shorter}`],
+    ['a loop after the line', `${line} ${loop}`, 1, `${shorter} ${loop}`]
+  ])('keeps %s through delete, undo and redo', function (_, d, node, expected) {
     editPath(d)
     const path = svgCanvas.getPathObj()
     expect(path.selected_pts).toHaveLength(1)
@@ -57,6 +61,17 @@ describe('path nodes', function () {
     expect(commands()).toBe(d)
     svgCanvas.undoMgr.redo()
     expect(commands()).toBe(expected)
+  })
+
+  it('keeps the unselected loop when getItem returns fresh segments', function () {
+    editPath(`${line} ${closedDot} ${loop}`, [1, 5])
+    const shape = svgCanvas.getElement('shape')
+    const list = shape.pathSegList
+    const getItem = list.getItem.bind(list)
+    // PathDataListShim builds a new segment on every read.
+    list.getItem = index => getItem(index).clone()
+    svgCanvas.pathActions.deletePathNode()
+    expect(shape.getAttribute('d')).toBe(`${shorter} ${loop}`)
   })
 
   it('leaves a point alone when there are no nodes to select or delete', function () {
@@ -83,8 +98,30 @@ describe('path nodes', function () {
     expect(getX()).toEqual([0, 10, 15, 20, 30, 40, 50, 60, 70, 80, 90, 95, 100, 110, 120])
   })
 
+  it('adds a node to a semicircle using its corrected radius and leaves the first move alone', function () {
+    const getX = editPath('M0 40 A10 10 0 0 1 80 40', [0, 1])
+    svgCanvas.pathActions.clonePathNode()
+    expect(getX()).toEqual([0, 40, 80])
+    const list = svgCanvas.getElement('shape').pathSegList
+    expect(list.getItem(1).y).toBeCloseTo(0)
+    expect(list.getItem(1).r1).toBe(40)
+    expect(list.getItem(2).r1).toBe(40)
+    expect(svgCanvas.getPathObj().selected_pts).toEqual([1, 2])
+  })
+
+  it('splits a quadratic without changing the following smooth curve or another sub-path', function () {
+    editPath('M0 0 Q10 20 20 0 T40 0 M80 0 Q90 20 100 0 T120 0', [1])
+    svgCanvas.pathActions.clonePathNode()
+    const list = svgCanvas.getElement('shape').pathSegList
+    expect([list.getItem(1).x, list.getItem(1).y]).toEqual([10, 10])
+    expect([list.getItem(3).x1, list.getItem(3).y1]).toEqual([30, -20])
+    expect(list.getItem(6).pathSegType).toBe(18)
+  })
+
   const closed = 'M 0 0 L 10 0 L 20 10 L 30 0 L 0 0 z'
   it.each([
+    ['the selected loop but leaves its twin', `${loop} ${loop} ${line}`, [1], `${loop} ${line}`],
+    ['a closed sub-path reduced to one node', `${loop} M 20 20 L 30 20 L 20 20 z`, [4], loop],
     ['the last node of a closed path and another one', closed, [2, 4], 'M 10 0 L 30 0 L 10 0 z'],
     ['the first two nodes of an open path', 'M 0 0 L 10 0 L 20 10 L 30 0', [0, 1], 'M 20 10 L 30 0'],
     ['all the nodes of a closed sub-path', `${closed} M 50 50 L 60 50`, [1, 2, 3, 4], 'M 50 50 L 60 50'],

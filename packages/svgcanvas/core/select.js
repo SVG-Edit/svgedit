@@ -24,8 +24,8 @@ const createOverlay = (canvas, name, attrs) => {
 }
 
 let defaultCanvas
-// change radius if touch screen
-const gripRadius = window.ontouchstart ? 10 : 4
+// Size handles for the primary pointer, even without a touchstart handler.
+const gripRadius = window.matchMedia?.('(pointer: coarse)').matches ? 10 : 4
 
 /**
  * Private singleton manager for selector state
@@ -153,7 +153,7 @@ export class Selector {
     let parentTransformationMatrix = null
     let currentElt = selected
     while (currentElt.parentNode) {
-      if (currentElt.parentNode && currentElt.parentNode.tagName === 'g' && currentElt.parentNode.transform) {
+      if (['g', 'switch'].includes(currentElt.parentNode?.tagName) && currentElt.parentNode.transform) {
         if (currentElt.parentNode.transform.baseVal.numberOfItems) {
           const parentMatrix = transformListToTransform(getTransformList(currentElt.parentNode)).matrix
           parentTransformationMatrix = parentTransformationMatrix
