@@ -220,3 +220,88 @@ for (const element of ['a', 'textPath']) {
     await expect(label).toHaveText('Train')
   })
 }
+
+test('whole words keep partial matches out of the preview and the edit', async ({ page }) => {
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="500" height="200">
+    <text id="labels" y="30">Business, Bu<tspan fill="red">s</tspan>, Minibus / BUS</text>
+    <text id="partial" y="70">Busway</text>
+    <text id="link" y="110">Mini<a href="#labels">Bus</a></text>
+  </svg>`)
+  const size = await undoSize(page)
+  const dialog = await open(page)
+  await dialog.getByLabel('Find', { exact: true }).fill('Bus')
+  await dialog.getByLabel('Replace with').fill('Train')
+  const previews = dialog.locator('ins')
+  await expect(previews).toHaveText(['Traininess, Train, MiniTrain / Train', 'Trainway', 'Train'])
+  const words = dialog.getByLabel('Whole words only')
+  await words.check()
+  await expect(previews).toHaveText(['Business, Train, Minibus / Train'])
+  await dialog.getByLabel('Match case').check()
+  await expect(previews).toHaveText(['Business, Train, Minibus / BUS'])
+  await dialog.getByRole('button', { name: 'Replace checked' }).click()
+  await expect(page.locator('#labels')).toHaveText('Business, Train, Minibus / BUS')
+  await expect(page.locator('#partial')).toHaveText('Busway')
+  await expect(page.locator('#link a')).toHaveText('Bus')
+  expect(await undoSize(page)).toBe(size + 1)
+  await page.locator('#tool_undo').click()
+  await expect(page.locator('#labels tspan')).toHaveText('s')
+  await page.locator('#tool_redo').click()
+  await expect(page.locator('#labels')).toHaveText('Business, Train, Minibus / BUS')
+})
+
+test('whole words recognize script boundaries and overlapping phrases', async ({ page }) => {
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="500" height="200">
+    <text y="30">घर घराना घर।</text>
+    <text y="70">cafe cafe\u0301</text>
+    <text y="110">minibus bus bus</text>
+  </svg>`)
+  const dialog = await open(page)
+  await dialog.getByLabel('Whole words only').check()
+  await dialog.getByLabel('Replace with').fill('X')
+  const find = dialog.getByLabel('Find', { exact: true })
+  for (const [query, preview] of [['घर', 'X घराना X।'], ['cafe', 'X cafe\u0301'], ['bus bus', 'minibus X']]) {
+    await find.fill(query)
+    await expect(dialog.locator('ins')).toHaveText([preview])
+  }
+})
+
+test('literal search still works without browser word segmentation', async ({ page }) => {
+  await page.evaluate(() => { Intl.Segmenter = undefined })
+  const dialog = await open(page)
+  await expect(dialog.getByLabel('Whole words only')).toHaveCount(0)
+  await dialog.getByLabel('Find', { exact: true }).fill('Bu')
+  await dialog.getByLabel('Replace with').fill('Tram')
+  await dialog.getByLabel('Match case').check()
+  await dialog.getByRole('button', { name: 'Replace checked' }).click()
+  await expect(page.locator('#fare')).toHaveText('BUS $1.50 Trams $1.50')
+})
+
+test('only whole matches count toward the replacement limit', async ({ page }) => {
+  await page.evaluate(() => { document.getElementById('other').textContent = 'Minibus '.repeat(3000) + 'Bus' })
+  const dialog = await open(page)
+  await dialog.getByLabel('Find', { exact: true }).fill('Bus')
+  await dialog.getByLabel('Replace with').fill('Train')
+  await expect(dialog.locator('output')).toContainText('Preview too large')
+  await dialog.getByLabel('Whole words only').check()
+  await expect(dialog.locator('ins').last()).toHaveText(/Minibus Train$/)
+  await dialog.getByRole('button', { name: 'Replace checked' }).click()
+  await expect(page.locator('#other')).toHaveText('Minibus '.repeat(3000) + 'Train')
+})
+
+test('whole words recheck the text next to a link before applying the preview', async ({ page }) => {
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">
+    <text id="title" y="30">Bus</text>
+    <text id="stop" y="60">Next <a href="#title">Bus</a></text>
+  </svg>`)
+  const size = await undoSize(page)
+  const dialog = await open(page)
+  await dialog.getByLabel('Whole words only').check()
+  await dialog.getByLabel('Find', { exact: true }).fill('Bus')
+  await dialog.getByLabel('Replace with').fill('Train')
+  await expect(dialog.locator('ins')).toHaveText(['Train', 'Train'])
+  await page.evaluate(() => { document.getElementById('stop').firstChild.data = 'Mini' })
+  await dialog.getByRole('button', { name: 'Replace checked' }).click()
+  await expect(page.locator('#stop')).toHaveText('MiniBus')
+  await expect(page.locator('#title')).toHaveText('Bus')
+  expect(await undoSize(page)).toBe(size)
+})

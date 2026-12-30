@@ -198,6 +198,7 @@
 - Fix: converting a shape to a path works with units and percentages, and when a line leaves out coordinates that are 0.
 - Fix: clearing a line in Find and Replace keeps later text in position when the spacing uses em or percentages.
 - Enhancement: find text across layers, preview replacements and apply checked changes with one undo step.
+- Enhancement: choose Whole words only in Find and Replace to change “Bus” while keeping “Minibus” intact.
 - Feature: press Enter while editing text to start a new line (#1062).
 - Fix: keep styled parts, and lines made in another program, when their text is edited.
 - Fix: Find and Replace keeps text on a path and inside links separate from the surrounding label.
