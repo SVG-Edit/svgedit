@@ -3,7 +3,7 @@ import { setSvgSource, visitAndApproveStorage } from './helpers.js'
 
 const drawing = color => `<svg xmlns="http://www.w3.org/2000/svg" width="360" height="200">
   <g class="layer" id="art"><title>Art</title><rect x="20" y="20" width="70" height="70" fill="${color}"/></g>
-  <g class="layer" id="notes"><title>Notes</title><circle cx="150" cy="100" r="40" fill="${color}"/></g>
+  <g class="layer" id="notes"><title>Notes</title><circle cx="150" cy="100" r="40" fill="${color}"/><ellipse cx="250" cy="100" rx="25" ry="15"/></g>
 </svg>`
 
 test.beforeEach(async ({ page }) => {
@@ -57,3 +57,50 @@ test('More options cannot delete a different layer after the active layer change
   await page.locator('#se-cmenu-layers-more #se-layer-delete').click()
   await expect(page.locator('#svgcontent > g.layer > title')).toHaveText(['Art', 'Notes'])
 })
+
+for (const change of ['selection', 'drawing', 'destination', 'lock state']) {
+  test(`Move to Layer ignores a confirmation after the ${change} changes`, async ({ page }) => {
+    await page.evaluate(() => {
+      window.svgEditor.svgCanvas.selectOnly([document.querySelector('#notes circle')], true)
+    })
+    const select = page.locator('#selLayerNames select')
+    const ok = page.locator('se-elix-alert-dialog').getByRole('button', { name: 'Ok', exact: true })
+    await select.selectOption({ label: 'Art' })
+    await expect(ok).toBeVisible()
+
+    // An extension can update the document while the editor awaits confirmation.
+    const before = await page.evaluate(({ change, svg }) => {
+      const canvas = window.svgEditor.svgCanvas
+      const current = canvas.getCurrentDrawing()
+      if (change === 'drawing') {
+        canvas.setSvgString(svg)
+        canvas.selectOnly([document.querySelector('#notes circle')], true)
+      } else if (change === 'selection') {
+        canvas.selectOnly([document.querySelector('#notes ellipse')], true)
+      } else if (change === 'destination') {
+        const art = current.getLayerByName('Art')
+        art.replaceWith(art.cloneNode(true))
+        current.identifyLayers()
+      } else {
+        current.setLayerLocked('Art', true)
+      }
+      return canvas.undoMgr.getUndoStackSize()
+    }, { change, svg: drawing('blue') })
+    await ok.click()
+    await expect(ok).toBeHidden()
+    await expect(page.locator('#art circle, #art ellipse')).toHaveCount(0, { timeout: 1000 })
+    expect(await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.getUndoStackSize())).toBe(before)
+    await expect(select).toHaveValue('Notes')
+
+    if (change === 'lock state') {
+      await page.evaluate(() => window.svgEditor.svgCanvas.getCurrentDrawing().setLayerLocked('Art', false))
+    }
+    const moved = page.locator(change === 'selection' ? '#art ellipse' : '#art circle')
+    // Only a successful move should consume the first-use prompt.
+    await select.selectOption({ label: 'Art' })
+    await ok.click()
+    await expect(moved).toHaveCount(1)
+    await page.locator('#tool_undo').click()
+    await expect(moved).toHaveCount(0)
+  })
+}

@@ -249,17 +249,27 @@ class EditorStartup {
     const moveLayerSelect = $id('selLayerNames')
     moveLayerSelect.addEventListener('change', async (evt) => {
       const destLayer = evt.detail.value
-      const drawing = this.svgCanvas.getCurrentDrawing()
       if (!this.svgCanvas.canMoveSelectedToLayer(destLayer)) return
       if (!promptMoveLayerOnce) {
+        // Extensions may replace the drawing or selection while the dialog is open.
+        const drawing = this.svgCanvas.getCurrentDrawing()
+        const target = drawing.getLayerByName(destLayer)
+        const selection = this.svgCanvas.getSelectedElements().filter(Boolean)
         const message = this.i18next.t('notification.QmoveElemsToLayer').replace('%s', destLayer)
-        if (await seConfirm(message) !== 'Ok') {
-          moveLayerSelect.value = drawing.getCurrentLayerName()
+        const answer = await seConfirm(message)
+        const current = this.svgCanvas.getCurrentDrawing()
+        const selected = this.svgCanvas.getSelectedElements().filter(Boolean)
+        if (answer !== 'Ok' || current !== drawing || current.getLayerByName(destLayer) !== target ||
+          selection.length !== selected.length || selection.some((elem, i) => elem !== selected[i])) {
+          moveLayerSelect.value = current.getCurrentLayerName()
           return
         }
-        promptMoveLayerOnce = true
       }
-      if (!this.svgCanvas.moveSelectedToLayer(destLayer)) return
+      if (!this.svgCanvas.moveSelectedToLayer(destLayer)) {
+        moveLayerSelect.value = this.svgCanvas.getCurrentDrawing().getCurrentLayerName()
+        return
+      }
+      promptMoveLayerOnce = true
       this.svgCanvas.clearSelection()
       this.layersPanel.populateLayers()
     })
