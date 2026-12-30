@@ -95,9 +95,14 @@ test.describe('gradients in user space', () => {
   // Firefox moves paint to the <defs> of the drawing, because it doesn't use the ones in a hidden layer
   const placed = {
     'a nested SVG': paint => `<svg x="20" y="20" width="120" height="80"><defs>${paint}</defs><rect width="120" height="80" fill="url(#paint)"/></svg>`,
+    'a nested SVG without defs': paint => `<svg x="20" y="20" width="120" height="80">${paint}<rect width="120" height="80" fill="url(#paint)"/></svg>`,
     'a symbol': paint => `<symbol id="symbol" viewBox="0 0 120 80">${paint}<rect width="120" height="80" fill="url(#paint)"/></symbol><use href="#symbol" width="120" height="80"/>`
   }
-  for (const [place, name] of [['a nested SVG', 'a nested SVG with a style sheet'], ['a symbol', 'a symbol with a style sheet']]) {
+  for (const [place, name] of [
+    ['a nested SVG', 'a nested SVG with a style sheet'],
+    ['a nested SVG without defs', 'a nested SVG without defs with a style sheet'],
+    ['a symbol', 'a symbol with a style sheet']
+  ]) {
     placed[name] = paint => `<style>.tiled{fill:url(#paint)}</style>${placed[place](paint).replace('fill="url(#paint)"', 'class="tiled"')}`
   }
   for (const [name, place] of Object.entries(placed)) {
