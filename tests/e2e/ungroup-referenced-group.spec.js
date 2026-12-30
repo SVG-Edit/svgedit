@@ -141,3 +141,41 @@ test('ungroup keeps selectors for encoded links in the copied group', async ({ p
   await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
   expect(await colors()).toEqual([orange, orange])
 })
+
+test('layer paint survives on the definition and editable shape without overriding the instance', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="100">
+    <style>.layer > #badge { fill: teal; stroke: blue }</style>
+    <g class="layer"><title>Art</title>
+      <g id="badge"><rect id="tile" x="10" y="10" width="40" height="40"/></g>
+      <use href="#badge" x="100" fill="purple"/>
+    </g>
+  </svg>`)
+  const check = async () => {
+    for (const id of ['#badge', '#tile']) {
+      await expect(page.locator(id)).toHaveCSS('fill', 'rgb(0, 128, 128)')
+      await expect(page.locator(id)).toHaveCSS('stroke', 'rgb(0, 0, 255)')
+    }
+    const pixels = await page.evaluate(async () => {
+      const image = new Image()
+      image.src = 'data:image/svg+xml,' + encodeURIComponent(window.svgEditor.svgCanvas.getSvgString())
+      await image.decode()
+      const ctx = new OffscreenCanvas(240, 100).getContext('2d')
+      ctx.drawImage(image, 0, 0)
+      return [30, 130].map(x => Array.from(ctx.getImageData(x, 30, 1, 1).data))
+    })
+    expect(pixels).toEqual([[0, 128, 128, 255], [128, 0, 128, 255]])
+  }
+  await check()
+  await page.locator('#tile').click()
+  await page.locator('#tool_ungroup').click()
+  await expect(page.locator('defs #badge')).toHaveCount(1)
+  await check()
+  await page.locator('#tool_undo').click()
+  await expect(page.locator('.layer > #badge > #tile')).toHaveCount(1)
+  await check()
+  await page.locator('#tool_redo').click()
+  await check()
+  await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+  await check()
+})

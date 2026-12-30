@@ -1168,14 +1168,15 @@ const pushClip = (svgCanvas, g, name, batchCmd) => {
  * inherit from it, unless they have their own.
  * @param {SVGAElement|SVGGElement} g
  * @param {BatchCommand} batchCmd - History for the entire ungroup operation
+ * @param {Map<string, string>} [paint] - Paint supplied by stylesheet rules on a referenced group
  * @returns {void}
  */
-const pushInheritedStyle = (g, batchCmd) => {
+const pushInheritedStyle = (g, batchCmd, paint) => {
   const getLines = elem => (getPresentation(elem, 'text-decoration') || '')
     .split(/\s+/).filter(line => line !== 'none' && !isInherited(line))
   const groupLines = getLines(g)
   const inherited = inheritedAttributes
-    .map(name => [name, getPresentation(g, name)])
+    .map(name => [name, paint?.get(name) || getPresentation(g, name)])
     .filter(([, value]) => !isInherited(value))
 
   for (const elem of g.children) {
@@ -1757,7 +1758,19 @@ const copyReferencedGroup = (canvas, group, batchCmd) => {
       batchCmd.addSubCommand(new ChangeElementCommand(style, { '#text': css }))
     }
   }
-  return definition
+  // A rule such as .layer > #badge stops matching in defs. Keep its
+  // paint outside the referenced subtree so each use can still supply
+  // its own fill and stroke. Attributes and inline styles are already cloned.
+  if (styles.length) {
+    const paint = new Map([...linkedPaint(group)].filter(([name]) => !getPresentation(group, name)))
+    if (paint.size) {
+      const wrapper = group.ownerDocument.createElementNS(NS.SVG, 'g')
+      for (const [name, value] of paint) wrapper.setAttribute(name, value)
+      wrapper.append(definition)
+      return { definition: wrapper, paint }
+    }
+  }
+  return { definition }
 }
 
 /**
@@ -1800,9 +1813,9 @@ const ungroupSelectedElement = (svgCanvas, g = svgCanvas.getSelectedElements()[0
   // Removing a hyperlink passes the anchor itself. Never promote a child
   // to its anchor, even if Ungroup is invoked again on the remaining shape.
   if (g.tagName === 'g' || g.tagName === 'a') {
-    const definition = copyReferencedGroup(svgCanvas, g, batchCmd)
+    const copy = copyReferencedGroup(svgCanvas, g, batchCmd)
     // Before the transform, which can be written into the size of a shape
-    pushInheritedStyle(g, batchCmd)
+    pushInheritedStyle(g, batchCmd, copy?.paint)
     const cmd = pushGroupProperty(svgCanvas, g, true)
     if (cmd) {
       batchCmd.addSubCommand(cmd)
@@ -1841,7 +1854,7 @@ const ungroupSelectedElement = (svgCanvas, g = svgCanvas.getSelectedElements()[0
     const gNextSibling = g.nextSibling
     g.remove()
     batchCmd.addSubCommand(new RemoveElementCommand(g, gNextSibling, parent))
-    if (definition) appendToDefs(svgCanvas, definition, batchCmd)
+    if (copy) appendToDefs(svgCanvas, copy.definition, batchCmd)
 
     if (!batchCmd.isEmpty()) {
       svgCanvas.addCommandToHistory(batchCmd)
