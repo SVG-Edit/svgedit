@@ -19,6 +19,13 @@ line breaks and skip layer names, descriptions and text in definitions.
 
 A: It is possible you have a popup-blocker such as AdBlock Plus installed.
 
+**How can I switch layers or hide them with the keyboard?**
+
+In the Layers panel, press **Tab** from **Find layer** to reach the first
+visibility button. Press **Space** or **Enter** to show or hide that layer.
+Tab to a layer name and press **Enter** to edit that layer. Locked layers
+still have visibility buttons, but you must unlock them to select them.
+
 **How do I work on one layer without the others in the way?**
 
 Right-click the layer in the Layers panel and choose **Show Only This Layer**.
