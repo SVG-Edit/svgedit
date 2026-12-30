@@ -8,6 +8,7 @@
 
 import { getReverseNS, NS } from './namespaces.js'
 import { getHref, getRefElem, setHref, getUrlFromAttr } from './utilities.js'
+import { normalizeOpacity } from './units.js'
 import { warn } from '../common/logger.js'
 
 const REVERSE_NS = getReverseNS()
@@ -532,6 +533,12 @@ const sanitizeNode = (node, context) => {
             node.removeAttributeNS(attrNsURI, attrLocalName)
           }
         }
+      }
+
+      if (attrName === 'opacity' && node.namespaceURI === NS.SVG) {
+        const value = attr.value.trim()
+        const normalized = normalizeOpacity(value)
+        if (normalized !== value) attr.value = normalized
       }
 
       // For the style attribute, rewrite it in terms of XML presentational attributes

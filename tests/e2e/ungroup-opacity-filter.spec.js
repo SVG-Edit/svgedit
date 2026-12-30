@@ -141,3 +141,15 @@ test('ungrouping keeps fractional opacity through redo and reopening', async ({ 
   await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
   expect(await values()).toEqual([0.004, 0.1875])
 })
+
+test('trailing decimal opacity renders consistently before and after ungrouping', async ({ page }) => {
+  await load(page, `<g id="group" opacity="1.e-1">
+    <rect id="zero" width="50" height="50" opacity="0."/>
+    <rect id="plain" x="60" width="50" height="50"/>
+  </g>`)
+  await expect(page.locator('#group')).toHaveCSS('opacity', '0.1')
+  await expect(page.locator('#zero')).toHaveCSS('opacity', '0')
+  await ungroup(page)
+  await expect(page.locator('#plain')).toHaveCSS('opacity', '0.1')
+  await expect(page.locator('#zero')).toHaveCSS('opacity', '0')
+})
