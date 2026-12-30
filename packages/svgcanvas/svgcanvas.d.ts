@@ -280,6 +280,18 @@ export default class SvgCanvas {
   bind(event: string, callback: Function): void
   unbind(event: string, callback: Function): void
   
+  // Drawing and selection styles. Missing SVG attributes can leave nulls after selection.
+  getColor(type: 'fill' | 'stroke'): string | null
+  setColor(type: 'fill' | 'stroke', value: string, preventUndo?: boolean): void
+  getStrokeWidth(): number | string | null
+  setStrokeWidth(value: number): void
+  getOpacity(): number | string
+  setOpacity(value: number | string): void
+  getFillOpacity(): number | string | null
+  getStrokeOpacity(): number | string | null
+  getPaintOpacity(type: 'fill' | 'stroke'): number | string | null
+  setPaintOpacity(type: 'fill' | 'stroke', value: number, preventUndo?: boolean): void
+
   // Attribute manipulation
   changeSelectedAttribute(attr: string, val: string | number, elems?: Element[]): void
   changeSelectedAttributeNoUndo(attr: string, val: string | number, elems?: Element[]): void
