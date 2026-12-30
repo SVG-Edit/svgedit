@@ -222,12 +222,13 @@ for (const effect of ['', 'mask', 'clip-path']) {
       const attr = effect ? effect + '="url(#window)"' : ''
       const tag = effect === 'mask' ? 'mask' : 'clipPath'
       const defs = effect ? `<defs><${tag} id="window"><rect width="40" height="40" fill="white"/></${tag}></defs>` : ''
-      const source = `<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40" id="logo" class="graphic" ${attr}>
+      const source = `<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40" id="logo" class="graphic 标志" ${attr}>
         ${defs}
         <style>
-          svg#logo.graphic .accent { fill: red }
+          svg#logo.graphic .accent { fill-opacity: 1 }
+          svg.标志#logo .accent { fill: red }
           svg.graphic#logo .accent { opacity: 1 }
-          #logo.graphic .accent { fill: blue; opacity: .5 }
+          #logo.graphic .accent { fill: blue; opacity: .5; fill-opacity: .5 }
         </style>
         <rect class="accent" width="80" height="40"/>
       </svg>`

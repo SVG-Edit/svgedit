@@ -1429,7 +1429,7 @@ const renameIdsInStyleSheet = (css, newIds, groupId) => {
   // `#fff` is a color, even if an element has that id. Quoted text stays as it is.
   const renamed = css.replace(/([^{};]+)(\{?)/g, (match, text, brace) =>
     brace && !text.trimStart().startsWith('@')
-      ? text.replace(/"[^"]*"|'[^']*'|((?:svg(?:\.[\w-]+)*)?#)((?:[\w-]|[^\0-\x7f]|\\.)+)/g, rename) + brace
+      ? text.replace(/"[^"]*"|'[^']*'|((?:svg(?:\.(?:[\w-]|[^\0-\x7f]|\\.)+)*)?#)((?:[\w-]|[^\0-\x7f]|\\.)+)/g, rename) + brace
       : match
   )
   return remapUrlReferences(renamed, { get: id => newIds[id] })
