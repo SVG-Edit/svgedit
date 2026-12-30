@@ -11,6 +11,7 @@ import { ChangeElementCommand } from './history.js'
 
 // Their content is only drawn where something refers to it
 const definitions = 'defs, symbol, clipPath, mask, marker, pattern'
+const artwork = 'a, circle, ellipse, foreignObject, g, image, line, path, polygon, polyline, rect, svg, switch, text, use'
 
 const getTarget = (link, root) => {
   const href = getHref(link)
@@ -32,6 +33,13 @@ const getTextSource = (text, root) => {
   return [...sources][0]
 }
 
+// The elements that one is drawn from. A symbol, nested SVG or switch can scale, clip or hide some of them.
+const getParts = (elem, root) => {
+  if (elem.matches('g, a')) return Array.from(elem.children).filter(child => child.matches(artwork))
+  if (elem.localName === 'use') return [getTarget(elem, root)]
+  return elem.localName === 'text' ? [getTextSource(elem, root)] : []
+}
+
 const getMatrix = elem => {
   const css = getComputedStyle(elem).transform
   return css && css !== 'none' ? new DOMMatrix(css) : transformListToTransform(getTransformList(elem)).matrix
@@ -44,6 +52,8 @@ const multiply = (m, n) => ({
   c: m.a * n.c + m.c * n.d,
   d: m.b * n.c + m.d * n.d
 })
+
+const isSameCarrier = (m, n) => m && n && m.source === n.source && ['a', 'b', 'c', 'd'].every(key => m.matrix[key] === n.matrix[key])
 
 const applyToOffset = ({ a, b, c, d }, { x, y }) => ({ x: a * x + c * y, y: b * x + d * y })
 
@@ -74,32 +84,40 @@ export const findLinkedMoves = (canvas, elems) => {
     while (parent && !moving.has(parent)) parent = parent.parentElement
     return Boolean(parent) && !elem.closest(definitions)
   }
-  const add = (elem, source) => {
-    let matrix = { a: 1, b: 0, c: 0, d: 1 }
-    // The source can be an instance that only moves because its own source does
-    const seen = new Set([elem])
-    while (source?.localName === 'use' && !moving.has(source)) {
-      // One in a moving group keeps its content in place, and a loop is not drawn
-      if (seen.has(source) || isInMovingGroup(source)) return false
-      seen.add(source)
-      matrix = multiply(matrix, getMatrix(source))
-      source = getTarget(source, root)
-    }
-    if (source === elem || !moving.has(source)) return false
-    if (moving.has(elem)) {
-      matrix = multiply(getMatrix(elem), matrix)
-      const { a, b, c, d } = matrix
-      followers.set(elem, { source, matrix, rests: a === 1 && b === 0 && c === 0 && d === 1 })
-      return true
-    }
-    if (!isInMovingGroup(elem)) return false
-    nested.push({ elem, source, matrix, transform: elem.getAttribute('transform') })
-    return true
+  // An element that does not move itself is still drawn in another place if all of its
+  // parts move along with the same source by the same distance
+  const carriers = new Map()
+  const getPartsCarrier = elem => {
+    const [carrier, ...others] = getParts(elem, root).map(getCarrier)
+    return carrier && others.every(other => isSameCarrier(carrier, other)) ? carrier : null
   }
-  for (const use of root.getElementsByTagNameNS(NS.SVG, 'use')) add(use, getTarget(use, root))
+  const getCarrier = elem => {
+    if (!elem) return null
+    if (moving.has(elem)) return { source: elem, matrix: { a: 1, b: 0, c: 0, d: 1 } }
+    if (carriers.has(elem)) return carriers.get(elem)
+    carriers.set(elem, null) // Ends a loop of references, which is not drawn
+    // The parts of a moving group stay in place inside of it
+    const carrier = isInMovingGroup(elem) ? null : getPartsCarrier(elem)
+    if (!carrier) return null
+    if (elem.localName === 'text') texts.push(elem)
+    const result = { source: carrier.source, matrix: multiply(getMatrix(elem), carrier.matrix) }
+    carriers.set(elem, result)
+    return result
+  }
+
   const labels = new Set(Array.from(root.getElementsByTagNameNS(NS.SVG, 'textPath'), path => path.closest('text')))
-  for (const text of labels) {
-    if (text && add(text, getTextSource(text, root))) texts.push(text)
+  for (const elem of [...root.getElementsByTagNameNS(NS.SVG, 'use'), ...labels]) {
+    if (!elem || (!moving.has(elem) && !isInMovingGroup(elem))) continue
+    const carrier = getPartsCarrier(elem)
+    if (!carrier || carrier.source === elem) continue
+    const { source, matrix } = carrier
+    if (moving.has(elem)) {
+      const own = multiply(getMatrix(elem), matrix)
+      followers.set(elem, { source, matrix: own, rests: own.a === 1 && own.b === 0 && own.c === 0 && own.d === 1 })
+    } else {
+      nested.push({ elem, source, matrix, transform: elem.getAttribute('transform') })
+    }
+    if (elem.localName === 'text') texts.push(elem)
   }
   return { followers, nested, texts }
 }

@@ -12,6 +12,15 @@ const drawings = {
   'an instance of an instance in a group': `<rect id="shape" x="40" y="60" width="60" height="50"/>
     <defs><use id="between" href="#shape" x="80" transform="scale(1.2)"/></defs>
     <g transform="rotate(10)"><use id="linked" href="#between" y="60"/><circle cx="250" cy="60" r="20"/></g>`,
+  'an instance of a group with an instance': `<rect id="shape" x="40" y="60" width="60" height="50"/>
+    <defs><g id="middle"><use href="#shape"/></g></defs><use id="linked" href="#middle" x="80"/>`,
+  'an instance of a scaled group with instances': `<rect id="shape" x="40" y="60" width="60" height="50"/>
+    <defs><g id="middle" transform="scale(1.5)"><title>Tiles</title><g><use href="#shape"/></g><use href="#shape" y="60"/></g></defs>
+    <use id="linked" href="#middle" x="80"/>`,
+  'an instance of a link around the shape': `<a id="link" href="https://example.com"><rect id="shape" x="40" y="60" width="60" height="50"/></a>
+    <use id="linked" href="#link" x="80"/>`,
+  'an instance of a group with a clipped path and its text': `${curve.replace('/>', ' clip-path="url(#page)"/>')}
+    <defs><g id="middle"><use href="#shape"/>${label.replace(' id="linked"', '')}</g></defs><use id="linked" href="#middle" y="60"/>`,
   'a rotated and scaled instance': `<rect id="shape" x="40" y="60" width="60" height="50"/>
     <use id="linked" href="#shape" transform="rotate(30 200 100) scale(1.5)" x="60"/>`,
   'an instance in a group': `<rect id="shape" x="40" y="60" width="60" height="50"/>
@@ -170,6 +179,24 @@ test('an instance moves once if the instance it is drawn from is not selected', 
     await expectMoved(page, before, 0, 0, `${method}, undone`)
     await page.locator('#tool_redo').click()
     await expectMoved(page, before, 40, 20, `${method}, redone`)
+  }
+})
+
+test('an instance of a group gets the whole move if a part of the group stays in place', async ({ page }) => {
+  for (const method of ['moveSelectedElements', 'moveSelectedElementsInDocument']) {
+    await open(page, `<rect id="shape" x="40" y="60" width="60" height="50"/>
+      <defs><g id="middle"><use href="#shape"/><circle cx="20" cy="200" r="5"/></g></defs><use id="linked" href="#middle" x="80"/>`)
+    const offset = () => page.locator('#linked').evaluate(use => {
+      const { e, f } = use.transform.baseVal.consolidate()?.matrix ?? { e: 0, f: 0 }
+      return [e, f]
+    })
+    const source = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+    await page.evaluate(method => window.svgEditor.svgCanvas[method](40, 20), method)
+    expect(await offset(), method).toEqual([40, 20])
+    await page.locator('#tool_undo').click()
+    expect(await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()), method).toBe(source)
+    await page.locator('#tool_redo').click()
+    expect(await offset(), `${method}, redone`).toEqual([40, 20])
   }
 })
 
