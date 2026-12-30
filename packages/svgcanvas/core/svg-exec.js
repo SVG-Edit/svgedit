@@ -1582,8 +1582,6 @@ const indexPaintUsers = (content) => {
 
 // Firefox needs paint from hidden layers to be available to other layers.
 // Moving a pattern between defs can change the paint its children inherit.
-// Percentages depend on the nearest svg or symbol, so paint inside of those
-// only moves if something outside refers to it.
 const movePaintToDefs = (content) => {
   const users = new Map()
   const hasStyles = content.querySelector('style')
@@ -1616,7 +1614,6 @@ const movePaintToDefs = (content) => {
     defs.append(paint)
     return true
   }
-  // A moved gradient can use a template that has to follow it
   let paints = [...content.querySelectorAll('linearGradient, radialGradient, pattern')]
   let count
   do {

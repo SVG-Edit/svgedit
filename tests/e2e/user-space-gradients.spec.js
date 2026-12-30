@@ -92,7 +92,6 @@ test.describe('gradients in user space', () => {
     await expect(page.locator('#fill_color input[id$="_jGraduate_EllipInput"]')).toHaveValue('-70')
   })
 
-  // Firefox moves paint to the <defs> of the drawing, because it doesn't use the ones in a hidden layer
   const placed = {
     'a nested SVG': paint => `<svg x="20" y="20" width="120" height="80"><defs>${paint}</defs><rect width="120" height="80" fill="url(#paint)"/></svg>`,
     'a nested SVG without defs': paint => `<svg x="20" y="20" width="120" height="80">${paint}<rect width="120" height="80" fill="url(#paint)"/></svg>`,
