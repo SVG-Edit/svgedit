@@ -69,12 +69,7 @@ export default {
         drawing.setLayerVisibility(name, show)
       }
       if (!on) hiddenByView.clear()
-      $id('layerlist').querySelectorAll('tr.layer').forEach(
-        function (el) {
-          const name = el.querySelector('.layername, .lockedname').textContent
-          el.querySelector('td.layervis').classList.toggle('layerinvis', !drawing.getLayerVisibility(name))
-        }
-      )
+      svgEditor.layersPanel.syncLayerVisibility()
     }
 
     return {

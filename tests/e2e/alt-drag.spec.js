@@ -5,7 +5,7 @@ test.beforeEach(async ({ page }) => {
   await visitAndApproveStorage(page)
   await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
     <g class="layer"><title>Layer 1</title>
-      <rect id="first" x="50" y="50" width="60" height="60" fill="red"/>
+      <rect id="first" x="50" y="50" width="60" height="60" fill="red" stroke="black"/>
       <rect id="second" x="150" y="50" width="60" height="60" fill="blue"/>
     </g>
   </svg>`)

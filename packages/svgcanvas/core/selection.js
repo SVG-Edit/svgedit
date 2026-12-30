@@ -432,10 +432,11 @@ const createGroupSvgElem = canvas => (elem) => {
  * Runs the SVG Document through the sanitizer and then updates its paths.
  * @function module:svgcanvas.SvgCanvas#prepareSvg
  * @param {XMLDocument} newDoc - The SVG DOM document
+ * @param {Set<Element>} [deferredSpaces] - Containers awaiting live color resolution
  * @returns {void}
  */
-const createPrepareSvg = canvas => (newDoc) => {
-  canvas.sanitizeSvg(newDoc.documentElement)
+const createPrepareSvg = canvas => (newDoc, deferredSpaces) => {
+  canvas.sanitizeSvg(newDoc.documentElement, deferredSpaces)
 
   // convert paths into absolute commands
   const paths = [...newDoc.getElementsByTagNameNS(NS.SVG, 'path')]
