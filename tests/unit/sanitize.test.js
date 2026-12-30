@@ -543,6 +543,17 @@ describe('sanitize', function () {
     assert.equal(text.style.fontVariantNumeric, 'tabular-nums')
   })
 
+  it('keeps textPath variants and resets earlier longhands with font', () => {
+    const text = svg.appendChild(createSvgElement('text'))
+    const path = text.appendChild(createSvgElement('textPath'))
+    path.setAttribute('style', 'font-variant-numeric:tabular-nums')
+    text.setAttribute('style', 'font-variant-caps:small-caps;font-variant-ligatures:none !important;font:24px serif')
+    sanitize.sanitizeSvg(text)
+    assert.equal(path.style.fontVariantNumeric, 'tabular-nums')
+    assert.equal(text.style.fontVariantCaps, '')
+    assert.equal(text.style.fontVariantLigatures, 'none')
+  })
+
   it('resets font-variant-caps with a later shorthand unless the longhand is important', () => {
     for (const priority of ['', ' !important']) {
       const text = svg.appendChild(createSvgElement('text'))

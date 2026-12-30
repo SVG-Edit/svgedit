@@ -535,6 +535,47 @@ describe('selected-elem', () => {
     expect(svgCanvas.getSvgContent().querySelector('#use-no-href')).toBeTruthy()
   })
 
+  it('respects child rules and inline priorities when ungrouping a styled group', () => {
+    const sheet = document.createElement('style')
+    sheet.textContent = '#variants { font-variant-caps: small-caps } .local { font-variant-caps: normal }'
+    document.head.append(sheet)
+    try {
+      const group = svgCanvas.addSVGElementsFromJson({ element: 'g', attr: { id: 'variants' } })
+      const add = () => group.appendChild(document.createElementNS(NS.SVG, 'text'))
+      const child = add()
+      child.classList.add('local')
+      const inherited = add()
+      const explicit = add()
+      explicit.style.setProperty('font-variant-caps', 'inherit', 'important')
+      svgCanvas.selectOnly([group], true)
+      svgCanvas.ungroupSelectedElement()
+      expect(child.style.fontVariantCaps).toBe('')
+      expect(inherited.style.fontVariantCaps).toBe('small-caps')
+      expect(explicit.style.getPropertyPriority('font-variant-caps')).toBe('important')
+      svgCanvas.undoMgr.undo()
+      expect(inherited.style.fontVariantCaps).toBe('')
+    } finally {
+      sheet.remove()
+    }
+  })
+
+  it('keeps a symbol shorthand reset ahead of the use longhand', () => {
+    const root = svgCanvas.getSvgContent()
+    const symbol = root.appendChild(document.createElementNS(NS.SVG, 'symbol'))
+    symbol.id = 'reset'
+    symbol.setAttribute('font-variant', 'normal')
+    symbol.appendChild(document.createElementNS(NS.SVG, 'text'))
+    const use = svgCanvas.addSVGElementsFromJson({
+      element: 'use',
+      attr: { id: 'instance', href: '#reset' }
+    })
+    use.style.fontVariantCaps = 'small-caps'
+    svgCanvas.setUseData(use)
+    svgCanvas.selectOnly([use], true)
+    svgCanvas.ungroupSelectedElement()
+    expect(root.querySelector('g > text').style.fontVariantCaps).toBe('normal')
+  })
+
   it('keeps inherited font variants inline when ungrouping text', () => {
     const group = svgCanvas.addSVGElementsFromJson({ element: 'g', attr: { id: 'variants' } })
     group.style.fontVariantNumeric = 'tabular-nums'
