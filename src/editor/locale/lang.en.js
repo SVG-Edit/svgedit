@@ -126,6 +126,7 @@ export default {
     find: 'Find',
     with: 'Replace with',
     exact: 'Match case',
+    words: 'Whole words only',
     limit: 'Preview too large. Narrow the search or shorten the replacement.',
     matches: 'Matching text runs',
     replace: 'Replace checked'

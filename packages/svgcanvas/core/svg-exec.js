@@ -364,9 +364,10 @@ const createSvgToString = canvas => (elem, indent) => {
             attr.localName === 'href' &&
             canvas.getSvgOptionImages() === 'embed'
           ) {
-            const img = canvas.getEncodableImages(attrVal)
+            // Image loading caches the original URL, before XML escaping.
+            const img = canvas.getEncodableImages(attr.value)
             if (img) {
-              attrVal = img
+              attrVal = toXml(img)
             }
           }
 
@@ -579,10 +580,9 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
   try {
     // convert string into XML document
     const newDoc = text2xml(xmlString)
-    if (
-      newDoc.firstElementChild &&
-      newDoc.firstElementChild.namespaceURI !== NS.SVG
-    ) {
+    // A fragment can have the SVG namespace without being a drawing.
+    const docRoot = newDoc.documentElement
+    if (docRoot?.tagName !== 'svg' || docRoot.namespaceURI !== NS.SVG) {
       return false
     }
 
@@ -592,29 +592,29 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
     if (/transform-/i.test(xmlString)) applyTransformOrigins(newContent)
     canvas.scaledRectResize?.cancel()
 
-    if (resetDocument) {
-      // Processing needs a live SVG (e.g. for bounding boxes). Keep the original
-      // nodes and history intact until the incoming drawing is ready.
-      const current = canvas.getSvgContent()
-      const { nextSibling } = current
-      const root = canvas.getSvgRoot()
-      const drawing = canvas.getCurrentDrawing()
-      const { undoMgr, contentW, contentH } = canvas
-      const zoom = canvas.getZoom()
-      // EditorStartup retains the manager for its unsaved-changes check.
-      const { undoStack, undoStackPointer } = undoMgr
-      rollback = () => {
-        canvas.getSvgContent().remove()
-        root.insertBefore(current, nextSibling?.parentNode === root ? nextSibling : null)
-        canvas.setSvgContent(current)
-        canvas.current_drawing_ = drawing
-        undoMgr.undoStack = undoStack
-        undoMgr.undoStackPointer = undoStackPointer
-        canvas.contentW = contentW
-        canvas.contentH = contentH
-        canvas.setZoom(zoom)
-      }
+    // Processing needs a live SVG (e.g. for bounding boxes). Keep the original
+    // nodes and history intact until the incoming drawing is ready.
+    const current = canvas.getSvgContent()
+    const { nextSibling } = current
+    const root = canvas.getSvgRoot()
+    const drawing = canvas.getCurrentDrawing()
+    const { undoMgr, contentW, contentH } = canvas
+    const zoom = canvas.getZoom()
+    // EditorStartup retains the manager for its unsaved-changes check.
+    const { undoStack, undoStackPointer } = undoMgr
+    rollback = () => {
+      canvas.getSvgContent().remove()
+      root.insertBefore(current, nextSibling?.parentNode === root ? nextSibling : null)
+      canvas.setSvgContent(current)
+      canvas.current_drawing_ = drawing
+      undoMgr.undoStack = undoStack
+      undoMgr.undoStackPointer = undoStackPointer
+      canvas.contentW = contentW
+      canvas.contentH = contentH
+      canvas.setZoom(zoom)
+    }
 
+    if (resetDocument) {
       // A successful Open can be undone to a blank page, never to the old file.
       const blank = current.cloneNode(false)
       current.replaceWith(blank)
@@ -740,21 +740,7 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
     })
 
     // Firefox needs paint from hidden layers to be available to other layers.
-    // Moving a pattern between defs can change the paint its children inherit.
-    if (isGecko()) {
-      let target
-      for (const paint of content.querySelectorAll('linearGradient, radialGradient, pattern')) {
-        // Hidden layers can supply paint, but explicitly hidden definitions
-        // must not become visible as a side effect of moving them.
-        if (paint.closest('defs[display="none"]')) continue
-        if (paint.closest('defs') && !paint.closest('g[display="none"]')) continue
-        if (!target) {
-          target = content.ownerDocument.createElementNS(NS.SVG, 'defs')
-          content.prepend(target)
-        }
-        target.append(paint)
-      }
-    }
+    if (isGecko()) movePaintToDefs(content)
 
     // Set ref element for <use> elements
 
@@ -798,10 +784,8 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
       })
     }
 
-    // identify layers
-    // Leave the old group context only when the Open succeeds.
-    if (resetDocument) canvas.getCurrentDrawing().identifyLayers()
-    else draw.identifyLayers(canvas)
+    // Keep the old group context until the incoming drawing is ready.
+    canvas.getCurrentDrawing().identifyLayers()
 
     // Give ID for any visible layer children missing one
     const chiElems = content.children
@@ -858,9 +842,9 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
         canvas.setDrawnPath(null)
         canvas.setStarted(false)
       }
-      if (canvas.getCurrentGroup()) draw.leaveContext(canvas)
       canvas.undoMgr.resetUndoStack()
     }
+    if (canvas.getCurrentGroup()) draw.leaveContext(canvas)
 
     // reset zoom
     canvas.setZoom(1)
@@ -879,16 +863,14 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
     canvas.getSvgRoot().dispatchEvent(new Event('drawingreplaced'))
     // Open is committed. Rolling back after an extension has already changed
     // its save destination would pair the old drawing with the new file.
-    if (resetDocument) {
-      for (const event of ['sourcechanged', 'afterClear']) {
-        try {
-          canvas.call(event, event === 'sourcechanged' ? [canvas.getSvgContent()] : undefined)
-        } catch (e) {
-          error('Error notifying ' + event, e, 'svg-exec')
-        }
+    // A source edit has also committed its history entry by this point.
+    const events = resetDocument ? ['sourcechanged', 'afterClear'] : ['sourcechanged']
+    for (const event of events) {
+      try {
+        canvas.call(event, event === 'sourcechanged' ? [canvas.getSvgContent()] : undefined)
+      } catch (e) {
+        error('Error notifying ' + event, e, 'svg-exec')
       }
-    } else {
-      canvas.call('sourcechanged', [canvas.getSvgContent()])
     }
   } catch (e) {
     rollback?.()
@@ -1135,6 +1117,7 @@ const importTransform = (canvas, svg) => {
  * @returns {Promise<string|false>} Resolves to a Data URL (string|false)
  */
 const createEmbedImage = canvas => src => {
+  const drawing = canvas.getCurrentDrawing()
   // Todo: Remove this Promise in favor of making an async/await `Image.load` utility
   return new Promise((resolve, reject) => {
     // load in the image and once it's loaded, get the dimensions
@@ -1147,15 +1130,16 @@ const createEmbedImage = canvas => src => {
       // load the raster image into the canvas
       cvs.getContext('2d').drawImage(e.currentTarget, 0, 0)
       // retrieve the data: URL
+      let data
       try {
-        let urldata = ';svgedit_url=' + encodeURIComponent(src)
-        urldata = cvs.toDataURL().replace(';base64', urldata + ';base64')
-        canvas.setEncodableImages(src, urldata)
-      } catch (e) {
-        canvas.setEncodableImages(src, false)
+        const hint = ';svgedit_url=' + encodeURIComponent(src)
+        data = cvs.toDataURL().replace(';base64', hint + ';base64')
+      } catch {
+        data = false
       }
-      canvas.setGoodImage(src)
-      resolve(canvas.getEncodableImages(src))
+      canvas.setEncodableImages(src, data, drawing)
+      if (canvas.getCurrentDrawing() === drawing) canvas.setGoodImage(src)
+      resolve(data)
     })
     imgI.addEventListener('error', e => {
       reject(
@@ -1165,6 +1149,8 @@ const createEmbedImage = canvas => src => {
       )
     })
     imgI.setAttribute('src', src)
+    // Resolve the link before the host page can switch project directories.
+    drawing.imageSources.set(src, imgI.src)
   })
 }
 
@@ -1207,30 +1193,38 @@ const getIssues = svgCanvas => {
 /**
  * Utility function to convert all external image links in an SVG element to Base64 data URLs.
  * @param {SVGElement} svgElement - The SVG element to process.
+ * @param {module:svgcanvas.SvgCanvas} canvas - Canvas being exported
  * @returns {Promise<void>}
  */
-const convertImagesToBase64 = async svgElement => {
+const convertImagesToBase64 = async (svgElement, canvas) => {
   const imageElements = svgElement.querySelectorAll('image')
-  const promises = Array.from(imageElements).map(async img => {
+  await Promise.all(Array.from(imageElements, async img => {
     const href = getHref(img)
-    if (href && !href.startsWith('data:')) {
-      try {
-        const response = await fetch(href)
-        const blob = await response.blob()
+    if (!href || /^data:/i.test(href.trim())) return
+    // Take the fallback from the same drawing as the export snapshot.
+    // The user can replace the drawing while the request is in flight.
+    const cached = canvas.getEncodableImages(href)
+    try {
+      const source = canvas.getCurrentDrawing().imageSources.get(href) ?? href
+      const response = await fetch(source)
+      if (!response.ok) throw new Error(response.statusText || String(response.status))
+      const blob = await response.blob()
+      const data = await new Promise((resolve, reject) => {
         const reader = new FileReader()
-        return new Promise(resolve => {
-          reader.onload = () => {
-            setHref(img, reader.result)
-            resolve()
-          }
-          reader.readAsDataURL(blob)
-        })
-      } catch (err) {
-        error('Failed to fetch image', err, 'svg-exec')
-      }
+        reader.onload = () => resolve(reader.result)
+        reader.onerror = () => reject(reader.error)
+        reader.readAsDataURL(blob)
+      })
+      // Fetch returns the whole file. Its fragment selects the view
+      // to draw, for example icons.svg#blue or #svgView(viewBox(...)).
+      const hash = href.indexOf('#')
+      setHref(img, hash < 0 ? data : data + href.slice(hash))
+    } catch (err) {
+      // Save's cached PNG already contains the selected view.
+      if (cached) setHref(img, cached)
+      else error('Failed to fetch image', err, 'svg-exec')
     }
-  })
-  await Promise.all(promises)
+  }))
 }
 
 // A browser can decode a subpixel SVG as an empty image before drawImage
@@ -1297,7 +1291,7 @@ const createRasterExport = svgCanvas => (
     const svgClone = copyWithoutDimming(svgCanvas)
     const { width, height } = sizeExportImage(svgCanvas, svgClone, svgCanvas.getResolution())
 
-    convertImagesToBase64(svgClone)
+    convertImagesToBase64(svgClone, svgCanvas)
       .then(() => {
         const svgData = new XMLSerializer().serializeToString(svgClone)
         const canvas = document.createElement('canvas')
@@ -1375,7 +1369,7 @@ const createExportPDF = svgCanvas => (
     const svgElement = copyWithoutDimming(svgCanvas)
     const { width, height } = sizeExportImage(svgCanvas, svgElement, res)
 
-    convertImagesToBase64(svgElement)
+    convertImagesToBase64(svgElement, svgCanvas)
       .then(() => {
         const svgData = new XMLSerializer().serializeToString(svgElement)
         const canvas = document.createElement('canvas')
@@ -1700,6 +1694,47 @@ const indexPaintUsers = (content) => {
     }
   }
   return users
+}
+
+// Moving a pattern between defs can change the paint its children inherit.
+const movePaintToDefs = (content) => {
+  const users = new Map()
+  const hasStyles = content.querySelector('style')
+  for (const user of [content, ...content.querySelectorAll('*')]) {
+    const refs = new Map()
+    const href = getHref(user)
+    if (href?.startsWith('#')) refs.set(href.slice(1))
+    for (const { value } of user.attributes) addUrlReferences(value, refs)
+    if (hasStyles) {
+      const { fill, stroke } = getComputedStyle(user)
+      addUrlReferences(`${fill} ${stroke}`, refs)
+    }
+    for (const id of refs.keys()) {
+      if (!users.has(id)) users.set(id, [])
+      users.get(id).push(user)
+    }
+  }
+  let defs
+  const move = paint => {
+    // Hidden layers can supply paint, but explicitly hidden definitions
+    // must not become visible as a side effect of moving them.
+    if (paint.closest('defs[display="none"]')) return false
+    if (paint.closest('defs') && !paint.closest('g[display="none"]')) return false
+    const viewport = paint.parentNode.closest('svg, symbol')
+    if (viewport !== content && !users.get(paint.id)?.some(user => !viewport.contains(user))) return false
+    if (!defs) {
+      defs = content.ownerDocument.createElementNS(NS.SVG, 'defs')
+      content.prepend(defs)
+    }
+    defs.append(paint)
+    return true
+  }
+  let paints = [...content.querySelectorAll('linearGradient, radialGradient, pattern')]
+  let count
+  do {
+    count = paints.length
+    paints = paints.filter(paint => !move(paint))
+  } while (paints.length < count)
 }
 
 // A shared gradient needs a separate bounding-box transform for each distinct

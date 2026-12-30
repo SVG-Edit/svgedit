@@ -60,6 +60,10 @@ for (const [name, content] of Object.entries({
   'with filter interpolation inherited from defs': `<defs color-interpolation-filters="sRGB">
     <filter id="blur"><feGaussianBlur stdDeviation="8"/></filter></defs>
     <g id="shape" filter="url(#blur)"><rect width="80" height="80"/><rect x="80" width="80" height="80" fill="white"/></g>`,
+  'in a clipped reused symbol': `<defs><clipPath id="cut"><circle cx="100" cy="90" r="20"/></clipPath>
+    <symbol id="icon" clip-path="url(#cut)">${plain}</symbol></defs><use href="#icon"/>`,
+  'in a masked reused symbol': `<defs><mask id="fade"><rect width="100" height="150" fill="white"/></mask>
+    <symbol id="icon" mask="url(#fade)">${plain}</symbol></defs><use href="#icon"/>`,
   'in an alpha mask': `<defs><mask id="alpha" style="mask-type:alpha"><circle cx="105" cy="90" r="25" fill="black"/></mask></defs>
     <g mask="url(#alpha)">${plain}</g>`,
   'in a mask with a fill': `<mask id="mask" fill="white"><path d="M70 70h70v40h-70z"/></mask><g mask="url(#mask)">${plain}</g>`,
@@ -94,6 +98,7 @@ for (const [name, content] of Object.entries({
   'that is linked text in capitals': '<a href="https://example.org" style="text-transform:uppercase"><text id="shape" x="20" y="60" font-size="24">hello</text></a>',
   'that is a copy of text in definitions with a shadow': '<defs style="text-shadow:4px 4px red"><text id="word" font-size="24">hello</text></defs><use id="shape" href="#word" x="20" y="60"/>',
   'that is text with a shadow': '<text id="shape" x="20" y="60" font-size="24" style="text-shadow:4px 4px red">hello</text>',
+  'with a font adjusted by x-height': '<text id="shape" x="20" y="90" font-size="32" style="font-size-adjust:0.8">Station</text>',
   'with an underline set entirely by CSS': '<text id="shape" x="30" y="80" font-size="32" style="text-decoration-line:underline;text-decoration-color:red">Station</text>',
   'with a styled underline': '<text id="shape" x="30" y="80" font-size="32" text-decoration="underline" style="text-decoration-color:red;text-decoration-style:wavy;text-decoration-thickness:3px;text-underline-offset:6px">Station</text>',
   'that is text without kerning': '<text id="shape" x="20" y="60" font-size="40" style="font-kerning:none">AVAVAV To</text>',

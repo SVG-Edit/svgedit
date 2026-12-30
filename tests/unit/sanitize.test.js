@@ -475,6 +475,7 @@ describe('sanitize', function () {
       ellipse: { 'marker-mid': 'url(#dot)', pathLength: '100' },
       line: { 'font-size': '24', pathLength: '100' },
       clipPath: { 'clip-path': 'url(#clip)', 'clip-rule': 'evenodd' },
+      symbol: { 'clip-path': 'url(#clip)', mask: 'url(#mask)' },
       marker: { fill: 'red', overflow: 'visible', stroke: 'none' },
       mask: { fill: 'white', 'mask-type': 'alpha', stroke: 'black' },
       pattern: { fill: 'red', stroke: 'blue', 'stroke-width': '3' },
@@ -528,6 +529,15 @@ describe('sanitize', function () {
     const span = panel.querySelector('span')
     assert.equal(span.getAttribute('unicode-bidi'), 'embed')
     assert.equal(span.style.getPropertyValue('unicode-bidi'), 'isolate')
+  })
+
+  it('resets font-size-adjust with a later shorthand unless the longhand is important', () => {
+    for (const priority of ['', ' !important']) {
+      const text = svg.appendChild(createSvgElement('text'))
+      text.setAttribute('style', `font-size-adjust:0.8${priority};font:40px serif`)
+      sanitize.sanitizeSvg(text)
+      assert.equal(text.style.getPropertyValue('font-size-adjust'), priority ? '0.8' : '')
+    }
   })
 
   it('sanitizeSvg() keeps how a style attribute draws text', function () {

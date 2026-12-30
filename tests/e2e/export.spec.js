@@ -2,6 +2,16 @@ import { readFile } from 'node:fs/promises'
 import { test, expect } from './fixtures.js'
 import { openMainMenu, setSvgSource, visitAndApproveStorage } from './helpers.js'
 
+// jsPDF stores these opaque 80 by 40 drawings as uncompressed RGB.
+// Check the page uses the image before sampling its pixels.
+const pdfImageStart = pdf => {
+  const content = pdf.toString('latin1')
+  expect(content).toContain('/I0 Do')
+  const image = content.match(/\/Subtype \/Image\s+\/Width 80\s+\/Height 40\s+\/ColorSpace \/DeviceRGB[^>]*>>\s*stream\r?\n/)
+  expect(image).toBeTruthy()
+  return image.index + image[0].length
+}
+
 test.describe('Export', () => {
   test.beforeEach(async ({ page }) => {
     await visitAndApproveStorage(page)
@@ -63,6 +73,107 @@ test.describe('Export', () => {
     })
     expect(colors).toEqual([[0, 0, 255, 255], [255, 0, 0, 255]])
   })
+
+  test('PNG and PDF follow Undo between projects with the same relative image name', async ({ page }) => {
+    await page.route('**/tile.svg', route => {
+      const color = new URL(route.request().url()).pathname === '/first/tile.svg' ? 'red' : 'blue'
+      return route.fulfill({
+        contentType: 'image/svg+xml',
+        body: `<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect width="80" height="40" fill="${color}"/></svg>`
+      })
+    })
+    for (const folder of ['first', 'second']) {
+      await page.evaluate(folder => {
+        history.pushState(null, '', '/' + folder + '/')
+        window.svgEditor.svgCanvas.setSvgString('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><image width="80" height="40" href="tile.svg"/></svg>')
+      }, folder)
+      await page.waitForFunction(() => window.svgEditor.svgCanvas.getEncodableImages('tile.svg'))
+    }
+    // Undo restores the drawing. The host page is still under /second/.
+    for (const action of ['undo', 'redo']) {
+      const result = await page.evaluate(async action => {
+        const canvas = window.svgEditor.svgCanvas
+        canvas.undoMgr[action]()
+        const png = await canvas.rasterExport('PNG', 1, '', { avoidEvent: true })
+        URL.revokeObjectURL(png.bloburl)
+        const image = new Image()
+        image.src = png.datauri
+        await image.decode()
+        const ctx = new OffscreenCanvas(80, 40).getContext('2d')
+        ctx.drawImage(image, 0, 0)
+        const pdf = await canvas.exportPDF('', 'arraybuffer')
+        return {
+          pixel: Array.from(ctx.getImageData(40, 20, 1, 1).data),
+          bytes: Array.from(new Uint8Array(pdf.output)),
+          link: canvas.getHref(canvas.getSvgContent().querySelector('image'))
+        }
+      }, action)
+      const rgb = action === 'undo' ? [255, 0, 0] : [0, 0, 255]
+      expect(result.link).toBe('tile.svg')
+      expect.soft(result.pixel).toEqual([...rgb, 255])
+      const pdf = Buffer.from(result.bytes)
+      const offset = pdfImageStart(pdf) + (20 * 80 + 40) * 3
+      expect.soft([...pdf.subarray(offset, offset + 3)]).toEqual(rgb)
+    }
+  })
+
+  for (const availability of ['online', 'offline']) {
+    test(`PNG and PDF keep the views selected by linked SVG images ${availability}`, async ({ page }) => {
+      // The default view is red. The drawing uses two other tiles from this sheet.
+      const sheet = `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40">
+        <view id="blue" viewBox="40 0 40 40"/>
+        <rect width="40" height="40" fill="red"/>
+        <rect x="40" width="40" height="40" fill="blue"/>
+        <rect x="80" width="40" height="40" fill="lime"/>
+      </svg>`
+      let available = true
+      await page.route('**/tiles.svg*', route => {
+        if (available) return route.fulfill({ contentType: 'image/svg+xml', body: sheet })
+        if (route.request().url().includes('?v=1')) return route.abort('internetdisconnected')
+        return route.fulfill({ status: 404 })
+      })
+      await page.evaluate(() => {
+        const canvas = window.svgEditor.svgCanvas
+        canvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="80" height="40">
+          <image width="40" height="40" href="tiles.svg?v=1#blue"/>
+          <image x="40" width="40" height="40" xlink:href="tiles.svg#svgView(viewBox(80,0,40,40))"/>
+        </svg>`)
+      })
+      if (availability === 'offline') {
+        await page.waitForFunction(() => {
+          const canvas = window.svgEditor.svgCanvas
+          return Array.from(canvas.getSvgContent().querySelectorAll('image')).every(img => canvas.getEncodableImages(canvas.getHref(img)))
+        })
+        available = false
+      }
+      const result = await page.evaluate(async () => {
+        const canvas = window.svgEditor.svgCanvas
+        const links = () => Array.from(canvas.getSvgContent().querySelectorAll('image'), image => canvas.getHref(image))
+        const before = links()
+        const png = await canvas.rasterExport('PNG', 1, '', { avoidEvent: true })
+        URL.revokeObjectURL(png.bloburl)
+        const image = new Image()
+        image.src = png.datauri
+        await image.decode()
+        const ctx = new OffscreenCanvas(80, 40).getContext('2d')
+        ctx.drawImage(image, 0, 0)
+        const colors = [20, 60].map(x => Array.from(ctx.getImageData(x, 20, 1, 1).data))
+        const pdf = await canvas.exportPDF('', 'arraybuffer')
+        return { before, after: links(), colors, bytes: Array.from(new Uint8Array(pdf.output)) }
+      })
+      expect(result.after).toEqual(result.before)
+      expect.soft(result.colors).toEqual([[0, 0, 255, 255], [0, 255, 0, 255]])
+
+      // Sample the center of each tile in the PDF's uncompressed RGB image.
+      const pdf = Buffer.from(result.bytes)
+      const start = pdfImageStart(pdf)
+      const colors = [20, 60].map(x => {
+        const offset = start + (20 * 80 + x) * 3
+        return [...pdf.subarray(offset, offset + 3)]
+      })
+      expect(colors).toEqual([[0, 0, 255], [0, 255, 0]])
+    })
+  }
 
   test('raster export puts formats without transparency on a white background', async ({ page, browserName }) => {
     const pixels = await page.evaluate(async () => {
@@ -311,14 +422,8 @@ test('PNG and PDF export support embedded HTML alongside SVG shapes', async ({ p
   expect(pngIssues).toEqual([])
   expect(pdfIssues).toEqual([])
 
-  // jsPDF writes this opaque PNG as an uncompressed RGB image. Check the page
-  // draws it and sample the same two pixels from the embedded image stream.
   const pdf = Buffer.from(bytes)
-  const content = pdf.toString('latin1')
-  expect(content).toContain('/I0 Do')
-  const image = content.match(/\/Subtype \/Image\s+\/Width 80\s+\/Height 40\s+\/ColorSpace \/DeviceRGB[^>]*>>\s*stream\r?\n/)
-  expect(image).toBeTruthy()
-  const start = image.index + image[0].length
+  const start = pdfImageStart(pdf)
   for (const [index, x] of [30, 60].entries()) {
     const offset = start + (30 * 80 + x) * 3
     expect([...pdf.subarray(offset, offset + 3)]).toEqual(colors[index].slice(0, 3))

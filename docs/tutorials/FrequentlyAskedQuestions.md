@@ -8,12 +8,17 @@ you edit the fill and lets you add new gradients with their own color space.
 
 **How can I replace repeated labels?**
 
-Choose **Find and Replace Text** and enter a literal phrase. The preview
-lists matches by layer, including hidden layers. Uncheck any lines to leave
-alone and choose **Replace checked**. Leave the replacement empty to remove
-the matching text. Undo restores all changed labels together. A replacement
-uses the first matched character’s formatting. Searches stop at positioned
-line breaks and skip layer names, descriptions and text in definitions.
+Choose **Find and Replace Text** and enter a literal phrase. To replace
+“Bus” while keeping “Business” and “Minibus” intact, check **Whole words
+only**. This option uses your browser’s word boundaries when available.
+Combine it with **Match case** to leave “BUS” unchanged too.
+
+The preview lists matches by layer, including hidden layers.
+Uncheck any lines to leave alone and choose **Replace checked**. Leave
+the replacement empty to remove the matching text. Undo restores all
+changed labels together. A replacement uses the first matched character’s
+formatting. Searches stop at positioned line breaks and skip layer names,
+descriptions and text in definitions.
 
 **Q: Why am I not able to export?**
 
