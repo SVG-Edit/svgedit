@@ -61,12 +61,12 @@ const hasMatchingBlurOffsets = (filter) => {
 const isUnsharedBlurFilter = (canvas, elem, filter) => {
   if (!filter || !hasMatchingBlurOffsets(filter) || !filter.id) return false
   const content = canvas.getSvgContent?.()
-  const doc = elem?.isConnected
-    ? elem.ownerDocument
-    : (content?.isConnected ? content.ownerDocument : null)
-  if (!doc && !content) return true
-  const nodes = doc
-    ? doc.querySelectorAll('[filter], [style], style')
+  const root = elem?.isConnected
+    ? (elem.getRootNode?.() || elem.ownerDocument)
+    : (content?.isConnected ? (content.getRootNode?.() || content.ownerDocument) : null)
+  if (!root && !content) return true
+  const nodes = root
+    ? root.querySelectorAll('[filter], [style], style')
     : [content, ...content.querySelectorAll('[filter], [style], style')]
   const refs = new Map()
   for (const node of nodes) {
@@ -94,10 +94,16 @@ const findElementBlurFilter = (canvas, elem) => {
 
 const getUniqueBlurFilterId = (canvas, elemId) => {
   const baseId = `${elemId}_blur`
+  const content = canvas.getSvgContent?.()
+  const root = content?.isConnected ? (content.getRootNode?.() || content.ownerDocument) : null
   const doc = canvas.getDOMDocument?.()
   let candidate = baseId
   let suffix = 1
-  while (doc?.getElementById?.(candidate) || canvas.getElement?.(candidate)) {
+  while (
+    root?.getElementById?.(candidate) ||
+    doc?.getElementById?.(candidate) ||
+    canvas.getElement?.(candidate)
+  ) {
     candidate = `${baseId}_${suffix++}`
   }
   return candidate

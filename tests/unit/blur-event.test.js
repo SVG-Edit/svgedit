@@ -420,4 +420,59 @@ describe('blur-event', () => {
       expect(wide.getAttribute(attr)).toBeNull()
     })
   })
+
+  it('does not mutate a shared blur filter when the canvas is inside a connected shadow root', () => {
+    const host = document.createElement('div')
+    document.body.append(host)
+    const shadow = host.attachShadow({ mode: 'open' })
+    const shadowContainer = document.createElement('div')
+    shadow.append(shadowContainer)
+
+    try {
+      const shadowCanvas = new SvgCanvas(shadowContainer, {
+        canvas_expansion: 3,
+        dimensions: [640, 480],
+        initFill: { color: 'FF0000', opacity: 1 },
+        initStroke: { width: 5, color: '000000', opacity: 1 },
+        initOpacity: 1,
+        imgPath: '../editor/images',
+        langPath: 'locale/',
+        extPath: 'extensions/',
+        extensions: [],
+        initTool: 'select',
+        wireframe: false
+      })
+
+      shadowCanvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
+        <defs><filter id="soft"><feGaussianBlur stdDeviation="2"/></filter></defs>
+        <g class="layer"><title>Layer 1</title>
+          <rect id="one" width="30" height="30" filter="url(#soft)"/>
+          <rect id="two" x="60" width="30" height="30" filter="url(#soft)"/>
+        </g>
+      </svg>`)
+
+      const one = shadowCanvas.getSvgContent().querySelector('#one')
+      const two = shadowCanvas.getSvgContent().querySelector('#two')
+      const soft = shadowCanvas.getSvgContent().querySelector('#soft')
+
+      shadowCanvas.undoMgr.resetUndoStack()
+      shadowCanvas.selectOnly([one], true)
+      shadowCanvas.setBlur(7, true)
+
+      expect(one.getAttribute('filter')).not.toBe('url(#soft)')
+      expect(shadowCanvas.getBlur(one)).toBe('7')
+      expect(shadowCanvas.getBlur(two)).toBe('2')
+      expect(soft.querySelector('feGaussianBlur').getAttribute('stdDeviation')).toBe('2')
+
+      shadowCanvas.undoMgr.undo()
+      expect(one.getAttribute('filter')).toBe('url(#soft)')
+      expect(shadowCanvas.getBlur(two)).toBe('2')
+
+      shadowCanvas.undoMgr.redo()
+      expect(shadowCanvas.getBlur(one)).toBe('7')
+      expect(shadowCanvas.getBlur(two)).toBe('2')
+    } finally {
+      host.remove()
+    }
+  })
 })
