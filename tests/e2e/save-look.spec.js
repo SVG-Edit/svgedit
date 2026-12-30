@@ -57,6 +57,9 @@ for (const [name, content] of Object.entries({
     <foreignObject id="shape" x="60" y="60" width="90" height="60" clip-path="url(#clip)"><div xmlns="http://www.w3.org/1999/xhtml">A few words of text on three lines</div></foreignObject>`,
   'with default values in a group with other ones': `<g stroke-width="12" stroke-dasharray="20" stroke-linecap="round"
     stroke-linejoin="round" stroke-opacity="0.3" fill-opacity="0.3">${defaults}</g>`,
+  'with filter interpolation inherited from defs': `<defs color-interpolation-filters="sRGB">
+    <filter id="blur"><feGaussianBlur stdDeviation="8"/></filter></defs>
+    <g id="shape" filter="url(#blur)"><rect width="80" height="80"/><rect x="80" width="80" height="80" fill="white"/></g>`,
   'in a clipped reused symbol': `<defs><clipPath id="cut"><circle cx="100" cy="90" r="20"/></clipPath>
     <symbol id="icon" clip-path="url(#cut)">${plain}</symbol></defs><use href="#icon"/>`,
   'in a masked reused symbol': `<defs><mask id="fade"><rect width="100" height="150" fill="white"/></mask>

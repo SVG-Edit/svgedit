@@ -471,6 +471,7 @@ describe('sanitize', function () {
   it('sanitizeSvg() keeps how shapes and text are drawn', function () {
     const kept = {
       circle: { 'marker-start': 'url(#dot)', pathLength: '100' },
+      defs: { 'color-interpolation-filters': 'sRGB' },
       ellipse: { 'marker-mid': 'url(#dot)', pathLength: '100' },
       line: { 'font-size': '24', pathLength: '100' },
       clipPath: { 'clip-path': 'url(#clip)', 'clip-rule': 'evenodd' },
@@ -484,7 +485,7 @@ describe('sanitize', function () {
       rect: { 'marker-end': 'url(#dot)', pathLength: '100', 'paint-order': 'stroke', 'shape-rendering': 'crispEdges', visibility: 'hidden' },
       image: { 'font-size': '20', 'image-rendering': 'pixelated', visibility: 'hidden' },
       svg: { overflow: 'visible' },
-      foreignObject: { 'clip-path': 'url(#clip)', filter: 'url(#blur)', 'font-family': 'monospace', mask: 'url(#mask)', overflow: 'visible', visibility: 'hidden' },
+      foreignObject: { 'color-interpolation-filters': 'sRGB', 'clip-path': 'url(#clip)', filter: 'url(#blur)', 'font-family': 'monospace', mask: 'url(#mask)', overflow: 'visible', visibility: 'hidden' },
       use: { 'marker-mid': 'url(#dot)', opacity: '0.5', 'paint-order': 'stroke', visibility: 'hidden' },
       g: { 'alignment-baseline': 'middle', 'baseline-shift': '20', direction: 'rtl', 'dominant-baseline': 'hanging', 'font-variant': 'small-caps', 'image-rendering': 'pixelated', 'letter-spacing': '6', 'marker-start': 'url(#dot)', visibility: 'hidden' },
       a: { 'font-size': '20', 'text-anchor': 'middle', 'text-decoration': 'underline' },
