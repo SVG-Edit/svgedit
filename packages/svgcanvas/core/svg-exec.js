@@ -1154,14 +1154,21 @@ const renderExportImage = async (svg, source, render) => {
   render(image)
 }
 
-// Canvas falls back to PNG when its encoder does not support BMP. The
-// image has already been composited on white, so 24-bit BGR is sufficient.
-const bitmapBlob = ctx => {
-  const { width, height } = ctx.canvas
+// Check before creating a canvas. The RGBA pixels, padded BMP rows and
+// data URL can all be in memory at once, even with a native BMP encoder.
+const bitmapLayout = (width, height) => {
   const stride = Math.ceil(width * 3 / 4) * 4
   const offset = 14 + 40 // BITMAPFILEHEADER and BITMAPINFOHEADER
   const size = offset + stride * height
-  if (!width || !height || size > 0xffffffff) throw new RangeError('Invalid bitmap size')
+  if (!(width > 0 && height > 0)) throw new RangeError('Invalid bitmap size')
+  if (size > 64 * 1024 * 1024) throw new RangeError('BMP export exceeds 64 MiB. Reduce the image dimensions.')
+  return { stride, offset, size }
+}
+
+// Canvas falls back to PNG when its encoder does not support BMP. The
+// image has already been composited on white, so 24-bit BGR is sufficient.
+const bitmapBlob = (ctx, { stride, offset, size }) => {
+  const { width, height } = ctx.canvas
   const bytes = new Uint8Array(size)
   const header = new DataView(bytes.buffer)
   header.setUint16(0, 0x424d) // BM
@@ -1209,6 +1216,10 @@ const createRasterExport = svgCanvas => (
     const { issues, issueCodes } = getIssues(svgCanvas)
     const svgClone = copyWithoutDimming(svgCanvas)
     const { w: width, h: height } = svgCanvas.getResolution()
+    // Canvas dimensions are whole pixels, even for fractional SVG sizes.
+    const bitmap = imgType.toUpperCase() === 'BMP'
+      ? bitmapLayout(Math.trunc(width), Math.trunc(height))
+      : null
 
     convertImagesToBase64(svgClone)
       .then(() => {
@@ -1232,7 +1243,6 @@ const createRasterExport = svgCanvas => (
           }
           ctx.drawImage(img, 0, 0, width, height)
 
-          const bitmap = imgType.toUpperCase() === 'BMP'
           const datauri = bitmap ? null : canvas.toDataURL(mimeType, quality)
 
           const onExportComplete = (blob, url) => {
@@ -1265,7 +1275,7 @@ const createRasterExport = svgCanvas => (
               }
               // Both URLs must contain the same bitmap, including on Chromium.
               try {
-                if (blob.type !== mimeType) blob = bitmapBlob(ctx)
+                if (blob.type !== mimeType) blob = bitmapBlob(ctx, bitmap)
                 const reader = new FileReader()
                 reader.onerror = () => reject(reader.error)
                 reader.onload = () => onExportComplete(blob, reader.result)
