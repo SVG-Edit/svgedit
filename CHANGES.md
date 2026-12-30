@@ -6,6 +6,7 @@
 - Fix: closing the editor warns about a text edit while the cursor is still in the label, even after cancelling an earlier close.
 - Fix: the rotation angle shown in the top bar adds up every rotation of a shape, such as `rotate(30) rotate(20)`, as the drawing does.
 - Fix: fitting the page keeps text on a path in place when the same label also has separately positioned words.
+- Fix: opening a drawing preserves small capitals, ligatures and number styles set with CSS font variant properties.
 - Fix: double-clicking a word while editing text selects the whole word, including accented letters and non-Latin scripts.
 - Fix: typing and replacing styled text keep emoji and accented letters intact when saving and reopening the drawing.
 - Fix: changing one arrowhead takes one Undo step and leaves shared arrowheads at the other end intact.

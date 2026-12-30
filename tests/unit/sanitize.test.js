@@ -531,6 +531,54 @@ describe('sanitize', function () {
     assert.equal(span.style.getPropertyValue('unicode-bidi'), 'isolate')
   })
 
+  it('keeps CSS font variants on text and its parent group', function () {
+    const group = svg.appendChild(createSvgElement('g'))
+    const text = group.appendChild(createSvgElement('text'))
+    group.setAttribute('style', 'font-variant-caps:small-caps')
+    text.setAttribute('style', 'font-variant-ligatures:none;font-variant-numeric:tabular-nums')
+
+    sanitize.sanitizeSvg(group)
+
+    assert.equal(group.style.fontVariantCaps, 'small-caps')
+    assert.equal(text.style.fontVariantLigatures, 'none')
+    assert.equal(text.style.fontVariantNumeric, 'tabular-nums')
+  })
+
+  it('keeps textPath variants and resets earlier longhands with font', () => {
+    const text = svg.appendChild(createSvgElement('text'))
+    const path = text.appendChild(createSvgElement('textPath'))
+    path.setAttribute('style', 'font-variant-numeric:tabular-nums')
+    text.setAttribute('style', 'font-variant-caps:small-caps;font-variant-ligatures:none !important;font:24px serif')
+    sanitize.sanitizeSvg(text)
+    assert.equal(path.style.fontVariantNumeric, 'tabular-nums')
+    assert.equal(text.style.fontVariantCaps, '')
+    assert.equal(text.style.fontVariantLigatures, 'none')
+  })
+
+  it('resets font-variant-caps with a later shorthand unless the longhand is important', () => {
+    for (const priority of ['', ' !important']) {
+      const text = svg.appendChild(createSvgElement('text'))
+      text.setAttribute('style', `font-variant-caps:small-caps${priority};font-variant:normal`)
+      sanitize.sanitizeSvg(text)
+      assert.equal(text.style.getPropertyValue('font-variant-caps'), priority ? 'small-caps' : '')
+    }
+  })
+
+  it('keeps important font-variant ahead of later ordinary longhands after reopening', () => {
+    for (const [name, value] of [['caps', 'small-caps'], ['ligatures', 'none'], ['numeric', 'tabular-nums']]) {
+      for (const priority of ['', ' !important']) {
+        const text = svg.appendChild(createSvgElement('text'))
+        const prop = 'font-variant-' + name
+        text.setAttribute('style', `font-variant:normal !important;${prop}:${value}${priority}`)
+        sanitize.sanitizeSvg(text)
+        const reopened = new DOMParser().parseFromString(new XMLSerializer().serializeToString(text), 'image/svg+xml').documentElement
+        sanitize.sanitizeSvg(reopened)
+        assert.equal(reopened.getAttribute('font-variant'), 'normal')
+        assert.equal(reopened.style.getPropertyValue(prop), priority ? value : '')
+      }
+    }
+  })
+
   it('resets font-size-adjust with a later shorthand unless the longhand is important', () => {
     for (const priority of ['', ' !important']) {
       const text = svg.appendChild(createSvgElement('text'))

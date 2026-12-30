@@ -27,7 +27,7 @@ const BLENDING_PROPERTIES = ['isolation', 'mix-blend-mode']
 // `xml:space` can't stand in for `white-space`: it turns line breaks into spaces.
 const TEXT_STYLE_PROPERTIES = [
   'font-size-adjust',
-  'white-space', 'font-feature-settings', 'font-kerning', 'font-variation-settings', 'text-orientation',
+  'white-space', 'font-feature-settings', 'font-kerning', 'font-variant-caps', 'font-variant-ligatures', 'font-variant-numeric', 'font-variation-settings', 'text-orientation',
   'text-decoration-line', 'text-decoration-color', 'text-decoration-style', 'text-decoration-thickness', 'text-underline-offset',
   'text-shadow', 'text-transform'
 ]
@@ -321,9 +321,19 @@ const SHORTHANDS = { font: splitFontShorthand, marker: splitMarkerShorthand }
  */
 const parseStyleDeclarations = (style) => {
   const isValid = (name, value) => globalThis.CSS?.supports?.(name, value) ?? true
+  const variants = ['font-variant-caps', 'font-variant-ligatures', 'font-variant-numeric']
   const declarations = new Map()
   const declare = (name, value, important) => {
     const valid = isValid(name, value)
+    // A later shorthand resets earlier inline variants before it becomes an attribute.
+    if (name === 'font-variant' && valid) {
+      for (const prop of variants) {
+        if (important || !declarations.get(prop)?.important) declarations.delete(prop)
+      }
+    }
+    // Once the shorthand becomes an attribute, any remaining inline longhand wins.
+    const shorthand = declarations.get('font-variant')
+    if (!important && shorthand?.valid && shorthand.important && variants.includes(name)) return
     const previous = declarations.get(name)
     if (previous) {
       // A browser ignores values it does not understand, so a valid one always wins.
