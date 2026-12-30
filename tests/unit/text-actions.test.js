@@ -175,6 +175,17 @@ describe('TextActions', () => {
   })
 
   describe('toEditMode', () => {
+    it('reports pending text changes without committing them', () => {
+      svgCanvas.getCurrentMode = () => 'textedit'
+      textActionsMethod.select(textElement, 100, 100)
+      expect(textActionsMethod.hasPendingEdit()).toBe(false)
+      textElement.textContent = ''
+      expect(textActionsMethod.hasPendingEdit()).toBe(true)
+      textElement.textContent = 'Test'
+      expect(textActionsMethod.hasPendingEdit()).toBe(false)
+      expect(svgCanvas.call).not.toHaveBeenCalled()
+    })
+
     it('should switch to text edit mode', () => {
       textActionsMethod.start(textElement)
 

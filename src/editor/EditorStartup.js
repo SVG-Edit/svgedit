@@ -626,20 +626,16 @@ class EditorStartup {
 
     this.enableOrDisableClipboard()
 
-    window.addEventListener('beforeunload', function (e) {
-    // Suppress warning if page is empty
-      if (undoMgr.getUndoStackSize() === 0) {
-        this.showSaveWarning = false
+    window.addEventListener('beforeunload', (e) => {
+      if (this.configObj.curConfig.no_save_warning) return
+      // Typing is recorded as one undo step when the edit ends. The user
+      // can cancel closing the page and continue the same edit.
+      const changed = this.showSaveWarning && undoMgr.getUndoStackSize() > 0
+      if (changed || this.svgCanvas.textActions.hasPendingEdit()) {
+        e.preventDefault()
+        e.returnValue = this.i18next.t('notification.unsavedChanges')
       }
-
-      // showSaveWarning is set to 'false' when the page is saved.
-      if (!this.configObj.curConfig.no_save_warning && this.showSaveWarning) {
-      // Browser already asks question about closing the page
-        e.returnValue = this.i18next.t('notification.unsavedChanges') // Firefox needs this when beforeunload set by addEventListener (even though message is not used)
-        return this.i18next.t('notification.unsavedChanges')
-      }
-      return true
-    }.bind(this))
+    })
 
     // Use HTML5 File API: http://www.w3.org/TR/FileAPI/
     // if browser has HTML5 File API support, then we will show the open menu item
