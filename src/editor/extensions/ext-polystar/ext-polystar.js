@@ -186,15 +186,15 @@ export default {
         const panelTemplate = document.createElement('template')
         panelTemplate.innerHTML = `
           <div id="star_panel">
-            <se-spin-input id="starNumPoints" label="${label0}" min=1 step=1 value=5 title="${title0}">
+            <se-spin-input id="starNumPoints" unitless label="${label0}" min=1 step=1 value=5 title="${title0}">
             </se-spin-input>
-            <se-spin-input id="RadiusMultiplier" label="${label1}" min=1 step=2.5 value=${defaultRadiusMultiplier} title="${title1}">
+            <se-spin-input id="RadiusMultiplier" unitless label="${label1}" min=1 step=2.5 value=${defaultRadiusMultiplier} title="${title1}">
             </se-spin-input>
-            <se-spin-input id="radialShift" min=0 step=1 value=0 label="${label2}" title="${title2}">
+            <se-spin-input id="radialShift" unitless min=0 step=1 value=0 label="${label2}" title="${title2}">
             </se-spin-input>
           </div>
           <div id="polygon_panel">
-            <se-spin-input size="3" id="polySides" min=1 step=1 value=5 label="${label3}" title="${title3}">
+            <se-spin-input size="3" id="polySides" unitless min=3 step=1 value=5 label="${label3}" title="${title3}">
             </se-spin-input>
           </div>
         `
@@ -218,15 +218,23 @@ export default {
           // A fraction would leave a gap in the outline
           const sides = Math.round(event.target.value)
           event.target.value = sides
+          // Typing 12 starts with 1. Such an outline has no area and would lose the size.
+          if (sides < 3) return
           const batchCmd = new BatchCommand('Change polygon sides')
           let i = selElems.length
           while (i--) {
             const elem = selElems[i]
             if (elem?.hasAttribute('edge') && elem.points) {
               const oldSides = elem.getAttribute('sides')
-              const oldPoints = elem.getAttribute('points')
               // The spin input can report the same value more than once
               if (oldSides === String(sides)) continue
+              // Changing the sides keeps the transform fixed, even when the
+              // bounding box moves. Keep the same pivot on Undo and Redo.
+              const oldValues = {
+                sides: oldSides,
+                points: elem.getAttribute('points'),
+                transform: elem.getAttribute('transform')
+              }
               // The first vertex is repeated at the end to close the outline, so leave it out of the center
               const vertices = Array.from(elem.points)
               const [first, last] = [vertices[0], vertices.at(-1)]
@@ -236,16 +244,32 @@ export default {
               const edg = elem.getAttribute('edge')
               const inradius = (edg / 2) * cot(Math.PI / sides)
               const circumradius = inradius * sec(Math.PI / sides)
+              let firstAxis = { x: circumradius, y: 0 }
+              let secondAxis = { x: 0, y: circumradius }
+              const previousCount = vertices.length
+              if (previousCount > 2 && previousCount === Number(oldSides) && sides > 2) {
+                // Recover both axes from the first two vertices, as resizing or
+                // flipping changes the outline but not the saved edge length.
+                const step = 2 * Math.PI / previousCount
+                const [cos, sin] = [Math.cos(step), Math.sin(step)]
+                const scale = Math.sin(Math.PI / previousCount) / Math.sin(Math.PI / sides)
+                const second = vertices[1]
+                firstAxis = { x: (first.x - cx) * scale, y: (first.y - cy) * scale }
+                secondAxis = {
+                  x: ((second.x - cx) * scale - firstAxis.x * cos) / sin,
+                  y: ((second.y - cy) * scale - firstAxis.y * cos) / sin
+                }
+              }
               let points = ''
               for (let s = 0; sides >= s; s++) {
                 const angle = (2.0 * Math.PI * s) / sides
-                const x = circumradius * Math.cos(angle) + cx
-                const y = circumradius * Math.sin(angle) + cy
+                const x = firstAxis.x * Math.cos(angle) + secondAxis.x * Math.sin(angle) + cx
+                const y = firstAxis.y * Math.cos(angle) + secondAxis.y * Math.sin(angle) + cy
                 points += x + ',' + y + ' '
               }
               elem.setAttribute('sides', sides)
               elem.setAttribute('points', points)
-              batchCmd.addSubCommand(new ChangeElementCommand(elem, { sides: oldSides, points: oldPoints }))
+              batchCmd.addSubCommand(new ChangeElementCommand(elem, oldValues))
               svgCanvas.selectorManager.requestSelector(elem).resize()
             }
           }

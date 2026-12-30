@@ -215,9 +215,8 @@ for (const file of [
   })
 }
 
-test('a cancelled import cannot insert a duplicate or dismiss the retry', async ({ page }) => {
-  await visitAndApproveStorage(page)
-  // Start each real read on demand so the first one finishes during the retry.
+const delaySvgReads = async page => {
+  // Start each real read on demand, after a cancellation or a document change.
   await page.evaluate(() => {
     const read = FileReader.prototype.readAsText
     window.startReads = []
@@ -228,6 +227,11 @@ test('a cancelled import cannot insert a duplicate or dismiss the retry', async 
       }))
     }
   })
+}
+
+test('a cancelled import cannot insert a duplicate or dismiss the retry', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await delaySvgReads(page)
   const dialog = page.locator('se-elix-alert-dialog')
   const shapes = page.locator('#svgcontent g.layer > use')
   await importFile(page, shape)
@@ -243,6 +247,106 @@ test('a cancelled import cannot insert a duplicate or dismiss the retry', async 
   await page.evaluate(() => window.startReads.shift()())
   await expect(dialog).toHaveCount(0)
   expect(await shapes.count()).toBe(1)
+})
+
+test('an SVG read started before Clear cannot modify the new drawing', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await delaySvgReads(page)
+  await importFile(page, shape)
+  const dialog = page.locator('se-elix-alert-dialog')
+  await expect(dialog).toBeVisible()
+  await page.evaluate(() => window.svgEditor.svgCanvas.clear())
+  // Do not wait for the old file to finish before allowing a new import.
+  await expect(dialog).toHaveCount(0)
+  await page.locator('#title_panel > p').click()
+  await importFile(page, shape)
+  await expect(dialog).toBeVisible()
+
+  await page.evaluate(() => window.startReads.shift()())
+  await expect(dialog).toHaveJSProperty('opened', true)
+  expect(await page.locator('#svgcontent use, #svgcontent symbol').count()).toBe(0)
+  expect(await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.getUndoStackSize())).toBe(0)
+
+  await page.evaluate(() => window.startReads.shift()())
+  await expect(page.locator('#svgcontent g.layer > use')).toHaveCount(1)
+})
+
+test('clearing during a drop dismisses the loading dialog even if the read stalls', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await delaySvgReads(page)
+  const reads = await page.evaluate(svg => {
+    const dataTransfer = new DataTransfer()
+    dataTransfer.items.add(new File([svg], 'shape.svg', { type: 'image/svg+xml' }))
+    document.getElementById('workarea').dispatchEvent(new DragEvent('drop', { dataTransfer }))
+    window.svgEditor.svgCanvas.clear()
+    return window.startReads.length
+  }, shape.buffer.toString())
+  expect(reads).toBe(1)
+  await expect(page.locator('se-elix-alert-dialog')).toHaveCount(0)
+})
+
+test('immediately undoing a source change cannot revive a stalled import', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await delaySvgReads(page)
+  await importFile(page, shape)
+  const dialog = page.locator('se-elix-alert-dialog')
+  await expect(dialog).toBeVisible()
+  await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    canvas.setSvgString('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><circle id="new" r="9"/></svg>')
+    canvas.undoMgr.undo()
+  })
+  await expect(dialog).toHaveCount(0)
+  await expect(page.locator('#svgcontent #new')).toHaveCount(0)
+  await page.evaluate(() => window.startReads.shift()())
+  expect(await page.locator('#svgcontent use, #svgcontent symbol').count()).toBe(0)
+  expect(await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.getRedoStackSize())).toBe(1)
+  await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.redo())
+  await expect(page.locator('#svgcontent #new')).toHaveCount(1)
+})
+
+test('Undo and Redo of a source edit cancel an import even when they restore its drawing', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><circle id="seat" r="9"/></svg>')
+  await delaySvgReads(page)
+  await importFile(page, shape)
+  const dialog = page.locator('se-elix-alert-dialog')
+  await expect(dialog).toBeVisible()
+  const before = await page.evaluate(() => {
+    const history = window.svgEditor.svgCanvas.undoMgr
+    history.undo()
+    history.redo()
+    return history.getUndoStackSize()
+  })
+  await expect(dialog).toHaveCount(0)
+  await page.evaluate(() => window.startReads.shift()())
+  await expect(page.locator('#svgcontent #seat')).toHaveCount(1)
+  expect(await page.locator('#svgcontent use, #svgcontent symbol').count()).toBe(0)
+  expect(await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.getUndoStackSize())).toBe(before)
+})
+
+test('a bitmap finishing decoding cannot enter a replacement SVG', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  // Replace the document just before the import's own load listener runs.
+  await page.evaluate(() => {
+    const Image = window.Image
+    window.Image = function () {
+      window.Image = Image
+      const image = new Image()
+      image.addEventListener('load', () => {
+        const canvas = window.svgEditor.svgCanvas
+        canvas.setSvgString('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><circle id="new" r="9"/></svg>')
+        window.beforeImport = canvas.undoMgr.getUndoStackSize()
+      }, { once: true })
+      return image
+    }
+  })
+  const png = await page.evaluate(() => document.createElement('canvas').toDataURL().split(',')[1])
+  await importFile(page, { name: 'old.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') })
+  await expect(page.locator('#svgcontent #new')).toHaveCount(1)
+  await expect(page.locator('se-elix-alert-dialog')).toHaveCount(0)
+  expect(await page.locator('#svgcontent image').count()).toBe(0)
+  expect(await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.getUndoStackSize() === window.beforeImport)).toBe(true)
 })
 
 test('importing keeps a gradient that a style sheet refers to', async ({ page }) => {
@@ -312,4 +416,53 @@ test('import remaps local image and UTF-8 references without guessing at literal
     })
   })
   expect(result).toEqual(['rect', 'rect', 'path', 'ellipse'])
+})
+
+test('import scales the displayed SVG dimensions independently of viewBox units', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="300"/>')
+  const sizes = await page.evaluate(async () => {
+    const canvas = window.svgEditor.svgCanvas
+    const source = units => `<svg xmlns="http://www.w3.org/2000/svg" width="500" height="200" viewBox="0 0 ${5 * units} ${2 * units}">
+      <rect width="${5 * units}" height="${2 * units}"/>
+    </svg>`
+    // Measure what the saved SVG paints. Browsers disagree about the
+    // bounding box of a use element referencing a scaled symbol.
+    const size = async el => {
+      const doc = new DOMParser().parseFromString(canvas.getSvgString(), 'image/svg+xml')
+      for (const copy of doc.querySelectorAll('use')) {
+        if (copy.id !== el.id) copy.remove()
+      }
+      const img = new Image()
+      img.src = 'data:image/svg+xml,' + encodeURIComponent(new XMLSerializer().serializeToString(doc))
+      await img.decode()
+      const target = document.createElement('canvas')
+      target.width = img.width
+      target.height = img.height
+      const ctx = target.getContext('2d')
+      ctx.drawImage(img, 0, 0)
+      const pixels = ctx.getImageData(0, 0, img.width, img.height).data
+      const rows = new Set()
+      const cols = new Set()
+      for (let i = 0; i < pixels.length / 4; i++) {
+        if (pixels[4 * i + 3] > 127) {
+          rows.add(Math.floor(i / img.width))
+          cols.add(i % img.width)
+        }
+      }
+      return [cols.size, rows.size]
+    }
+    const initial = []
+    for (const units of [10, 100, 200]) {
+      initial.push(await size(canvas.importSvgString(source(units), false, false, true)))
+    }
+    initial.push(await size(canvas.importSvgString(source(10), true, false, true)))
+    canvas.setResolution(600, 600)
+    const repeated = canvas.importSvgString(source(100), false, false, true)
+    const after = await size(repeated)
+    canvas.undoMgr.undo()
+    canvas.undoMgr.redo()
+    return [...initial, after, await size(repeated)]
+  })
+  expect(sizes).toEqual([[100, 40], [100, 40], [100, 40], [500, 200], [200, 80], [200, 80]])
 })

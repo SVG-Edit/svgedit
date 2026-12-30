@@ -23,14 +23,16 @@ import {
   transformBox,
   getTransformList
 } from './math.js'
-import { convertToNum } from './units.js'
 
 /**
  * @param {Element} elem
  * @returns {string[]} Which of `width` and `height` an image takes from its picture
  */
 export const getAutoSizes = (elem) => elem.localName === 'image'
-  ? ['width', 'height'].filter(attr => !elem.hasAttribute(attr))
+  ? ['width', 'height'].filter(attr => {
+      const value = elem.getAttribute(attr)
+      return value === null || value.trim().toLowerCase() === 'auto'
+    })
   : []
 
 let defaultCanvas = null
@@ -157,9 +159,16 @@ export const remapElement = (selected, changes, m, svgCanvas = defaultCanvas) =>
   const remapVector = (x, y) => transformVector(x, y, m)
   const scalew = (w) => m.a * w
   const scaleh = (h) => m.d * h
-  const doSnapping =
+  let doSnapping =
     svgCanvas.getGridSnapping?.() &&
     selected?.parentNode?.parentNode?.localName === 'svg'
+
+  // A drag is already snapped in the pointer's coordinate system. Snapping
+  // again in a scaled layer would move the shape on release.
+  if (doSnapping && svgCanvas.dragStartTransforms?.has(selected)) {
+    const screen = selected.parentNode.getScreenCTM()
+    if (screen) doSnapping = isIdentity(svgCanvas.getrootSctm().multiply(screen))
+  }
 
   const movingRect = doSnapping && selected.tagName === 'rect' &&
     (m.e !== 0 || m.f !== 0) &&
@@ -302,57 +311,36 @@ export const remapElement = (selected, changes, m, svgCanvas = defaultCanvas) =>
       break
     }
     case 'text': {
+      // Read every positioned span before scaling its parent. SVGLength resolves
+      // each entry in a character position list against its own viewport.
+      for (const span of selected.querySelectorAll('tspan')) {
+        const xs = Array.from(span.x.baseVal, length => length.value)
+        const ys = Array.from(span.y.baseVal, length => length.value)
+        const attrs = {}
+        if (xs.length) attrs.x = xs.map((x, i) => remap(x, ys[i] ?? changes.y).x).join(' ')
+        if (ys.length) attrs.y = ys.map((y, i) => remap(xs[i] ?? changes.x, y).y).join(' ')
+        if (xs.length || ys.length) assignAttributes(span, attrs, 1000, true)
+      }
+
       const pt = remap(changes.x, changes.y)
       changes.x = pt.x
       changes.y = pt.y
 
-      // Scale font-size
-      let fontSize = selected.getAttribute('font-size')
-      if (!fontSize) {
-        // If not directly set, try computed style
-        fontSize = window.getComputedStyle(selected).fontSize
-      }
-      const fontSizeNum = parseFloat(fontSize)
-      if (!isNaN(fontSizeNum)) {
-        // Assume uniform scaling and use m.a
-        changes['font-size'] = fontSizeNum * Math.abs(m.a)
-      }
-
-      finishUp()
-
-      // Handle child 'tspan' elements
-      const childNodes = selected.childNodes
-      for (let i = 0; i < childNodes.length; i++) {
-        const child = childNodes[i]
-        if (child.nodeType === 1 && child.tagName === 'tspan') {
-          const childChanges = {}
-          const hasX = child.hasAttribute('x')
-          const hasY = child.hasAttribute('y')
-          if (hasX) {
-            const childX = convertToNum('x', child.getAttribute('x'), undefined, child)
-            const childPtX = remap(childX, changes.y).x
-            childChanges.x = childPtX
-          }
-          if (hasY) {
-            const childY = convertToNum('y', child.getAttribute('y'), undefined, child)
-            const childPtY = remap(changes.x, childY).y
-            childChanges.y = childPtY
-          }
-
-          let tspanFS = child.getAttribute('font-size')
-          if (!tspanFS) {
-            tspanFS = window.getComputedStyle(child).fontSize
-          }
-          const tspanFSNum = parseFloat(tspanFS)
-          if (!isNaN(tspanFSNum)) {
-            childChanges['font-size'] = tspanFSNum * Math.abs(m.a)
-          }
-
-          if (hasX || hasY || childChanges['font-size']) {
-            assignAttributes(child, childChanges, 1000, true)
+      // Inherited sizes scale with the parent. Scale explicit sizes only once.
+      const scale = Math.abs(m.a)
+      if (scale !== 1) {
+        for (const span of selected.querySelectorAll('tspan[font-size]')) {
+          const size = span.getAttribute('font-size').trim()
+          // Relative units such as em and % already follow the parent.
+          if (/^(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?(?:px|pt|pc|cm|mm|in|q)?$/i.test(size)) {
+            const pixels = Number.parseFloat(window.getComputedStyle(span).fontSize)
+            if (Number.isFinite(pixels)) span.setAttribute('font-size', pixels * scale)
           }
         }
+        const size = Number.parseFloat(window.getComputedStyle(selected).fontSize)
+        if (Number.isFinite(size)) changes['font-size'] = size * scale
       }
+      finishUp()
       break
     }
     case 'tspan': {

@@ -337,15 +337,16 @@ const resolveUseConflicts = async (svgCanvas, conflicts) => {
 }
 
 /**
- * Pastes elements and the minimal dependency closure into another document.
+ * Pastes elements and restores the dependencies missing from the destination.
  * @param {module:svgcanvas.SvgCanvas} svgCanvas
  * @param {{elements: module:svgcanvas.SVGAsJSON[], dependencies: module:svgcanvas.SVGAsJSON[], useTargetIds: string[]}} clipboard
  * @param {'in_place'|'point'|function():module:math.XYObject|void} type
  * @param {Integer|void} x
  * @param {Integer|void} y
+ * @param {boolean} sameDocument
  * @returns {Promise<void>}
  */
-const pasteAcrossDocuments = async (svgCanvas, clipboard, type, x, y) => {
+const pasteWithDependencies = async (svgCanvas, clipboard, type, x, y, sameDocument) => {
   let elements = clipboard.elements
   const dependencyRoots = clipboard.dependencies.filter((root) => (
     root && typeof root === 'object'
@@ -361,8 +362,9 @@ const pasteAcrossDocuments = async (svgCanvas, clipboard, type, x, y) => {
     dependencyIndex.idsByRoot.get(root)?.forEach((id) => reachableRootIds.add(id))
   })
 
-  const useTargetIds = new Set(clipboard.useTargetIds)
+  const useTargetIds = new Set(sameDocument ? [] : clipboard.useTargetIds)
   const destination = svgCanvas.getSvgContent()
+  const documentId = getClipboardDocumentId(destination)
   const existing = getTargetElementsById(svgCanvas)
   const matches = createEquivalenceChecker(svgCanvas, dependencyIndex, existing)
   const conflicts = [...useTargetIds].filter((id) => (
@@ -370,8 +372,10 @@ const pasteAcrossDocuments = async (svgCanvas, clipboard, type, x, y) => {
     existing.has(id) &&
     !matches(id)
   )).sort()
-  const policy = await resolveUseConflicts(svgCanvas, conflicts)
+  const policy = sameDocument ? 'use-existing' : await resolveUseConflicts(svgCanvas, conflicts)
   if (policy === 'cancel' || destination !== svgCanvas.getSvgContent()) return
+  // Clear reuses the SVG root for a new drawing while a conflict prompt can still be open.
+  if (getClipboardDocumentId(destination) !== documentId) return
 
   // A second paste can finish while the conflict dialog is waiting.
   // Allocate IDs and resolve replacements against the current document.
@@ -402,7 +406,7 @@ const pasteAcrossDocuments = async (svgCanvas, clipboard, type, x, y) => {
   const conflictIds = new Set(conflicts)
   const getDependencyAction = (id) => {
     if (!targetElementsById.has(id)) return 'import'
-    if (isEquivalent(id)) return 'reuse'
+    if (sameDocument || isEquivalent(id)) return 'reuse'
     if (!conflictIds.has(id)) return 'keep-both'
     if (policy === 'use-existing') return 'reuse'
     if (policy === 'replace-existing') return 'replace-existing'
@@ -539,17 +543,18 @@ export const pasteElementsMethod = async (svgCanvas, type, x, y) => {
   const clipboard = normalizeClipboardData(parsed)
   if (!clipboard?.elements.length) return
 
+  const content = svgCanvas.getSvgContent()
   const isSameDocument = clipboard.version === 2 &&
-    clipboard.sourceDocumentId === getClipboardDocumentId(svgCanvas.getSvgContent())
+    clipboard.sourceDocumentId === getClipboardDocumentId(content)
 
-  if (
-    clipboard.version === 1 ||
-    isSameDocument ||
-    !clipboard.dependencies.length
-  ) {
+  // A cut can outlive a referenced shape or paint server. Prefer live
+  // definitions, but recover missing ones from the clipboard snapshot.
+  const canReuse = isSameDocument && [...getJsonNodesById(clipboard.dependencies).keys()]
+    .every(id => content.getElementById(id))
+  if (!clipboard.dependencies.length || canReuse) {
     pasteInSameDocument(svgCanvas, clipboard.elements, type, x, y)
     return
   }
 
-  await pasteAcrossDocuments(svgCanvas, clipboard, type, x, y)
+  await pasteWithDependencies(svgCanvas, clipboard, type, x, y, isSameDocument)
 }

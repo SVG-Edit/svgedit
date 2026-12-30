@@ -126,6 +126,7 @@ export default {
     find: 'Rechercher',
     with: 'Remplacer par',
     exact: 'Respecter la casse',
+    words: 'Mots entiers uniquement',
     limit: 'Aperçu trop long. Précisez la recherche ou raccourcissez le remplacement.',
     matches: 'Passages trouvés',
     replace: 'Remplacer la sélection'
@@ -199,6 +200,7 @@ export default {
     paste: 'Coller',
     same_fill: 'Même remplissage',
     same_stroke: 'Même contour',
+    same_stroke_width: 'Même épaisseur de contour',
     same_type: 'Même type',
     paste_in_place: 'Coller sur place',
     delete: 'Supprimer',
@@ -225,6 +227,7 @@ export default {
     find_help: 'Utilisez ↑ et ↓ pour parcourir les résultats, Entrée pour sélectionner et Échap pour effacer.',
     no_match: 'Aucun calque trouvé',
     del: 'Supprimer le calque',
+    visibility: 'Visibilité du calque',
     lock: 'Verrouiller le calque',
     unlock: 'Déverrouiller le calque',
     move_down: 'Descendre le calque',

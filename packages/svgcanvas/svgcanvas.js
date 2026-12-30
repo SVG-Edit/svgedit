@@ -57,9 +57,11 @@ import {
   encode64,
   decode64,
   getVisibleElements,
+  isVisibleArtwork,
   init as utilsInit,
   getBBox as utilsGetBBox,
   getStrokedBBoxDefaultVisible,
+  getStrokedBBoxIn,
   blankPageObjectURL,
   $id,
   $qa,
@@ -171,7 +173,6 @@ class SvgCanvas {
     this.bSpline = { x: 0, y: 0 }
     this.nextPos = { x: 0, y: 0 }
     this.idprefix = 'svg_' // Prefix string for element IDs
-    this.encodableImages = {}
 
     this.curConfig = {
       // Default configuration options
@@ -725,11 +726,11 @@ class SvgCanvas {
   }
 
   getEncodableImages (key) {
-    return this.encodableImages[key]
+    return this.getCurrentDrawing().encodableImages.get(key)
   }
 
-  setEncodableImages (key, value) {
-    this.encodableImages[key] = value
+  setEncodableImages (key, value, drawing = this.getCurrentDrawing()) {
+    drawing.encodableImages.set(key, value)
   }
 
   getVisElems () {
@@ -929,6 +930,7 @@ class SvgCanvas {
     this.selectorManager.initGroup()
     // reset the rubber band box
     this.rubberBox = this.selectorManager.getRubberBandBox()
+    this.getSvgRoot().dispatchEvent(new Event('drawingreplaced'))
     this.call('afterClear')
   }
 
@@ -1105,9 +1107,7 @@ class SvgCanvas {
         ? child.firstElementChild
         : child
       if (!target.getBBox) continue
-      const style = getComputedStyle(target)
-      const visible = style.display !== 'none' && style.visibility === 'visible' &&
-        (target === child || getComputedStyle(child).display !== 'none')
+      const visible = isVisibleArtwork(child)
       const wasSelected = selected.has(target) || selected.has(child)
       // Invert only visible objects. A hidden selection stays as it was.
       if (visible !== wasSelected) remaining.push(selected.has(child) ? child : target)
@@ -1379,7 +1379,13 @@ class SvgCanvas {
     this.addSVGElementsFromJson = data => createElementFromJson(this, data)
     this.clearSvgContentElement = () => clearSvgContentElementInit(this)
     this.textActions = textActionsInit(this)
-    this.getStrokedBBox = elems => getStrokedBBoxDefaultVisible(elems, this)
+    this.getStrokedBBox = (elems, reference) => {
+      if (reference && elems?.length === 1 && elems[0].parentElement !== reference) {
+        const bounds = getStrokedBBoxIn(elems[0], reference)
+        if (bounds) return bounds
+      }
+      return getStrokedBBoxDefaultVisible(elems, this)
+    }
     this.getVisibleElements = parent => getVisibleElements(parent, this)
     this.stringToHTML = stringToHTML
     this.insertChildAtIndex = insertChildAtIndex
@@ -1389,8 +1395,9 @@ class SvgCanvas {
     this.matrixMultiply = matrixMultiply
     this.hasMatrixTransform = hasMatrixTransform
     this.transformListToTransform = transformListToTransform
-    this.convertToNum = convertToNum
-    this.convertUnit = convertUnit
+    // Use this drawing even after another canvas has initialized the units module.
+    this.convertToNum = (attr, val, container = this, elem) => convertToNum(attr, val, container, elem)
+    this.convertUnit = (val, unit, digits = this.getRoundDigits()) => convertUnit(val, unit || this.getBaseUnit(), digits)
     this.findDefs = () => findDefs(this.svgContent)
     this.getUrlFromAttr = getUrlFromAttr
     this.getHref = getHref
@@ -1417,6 +1424,7 @@ class SvgCanvas {
     this.setCurrentLayerPosition = newPos => draw.setCurrentLayerPosition(newPos, this)
     this.indexCurrentLayer = () => draw.indexCurrentLayer(this)
     this.setLayerVisibility = (layerName, bVisible) => draw.setLayerVisibility(layerName, bVisible, this)
+    this.canMoveSelectedToLayer = layerName => draw.canMoveSelectedToLayer(layerName, this)
     this.moveSelectedToLayer = layerName => draw.moveSelectedToLayer(layerName, this)
     this.mergeLayer = hrService => draw.mergeLayer(hrService, this)
     this.mergeAllLayers = hrService => draw.mergeAllLayers(hrService, this)

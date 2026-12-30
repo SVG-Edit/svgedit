@@ -123,6 +123,17 @@ describe('undo and redo after a save', function () {
     expect(save()).not.toContain('linearGradient')
   })
 
+  it('keeps externally used symbols through explicit cleanup and save', function () {
+    open(`<symbol id="mark"><rect width="10" height="10"/></symbol>
+      <symbol id="pair"><use href="#mark"/><use href="#mark" x="16"/></symbol>
+      <linearGradient id="unused"/>`, '')
+    svgCanvas.removeUnusedDefElems()
+    const saved = new DOMParser().parseFromString(save(), 'image/svg+xml')
+    expect(saved.querySelectorAll('#pair use')).toHaveLength(2)
+    expect(saved.querySelector('#mark rect')).not.toBeNull()
+    expect(saved.getElementById('unused')).toBeNull()
+  })
+
   it('keeps sprite symbols with their drawing through save, undo and redo', function () {
     open('<symbol id="clock"><svg width="8" height="8"><circle r="4"/></svg></symbol>', '')
     const depth = svgCanvas.undoMgr.getUndoStackSize()

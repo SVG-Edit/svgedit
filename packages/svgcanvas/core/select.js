@@ -24,8 +24,8 @@ const createOverlay = (canvas, name, attrs) => {
 }
 
 let defaultCanvas
-// change radius if touch screen
-const gripRadius = window.ontouchstart ? 10 : 4
+// Size handles for the primary pointer, even without a touchstart handler.
+const gripRadius = window.matchMedia?.('(pointer: coarse)').matches ? 10 : 4
 
 /**
  * Private singleton manager for selector state

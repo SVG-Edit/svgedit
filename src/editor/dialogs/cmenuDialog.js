@@ -27,9 +27,9 @@ export class SeCMenuDialog extends HTMLElement {
     this.$moveUpLink = this._shadowRoot.querySelector('#se-move-up')
     this.$moveDownLink = this._shadowRoot.querySelector('#se-move-down')
     this.$moveBackLink = this._shadowRoot.querySelector('#se-move-back')
-    this._matchLinks = ['fill', 'stroke', 'type'].map(property => ({
+    this._matchLinks = ['fill', 'stroke', 'stroke_width', 'type'].map(property => ({
       action: 'same_' + property,
-      link: this._shadowRoot.querySelector('#se-same-' + property)
+      link: this._shadowRoot.querySelector('#se-same-' + property.replace('_', '-'))
     }))
     this._menuLinks = new Map([
       ...this._matchLinks.map(({ action, link }) => ['#' + action, link]),
@@ -216,29 +216,77 @@ export class SeCMenuDialog extends HTMLElement {
    */
   connectedCallback () {
     const current = this
-    const onMenuOpenHandler = (e) => {
-      e.preventDefault()
+    const menu = current.$dialog
+    const commands = () => [...menu.querySelectorAll('li:not(.disabled) > a')]
+    let previousFocus
+    const openMenu = (clientX, clientY) => {
+      if (document.activeElement !== current) previousFocus = document.activeElement
+      for (const link of menu.querySelectorAll('li > a')) {
+        link.parentElement.setAttribute('role', 'none')
+        link.setAttribute('role', 'menuitem')
+        link.setAttribute('aria-disabled', link.parentElement.classList.contains('disabled'))
+        link.tabIndex = -1
+      }
       // Measure the translated menu, including any extension commands.
-      const menu = current.$dialog
       menu.style.display = 'block'
-      const x = Math.max(0, Math.min(e.clientX, window.innerWidth - menu.offsetWidth))
-      const y = Math.max(0, Math.min(e.clientY, window.innerHeight - menu.offsetHeight))
+      const x = Math.max(0, Math.min(clientX, window.innerWidth - menu.offsetWidth))
+      const y = Math.max(0, Math.min(clientY, window.innerHeight - menu.offsetHeight))
       menu.style.left = (x + window.scrollX) + 'px'
       menu.style.top = (y + window.scrollY) + 'px'
+      const first = commands()[0] || menu
+      first.focus()
     }
-    const onMenuCloseHandler = (e) => {
-      if (e.button !== 2) {
-        current.$dialog.style.display = 'none'
+    const onMenuOpenHandler = e => {
+      e.preventDefault()
+      openMenu(e.clientX, e.clientY)
+    }
+    const closeMenu = () => {
+      // Hiding the menu may only release focus on the next layout. Until
+      // then a second keyboard shortcut would still target a hidden link.
+      current._shadowRoot.activeElement?.blur()
+      menu.style.display = 'none'
+      previousFocus?.focus({ preventScroll: true })
+    }
+    const onMenuCloseHandler = e => {
+      if (menu.style.display === 'block' && e.target !== current && e.button !== 2) menu.style.display = 'none'
+    }
+    const onKeyDownHandler = e => {
+      if (menu.style.display !== 'block') {
+        if (!(e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) return
+        const canvas = svgEditor.svgCanvas
+        const selected = canvas.getSelectedElements()[0]
+        if (!selected || ![document.body, current._workarea, canvas.getDOMContainer(), selected].includes(e.target)) return
+        e.preventDefault()
+        const box = selected.getBoundingClientRect()
+        openMenu(box.left, box.bottom)
+        return
+      }
+      // Menu keys must not move or delete the artwork behind the menu.
+      if (e.target !== current && e.key !== 'Escape') return
+      if (!['Tab', 'Escape', 'Home', 'End', 'ArrowUp', 'ArrowDown', 'Enter', ' '].includes(e.key)) return
+      e.stopPropagation()
+      if (e.key === 'Tab') {
+        menu.style.display = 'none'
+        return
+      }
+      e.preventDefault()
+      if (e.key === 'Escape') return closeMenu()
+      const links = commands()
+      if (!links.length) return
+      const index = links.indexOf(current._shadowRoot.activeElement)
+      switch (e.key) {
+        case 'Home': links[0].focus(); break
+        case 'End': links.at(-1).focus(); break
+        case 'ArrowDown': links[(index + 1) % links.length].focus(); break
+        case 'ArrowUp': links.at(index > 0 ? index - 1 : -1).focus(); break
+        case 'Enter':
+        case ' ': links[index]?.click(); break
       }
     }
-    const onKeyDownHandler = (e) => {
-      if (e.key !== 'Escape' || current.$dialog.style.display !== 'block') return
-      current.$dialog.style.display = 'none'
-      // Escape also leaves the current tool. It should do one thing at a time.
-      e.stopPropagation()
-    }
     const onMenuClickHandler = (e, action) => {
-      current.$dialog.style.display = 'none'
+      e.preventDefault()
+      if (e.currentTarget.parentElement.classList.contains('disabled')) return
+      closeMenu()
       const triggerEvent = new CustomEvent('change', {
         detail: {
           trigger: action
@@ -247,7 +295,7 @@ export class SeCMenuDialog extends HTMLElement {
       this.dispatchEvent(triggerEvent)
     }
     this._workarea.addEventListener('contextmenu', onMenuOpenHandler)
-    this._workarea.addEventListener('mousedown', onMenuCloseHandler)
+    document.addEventListener('mousedown', onMenuCloseHandler, { capture: true })
     document.addEventListener('keydown', onKeyDownHandler, { capture: true })
     for (const { action, link } of this._matchLinks) {
       svgEditor.$click(link, evt => onMenuClickHandler(evt, action))

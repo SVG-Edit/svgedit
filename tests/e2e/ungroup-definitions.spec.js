@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.js'
-import { setSvgSource, visitAndApproveStorage } from './helpers.js'
+import { captureDrawing, setSvgSource, visitAndApproveStorage } from './helpers.js'
 
 // Some programs write these next to the shapes that use them, and not in a `defs` element
 const definitions = {
@@ -25,28 +25,16 @@ test.beforeEach(async ({ page }) => {
 
 for (const [name, [definition, attributes]] of Object.entries(definitions)) {
   test(`ungrouping keeps ${name} that is directly in the group`, async ({ page }) => {
-    const draw = () => page.evaluate(async () => {
-      const image = new Image()
-      image.src = `data:image/svg+xml,${encodeURIComponent(window.svgEditor.svgCanvas.getSvgString())}`
-      await image.decode()
-      const context = new OffscreenCanvas(300, 200).getContext('2d')
-      context.drawImage(image, 0, 0)
-      return Array.from(context.getImageData(0, 0, 300, 200).data)
-    })
     for (const [group, groupAttributes] of Object.entries(groups)) {
       // The scale is written into the size of a shape, without its pattern, markers and filter
       if (group === 'scaled group' && /pattern|marker|filter/.test(name)) continue
       await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">
         <defs><clipPath id="area"><rect x="45" y="40" width="50" height="60"/></clipPath></defs>
         <g class="layer"><title>Layer 1</title><g id="group" ${groupAttributes}>${definition}<path id="shape" d="M40 40h60v40h-60z" ${attributes}/></g></g></svg>`)
-      const before = await draw()
-      expect(before.some(value => value > 0)).toBe(true)
+      const original = await captureDrawing(page, { tolerance: 80 })
+      expect(original.nonzeroChannels).toBeGreaterThan(0)
       const getDefinition = () => page.locator('#def').evaluate(elem => elem.outerHTML)
       const source = await getDefinition()
-      const countChanged = async () => {
-        const after = await draw()
-        return before.filter((_, i) => i % 4 === 0 && [0, 1, 2, 3].some(channel => Math.abs(after[i + channel] - before[i + channel]) > 80)).length
-      }
 
       const error = await page.evaluate(() => {
         const { svgCanvas } = window.svgEditor
@@ -56,7 +44,7 @@ for (const [name, [definition, attributes]] of Object.entries(definitions)) {
       expect(error, group).toBeUndefined()
       await expect(page.locator('#group')).toHaveCount(0)
       // A few pixels at the edges can differ
-      expect(await countChanged(), group).toBeLessThan(25)
+      expect(await original.countChanged(), group).toBeLessThan(25)
       expect(await getDefinition(), group).toBe(source)
       // Only the shape gets selected, or the new group around it when it has two clip paths
       expect(await page.evaluate(() => window.svgEditor.svgCanvas.getSelectedElements().filter(Boolean)
@@ -64,7 +52,8 @@ for (const [name, [definition, attributes]] of Object.entries(definitions)) {
 
       await page.locator('#tool_undo').click()
       await expect(page.locator('#group')).toHaveCount(1)
-      expect(await countChanged(), `${group}, undone`).toBe(0)
+      expect(await original.countChanged(), `${group}, undone`).toBe(0)
+      await original.dispose()
       expect(await getDefinition(), `${group}, undone`).toBe(source)
     }
   })

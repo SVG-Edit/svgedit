@@ -1,17 +1,35 @@
 **NOTE: The following may contain or reference outdated content.**
 
+**Why did the color space move from `<defs>` to my gradients?**
+
+When you open a drawing, SVG-Edit puts the inherited `color-interpolation`
+value on each gradient that uses it. This keeps the colors the same when
+you edit the fill and lets you add new gradients with their own color space.
+
 **How can I replace repeated labels?**
 
-Choose **Find and Replace Text** and enter a literal phrase. The preview
-lists matches by layer, including hidden layers. Uncheck any lines to leave
-alone and choose **Replace checked**. Leave the replacement empty to remove
-the matching text. Undo restores all changed labels together. A replacement
-uses the first matched character’s formatting. Searches stop at positioned
-line breaks and skip layer names, descriptions and text in definitions.
+Choose **Find and Replace Text** and enter a literal phrase. To replace
+“Bus” while keeping “Business” and “Minibus” intact, check **Whole words
+only**. This option uses your browser’s word boundaries when available.
+Combine it with **Match case** to leave “BUS” unchanged too.
+
+The preview lists matches by layer, including hidden layers.
+Uncheck any lines to leave alone and choose **Replace checked**. Leave
+the replacement empty to remove the matching text. Undo restores all
+changed labels together. A replacement uses the first matched character’s
+formatting. Searches stop at positioned line breaks and skip layer names,
+descriptions and text in definitions.
 
 **Q: Why am I not able to export?**
 
 A: It is possible you have a popup-blocker such as AdBlock Plus installed.
+
+**How can I switch layers or hide them with the keyboard?**
+
+In the Layers panel, press **Tab** from **Find layer** to reach the first
+visibility button. Press **Space** or **Enter** to show or hide that layer.
+Tab to a layer name and press **Enter** to edit that layer. Locked layers
+still have visibility buttons, but you must unlock them to select them.
 
 **How do I work on one layer without the others in the way?**
 
@@ -27,7 +45,18 @@ Right-click a single shape or text object and choose **Select same fill**,
 **Select same stroke** or **Select same type** to select matching objects in
 the current layer. Enter a group first to select within that group. Fill and
 stroke compare the paint, including inherited colors, independently of opacity
-and stroke width.
+and stroke width. Choose **Select same stroke width** to match line weights
+regardless of color. It compares the computed width before transforms and
+ignores shapes with no stroke or a zero width.
+
+**How can I export just the selection or one file per layer?**
+
+Open **Export selection or layers**. Choose **Selection** or a named layer for a
+single SVG. Choose **Visible layers (ZIP)** for one SVG per visible layer.
+Files keep their positions on the original page so they can be overlaid.
+Numbered filenames keep duplicate layer names distinct. Exporting a hidden
+layer individually makes it visible in its file. The drawing and its Save
+destination stay unchanged. Linked images still need their original sources.
 
 **Q: How can I make SVG-edit save files on my server?**
 

@@ -127,6 +127,39 @@ test('existing star markup keeps its shape controls after import', async ({ page
   await expect(page.locator('#star_panel')).toBeVisible()
 })
 
+for (const [field, attribute, value, key] of [
+  ['starNumPoints', 'point', '12', 'Enter'],
+  ['RadiusMultiplier', 'starRadiusMultiplier', '4.5', 'Tab'],
+  ['radialShift', 'radialshift', '1.25', 'Enter']
+]) {
+  test(`typing in ${field} can be cancelled or undone as one edit`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    const star = await drawStar(page)
+    const input = page.locator(`#${field} input`)
+    const original = await input.inputValue()
+    const points = await star.getAttribute('points')
+    const undoSize = () => page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.getUndoStackSize())
+    const before = await undoSize()
+
+    await input.click()
+    await page.keyboard.type(value)
+    await expect(star).toHaveAttribute('points', points)
+    await page.keyboard.press('Escape')
+    await expect(input).toHaveValue(original)
+    expect(await undoSize()).toBe(before)
+
+    await input.selectText()
+    await page.keyboard.type(value)
+    await page.keyboard.press(key)
+    await expect(star).toHaveAttribute(attribute, value)
+    await expect(star).not.toHaveAttribute('points', points)
+    expect(await undoSize()).toBe(before + 1)
+    await page.locator('#tool_undo').click()
+    await expect(star).toHaveAttribute(attribute, original)
+    await expect(star).toHaveAttribute('points', points)
+  })
+}
+
 test('rounds fractional star points in both the panel and the drawing', async ({ page }) => {
   await visitAndApproveStorage(page)
   const star = await drawStar(page)

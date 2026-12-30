@@ -26,7 +26,9 @@ const BLENDING_PROPERTIES = ['isolation', 'mix-blend-mode']
 // Properties of text that stay in the style, because Chrome ignores them as attributes.
 // `xml:space` can't stand in for `white-space`: it turns line breaks into spaces.
 const TEXT_STYLE_PROPERTIES = [
-  'white-space', 'font-feature-settings', 'font-kerning', 'font-variation-settings', 'text-orientation',
+  'font-size-adjust',
+  'white-space', 'font-feature-settings', 'font-kerning', 'font-variant-caps', 'font-variant-ligatures', 'font-variant-numeric', 'font-variation-settings', 'text-orientation',
+  'text-decoration-line', 'text-decoration-color', 'text-decoration-style', 'text-decoration-thickness', 'text-underline-offset',
   'text-shadow', 'text-transform'
 ]
 // Attributes that every filter primitive accepts
@@ -62,7 +64,7 @@ const svgAndMathMLAttributes = {
   feMorphology: [...FILTER_PRIMITIVE_ATTRIBUTES, 'in', 'operator', 'radius'],
   feOffset: [...FILTER_PRIMITIVE_ATTRIBUTES, 'dx', 'in', 'dy'],
   filter: ['color-interpolation-filters', 'filterRes', 'filterUnits', 'height', 'href', 'primitiveUnits', 'requiredFeatures', 'width', 'x', 'xlink:href', 'y'],
-  foreignObject: ['clip-path', 'filter', 'height', 'mask', 'opacity', 'requiredFeatures', 'width', 'x', 'y'],
+  foreignObject: ['clip-path', 'filter', 'height', 'mask', 'opacity', 'overflow', 'requiredFeatures', 'width', 'x', 'y'],
   g: [...FONT_ATTRIBUTES, 'clip-path', 'clip-rule', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'mask', 'opacity', 'requiredFeatures', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'text-anchor'],
   image: [
     'clip-path', 'clip-rule', 'filter', 'height', 'mask', 'opacity',
@@ -82,13 +84,13 @@ const svgAndMathMLAttributes = {
   rect: ['clip-path', 'clip-rule', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'height', 'mask', 'opacity', 'requiredFeatures', 'rx', 'ry', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'width', 'x', 'y'],
   stop: ['offset', 'requiredFeatures', 'stop-opacity', 'systemLanguage', 'stop-color', 'gradientUnits', 'gradientTransform'],
   style: ['media', 'type'],
-  svg: [...ACCESSIBILITY_ATTRIBUTES, ...FONT_ATTRIBUTES, 'clip-path', 'clip-rule', 'enable-background', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'height', 'mask', 'oi:animations', 'opacity', 'preserveAspectRatio', 'requiredFeatures', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'text-anchor', 'version', 'viewBox', 'width', 'x', 'xml:space', 'xmlns', 'xmlns:oi', 'xmlns:se', 'xmlns:xlink', 'y'],
+  svg: [...ACCESSIBILITY_ATTRIBUTES, ...FONT_ATTRIBUTES, 'clip-path', 'clip-rule', 'enable-background', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'height', 'mask', 'oi:animations', 'opacity', 'overflow', 'preserveAspectRatio', 'requiredFeatures', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'text-anchor', 'version', 'viewBox', 'width', 'x', 'xml:space', 'xmlns', 'xmlns:oi', 'xmlns:se', 'xmlns:xlink', 'y'],
   switch: ['requiredFeatures', 'systemLanguage'],
-  symbol: [...ACCESSIBILITY_ATTRIBUTES, ...FONT_ATTRIBUTES, 'fill', 'fill-opacity', 'fill-rule', 'filter', 'opacity', 'overflow', 'preserveAspectRatio', 'requiredFeatures', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'viewBox', 'width', 'height'],
-  text: [...FONT_ATTRIBUTES, 'clip-path', 'clip-rule', 'alignment-baseline', 'dominant-baseline', 'dx', 'dy', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'mask', 'opacity', 'requiredFeatures', 'rotate', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'text-anchor', 'letter-spacing', 'word-spacing', 'text-decoration', 'textLength', 'lengthAdjust', 'x', 'xml:space', 'y'],
-  textPath: ['clip-path', 'dominant-baseline', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'href', 'lengthAdjust', 'mask', 'method', 'opacity', 'requiredFeatures', 'spacing', 'startOffset', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'textLength', 'xlink:href'],
+  symbol: [...ACCESSIBILITY_ATTRIBUTES, ...FONT_ATTRIBUTES, 'clip-path', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'mask', 'opacity', 'overflow', 'preserveAspectRatio', 'requiredFeatures', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'viewBox', 'width', 'height'],
+  text: [...FONT_ATTRIBUTES, 'clip-path', 'clip-rule', 'dominant-baseline', 'dx', 'dy', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'mask', 'opacity', 'requiredFeatures', 'rotate', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'text-anchor', 'letter-spacing', 'word-spacing', 'text-decoration', 'textLength', 'lengthAdjust', 'x', 'xml:space', 'y'],
+  textPath: ['clip-path', 'dominant-baseline', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'href', 'lengthAdjust', 'mask', 'method', 'opacity', 'path', 'requiredFeatures', 'side', 'spacing', 'startOffset', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'textLength', 'xlink:href'],
   title: [],
-  tspan: [...FONT_ATTRIBUTES, 'clip-path', 'clip-rule', 'dx', 'dy', 'alignment-baseline', 'baseline-shift', 'dominant-baseline', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'mask', 'opacity', 'requiredFeatures', 'rotate', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'text-anchor', 'textLength', 'lengthAdjust', 'x', 'xml:space', 'y'],
+  tspan: [...FONT_ATTRIBUTES, 'clip-path', 'clip-rule', 'dx', 'dy', 'dominant-baseline', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'mask', 'opacity', 'requiredFeatures', 'rotate', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'text-anchor', 'textLength', 'lengthAdjust', 'x', 'xml:space', 'y'],
   use: ['clip-path', 'clip-rule', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'height', 'href', 'mask', 'opacity', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'width', 'x', 'xlink:href', 'y', 'overflow'],
   // Filter Primitives
   feComponentTransfer: [...FILTER_PRIMITIVE_ATTRIBUTES, 'in'],
@@ -146,11 +148,12 @@ const svgAndMathMLAttributes = {
 const htmlAttributes = {
   div: [],
   p: [],
-  li: [],
+  li: ['value', 'type'],
   pre: [],
-  ol: [],
+  ol: ['reversed', 'start', 'type'],
   ul: [],
   span: [],
+  font: ['color', 'face', 'size'],
   hr: [],
   br: [],
   h1: [],
@@ -175,11 +178,12 @@ const htmlAttributes = {
   // drawing cannot submit anything or load a resource through them. The
   // form attribute is kept only so sanitizeNode can point it at no form:
   // a drawing embedded in a host page form must not join that form.
-  input: ['checked', 'disabled', 'form', 'name', 'placeholder', 'type', 'value'],
+  input: ['checked', 'disabled', 'form', 'max', 'min', 'name', 'placeholder', 'readonly', 'step', 'type', 'value'],
   button: ['disabled', 'form', 'type'],
-  textarea: ['cols', 'disabled', 'form', 'name', 'placeholder', 'rows'],
-  select: ['disabled', 'form', 'multiple', 'name'],
-  option: ['selected', 'value'],
+  textarea: ['cols', 'disabled', 'form', 'name', 'placeholder', 'readonly', 'rows'],
+  select: ['disabled', 'form', 'multiple', 'name', 'size'],
+  optgroup: ['disabled', 'label'],
+  option: ['disabled', 'label', 'selected', 'value'],
   label: ['for']
 }
 
@@ -188,12 +192,19 @@ const addAttributes = (elements, attrs) => {
   for (const element of elements) svgWhiteList_[element] = [...new Set([...svgWhiteList_[element], ...attrs])]
 }
 const containers = ['a', 'g', 'svg', 'switch', 'symbol', 'use']
+const resourceContainers = ['defs', 'clipPath', 'marker', 'mask', 'pattern']
+const gradientContainers = [...containers, ...resourceContainers]
+addAttributes(gradientContainers, ['color-interpolation'])
 const textElements = ['text', 'textPath', 'tspan']
 const shapes = ['circle', 'ellipse', 'line', 'path', 'polygon', 'polyline', 'rect']
 const graphics = [...shapes, 'foreignObject', 'image']
 addAttributes([...containers, ...textElements, ...graphics], [...RENDERING_ATTRIBUTES, ...ACCESSIBILITY_ATTRIBUTES])
 addAttributes(['a', 'g', 'svg', 'switch', 'use', ...textElements, ...graphics], ['transform-origin'])
 addAttributes([...containers, ...textElements], [...FONT_ATTRIBUTES, ...TEXT_LAYOUT_ATTRIBUTES, 'text-anchor'])
+// A label can explicitly inherit its baseline from a container.
+addAttributes([...containers, ...textElements], ['alignment-baseline', 'baseline-shift'])
+// Text can inherit its spacing from a group, or reset it nearer the label.
+addAttributes([...containers, ...textElements, 'defs', 'clipPath', 'marker', 'mask', 'pattern'], ['xml:space'])
 addAttributes(['foreignObject', ...Object.keys(htmlAttributes)], ['unicode-bidi'])
 // Lengths such as 2em or 3ex depend on the element's own font.
 addAttributes(graphics, FONT_ATTRIBUTES)
@@ -203,12 +214,20 @@ addAttributes([...containers, 'circle', 'ellipse', 'rect'], MARKER_ATTRIBUTES)
 addAttributes(shapes, ['pathLength'])
 // The chosen child inherits paint from its switch. The switch clips and composites it as a group.
 addAttributes(['switch'], [...PAINT_ATTRIBUTES, 'clip-path', 'filter', 'mask', 'opacity'])
+// Filters inherit their working color space from the surrounding SVG or definitions.
+addAttributes([...containers, 'defs', 'clipPath', 'marker', 'mask', 'pattern', 'foreignObject'], ['color-interpolation-filters'])
 // The shapes in these inherit from them, like the shapes in a group
-addAttributes(['clipPath', 'marker', 'mask', 'pattern'], [
+addAttributes(resourceContainers, [
   ...PAINT_ATTRIBUTES, ...RENDERING_ATTRIBUTES, ...FONT_ATTRIBUTES, ...TEXT_LAYOUT_ATTRIBUTES, 'text-anchor'
 ])
 
 addAttributes(['button', 'input', 'select', 'textarea'], ['aria-label', 'aria-labelledby', 'aria-describedby'])
+
+// A switch shows the first child that meets these. Without them it can choose another one.
+addAttributes([
+  'a', 'circle', 'ellipse', 'foreignObject', 'g', 'image', 'line', 'path', 'polygon', 'polyline', 'rect', 'svg',
+  'switch', ...textElements, 'use'
+], ['requiredExtensions', 'systemLanguage'])
 
 // add generic attributes to all elements of the whitelist
 for (const [element, attrs] of Object.entries(svgWhiteList_)) {
@@ -302,9 +321,19 @@ const SHORTHANDS = { font: splitFontShorthand, marker: splitMarkerShorthand }
  */
 const parseStyleDeclarations = (style) => {
   const isValid = (name, value) => globalThis.CSS?.supports?.(name, value) ?? true
+  const variants = ['font-variant-caps', 'font-variant-ligatures', 'font-variant-numeric']
   const declarations = new Map()
   const declare = (name, value, important) => {
     const valid = isValid(name, value)
+    // A later shorthand resets earlier inline variants before it becomes an attribute.
+    if (name === 'font-variant' && valid) {
+      for (const prop of variants) {
+        if (important || !declarations.get(prop)?.important) declarations.delete(prop)
+      }
+    }
+    // Once the shorthand becomes an attribute, any remaining inline longhand wins.
+    const shorthand = declarations.get('font-variant')
+    if (!important && shorthand?.valid && shorthand.important && variants.includes(name)) return
     const previous = declarations.get(name)
     if (previous) {
       // A browser ignores values it does not understand, so a valid one always wins.
@@ -322,6 +351,10 @@ const parseStyleDeclarations = (style) => {
     if (!name || !value) return
 
     const longhands = Object.hasOwn(SHORTHANDS, name) ? SHORTHANDS[name](value) : [[name, value]]
+    // The font shorthand also resets font-size-adjust, which has no SVG attribute.
+    if (name === 'font' && longhands.length && (value !== rawValue || !declarations.get('font-size-adjust')?.important)) {
+      declarations.delete('font-size-adjust')
+    }
     longhands.forEach(([longhand, longhandValue]) => declare(longhand, longhandValue, value !== rawValue))
   })
   return declarations
@@ -352,18 +385,21 @@ const toTransformAttribute = (value) => {
   }
 }
 
-// An SVG being opened has no active stylesheets yet. Parse their transform
-// selectors once, only if the drawing contains an important inline matrix.
-const transformMatcher = root => {
-  const selectors = []
-  const collect = rules => {
-    for (const rule of rules) {
-      if (rule.selectorText && rule.style?.transform) selectors.push(rule.selectorText)
+// An SVG being opened has no active stylesheets yet. Parse their rules once, only
+// if the drawing contains inline styles, to see which of its elements and
+// properties they style.
+export const styleSheetMatcher = root => {
+  const rules = []
+  const collect = cssRules => {
+    for (const rule of cssRules) {
+      if (rule.media && globalThis.matchMedia?.(rule.media.mediaText).matches === false) continue
+      if (globalThis.CSSSupportsRule && rule instanceof CSSSupportsRule && !CSS.supports(rule.conditionText)) continue
+      if (rule.selectorText && rule.style?.length) rules.push(rule)
       if (rule.cssRules) collect(rule.cssRules)
     }
   }
   for (const style of root.querySelectorAll('style')) {
-    // An inactive sheet cannot override the editable SVG transform.
+    // An inactive sheet cannot override the editable SVG attributes.
     const media = style.getAttribute('media')
     if (media && globalThis.matchMedia?.(media).matches === false) continue
     if (!globalThis.CSSStyleSheet?.prototype.replaceSync) return () => true
@@ -371,14 +407,47 @@ const transformMatcher = root => {
     sheet.replaceSync(style.textContent)
     collect(sheet.cssRules)
   }
-  return elem => selectors.some(selector => {
-    try {
-      return elem.matches(selector)
-    } catch {
-      // A sheet can declare namespace prefixes that matches() cannot resolve.
-      return true
-    }
+  const rulesByName = new Map()
+  return (elem, name) => {
+    if (!rulesByName.has(name)) rulesByName.set(name, rules.filter(({ style }) => style.getPropertyValue(name)))
+    return rulesByName.get(name).some(({ selectorText }) => {
+      try {
+        return elem.matches(selectorText)
+      } catch {
+        // A sheet can declare namespace prefixes that matches() cannot resolve.
+        return true
+      }
+    })
+  }
+}
+
+// The browser writes a color in an inline style as rgb(), but the editor needs
+// the hexadecimal one that the attribute still has
+const isSameValue = (name, attrValue, value) => {
+  const { style } = document.createElementNS(NS.HTML, 'span')
+  const [before, after] = [attrValue, value].map(text => {
+    style.setProperty(name, text ?? '')
+    return style.getPropertyValue(name)
   })
+  return before === after
+}
+
+// An escape can hide a name in CSS
+const decodeCssEscapes = text => text.replace(/\\(?:([\da-f]{1,6})\s?|([^]))/gi, (match, code, character) =>
+  character ?? String.fromCodePoint(Math.min(Number.parseInt(code, 16), 0x10ffff)))
+
+// Whether a style value can refer to something outside the drawing.
+const hasExternalUrl = value =>
+  /(?:image|image-set|src)\(|url\([\s"']*(?![\s"'#])/i.test(decodeCssEscapes(value))
+
+// A value with a variable or a custom function takes its content from a style sheet,
+// so it can also refer to something outside the drawing if one of the sheets does.
+const hasExternalReference = (value, context) => {
+  if (hasExternalUrl(value)) return true
+  if (!decodeCssEscapes(value).includes('--')) return false
+  context.hasExternalSheet ??= [...context.root.querySelectorAll('style')].some(({ textContent }) =>
+    hasExternalUrl(textContent) || /@import/i.test(decodeCssEscapes(textContent)))
+  return context.hasExternalSheet
 }
 
 /**
@@ -386,10 +455,11 @@ const transformMatcher = root => {
 * It only keeps what is allowed from our whitelist defined above.
 * @function module:sanitize.sanitizeSvg
 * @param {Text|Element} node - The DOM element to be checked (we'll also check its children) or text node to be cleaned up
+* @param {Set<Element>} [deferredSpaces] - Containers awaiting live color resolution
 * @returns {void}
 */
-export const sanitizeSvg = (node) => {
-  sanitizeNode(node, { root: node })
+export const sanitizeSvg = (node, deferredSpaces) => {
+  sanitizeNode(node, { root: node, deferredSpaces })
 }
 
 /**
@@ -398,30 +468,44 @@ export const sanitizeSvg = (node) => {
  * survive saving and reopening it.
  * @function module:sanitize.syncFormControlState
  * @param {Element} root - The drawing element to check, controls included
+ * @param {Element} [source] - The original drawing when root is a deep copy
  * @returns {void}
  */
-export const syncFormControlState = (root) => {
+export const syncFormControlState = (root, source = root) => {
   const controls = root.querySelectorAll?.('input, textarea, option') ?? []
-  for (const control of controls) {
+  // cloneNode does not preserve all live state, notably selected options.
+  const originals = source === root ? controls : source.querySelectorAll('input, textarea, option')
+  for (const [index, control] of controls.entries()) {
     if (control.namespaceURI !== NS.HTML) continue
+    const original = originals[index]
     if (control.localName === 'textarea') {
-      control.textContent = control.value
+      control.textContent = original.value
     } else if (control.localName === 'option') {
       // Empty boolean attributes are dropped by the serializer
-      if (control.selected) control.setAttribute('selected', 'selected')
+      if (original.selected) control.setAttribute('selected', 'selected')
       else control.removeAttribute('selected')
     } else {
       // A file input value is a fake path, never the chosen file, and a
       // typed password must never be persisted into the saved drawing:
       // drop any value attribute instead of syncing the live one.
       if (control.type === 'password') control.removeAttribute('value')
-      else if (control.type !== 'file') control.setAttribute('value', control.value)
+      else if (control.type !== 'file') control.setAttribute('value', original.value)
       if (control.type === 'checkbox' || control.type === 'radio') {
-        if (control.checked) control.setAttribute('checked', 'checked')
+        if (original.checked) control.setAttribute('checked', 'checked')
         else control.removeAttribute('checked')
       }
     }
   }
+}
+
+export const inheritsGradientSpace = node => {
+  const space = node.getAttribute('color-interpolation')?.trim()
+  const keyword = space?.toLowerCase()
+  // Invalid declarations leave the inherited color in effect. Let the
+  // browser recognize values such as var(--space, sRGB) as well.
+  const valid = space && (globalThis.CSS?.supports?.('color-interpolation', space) ??
+    (['linearrgb', 'srgb', 'auto', 'initial'].includes(keyword) || keyword.startsWith('var(')))
+  return !valid || ['inherit', 'unset', 'revert', 'revert-layer'].includes(keyword)
 }
 
 const sanitizeNode = (node, context) => {
@@ -459,6 +543,9 @@ const sanitizeNode = (node, context) => {
   // if this element is supported, sanitize it
   if (typeof allowedAttrs !== 'undefined') {
     const seAttrs = []
+    // The color of the page is a style, there is no attribute for it
+    const pageColor = node === context.root && node.nodeName === 'svg' ? node.style.backgroundColor : ''
+    const pagePriority = pageColor && node.style.getPropertyPriority('background-color')
     let i = node.attributes.length
     while (i--) {
       // if the attribute is not in our whitelist, then remove it
@@ -520,6 +607,15 @@ const sanitizeNode = (node, context) => {
           // Now check that this attribute is supported, and do not let a value the
           // browser would ignore replace an existing attribute
           if (allowedAttrs.includes(name) && (valid || !node.hasAttribute(name))) {
+            // Rolling back the inline layer exposes the presentation attribute.
+            if (name === 'color-interpolation') {
+              if (value.toLowerCase() === 'revert-layer') return
+              context.isStyled ??= styleSheetMatcher(context.root)
+              if (valid && context.isStyled(node, name) && !hasExternalReference(value, context)) {
+                node.style.setProperty(name, value, important ? 'important' : '')
+                return
+              }
+            }
             // CSS turns the root around its center, but the attribute turns it around 0,0,
             // which can move the whole drawing off the page
             if (name === 'transform' && node === context.root && node.localName === 'svg') {
@@ -529,8 +625,8 @@ const sanitizeNode = (node, context) => {
             // Keep the inline override only where a stylesheet would win on reopen.
             // Otherwise the editor needs an editable SVG transform attribute.
             if (name === 'transform' && important && valid && /^matrix\([\d.,eE+\s-]+\)$/.test(value)) {
-              context.matchesTransform ??= transformMatcher(context.root)
-              if (context.matchesTransform(node)) {
+              context.isStyled ??= styleSheetMatcher(context.root)
+              if (context.isStyled(node, name)) {
                 node.style.setProperty(name, value, 'important')
                 return
               }
@@ -546,9 +642,47 @@ const sanitizeNode = (node, context) => {
               }
               return
             }
+            // A style sheet has priority over the attribute, but not over the inline style
+            if (name !== 'transform' && valid && !hasExternalReference(value, context)) {
+              context.isStyled ??= styleSheetMatcher(context.root)
+              if (context.isStyled(node, name)) {
+                node.style.setProperty(name, value, important ? 'important' : '')
+                if (isSameValue(name, node.getAttribute(name), value)) return
+              }
+            }
             node.setAttribute(name, value)
           }
         })
+      }
+    }
+
+    // The picker and duplicate check read the gradient itself. Keep the
+    // inherited value there, so new gradients added to defs stay independent.
+    if (gradientContainers.includes(elementName) && (context.gradientSpace || node.hasAttribute('color-interpolation'))) {
+      context.isStyled ??= styleSheetMatcher(context.root)
+      const space = node.getAttribute('color-interpolation')?.trim().toLowerCase()
+      // Variables resolve on the original container, not on the gradient.
+      // If substitution fails, the outer color still needs to be inherited.
+      if (space?.startsWith('var(')) {
+        context.deferredSpaces?.add(node)
+        if (context.gradientSpace) {
+          context.gradientSource.setAttribute('color-interpolation', context.gradientSpace)
+          context.deferredSpaces?.add(context.gradientSource)
+        }
+        context = { ...context, gradientSpace: null }
+      } else if (context.isStyled(node, 'color-interpolation')) {
+        context = { ...context, gradientSpace: null }
+      } else if (space !== undefined) {
+        const value = ['linearRGB', 'sRGB', 'auto'].find(value => value.toLowerCase() === space)
+        if (value || space === 'initial') {
+          context = { ...context, gradientSpace: value || 'sRGB', gradientSource: node }
+        }
+        node.removeAttribute('color-interpolation')
+      }
+    }
+    if (context.gradientSpace && (elementName === 'linearGradient' || elementName === 'radialGradient')) {
+      if (inheritsGradientSpace(node)) {
+        node.setAttribute('color-interpolation', context.gradientSpace)
       }
     }
 
@@ -562,6 +696,7 @@ const sanitizeNode = (node, context) => {
     Object.values(seAttrs).forEach(([att, val, ns]) => {
       node.setAttributeNS(ns, att, val)
     })
+    if (pageColor) node.style.setProperty('background-color', pageColor, pagePriority)
 
     // for some elements that have a xlink:href or href, ensure the URI refers to a local element
     // (but not for links and other elements where external hrefs are allowed)
@@ -603,11 +738,11 @@ const sanitizeNode = (node, context) => {
     // if the element has attributes pointing to a non-local reference,
     // need to remove the attribute
     ['clip-path', 'fill', 'filter', 'marker-end', 'marker-mid', 'marker-start', 'mask', 'stroke'].forEach((attr) => {
-      let val = node.getAttribute(attr)
+      const val = node.getAttribute(attr)
       if (val) {
-        val = getUrlFromAttr(val)
+        const url = getUrlFromAttr(val)
         // simply check for first character being a '#'
-        if (val && val[0] !== '#') {
+        if ((url && url[0] !== '#') || hasExternalUrl(val)) {
           node.setAttribute(attr, '')
           warn(`attribute ${attr} in element ${node.nodeName} pointing to a non-local reference (${val}) is removed: ${node.outerHTML}`, null, 'sanitize')
           node.removeAttribute(attr)
@@ -615,6 +750,13 @@ const sanitizeNode = (node, context) => {
       }
     })
 
+    // A boolean HTML attribute can be written as an empty string in XML.
+    // Give it a value so serialization does not drop the enabled flag.
+    if (node.namespaceURI === NS.HTML) {
+      for (const name of ['disabled', 'readonly', 'multiple']) {
+        if (node.getAttribute(name) === '') node.setAttribute(name, name)
+      }
+    }
     // A file or image input acts on whoever opens the drawing, so it keeps
     // the element but loses the type that makes it active.
     const controlType = (node.getAttribute('type') || '').toLowerCase()

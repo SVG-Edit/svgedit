@@ -1,6 +1,25 @@
 import { test, expect } from './fixtures.js'
 import { setSvgSource, visitAndApproveStorage } from './helpers.js'
 
+// Ungroup can put a transform into the path data. Compare points on the screen
+// so the test also detects a flip that leaves the bounding box unchanged.
+const screenPoints = path => path.evaluate(element => {
+  const matrix = element.getScreenCTM()
+  const length = element.getTotalLength()
+  return [0, 0.25, 0.5, 0.75].map(fraction => {
+    const point = element.getPointAtLength(length * fraction).matrixTransform(matrix)
+    return [point.x, point.y]
+  })
+})
+
+const expectSamePosition = async (path, before) => {
+  const after = await screenPoints(path)
+  for (const [index, point] of after.entries()) {
+    expect(point[0]).toBeCloseTo(before[index][0], 1)
+    expect(point[1]).toBeCloseTo(before[index][1], 1)
+  }
+}
+
 test.describe('Group transform preservation', () => {
   test.beforeEach(async ({ page }) => {
     await visitAndApproveStorage(page)
@@ -278,44 +297,50 @@ test.describe('Group transform preservation', () => {
       </g>
     </svg>`)
 
-    await page.waitForSelector('#svgroot', { timeout: 5000 })
+    const paths = ['#path1', '#path2', '#path3'].map(id => page.locator(id))
+    const before = await Promise.all(paths.map(screenPoints))
 
-    // Get initial bounding boxes before ungrouping
-    const path1Box = await page.locator('#path1').boundingBox()
-    const path2Box = await page.locator('#path2').boundingBox()
-    const path3Box = await page.locator('#path3').boundingBox()
+    await page.locator('#testGroup #path3').click()
+    await page.locator('#tool_ungroup').click()
+    await expect(page.locator('#testGroup')).toHaveCount(0)
 
-    // Click to select the group
-    await page.locator('#testGroup').click()
+    for (const [i, path] of paths.entries()) {
+      await expectSamePosition(path, before[i])
+    }
+  })
 
-    // Ungroup via keyboard shortcut or UI
-    await page.keyboard.press('Control+Shift+G')
+  test('a small rotation keeps its center through ungroup, redo and save', async ({ page }) => {
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+      <g class="layer"><title>Layer 1</title>
+        <g id="tilt" transform="rotate(1e-9 1e11 0)">
+          <text id="sample" x="70" y="80">sample</text>
+        </g>
+      </g>
+    </svg>`)
 
-    // Wait for ungroup to complete
-    await page.waitForTimeout(100)
+    const offset = id => page.locator(id).evaluate(elem => elem.transform.baseVal.getItem(0).matrix.f)
+    const before = await offset('#tilt')
+    expect(before).toBeCloseTo(-1.7453, 2)
+    await page.evaluate(() => {
+      const { svgCanvas } = window.svgEditor
+      svgCanvas.selectOnly([svgCanvas.getElement('tilt')], true)
+      svgCanvas.ungroupSelectedElement()
+    })
+    await expect(page.locator('#tilt')).toHaveCount(0)
+    expect(await offset('#sample')).toBeCloseTo(before, 2)
 
-    // Verify paths still exist and have transforms
-    const path1Transform = await page.locator('#path1').getAttribute('transform')
-    const path2Transform = await page.locator('#path2').getAttribute('transform')
-    const path3Transform = await page.locator('#path3').getAttribute('transform')
+    await page.locator('#tool_undo').click()
+    expect(await offset('#tilt')).toBeCloseTo(before, 2)
+    await page.locator('#tool_redo').click()
+    await expect(page.locator('#tilt')).toHaveCount(0)
+    expect(await offset('#sample')).toBeCloseTo(before, 2)
 
-    // All paths should have transforms (group's translate prepended to original)
-    expect(path1Transform).toBeTruthy()
-    expect(path2Transform).toBeTruthy()
-    expect(path3Transform).toBeTruthy()
-
-    // Critical: bounding boxes should not change (no visual jump)
-    const path1BoxAfter = await page.locator('#path1').boundingBox()
-    const path2BoxAfter = await page.locator('#path2').boundingBox()
-    const path3BoxAfter = await page.locator('#path3').boundingBox()
-
-    // Allow 1px tolerance for rounding
-    expect(Math.abs(path1BoxAfter.x - path1Box.x)).toBeLessThan(2)
-    expect(Math.abs(path1BoxAfter.y - path1Box.y)).toBeLessThan(2)
-    expect(Math.abs(path2BoxAfter.x - path2Box.x)).toBeLessThan(2)
-    expect(Math.abs(path2BoxAfter.y - path2Box.y)).toBeLessThan(2)
-    expect(Math.abs(path3BoxAfter.x - path3Box.x)).toBeLessThan(2)
-    expect(Math.abs(path3BoxAfter.y - path3Box.y)).toBeLessThan(2)
+    const savedOffset = await page.evaluate(() => {
+      const saved = window.svgEditor.svgCanvas.getSvgString()
+      const doc = new DOMParser().parseFromString(saved, 'image/svg+xml')
+      return doc.getElementById('sample').transform.baseVal.getItem(0).matrix.f
+    })
+    expect(savedOffset).toBeCloseTo(before, 2)
   })
 
   test('ungroup preserves a rotation preceded by a child translation', async ({ page }) => {
@@ -327,28 +352,49 @@ test.describe('Group transform preservation', () => {
     </svg>`)
 
     const path = page.locator('#translatedPath')
-    const screenPoints = () => path.evaluate(element => {
-      const matrix = element.getScreenCTM()
-      const length = element.getTotalLength()
-      return [0, 0.25, 0.5, 0.75].map(fraction => {
-        const point = element.getPointAtLength(length * fraction).matrixTransform(matrix)
-        return [point.x, point.y]
-      })
-    })
-    const before = await screenPoints()
+    const before = await screenPoints(path)
 
     await path.click()
     await page.locator('#tool_ungroup').click()
     await expect(page.locator('#rotatedGroup')).toHaveCount(0)
 
-    const after = await screenPoints()
-    for (const [index, point] of after.entries()) {
-      expect(point[0]).toBeCloseTo(before[index][0], 1)
-      expect(point[1]).toBeCloseTo(before[index][1], 1)
-    }
+    await expectSamePosition(path, before)
   })
 
-  test('drag after ungroup works correctly without jumps', async ({ page }) => {
+  test('ungroup, undo and redo keep a translated and rotated child group in place', async ({ page }) => {
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
+      <g class="layer"><title>Layer 1</title>
+        <g id="outer" transform="rotate(-13 240 200)">
+          <g id="inner" transform="translate(20 10) rotate(45 180 160)">
+            <path id="shape" transform="translate(20 10) rotate(20 120 120)"
+              d="M 100,110 L 140,110 L 140,150 L 110,150 Z" fill="blue"/>
+          </g>
+        </g>
+      </g>
+    </svg>`)
+
+    const path = page.locator('#inner > #shape')
+    const before = await screenPoints(path)
+    const nested = page.locator('.layer > #outer > #inner')
+    const expectUngrouped = async () => {
+      await expect(page.locator('#outer')).toHaveCount(0)
+      await expect(page.locator('.layer > #inner')).toHaveCount(1)
+      await expectSamePosition(path, before)
+    }
+
+    await nested.locator('#shape').click()
+    await page.locator('#tool_ungroup').click()
+    await expectUngrouped()
+
+    await page.locator('#tool_undo').click()
+    await expect(nested).toHaveCount(1)
+    await expectSamePosition(path, before)
+
+    await page.locator('#tool_redo').click()
+    await expectUngrouped()
+  })
+
+  test('ungroup keeps the rectangles in place and the arrow keys move them together', async ({ page }) => {
     await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480">
       <g id="testGroup" transform="translate(100,100)">
         <rect id="rect1" x="0" y="0" width="50" height="50" fill="red"/>
@@ -357,22 +403,16 @@ test.describe('Group transform preservation', () => {
       </g>
     </svg>`)
 
-    await page.waitForSelector('#svgroot', { timeout: 5000 })
+    const rects = ['#rect1', '#rect2', '#rect3'].map(id => page.locator(id))
+    const boxes = () => Promise.all(rects.map(rect => rect.boundingBox()))
+    const before = await boxes()
 
-    // Select the group by clicking one of its children
-    await page.locator('#rect1').click()
+    await page.locator('#testGroup #rect1').click()
+    await page.locator('#tool_ungroup').click()
+    await expect(page.locator('#testGroup')).toHaveCount(0)
+    expect(await boxes()).toEqual(before)
 
-    // Ungroup
-    await page.keyboard.press('Control+Shift+G')
-    await page.waitForTimeout(100)
-
-    // All elements should still be selected after ungroup
-    // Get their positions before drag
-    const rect1Before = await page.locator('#rect1').boundingBox()
-    const rect2Before = await page.locator('#rect2').boundingBox()
-    const rect3Before = await page.locator('#rect3').boundingBox()
-
-    // Drag all selected elements using arrow keys
+    // Grid snapping moves the whole selection by 10 units per key press.
     for (let i = 0; i < 5; i++) {
       await page.keyboard.press('ArrowRight')
     }
@@ -380,33 +420,12 @@ test.describe('Group transform preservation', () => {
       await page.keyboard.press('ArrowDown')
     }
 
-    // Get positions after drag
-    const rect1After = await page.locator('#rect1').boundingBox()
-    const rect2After = await page.locator('#rect2').boundingBox()
-    const rect3After = await page.locator('#rect3').boundingBox()
-
-    // All elements should have moved by approximately the same amount
-    const rect1Delta = { x: rect1After.x - rect1Before.x, y: rect1After.y - rect1Before.y }
-    const rect2Delta = { x: rect2After.x - rect2Before.x, y: rect2After.y - rect2Before.y }
-    const rect3Delta = { x: rect3After.x - rect3Before.x, y: rect3After.y - rect3Before.y }
-
-    // All should have moved approximately 50px right and 50px down (with grid snapping)
-    expect(rect1Delta.x).toBeGreaterThan(40)
-    expect(rect1Delta.y).toBeGreaterThan(40)
-
-    // Deltas should be similar for all elements (moved together)
-    expect(Math.abs(rect1Delta.x - rect2Delta.x)).toBeLessThan(5)
-    expect(Math.abs(rect1Delta.y - rect2Delta.y)).toBeLessThan(5)
-    expect(Math.abs(rect1Delta.x - rect3Delta.x)).toBeLessThan(5)
-    expect(Math.abs(rect1Delta.y - rect3Delta.y)).toBeLessThan(5)
-
-    // Verify transforms are consolidated (not accumulating)
-    const rect1Transform = await page.locator('#rect1').getAttribute('transform')
-
-    // Should have single consolidated transforms, not multiple stacked
-    // Transform can be null (no transform) or contain at most one translate
-    if (rect1Transform) {
-      expect((rect1Transform.match(/translate/g) || []).length).toBeLessThanOrEqual(1)
+    for (const [i, rect] of rects.entries()) {
+      const after = await rect.boundingBox()
+      expect(after.x - before[i].x).toBeCloseTo(50, 0)
+      expect(after.y - before[i].y).toBeCloseTo(50, 0)
+      const transform = await rect.getAttribute('transform')
+      expect((transform?.match(/translate/g) ?? []).length).toBeLessThanOrEqual(1)
     }
   })
 })
@@ -455,5 +474,58 @@ for (const [transform, zoom] of [['translate(160 0)', 1], ['translate(100 20) sc
     await expect(outline).toHaveCount(0)
     await drag(x + width + 15, y + height + 15, -width - 30, -height - 30, ['target'])
     expect(await outline.boundingBox()).toEqual(clickBox)
+  })
+}
+
+for (const { name, back = 1, front = 1, link, grid, css, zoom = 1 } of [
+  { name: 'on a scaled layer', front: 2 },
+  { name: 'above a scaled background', back: 2 },
+  { name: 'inside a scaled link', front: 2, link: 0.5 },
+  { name: 'above a 10x background', back: 10 },
+  { name: 'on the drawing grid above a scaled background', back: 2, grid: true },
+  { name: 'on the drawing grid at 150% zoom', grid: true, zoom: 1.5 },
+  { name: 'on a layer with a CSS scale property', css: true }
+]) {
+  const parcel = '<g id="parcel"><rect x="100" y="80" width="40" height="20" fill="green"/></g>'
+  test(`dragging artwork follows the pointer ${name}`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
+      ${css ? '<style>#front { scale: 2 }</style>' : ''}
+      <g class="layer" transform="scale(${back})"><title>Back</title><circle cx="20" cy="20" r="5"/></g>
+      <g id="front" class="layer" transform="scale(${front})"><title>Front</title>
+        ${link ? `<a transform="scale(${link})">${parcel}</a>` : parcel}
+      </g>
+    </svg>`)
+    await page.evaluate(({ snap, scale }) => {
+      const canvas = window.svgEditor.svgCanvas
+      canvas.setCurrentLayer('Front')
+      canvas.setConfig({ gridSnapping: snap, snappingStep: 10 })
+      if (scale !== 1) {
+        canvas.setZoom(scale)
+        window.svgEditor.updateCanvas(true)
+      }
+    }, { snap: Boolean(grid), scale: zoom })
+    const shape = page.locator('#svgcontent #parcel')
+    const { x, y, width, height } = await shape.boundingBox()
+    const expectOffset = async (dx, dy) => {
+      const box = await shape.boundingBox()
+      expect(box.x - x).toBeCloseTo(dx, 0)
+      expect(box.y - y).toBeCloseTo(dy, 0)
+    }
+    if (css) expect(width).toBeCloseTo(80, 0)
+    const dx = css ? 6 : 30 * zoom
+    const startX = x + width / 2 - (grid ? 3 : 0)
+    const startY = y + height / 2
+    const dy = css ? 0 : (grid ? 10 * zoom : 12)
+    await page.mouse.move(startX, startY)
+    await page.mouse.down()
+    await page.mouse.move(startX + dx, startY + dy, { steps: 3 })
+    await expectOffset(dx, dy)
+    await page.mouse.up()
+    await expectOffset(dx, dy)
+    await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.undo())
+    await expectOffset(0, 0)
+    await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.redo())
+    await expectOffset(dx, dy)
   })
 }
