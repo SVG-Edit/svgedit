@@ -451,6 +451,7 @@ export default {
             // A connector has only its stroke to show
             if (Number.parseFloat(svgCanvas.getStyle().stroke_width) === 0) {
               svgCanvas.setCurShape('stroke_width', 1)
+              svgCanvas.call('strokeWidthWidened', 1)
             }
 
             // Create a new polyline element

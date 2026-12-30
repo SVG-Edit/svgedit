@@ -298,6 +298,15 @@ describe('zero stroke width guard for lines and paths', () => {
     expect(Number(target.value)).toBe(1)
   })
 
+  it('does not take a hexadecimal width for zero', async () => {
+    const [line] = addShapes()
+    canvas.selectOnly([line])
+
+    await zeroFromPanel(line, '0x10')
+
+    expect(line.getAttribute('stroke-width')).toBe('16')
+  })
+
   it.each(['fhrect', 'fhellipse'])('previews %s with the zero width it will have', (mode) => {
     keepZeroFromRect(mode)
 

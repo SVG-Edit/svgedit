@@ -178,6 +178,10 @@ class EditorStartup {
     this.svgCanvas.bind('selectionPaintChanged', () => this.bottomPanel.updateToolButtonState())
     this.svgCanvas.bind('transition', this.elementTransition.bind(this))
     this.svgCanvas.bind('changed', this.elementChanged.bind(this))
+    // A zero width was widened to draw a line, before there is a selection to read
+    this.svgCanvas.bind('strokeWidthWidened', (_win, width) => {
+      $id('stroke_width').value = width
+    })
     this.svgCanvas.bind('exported', this.exportHandler.bind(this))
     this.svgCanvas.bind('exportedPDF', function (win, data) {
       if (!data.output) { // Ignore Chrome
