@@ -26,6 +26,7 @@ const BLENDING_PROPERTIES = ['isolation', 'mix-blend-mode']
 // Properties of text that stay in the style, because Chrome ignores them as attributes.
 // `xml:space` can't stand in for `white-space`: it turns line breaks into spaces.
 const TEXT_STYLE_PROPERTIES = [
+  'font-size-adjust',
   'white-space', 'font-feature-settings', 'font-kerning', 'font-variation-settings', 'text-orientation',
   'text-decoration-line', 'text-decoration-color', 'text-decoration-style', 'text-decoration-thickness', 'text-underline-offset',
   'text-shadow', 'text-transform'
@@ -331,6 +332,10 @@ const parseStyleDeclarations = (style) => {
     if (!name || !value) return
 
     const longhands = Object.hasOwn(SHORTHANDS, name) ? SHORTHANDS[name](value) : [[name, value]]
+    // The font shorthand also resets font-size-adjust, which has no SVG attribute.
+    if (name === 'font' && longhands.length && (value !== rawValue || !declarations.get('font-size-adjust')?.important)) {
+      declarations.delete('font-size-adjust')
+    }
     longhands.forEach(([longhand, longhandValue]) => declare(longhand, longhandValue, value !== rawValue))
   })
   return declarations

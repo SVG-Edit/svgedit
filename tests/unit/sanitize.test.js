@@ -529,6 +529,15 @@ describe('sanitize', function () {
     assert.equal(span.style.getPropertyValue('unicode-bidi'), 'isolate')
   })
 
+  it('resets font-size-adjust with a later shorthand unless the longhand is important', () => {
+    for (const priority of ['', ' !important']) {
+      const text = svg.appendChild(createSvgElement('text'))
+      text.setAttribute('style', `font-size-adjust:0.8${priority};font:40px serif`)
+      sanitize.sanitizeSvg(text)
+      assert.equal(text.style.getPropertyValue('font-size-adjust'), priority ? '0.8' : '')
+    }
+  })
+
   it('sanitizeSvg() keeps how a style attribute draws text', function () {
     const tspan = createSvgElement('tspan')
     tspan.setAttribute('style', 'letter-spacing:6px;visibility:hidden')

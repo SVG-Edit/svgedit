@@ -91,6 +91,7 @@ for (const [name, content] of Object.entries({
   'that is linked text in capitals': '<a href="https://example.org" style="text-transform:uppercase"><text id="shape" x="20" y="60" font-size="24">hello</text></a>',
   'that is a copy of text in definitions with a shadow': '<defs style="text-shadow:4px 4px red"><text id="word" font-size="24">hello</text></defs><use id="shape" href="#word" x="20" y="60"/>',
   'that is text with a shadow': '<text id="shape" x="20" y="60" font-size="24" style="text-shadow:4px 4px red">hello</text>',
+  'with a font adjusted by x-height': '<text id="shape" x="20" y="90" font-size="32" style="font-size-adjust:0.8">Station</text>',
   'with an underline set entirely by CSS': '<text id="shape" x="30" y="80" font-size="32" style="text-decoration-line:underline;text-decoration-color:red">Station</text>',
   'with a styled underline': '<text id="shape" x="30" y="80" font-size="32" text-decoration="underline" style="text-decoration-color:red;text-decoration-style:wavy;text-decoration-thickness:3px;text-underline-offset:6px">Station</text>',
   'that is text without kerning': '<text id="shape" x="20" y="60" font-size="40" style="font-kerning:none">AVAVAV To</text>',
