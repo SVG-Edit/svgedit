@@ -37,6 +37,16 @@ const getMatrix = elem => {
   return css && css !== 'none' ? new DOMMatrix(css) : transformListToTransform(getTransformList(elem)).matrix
 }
 
+// A distance only needs the part of a matrix without its offset
+const multiply = (m, n) => ({
+  a: m.a * n.a + m.c * n.b,
+  b: m.b * n.a + m.d * n.b,
+  c: m.a * n.c + m.c * n.d,
+  d: m.b * n.c + m.d * n.d
+})
+
+const applyToOffset = ({ a, b, c, d }, { x, y }) => ({ x: a * x + c * y, y: b * x + d * y })
+
 /**
  * A `use` and text on a path are drawn from another element, so they already move
  * along with it. This finds those that would move again by themselves or with their group.
@@ -44,11 +54,12 @@ const getMatrix = elem => {
  * @param {module:svgcanvas.SvgCanvas} canvas
  * @param {Element[]} elems - The elements that move
  * @returns {{
- *   followers: Map<Element, {source: Element, matrix: DOMMatrix|SVGMatrix, rests: boolean}>,
- *   nested: Array<{elem: Element, source: Element, transform: string|null}>,
+ *   followers: Map<Element, {source: Element, matrix: {a: Float, b: Float, c: Float, d: Float}, rests: boolean}>,
+ *   nested: Array<{elem: Element, source: Element, matrix: {a: Float, b: Float, c: Float, d: Float}, transform: string|null}>,
  *   texts: Element[]
  * }} The moving elements with a moving source, those inside of the moving elements, and
  * the text among both. The first ones can rest if the move of their source is all they need.
+ * The matrix turns the move of the source into the move that the element gets from it.
  */
 export const findLinkedMoves = (canvas, elems) => {
   const root = canvas.getSvgContent()
@@ -58,18 +69,31 @@ export const findLinkedMoves = (canvas, elems) => {
   const texts = []
   if (moving.size < 2) return { followers, nested, texts }
 
+  const isInMovingGroup = elem => {
+    let parent = elem.parentElement
+    while (parent && !moving.has(parent)) parent = parent.parentElement
+    return Boolean(parent) && !elem.closest(definitions)
+  }
   const add = (elem, source) => {
-    if (!moving.has(source)) return false
+    let matrix = { a: 1, b: 0, c: 0, d: 1 }
+    // The source can be an instance that only moves because its own source does
+    const seen = new Set([elem])
+    while (source?.localName === 'use' && !moving.has(source)) {
+      // One in a moving group keeps its content in place, and a loop is not drawn
+      if (seen.has(source) || isInMovingGroup(source)) return false
+      seen.add(source)
+      matrix = multiply(matrix, getMatrix(source))
+      source = getTarget(source, root)
+    }
+    if (source === elem || !moving.has(source)) return false
     if (moving.has(elem)) {
-      const matrix = getMatrix(elem)
+      matrix = multiply(getMatrix(elem), matrix)
       const { a, b, c, d } = matrix
       followers.set(elem, { source, matrix, rests: a === 1 && b === 0 && c === 0 && d === 1 })
       return true
     }
-    let parent = elem.parentElement
-    while (parent && !moving.has(parent)) parent = parent.parentElement
-    if (!parent || elem.closest(definitions)) return false
-    nested.push({ elem, source, transform: elem.getAttribute('transform') })
+    if (!isInMovingGroup(elem)) return false
+    nested.push({ elem, source, matrix, transform: elem.getAttribute('transform') })
     return true
   }
   for (const use of root.getElementsByTagNameNS(NS.SVG, 'use')) add(use, getTarget(use, root))
@@ -94,18 +118,15 @@ export const refreshTexts = (texts = []) => {
 
 /**
  * @function module:linked-moves.getOwnOffset
- * @param {{source: Element, matrix: DOMMatrix|SVGMatrix}|undefined} follower
+ * @param {{source: Element, matrix: {a: Float, b: Float, c: Float, d: Float}}|undefined} follower
  * @param {module:math.XYObject} offset - How far the element should move
  * @param {module:math.XYObject} sourceOffset - How far its source moves
  * @returns {module:math.XYObject} The part of the offset that does not come from the source
  */
 export const getOwnOffset = (follower, { x, y }, sourceOffset) => {
   if (!follower) return { x, y }
-  const { a, b, c, d } = follower.matrix
-  return {
-    x: x - a * sourceOffset.x - c * sourceOffset.y,
-    y: y - b * sourceOffset.x - d * sourceOffset.y
-  }
+  const inherited = applyToOffset(follower.matrix, sourceOffset)
+  return { x: x - inherited.x, y: y - inherited.y }
 }
 
 const restoreTransform = ({ elem, transform }) => {
@@ -136,7 +157,7 @@ const shiftBack = (elem, { x, y }) => {
  * An element inside of a moving group gets the whole move from that group. This
  * takes out the move of its source, in the coordinates that both of them share.
  * @function module:linked-moves.cancelSourceMoves
- * @param {Array<{elem: Element, source: Element, transform: string|null}>} nested
+ * @param {Array<{elem: Element, source: Element, matrix: {a: Float, b: Float, c: Float, d: Float}, transform: string|null}>} nested
  * @param {function(Element): module:math.XYObject|undefined} getOffset - How far a source moves
  * @returns {void}
  */
@@ -144,9 +165,9 @@ export const cancelSourceMoves = (nested, getOffset) => {
   // Reading the styles in between the changes would make the browser compute them each time
   nested.forEach(restoreTransform)
   const styles = nested.map(({ elem }) => getComputedStyle(elem).transform)
-  for (const { elem, source } of nested) {
+  for (const { elem, source, matrix } of nested) {
     const offset = getOffset(source)
-    if (offset?.x || offset?.y) shiftBack(elem, offset)
+    if (offset?.x || offset?.y) shiftBack(elem, applyToOffset(matrix, offset))
   }
   // A style sheet has priority over the attribute, which would change nothing then
   nested

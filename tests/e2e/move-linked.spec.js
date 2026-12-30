@@ -7,6 +7,11 @@ const drawings = {
   'an instance': '<rect id="shape" x="40" y="60" width="60" height="50"/><use id="linked" href="#shape" x="80"/>',
   'an instance of an instance': `<rect id="shape" x="40" y="60" width="60" height="50"/>
     <use id="between" href="#shape" x="80"/><use id="linked" href="#between" x="80"/>`,
+  'an instance of a transformed instance in the definitions': `<rect id="shape" x="40" y="60" width="60" height="50"/>
+    <defs><use id="between" href="#shape" transform="translate(60 0) rotate(20) scale(1.4)"/></defs><use id="linked" href="#between" y="60"/>`,
+  'an instance of an instance in a group': `<rect id="shape" x="40" y="60" width="60" height="50"/>
+    <defs><use id="between" href="#shape" x="80" transform="scale(1.2)"/></defs>
+    <g transform="rotate(10)"><use id="linked" href="#between" y="60"/><circle cx="250" cy="60" r="20"/></g>`,
   'a rotated and scaled instance': `<rect id="shape" x="40" y="60" width="60" height="50"/>
     <use id="linked" href="#shape" transform="rotate(30 200 100) scale(1.5)" x="60"/>`,
   'an instance in a group': `<rect id="shape" x="40" y="60" width="60" height="50"/>
@@ -82,8 +87,8 @@ for (const [name, content] of Object.entries(drawings)) {
       await move(30, 10)
       await move(10, 10)
       await expectMoved(page, before, 40, 20, method)
-      // Each move extends the previous one
-      expect((await page.locator('#linked').getAttribute('transform') ?? '').split('translate').length, method).toBeLessThan(4)
+      // The second move extends the translate of the first one
+      expect((await page.locator('#linked').getAttribute('transform') ?? '').split('translate').length - 1, method).toBeLessThan(2)
 
       await page.locator('#tool_undo').click()
       await expectMoved(page, before, 30, 10, `${method}, undone`)
@@ -118,15 +123,19 @@ test('aligning a shape and its instance puts both at the same side', async ({ pa
 
 test('pasting a shape and its instance keeps them next to each other', async ({ page }) => {
   await open(page, drawings['an instance'])
-  const distance = () => page.locator('#svgcontent').evaluate(content =>
-    content.querySelector('g.layer > use').getBoundingClientRect().x - content.querySelector('g.layer > rect').getBoundingClientRect().x)
+  const distance = () => page.locator('#svgcontent').evaluate(content => {
+    const [use, rect] = ['use', 'rect'].map(name => content.querySelector(`g.layer > ${name}`).getBoundingClientRect())
+    return { x: use.x - rect.x, y: use.y - rect.y }
+  })
   const before = await distance()
   await page.evaluate(() => {
     const { svgCanvas } = window.svgEditor
     svgCanvas.cutSelectedElements()
     svgCanvas.pasteElements('point', 300, 200)
   })
-  expect(await distance()).toBeCloseTo(before, 3)
+  const after = await distance()
+  expect(after.x).toBeCloseTo(before.x, 3)
+  expect(after.y).toBeCloseTo(before.y, 3)
 })
 
 test('an instance still follows a source that moves alone, and moves alone itself', async ({ page }) => {
@@ -142,7 +151,26 @@ test('an instance still follows a source that moves alone, and moves alone itsel
   await move('linked')
   const [source, linked] = await places(page)
   expect(source.x - before[0].x).toBeCloseTo(40, 3)
+  expect(source.y - before[0].y).toBeCloseTo(20, 3)
   expect(linked.x - before[1].x).toBeCloseTo(80, 3)
+  expect(linked.y - before[1].y).toBeCloseTo(40, 3)
+})
+
+test('an instance moves once if the instance it is drawn from is not selected', async ({ page }) => {
+  for (const method of ['moveSelectedElements', 'moveSelectedElementsInDocument']) {
+    await open(page, drawings['an instance of an instance'])
+    const before = await places(page)
+    await page.evaluate(method => {
+      const { svgCanvas } = window.svgEditor
+      svgCanvas.selectOnly(['shape', 'linked'].map(id => svgCanvas.getElement(id)))
+      svgCanvas[method](40, 20)
+    }, method)
+    await expectMoved(page, before, 40, 20, method)
+    await page.locator('#tool_undo').click()
+    await expectMoved(page, before, 0, 0, `${method}, undone`)
+    await page.locator('#tool_redo').click()
+    await expectMoved(page, before, 40, 20, `${method}, redone`)
+  }
 })
 
 for (const method of ['moveSelectedElements', 'moveSelectedElementsInDocument', 'drag']) {
