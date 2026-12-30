@@ -148,6 +148,27 @@ export const getRotationTransformSummary = (tlist) => {
 }
 
 /**
+ * Gets the angle the top bar shows: the value as written when the element has one
+ * rotate(), otherwise the sum of all its rotate() transforms, normalized.
+ * @function getDisplayedRotationAngle
+ * @param {SVGTransformList} tlist - The transform list
+ * @returns {number} The angle in degrees
+ */
+export const getDisplayedRotationAngle = (tlist) => {
+  const angles = []
+  if (tlist) {
+    for (let i = 0; i < tlist.numberOfItems; i++) {
+      const transform = tlist.getItem(i)
+      if (transform.type === SVGTransform.SVG_TRANSFORM_ROTATE) {
+        angles.push(transform.angle)
+      }
+    }
+  }
+  if (angles.length === 1) return angles[0]
+  return normalizeRotationAngle(angles.reduce((sum, angle) => sum + angle, 0))
+}
+
+/**
  * Gets the transform list (baseVal) from an element if it exists.
  * @function getTransformList
  * @param {Element} elem - An SVG element or element with a transform list

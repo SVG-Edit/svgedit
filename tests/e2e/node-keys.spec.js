@@ -40,15 +40,33 @@ for (const [key, distance] of [['ArrowRight', 1], ['Shift+ArrowRight', 10]]) {
   })
 }
 
-test('the arrow keys move a node of a rotated and scaled path as seen on the screen', async ({ page }) => {
-  await editSecondNode(page, 'transform="translate(400 0) rotate(90) scale(2)"')
-  const grip = () => page.locator('#pathpointgrip_1').evaluate(elem => {
-    const { x, y } = elem.getBoundingClientRect()
-    return { x: Math.round(x), y: Math.round(y) }
+for (const [key, distance] of [['ArrowRight', 1], ['Shift+ArrowRight', 10]]) {
+  test(`${key} nudges a transformed path node and Undo restores the path on the page`, async ({ page }) => {
+    await editSecondNode(page, 'transform="translate(400 0) rotate(90) scale(2)"')
+    const grip = () => page.locator('#pathpointgrip_1').evaluate(elem => {
+      const { x, y } = elem.getBoundingClientRect()
+      return { x: Math.round(x), y: Math.round(y) }
+    })
+    const bounds = () => page.locator('#shape').evaluate(elem => {
+      const box = elem.getBoundingClientRect()
+      const origin = elem.ownerSVGElement.getBoundingClientRect()
+      return [box.left - origin.left, box.top - origin.top, box.width, box.height]
+    })
+    const expectBounds = async (expected) => {
+      const actual = await bounds()
+      actual.forEach((v, i) => expect(v).toBeCloseTo(expected[i], 1))
+    }
+    await page.evaluate(() => { window.svgEditor.configObj.curConfig.gridSnapping = false })
+    const beforeGrip = await grip()
+    const before = await bounds()
+    await page.keyboard.press(key)
+    await expect.poll(async () => (await grip()).x).toBe(beforeGrip.x + distance)
+    expect((await grip()).y).toBe(beforeGrip.y)
+    const after = await bounds()
+
+    await page.locator('#tool_undo').click()
+    await expectBounds(before)
+    await page.locator('#tool_redo').click()
+    await expectBounds(after)
   })
-  await page.evaluate(() => { window.svgEditor.configObj.curConfig.gridSnapping = false })
-  const before = await grip()
-  await page.keyboard.press('ArrowRight')
-  await expect.poll(async () => (await grip()).x).toBe(before.x + 1)
-  expect((await grip()).y).toBe(before.y)
-})
+}

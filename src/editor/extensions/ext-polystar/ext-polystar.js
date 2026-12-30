@@ -186,15 +186,15 @@ export default {
         const panelTemplate = document.createElement('template')
         panelTemplate.innerHTML = `
           <div id="star_panel">
-            <se-spin-input id="starNumPoints" label="${label0}" min=1 step=1 value=5 title="${title0}">
+            <se-spin-input id="starNumPoints" unitless label="${label0}" min=1 step=1 value=5 title="${title0}">
             </se-spin-input>
-            <se-spin-input id="RadiusMultiplier" label="${label1}" min=1 step=2.5 value=${defaultRadiusMultiplier} title="${title1}">
+            <se-spin-input id="RadiusMultiplier" unitless label="${label1}" min=1 step=2.5 value=${defaultRadiusMultiplier} title="${title1}">
             </se-spin-input>
-            <se-spin-input id="radialShift" min=0 step=1 value=0 label="${label2}" title="${title2}">
+            <se-spin-input id="radialShift" unitless min=0 step=1 value=0 label="${label2}" title="${title2}">
             </se-spin-input>
           </div>
           <div id="polygon_panel">
-            <se-spin-input size="3" id="polySides" min=3 step=1 value=5 label="${label3}" title="${title3}">
+            <se-spin-input size="3" id="polySides" unitless min=3 step=1 value=5 label="${label3}" title="${title3}">
             </se-spin-input>
           </div>
         `
@@ -226,9 +226,15 @@ export default {
             const elem = selElems[i]
             if (elem?.hasAttribute('edge') && elem.points) {
               const oldSides = elem.getAttribute('sides')
-              const oldPoints = elem.getAttribute('points')
               // The spin input can report the same value more than once
               if (oldSides === String(sides)) continue
+              // Changing the sides keeps the transform fixed, even when the
+              // bounding box moves. Keep the same pivot on Undo and Redo.
+              const oldValues = {
+                sides: oldSides,
+                points: elem.getAttribute('points'),
+                transform: elem.getAttribute('transform')
+              }
               // The first vertex is repeated at the end to close the outline, so leave it out of the center
               const vertices = Array.from(elem.points)
               const [first, last] = [vertices[0], vertices.at(-1)]
@@ -263,7 +269,7 @@ export default {
               }
               elem.setAttribute('sides', sides)
               elem.setAttribute('points', points)
-              batchCmd.addSubCommand(new ChangeElementCommand(elem, { sides: oldSides, points: oldPoints }))
+              batchCmd.addSubCommand(new ChangeElementCommand(elem, oldValues))
               svgCanvas.selectorManager.requestSelector(elem).resize()
             }
           }

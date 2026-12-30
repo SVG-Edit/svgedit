@@ -52,3 +52,26 @@ for (const mode of ['open', 'import']) {
     expect(pixels[3][2]).toBeGreaterThan(200)
   })
 }
+
+test('import decodes local paint URLs once in attributes and style sheets', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  const colors = await page.evaluate(async () => {
+    const canvas = window.svgEditor.svgCanvas
+    canvas.importSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40">
+      <defs>
+        <linearGradient id="ink_a"><stop stop-color="red"/></linearGradient>
+        <linearGradient id="ink%5Fa"><stop stop-color="blue"/></linearGradient>
+      </defs>
+      <style>.stripe { fill: url(#ink%255Fa) }</style>
+      <rect width="40" height="40" fill="url(#ink%5Fa)"/>
+      <rect class="stripe" x="40" width="40" height="40"/>
+    </svg>`, true)
+    const image = new Image()
+    image.src = 'data:image/svg+xml,' + encodeURIComponent(canvas.getSvgString())
+    await image.decode()
+    const ctx = new OffscreenCanvas(80, 40).getContext('2d')
+    ctx.drawImage(image, 0, 0)
+    return [20, 60].map(x => [...ctx.getImageData(x, 20, 1, 1).data])
+  })
+  expect(colors).toEqual([[255, 0, 0, 255], [0, 0, 255, 255]])
+})

@@ -899,6 +899,26 @@ export const getBBoxOfElementAsPath = (
   return bb
 }
 
+const pathPaintProperties = [
+  'color', 'fill', 'fill-opacity', 'fill-rule', 'stroke', 'stroke-width', 'stroke-opacity',
+  'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-dasharray', 'stroke-dashoffset',
+  'opacity', 'paint-order', 'vector-effect', 'marker-start', 'marker-mid', 'marker-end',
+  'clip-path', 'mask', 'filter', 'visibility', 'display', 'mix-blend-mode'
+]
+
+// An element selector such as rect.badge stops matching once the same
+// artwork is a path. Compare the actual paint outside the wireframe view.
+const pathPaint = elem => {
+  const wireframe = elem.closest('#workarea.wireframe')
+  wireframe?.classList.remove('wireframe')
+  try {
+    const style = getComputedStyle(elem)
+    return pathPaintProperties.map(name => [name, style.getPropertyValue(name)])
+  } finally {
+    wireframe?.classList.add('wireframe')
+  }
+}
+
 /**
  * Convert selected element to a path.
  * @function module:utilities.convertToPath
@@ -914,6 +934,7 @@ export const getBBoxOfElementAsPath = (
  */
 export const convertToPath = (elem, attrs, svgCanvas) => {
   const batchCmd = new svgCanvas.history.BatchCommand('Convert element to Path')
+  const paint = elem.ownerSVGElement?.querySelector('style') && pathPaint(elem)
 
   const path = svgCanvas.addSVGElementsFromJson({
     element: 'path',
@@ -974,6 +995,24 @@ export const convertToPath = (elem, attrs, svgCanvas) => {
     for (const { name, value, namespaceURI } of elem.attributes) {
       if (name.startsWith('aria-') || ['role', 'lang', 'xml:lang', 'visibility', 'display'].includes(name)) {
         path.setAttributeNS(namespaceURI, name, value)
+      }
+    }
+    if (paint) {
+      const current = new Map(pathPaint(path))
+      const changes = paint.filter(([name, value]) => value && current.get(name) !== value)
+      // The palette and width field edit presentation attributes. Avoid masking
+      // edits with inline paint unless a surviving rule overrides the attribute.
+      const editable = changes.filter(([name]) => ['fill', 'stroke', 'stroke-width'].includes(name))
+      for (const [name, value] of editable) path.setAttribute(name, value)
+      const painted = editable.length ? new Map(pathPaint(path)) : current
+      const overrides = changes.filter(([name, value]) => painted.get(name) !== value)
+      for (const [name, value] of overrides) path.style.setProperty(name, value)
+      if (overrides.length) {
+        // Escalate only properties that a path-specific !important rule overrides.
+        const applied = new Map(pathPaint(path))
+        for (const [name, value] of overrides) {
+          if (applied.get(name) !== value) path.style.setProperty(name, value, 'important')
+        }
       }
     }
     svgCanvas.addToSelection([path], true)
@@ -1084,6 +1123,19 @@ export const getBBoxWithTransform = (
 
 const noStroke = ['image', 'foreignObject', 'title', 'desc', 'metadata', 'defs']
 
+// Percentage widths use the normalized diagonal of the nearest SVG viewport
+// in user units. Its screen size also includes the editor's zoom.
+const strokeLength = (elem, width) => {
+  if (!width.endsWith('%')) return parseFloat(width)
+  const svg = elem.ownerSVGElement
+  if (!svg) return 0
+  const box = svg.viewBox?.baseVal
+  const diagonal = box?.width && box.height
+    ? Math.hypot(box.width, box.height)
+    : Math.hypot(svg.width.baseVal.value, svg.height.baseVal.value)
+  return parseFloat(width) / 100 * diagonal / Math.SQRT2
+}
+
 /**
  * The width of the outline that an element is drawn with. A group doesn't draw its
  * stroke itself, so it counts only as far as its shapes use it.
@@ -1094,7 +1146,7 @@ const getStrokeWidth = (elem) => {
   // The browser knows a stroke that comes from a group, and the default width
   const style = window.getComputedStyle(elem)
   const width = style.getPropertyValue('stroke-width')
-  const sw = width.endsWith('%') ? 0 : parseFloat(width)
+  const sw = strokeLength(elem, width)
   const hasStroke = !['', 'none'].includes(style.getPropertyValue('stroke')) && !noStroke.includes(elem.tagName)
   if (!sw || !hasStroke) return 0
   if (!['g', 'a', 'svg'].includes(elem.tagName)) return sw
@@ -1122,7 +1174,7 @@ export const getStrokeOffset = (elem, matrix = transformListToTransform(getTrans
 const fixedStrokeRadius = elem => {
   const style = getComputedStyle(elem)
   if (style.vectorEffect !== 'non-scaling-stroke' || style.stroke === 'none') return 0
-  return style.strokeWidth.endsWith('px') ? parseFloat(style.strokeWidth) / 2 : 0
+  return strokeLength(elem, style.strokeWidth) / 2 || 0
 }
 
 /**
@@ -1621,7 +1673,8 @@ export const insertChildAtIndex = (parent, child, index = 0) => {
 export const $id = id => document.getElementById(id)
 export const $qq = sel => document.querySelector(sel)
 export const $qa = sel => [...document.querySelectorAll(sel)]
+// A tap on a control already generates a click. Running the handler on
+// touchend as well can delete two layers or undo two edits with one tap.
 export const $click = (element, handler) => {
   element.addEventListener('click', handler)
-  element.addEventListener('touchend', handler)
 }

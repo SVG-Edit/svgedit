@@ -4,6 +4,7 @@
 import { canMatch, canMatchWidth } from '../selectMatching.js'
 import { getDrawnShapes, getDrawnStyle } from '../drawnStyle.js'
 import SvgCanvas from '@svgedit/svgcanvas'
+import { getDisplayedRotationAngle, getTransformList } from '@svgedit/svgcanvas/core/math.js'
 import topPanelHTML from './TopPanel.html'
 
 const { $qa, $id, $click, isValidUnit, getTypeMap, convertUnit } = SvgCanvas
@@ -260,8 +261,8 @@ class TopPanel {
     if (elem) {
       const elname = elem.nodeName
 
-      const angle = this.editor.svgCanvas.getRotationAngle(elem)
-      $id('angle').value = angle
+      // The field shows the summed angle (or the single rotate() as written)
+      $id('angle').value = getDisplayedRotationAngle(getTransformList(elem))
 
       const blurval = this.editor.svgCanvas.getBlur(elem) * 10
       $id('blur').value = blurval
@@ -328,7 +329,8 @@ class TopPanel {
         // Only these shapes can be converted to a path
         this.toggleButton('tool_topath', ['circle', 'ellipse', 'line', 'polygon', 'polyline', 'rect'].includes(elname))
         this.toggleButton('tool_reorient', elname === 'path')
-        $id('tool_reorient').disabled = angle === 0
+        // Reorient acts on the first rotation, so the button follows the same angle
+        $id('tool_reorient').disabled = this.editor.svgCanvas.getRotationAngle(elem) === 0
       } else {
         const point = this.path.getNodePoint()
         $id('tool_add_subpath').pressed = false

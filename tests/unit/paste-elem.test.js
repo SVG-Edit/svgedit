@@ -313,6 +313,25 @@ describe('paste-elem', () => {
     expect(svgCanvas.undoMgr.getUndoStackSize()).toBe(size)
   })
 
+  it('ignores a pending paste after clearing the drawing in the same SVG root', async () => {
+    prepareUseConflict()
+    const content = svgCanvas.getSvgContent()
+    let respond
+    svgCanvas.bind('resolveClipboardConflicts', () => new Promise(resolve => { respond = resolve }))
+    const pending = svgCanvas.pasteElements('in_place')
+
+    svgCanvas.clear()
+    expect(svgCanvas.getSvgContent()).toBe(content)
+    addSymbol('shared-symbol', '#0f0')
+    const before = content.innerHTML
+    const size = svgCanvas.undoMgr.getUndoStackSize()
+    respond('replace-existing')
+    await pending
+
+    expect(content.innerHTML).toBe(before)
+    expect(svgCanvas.undoMgr.getUndoStackSize()).toBe(size)
+  })
+
   it('rechecks replacement targets when two conflict dialogs overlap', async () => {
     prepareUseConflict()
     const choices = []
