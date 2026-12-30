@@ -1585,6 +1585,10 @@ const createUpdateCanvas = canvas => (w, h) => {
     y
   })
 
+  // The page color of the drawing goes before the one that the editor is set to
+  const { backgroundColor } = getComputedStyle(content)
+  bg.querySelector('rect').style.fill = backgroundColor === 'rgba(0, 0, 0, 0)' ? '' : backgroundColor
+
   const bgImg = bg.querySelector('#background_image')
   if (bgImg) {
     assignAttributes(bgImg, {

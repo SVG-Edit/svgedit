@@ -316,6 +316,8 @@ const sanitizeNode = (node, context) => {
   // if this element is supported, sanitize it
   if (typeof allowedAttrs !== 'undefined') {
     const seAttrs = []
+    // The color of the page is a style, there is no attribute for it
+    const pageColor = node === context.root && node.nodeName === 'svg' ? node.style.backgroundColor : ''
     let i = node.attributes.length
     while (i--) {
       // if the attribute is not in our whitelist, then remove it
@@ -377,6 +379,7 @@ const sanitizeNode = (node, context) => {
     Object.values(seAttrs).forEach(([att, val, ns]) => {
       node.setAttributeNS(ns, att, val)
     })
+    if (pageColor) node.style.backgroundColor = pageColor
 
     // for some elements that have a xlink:href or href, ensure the URI refers to a local element
     // (but not for links and other elements where external hrefs are allowed)

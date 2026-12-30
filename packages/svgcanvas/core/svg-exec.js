@@ -831,6 +831,8 @@ const createImportSvgString = svgCanvas => (xmlString, preserveDimension, doNotU
         // Ok for `NamedNodeMap`
         symbol.setAttribute(attr.nodeName, attr.value)
       }
+      // The color of the page stays behind, only the artwork is imported
+      symbol.style.removeProperty('background-color')
       symbol.id = svgCanvas.getNextId()
 
       // Store data
