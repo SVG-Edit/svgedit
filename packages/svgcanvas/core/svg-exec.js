@@ -177,6 +177,32 @@ const getSvgFragment = (canvas, elements) => {
     if (!copied.has(style)) copy.append(clone(style, true))
   }
 
+  // Stylesheets can reference definitions for artwork that is not part of the
+  // fragment. Keep rules which match copied nodes, but do not let a rule for an
+  // omitted layer pull its private definitions into the export.
+  for (const style of styles) {
+    const target = copied.get(style)
+    if (!target || !style.sheet?.cssRules) continue
+    const serializeRule = rule => {
+      if (rule.selectorText) {
+        let matches
+        try {
+          matches = [...source.querySelectorAll(rule.selectorText)].some(el => copied.has(el))
+        } catch {
+          matches = true
+        }
+        return matches ? rule.cssText : ''
+      }
+      if (!rule.cssRules) return rule.cssText
+      const nested = [...rule.cssRules].map(serializeRule).filter(Boolean)
+      if (!nested.length) return ''
+      const open = rule.cssText.indexOf('{')
+      const header = open < 0 ? rule.cssText : rule.cssText.slice(0, open).trim()
+      return `${header}{${nested.join('')}}`
+    }
+    target.textContent = [...style.sheet.cssRules].map(serializeRule).filter(Boolean).join('\n')
+  }
+
   // A use, text path or paint server can depend on artwork in another
   // layer. Keep only reachable targets, in defs so they do not paint twice.
   const defs = source.ownerDocument.createElementNS(NS.SVG, 'defs')

@@ -300,3 +300,37 @@ test('export does not inline a filter list with a nonlocal URL after a local one
   expect(result[0]).toContain('other.svg')
   expect(result[1]).not.toContain('other.svg')
 })
+
+const setPrivateStylesheetSource = async page => {
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="60">
+    <defs>
+      <filter id="privateMarker"><feFlood flood-color="purple" data-private-marker="hidden-layer-only"/></filter>
+      <linearGradient id="ink"><stop stop-color="red"/><stop offset="1" stop-color="red"/></linearGradient>
+    </defs>
+    <style>#hidden { filter: url(#privateMarker) } #visible rect { fill: url(#ink) }</style>
+    <g class="layer" id="hidden" display="none"><title>Hidden</title><rect width="20" height="20"/></g>
+    <g class="layer" id="visible"><title>Visible</title><rect width="40" height="40"/></g>
+  </svg>`)
+}
+
+test('omits private definitions from an exported visible layer SVG', async ({ page }) => {
+  await setPrivateStylesheetSource(page)
+  const dialog = await openExport(page)
+  await dialog.locator('select').selectOption('1')
+  const { data } = await download(page, dialog)
+  const svg = data.toString()
+  expect(svg).toContain('id="ink"')
+  expect(svg).not.toContain('privateMarker')
+  expect(svg).not.toContain('hidden-layer-only')
+})
+
+test('omits private definitions from a visible-layer ZIP', async ({ page }) => {
+  await setPrivateStylesheetSource(page)
+  const dialog = await openExport(page)
+  await dialog.locator('select').selectOption('zip')
+  const { data } = await download(page, dialog)
+  const svg = strFromU8(unzipSync(data)['02-Visible.svg'])
+  expect(svg).toContain('id="ink"')
+  expect(svg).not.toContain('privateMarker')
+  expect(svg).not.toContain('hidden-layer-only')
+})
