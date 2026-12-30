@@ -65,6 +65,7 @@ export const getUndoManager = (canvas = activeCanvas) => {
           canvas.current_drawing_ = drawing
           canvas.contentW = width
           canvas.contentH = height
+          canvas.getSvgRoot().dispatchEvent(new Event('drawingreplaced'))
         }
         if (cmdType === 'ChangeElementCommand' && cmd.elem === canvas.getSvgContent()) {
           const values = isApply ? cmd.newValues : cmd.oldValues

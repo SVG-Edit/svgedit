@@ -862,6 +862,8 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
     canvas.getSvgRoot().append(canvas.selectorManager.selectorParentGroup)
 
     if (!preventUndo) canvas.addCommandToHistory(batchCmd)
+    // Notify pending imports only after a successful source change or Open.
+    canvas.getSvgRoot().dispatchEvent(new Event('drawingreplaced'))
     // Open is committed. Rolling back after an extension has already changed
     // its save destination would pair the old drawing with the new file.
     if (resetDocument) {
