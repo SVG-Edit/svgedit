@@ -38,7 +38,7 @@ import { determinant, keepsLengths, withGradientsInPlace, withStartTransform } f
 import { isGecko } from '../common/browser.js'
 import { copySelectionStyle } from './selection.js'
 import { copyNodes } from './copy-elem.js'
-import { createClipboardPayload } from './clipboard.js'
+import { createClipboardPayload, getElementReferences } from './clipboard.js'
 import { getAutoSizes } from './coords.js'
 
 const {
@@ -1547,7 +1547,7 @@ const resolvePercentages = (svgCanvas, root, { width, height }) => {
 // The lengths of paint in user space, with the values that they have by default
 const paintLengths = {
   linearGradient: { x1: '0%', y1: '0%', x2: '100%', y2: '0%' },
-  radialGradient: { cx: '50%', cy: '50%', r: '50%', fx: null, fy: null },
+  radialGradient: { cx: '50%', cy: '50%', r: '50%', fx: null, fy: null, fr: null },
   pattern: { x: null, y: null, width: null, height: null }
 }
 
@@ -1563,16 +1563,15 @@ const paintLengths = {
  * @returns {void}
  */
 const resolvePaintPercentages = (svgCanvas, symbol, copy, { width, height }) => {
+  if (!isGecko()) return
   const container = { getWidth: () => width, getHeight: () => height }
   const getById = id => id ? svgCanvas.getSvgContent().getElementById(id) : null
-  const painted = [...copy.querySelectorAll('[fill], [stroke]')].filter(elem => !elem.closest('svg'))
-  const isUsed = id => painted.some(elem =>
-    ['fill', 'stroke'].some(name => svgCanvas.getUrlFromAttr(elem.getAttribute(name)) === `#${id}`))
+  const references = getElementReferences(copy)
   for (const paint of copy.querySelectorAll(Object.keys(paintLengths).join())) {
     const original = getById(paint.id)
     // A nested viewport in the copy stays around its paint
     if (!original || paint.closest('svg')) continue
-    const isNested = original.closest('svg') === symbol
+    const isNested = original.closest('svg, symbol') === symbol
     if (isNested && paint.localName === 'pattern') {
       // The shapes of a pattern refer to the viewport around it, like other artwork
       const artwork = paint.ownerDocument.createElementNS(NS.SVG, 'g')
@@ -1580,21 +1579,20 @@ const resolvePaintPercentages = (svgCanvas, symbol, copy, { width, height }) => 
       resolvePercentages(svgCanvas, artwork, { width, height })
       paint.append(...artwork.childNodes)
     }
-    if (isGecko() ? !isUsed(paint.id) : !isNested) continue
+    if (!references.has(paint.id)) continue
 
     const chain = []
     for (let source = original; source && !chain.includes(source); source = getById(getHref(source)?.slice(1))) chain.push(source)
     const getOwner = name => chain.find(elem => elem.hasAttribute(name))
     const units = paint.localName === 'pattern' ? 'patternUnits' : 'gradientUnits'
     if (getOwner(units)?.getAttribute(units) !== 'userSpaceOnUse') continue
-    // A gradient takes the percentages of a template from the viewport of that template
-    const isPainted = isGecko() || paint.localName === 'pattern'
 
     for (const [name, defaultValue] of Object.entries(paintLengths[paint.localName])) {
       const owner = getOwner(name)
       const value = owner ? owner.getAttribute(name) : defaultValue
       if (!value?.includes('%')) continue
-      const length = isPainted ? convertToNum(name.replace('f', 'c'), value, container) : (owner ?? original)[name]?.baseVal.value
+      const axis = name === 'fr' ? 'r' : name.replace('f', 'c')
+      const length = convertToNum(axis, value, container)
       if (length !== undefined) paint.setAttribute(name, length)
     }
   }
