@@ -309,10 +309,10 @@ export default {
         if (!isOwnMarker(marker, pos, elem)) { return } // made for another shape
         const ch = marker.lastElementChild
         if (!ch) { return }
-        const curfill = ch.getAttribute('fill')
-        const curstroke = ch.getAttribute('stroke')
-        if (curfill && curfill !== 'none') { ch.setAttribute('fill', color) }
-        if (curstroke && curstroke !== 'none') { ch.setAttribute('stroke', color) }
+        // Before the first stroke, even a filled marker has fill="none".
+        const open = marker.getAttribute('se_type').endsWith('_o')
+        ch.setAttribute('fill', open ? 'none' : color)
+        ch.setAttribute('stroke', color)
       })
     }
 

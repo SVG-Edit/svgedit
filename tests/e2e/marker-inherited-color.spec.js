@@ -73,3 +73,26 @@ test('an arrowhead takes the color its line gets from a group', async ({ page })
   await page.locator('#tool_undo').click()
   await expect(arrow).toHaveAttribute('fill', '#ff0000')
 })
+
+for (const type of ['rightarrow', 'rightarrow_o']) {
+  test(`${type} follows the first stroke through undo, redo and reopening`, async ({ page }) => {
+    await open(page, '<path id="shape" d="M100 100H200V200Z" fill="red" stroke="none"/>')
+    await page.locator('#shape').click({ position: { x: 80, y: 20 } })
+    await page.locator('#end_marker_list_opts').click()
+    await page.locator('#mkr_end_' + type).click()
+    const arrow = page.locator('#mkr_end_shape path')
+    const check = async color => {
+      await expect(arrow).toHaveAttribute('stroke', color)
+      await expect(arrow).toHaveAttribute('fill', type === 'rightarrow' ? color : 'none')
+    }
+    await check('none')
+    await page.evaluate(() => window.svgEditor.svgCanvas.setColor('stroke', '#0000ff'))
+    await check('#0000ff')
+    await page.locator('#tool_undo').click()
+    await check('none')
+    await page.locator('#tool_redo').click()
+    await check('#0000ff')
+    await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+    await check('#0000ff')
+  })
+}
