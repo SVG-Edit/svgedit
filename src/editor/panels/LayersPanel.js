@@ -66,10 +66,14 @@ class LayersPanel {
     template.innerHTML = LayersPanelHtml
     this.editor.$svgEditor.append(template.content.cloneNode(true))
     const search = $id('layer_search')
-    const updateSearchLabels = () => {
+    const updateLayerLabels = () => {
       if (!search.isConnected) {
-        i18next.off('languageChanged', updateSearchLabels)
+        i18next.off('languageChanged', updateLayerLabels)
         return
+      }
+      for (const row of $id('layerlist').querySelectorAll('tr.layer')) {
+        const name = row.querySelector('.layername, .lockedname').textContent
+        row.querySelector('.layervis button')?.setAttribute('aria-label', i18next.t('layers.visibility') + ' ' + name)
       }
       search.placeholder = i18next.t('layers.find')
       search.setAttribute('aria-label', search.placeholder)
@@ -78,8 +82,8 @@ class LayersPanel {
         $id('layer_search_status').textContent = i18next.t('layers.no_match')
       }
     }
-    updateSearchLabels()
-    i18next.on('languageChanged', updateSearchLabels)
+    updateLayerLabels()
+    i18next.on('languageChanged', updateLayerLabels)
     search.addEventListener('input', () => this.findLayer())
     search.addEventListener('keydown', (event) => {
       if (event.isComposing) return
@@ -163,9 +167,9 @@ class LayersPanel {
       const visible = only === undefined || name === only
       if (drawing.getLayerVisibility(name) === visible) continue
       const layer = drawing.getLayerByName(name)
-      const display = layer.getAttribute('display')
+      const oldDisplay = canvas.history.getLayerDisplay(layer)
       drawing.setLayerVisibility(name, visible)
-      batch.addSubCommand(new ChangeElementCommand(layer, { display }))
+      batch.addSubCommand(new ChangeElementCommand(layer, oldDisplay))
     }
 
     // Layer View would hide the other layers again on layersChanged.
@@ -176,11 +180,19 @@ class LayersPanel {
       this.populateLayers() // also sends layersChanged for the new active layer
     } else if (!batch.isEmpty()) {
       // Rebuilding the panel clears the user's current selection.
-      for (const row of $id('layerlist').querySelectorAll('tr.layer')) {
-        const name = row.querySelector('.layername, .lockedname').textContent
-        row.querySelector('.layervis').classList.toggle('layerinvis', !drawing.getLayerVisibility(name))
-      }
+      this.syncLayerVisibility()
       this.populateObjects()
+    }
+  }
+
+  syncLayerVisibility () {
+    const drawing = this.editor.svgCanvas.getCurrentDrawing()
+    for (const row of $id('layerlist').querySelectorAll('tr.layer')) {
+      const name = row.querySelector('.layername, .lockedname').textContent
+      const visible = drawing.getLayerVisibility(name)
+      const eye = row.querySelector('.layervis')
+      eye.classList.toggle('layerinvis', !visible)
+      eye.querySelector('button').setAttribute('aria-pressed', visible)
     }
   }
 
@@ -240,8 +252,11 @@ class LayersPanel {
   }
 
   selectLayer (cell) {
-    $id('layerlist').querySelector('.layersel')?.classList.remove('layersel')
+    const previous = $id('layerlist').querySelector('.layersel')
+    previous?.classList.remove('layersel')
+    previous?.querySelector('.layername button')?.removeAttribute('aria-current')
     cell.parentNode.classList.add('layersel')
+    cell.querySelector('button').setAttribute('aria-current', 'true')
     this.clearLayerSearch()
     this.editor.svgCanvas.setCurrentLayer(cell.textContent)
     this.populateObjects()
@@ -483,21 +498,34 @@ class LayersPanel {
       const layerTr = document.createElement('tr')
       layerTr.className = (name === currentLayerName) ? 'layer layersel' : 'layer'
       const layerVis = document.createElement('td')
-      layerVis.className = (!drawing.getLayerVisibility(name)) ? 'layerinvis layervis' : 'layervis'
-
-      // fix the eye icon lost at right layers
-      const _eye = document.createElement('img')
-      _eye.src = './images/eye.svg'
-      _eye.style.width = '14px'
-      _eye.style.width = '14px'
-      layerVis.appendChild(_eye)
+      const visible = drawing.getLayerVisibility(name)
+      layerVis.className = visible ? 'layervis' : 'layerinvis layervis'
+      const eye = document.createElement('button')
+      eye.type = 'button'
+      eye.setAttribute('aria-label', this.editor.i18next.t('layers.visibility') + ' ' + name)
+      eye.setAttribute('aria-pressed', visible)
+      const icon = document.createElement('img')
+      icon.src = './images/eye.svg'
+      icon.alt = ''
+      icon.width = 14
+      eye.append(icon)
+      layerVis.append(eye)
 
       const layerName = document.createElement('td')
-      layerName.className = 'layername'
-      layerName.textContent = name
+      const locked = drawing.isLayerLocked(name)
+      layerName.className = locked ? 'lockedname' : 'layername'
+      if (locked) {
+        layerName.textContent = name
+      } else {
+        const select = document.createElement('button')
+        select.type = 'button'
+        select.textContent = name
+        if (name === currentLayerName) select.setAttribute('aria-current', 'true')
+        layerName.append(select)
+        layerOptions.push({ label: name, value: name })
+      }
       layerTr.appendChild(layerVis)
       layerTr.appendChild(layerName)
-      const locked = drawing.isLayerLocked(name)
       const rowIndex = layerlist.children.length
       const cell = document.createElement('td')
       cell.className = 'layerlock'
@@ -517,8 +545,6 @@ class LayersPanel {
       cell.append(button)
       layerTr.appendChild(cell)
       layerlist.appendChild(layerTr)
-      if (locked) layerName.className = 'lockedname'
-      else layerOptions.push({ label: name, value: name })
     }
     const layerSelect = $id('selLayerNames')
     layerSelect.setOptions(layerOptions)
@@ -526,12 +552,15 @@ class LayersPanel {
     // handle selection of layer
     const nelements = $id('layerlist').querySelectorAll('td.layername')
     Array.from(nelements).forEach(function (element) {
-      element.addEventListener('mouseup', function (evt) {
-        self.selectLayer(evt.currentTarget)
-        evt.preventDefault()
+      element.addEventListener('click', (evt) => {
+        self.selectLayer(element)
+        // Pointer selection should leave the editor's canvas shortcuts available.
+        if (evt.detail) element.querySelector('button').blur()
       })
       element.addEventListener('mouseup', (evt) => {
-        self.toggleHighlightLayer(evt.currentTarget.textContent)
+        // The row menu also selects its layer on right-click.
+        if (evt.button === 2) self.selectLayer(element)
+        self.toggleHighlightLayer(element.textContent)
       })
       element.addEventListener('mouseout', (_evt) => {
         self.toggleHighlightLayer()
@@ -539,12 +568,15 @@ class LayersPanel {
     })
     const elements = $id('layerlist').querySelectorAll('td.layervis')
     Array.from(elements).forEach(function (element) {
-      $click(element, function (evt) {
+      element.addEventListener('click', (evt) => {
         const ele = evt.currentTarget.parentNode.querySelector('td.layername, td.lockedname')
         const name = (ele) ? ele.textContent : ''
         const vis = evt.currentTarget.classList.contains('layerinvis')
         self.editor.svgCanvas.setLayerVisibility(name, vis)
-        evt.currentTarget.classList.toggle('layerinvis')
+        evt.currentTarget.classList.toggle('layerinvis', !vis)
+        const button = element.querySelector('button')
+        button.setAttribute('aria-pressed', vis)
+        if (evt.detail) button.blur()
         self.populateObjects()
         // run extension if layer visibility is changed from listener
         self.editor.svgCanvas.runExtensions(

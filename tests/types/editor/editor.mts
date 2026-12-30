@@ -82,6 +82,29 @@ if (editor.svgCanvas) {
   editor.svgCanvas.getNextId('prefix')
 
   const canvas = editor.svgCanvas
+  canvas.setColor('fill', '#336699')
+  canvas.setColor('stroke', 'none', true)
+  canvas.setStrokeWidth(1.5)
+  canvas.setOpacity('0.75')
+  canvas.setOpacity(1)
+  canvas.setPaintOpacity('fill', 0.5)
+  canvas.setPaintOpacity('stroke', 1, false)
+  const fill = canvas.getColor('fill')
+  const width = canvas.getStrokeWidth()
+  type Color = Assert<Equal<typeof fill, string | null>>
+  type Width = Assert<Equal<typeof width, number | string | null>>
+  type Opacity = Assert<Equal<ReturnType<typeof canvas.getOpacity>, number | string>>
+  const alpha = canvas.getPaintOpacity('stroke')
+  type PaintOpacity = Assert<Equal<typeof alpha, number | string | null>>
+  type FillOpacity = Assert<Equal<ReturnType<typeof canvas.getFillOpacity>, typeof alpha>>
+  type StrokeOpacity = Assert<Equal<ReturnType<typeof canvas.getStrokeOpacity>, typeof alpha>>
+  // @ts-expect-error Only fill and stroke have paint colors.
+  canvas.setColor('background', 'red')
+  // @ts-expect-error Paint opacity takes a number.
+  canvas.setPaintOpacity('stroke', '50%')
+  // @ts-expect-error The undo flag must be boolean.
+  canvas.setColor('fill', 'red', 1)
+
   canvas.setDocumentDescription(canvas.getDocumentDescription())
   const textElement = canvas.addSVGElementsFromJson({
     element: 'text',

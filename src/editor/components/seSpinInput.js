@@ -130,8 +130,9 @@ export class SESpinInput extends HTMLElement {
     // Capture edits before Elix emits change for a partial value, like the 1 of 12.
     // Not in every field: that change is what lets a field take a pasted 5cm.
     // The attributes can be set after the control is connected.
+    const defersInput = () => this.hasAttribute('percentage') || this.hasAttribute('unitless')
     inputRoot.addEventListener('input', (e) => {
-      if (this.hasAttribute('percentage') || this.hasAttribute('unitless')) markManualEdit(e)
+      if (defersInput()) markManualEdit(e)
     }, true)
     inputRoot.addEventListener('input', markManualEdit)
     inputRoot.addEventListener('keydown', (e) => {
@@ -151,7 +152,7 @@ export class SESpinInput extends HTMLElement {
       const input = e.target
       if (input?.id !== 'input') return
       // An arrow key at the limit ends the manual edit without a change
-      if (this.manualEdit || (this.hasAttribute('unitless') && input.value !== this.committedValue)) {
+      if (this.manualEdit || (defersInput() && input.value !== this.committedValue)) {
         this.#commitValue(input.value)
       }
     }, true)

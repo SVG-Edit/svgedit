@@ -763,6 +763,8 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
 
     canvas.convertGradients(content)
 
+    // An inline overflow on the outer SVG would override the canvas setting below.
+    content.style.removeProperty('overflow')
     const attrs = {
       id: 'svgcontent',
       overflow: curConfig.show_outside_canvas ? 'visible' : 'hidden'
@@ -982,6 +984,7 @@ const createImportSvgString = (svgCanvas, asShapes = false) => (xmlString, prese
         ? svgCanvas.getDOMDocument().adoptNode(newContent)
         : svgCanvas.getDOMDocument().importNode(newContent, true)
 
+      let groupId
       if (asShapes) {
         const artwork = svgCanvas.getVisElems() + ',switch'
         if (![...svg.children].some(child => child.matches(artwork))) return null
@@ -1003,11 +1006,13 @@ const createImportSvgString = (svgCanvas, asShapes = false) => (xmlString, prese
             if (value) scope.style.setProperty(name, value, svg.style.getPropertyPriority(name))
             svg.style.removeProperty(name)
           }
+          groupId = scope.id
           while (svg.firstChild) scope.append(svg.firstChild)
           svg.append(scope)
         }
       }
-      svgCanvas.uniquifyElems(svg)
+      if (groupId) remapIds(svgCanvas, svg, undefined, groupId)
+      else svgCanvas.uniquifyElems(svg)
 
       ts = importTransform(svgCanvas, svg)
       symbol = svgCanvas.getDOMDocument().createElementNS(NS.SVG, 'symbol')
@@ -1404,19 +1409,27 @@ const createExportPDF = svgCanvas => (
  * @function module:svg-exec.renameIdsInStyleSheet
  * @param {string} css
  * @param {PlainObject<string, string>} newIds - New ids by their old ones
+ * @param {string} [groupId] - Original ID of an SVG root converted to a group
  * @returns {string}
  */
-const renameIdsInStyleSheet = (css, newIds) => {
-  const rename = (match, start, id) => {
+const renameIdsInStyleSheet = (css, newIds, groupId) => {
+  const rename = (match, start, id, offset, selector) => {
     if (!id) return match
-    const replacement = newIds[id.replace(/\\(.)/g, '$1')]
-    return replacement ? start + replacement : match
+    const original = id.replace(/\\(.)/g, '$1')
+    const replacement = newIds[original]
+    if (!replacement) return match
+    // Only the imported root changed type. Leave nested SVGs and class
+    // selectors like .svg#logo alone. A group keeps the same specificity.
+    if (original === groupId && start !== '#' && (!offset || /[\s>+~,(]/.test(selector[offset - 1]))) {
+      return 'g' + start.slice(3) + replacement
+    }
+    return start + replacement
   }
   // Only what comes right before a brace is a selector. In front of a semicolon,
   // `#fff` is a color, even if an element has that id. Quoted text stays as it is.
   const renamed = css.replace(/([^{};]+)(\{?)/g, (match, text, brace) =>
     brace && !text.trimStart().startsWith('@')
-      ? text.replace(/"[^"]*"|'[^']*'|(#)((?:[\w-]|[^\0-\x7f]|\\.)+)/g, rename) + brace
+      ? text.replace(/"[^"]*"|'[^']*'|((?:svg(?:\.[\w-]+)*)?#)((?:[\w-]|[^\0-\x7f]|\\.)+)/g, rename) + brace
       : match
   )
   return remapUrlReferences(renamed, { get: id => newIds[id] })
@@ -1430,7 +1443,7 @@ const renameIdsInStyleSheet = (css, newIds) => {
  */
 const createUniquifyElems = canvas => g => remapIds(canvas, g)
 
-const remapIds = (canvas, g, onlyId) => {
+const remapIds = (canvas, g, onlyId, groupId) => {
   const ids = Object.create(null)
   const urlAttrs = [...canvas.getrefAttrs(), 'style']
   const urlRefs = []
@@ -1525,7 +1538,7 @@ const remapIds = (canvas, g, onlyId) => {
   }
 
   for (const style of g.getElementsByTagName('style')) {
-    style.textContent = renameIdsInStyleSheet(style.textContent, newIds)
+    style.textContent = renameIdsInStyleSheet(style.textContent, newIds, groupId)
   }
 }
 

@@ -226,6 +226,7 @@ export default {
     find_help: 'Utilisez ↑ et ↓ pour parcourir les résultats, Entrée pour sélectionner et Échap pour effacer.',
     no_match: 'Aucun calque trouvé',
     del: 'Supprimer le calque',
+    visibility: 'Visibilité du calque',
     lock: 'Verrouiller le calque',
     unlock: 'Déverrouiller le calque',
     move_down: 'Descendre le calque',

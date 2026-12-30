@@ -214,6 +214,39 @@ test('strokes crossing the import viewport respect overflow after reopening', as
   expect(samples).toEqual([[blue, [0, 0, 0, 0]], [blue, blue]])
 })
 
+for (const effect of ['', 'mask', 'clip-path']) {
+  test('root-qualified colors survive an editable import with ' + (effect || 'no effect'), async ({ page }) => {
+    await visitAndApproveStorage(page)
+    const pixels = await page.evaluate(async effect => {
+      const canvas = window.svgEditor.svgCanvas
+      const attr = effect ? effect + '="url(#window)"' : ''
+      const tag = effect === 'mask' ? 'mask' : 'clipPath'
+      const defs = effect ? `<defs><${tag} id="window"><rect width="40" height="40" fill="white"/></${tag}></defs>` : ''
+      const source = `<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40" id="logo" class="graphic" ${attr}>
+        ${defs}
+        <style>
+          svg#logo.graphic .accent { fill: red }
+          svg.graphic#logo .accent { opacity: 1 }
+          #logo.graphic .accent { fill: blue; opacity: .5 }
+        </style>
+        <rect class="accent" width="80" height="40"/>
+      </svg>`
+      canvas.importSvgAsShapes(source, { preserveDimension: true })
+      const saved = canvas.getSvgString()
+      canvas.clear()
+      if (!canvas.setSvgString(saved)) throw new Error('Cannot reopen the styled import')
+      const image = new Image()
+      image.src = 'data:image/svg+xml,' + encodeURIComponent(canvas.getSvgString())
+      await image.decode()
+      const ctx = document.createElement('canvas').getContext('2d')
+      ctx.drawImage(image, 0, 0)
+      return [20, 60].map(x => [...ctx.getImageData(x, 20, 1, 1).data])
+    }, effect)
+    const red = [255, 0, 0, 255]
+    expect(pixels).toEqual([red, effect ? [0, 0, 0, 0] : red])
+  })
+}
+
 const sharedClip = '<clipPath id="window" clipPathUnits="objectBoundingBox"><rect x=".25" width=".5" height="1"/></clipPath>'
 for (const [effect, attributes, definition] of [
   ['clip-path', 'clip-path="url(#window)"', sharedClip],
