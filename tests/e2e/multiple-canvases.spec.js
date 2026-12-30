@@ -257,6 +257,26 @@ test('fit to content is undoable even if only the position changes', async ({ pa
   expect(result.redone).toEqual(result.fitted)
 })
 
+test('another page can use symbols from both saved sprites', async ({ page }) => {
+  const sprites = await page.evaluate(() => {
+    const make = (id, width) => {
+      const canvas = window.makeCanvas(id, [100, 100])
+      canvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg">
+        <defs><symbol id="bar"><rect width="${width}" height="10"/></symbol></defs>
+      </svg>`)
+      return canvas
+    }
+    const a = make('a', 20)
+    const b = make('b', 40)
+    a.removeUnusedDefElems()
+    return [a.getSvgString(), b.getSvgString()]
+  })
+  await page.route('**/a.svg', route => route.fulfill({ contentType: 'image/svg+xml', body: sprites[0] }))
+  await page.route('**/b.svg', route => route.fulfill({ contentType: 'image/svg+xml', body: sprites[1] }))
+  await page.setContent('<svg><use href="/a.svg#bar"/><use href="/b.svg#bar"/></svg>')
+  await expect.poll(() => page.locator('use').evaluateAll(uses => uses.map(use => use.getBBox().width))).toEqual([20, 40])
+})
+
 test('saving one canvas uses its drawing and precision without ending a path edit on the other', async ({ page }) => {
   const result = await page.evaluate(() => {
     const make = (id, width, digits, unit) => {
