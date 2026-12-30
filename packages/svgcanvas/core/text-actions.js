@@ -484,6 +484,13 @@ class TextActions {
   #isEdited = () => this.#oldText !== null && !isTextState(this.#curtext, this.#oldText)
 
   /**
+   * @returns {boolean} Whether typing has changed the text since editing began.
+   */
+  hasPendingEdit () {
+    return this.isEditing() && this.#isEdited()
+  }
+
+  /**
    * Adds everything typed in this edit to the undo history, as one step.
    * Call it before an undo or redo, so these see the edit.
    * @fires module:svgcanvas.SvgCanvas#event:changed

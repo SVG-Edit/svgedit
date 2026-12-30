@@ -186,6 +186,38 @@ test.describe('Text tools', () => {
     const finish = page => page.evaluate(() => window.svgEditor.svgCanvas.textActions.toSelectMode(true))
     const hasUnsavedChanges = page => page.evaluate(() => window.svgEditor.showSaveWarning)
 
+    const asksBeforeLeaving = page => page.evaluate(() =>
+      !window.dispatchEvent(new Event('beforeunload', { cancelable: true })))
+
+    test('a cancelled close keeps the active edit and warns again without splitting Undo', async ({ page }) => {
+      await openText(page)
+      await page.evaluate(() => { document.cookie = 'svgeditstore=prefsOnly' })
+      await type(page, ' blue')
+      expect(await asksBeforeLeaving(page)).toBe(true)
+      await expect(page.locator('#text')).toBeFocused()
+      await page.keyboard.type(' sky')
+      expect(await asksBeforeLeaving(page)).toBe(true)
+      expect(await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.getUndoStackSize())).toBe(0)
+      await finish(page)
+      expect(await asksBeforeLeaving(page)).toBe(true)
+      await page.locator('#tool_undo').click()
+      await expect(page.locator('#word')).toHaveText('Sky')
+      expect(await asksBeforeLeaving(page)).toBe(false)
+      await page.locator('#tool_redo').click()
+      await expect(page.locator('#word')).toHaveText('Sky blue sky')
+    })
+
+    test('reverting the text or disabling warnings allows the page to close', async ({ page }) => {
+      await openText(page)
+      await type(page, 'X')
+      await page.keyboard.press('Backspace')
+      expect(await asksBeforeLeaving(page)).toBe(false)
+      await page.keyboard.press('Backspace')
+      expect(await asksBeforeLeaving(page)).toBe(true)
+      await page.evaluate(() => window.svgEditor.setConfig({ no_save_warning: true }))
+      expect(await asksBeforeLeaving(page)).toBe(false)
+    })
+
     test('the editor warns about unsaved changes', async ({ page }) => {
       await openText(page)
       await type(page, '')
