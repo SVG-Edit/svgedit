@@ -8,6 +8,8 @@
  *
  */
 
+import { widenZeroDrawingStroke } from '@svgedit/svgcanvas/core/stroke-width.js'
+
 const name = 'connector'
 
 const loadExtensionTranslation = async function (svgEditor) {
@@ -453,10 +455,7 @@ export default {
             started = true
 
             // A connector has only its stroke to show
-            if (Number.parseFloat(svgCanvas.getStyle().stroke_width) === 0) {
-              svgCanvas.setCurShape('stroke_width', 1)
-              svgCanvas.call('strokeWidthWidened', 1)
-            }
+            widenZeroDrawingStroke(svgCanvas)
 
             // Create a new polyline element
             curLine = addSVGElementsFromJson({

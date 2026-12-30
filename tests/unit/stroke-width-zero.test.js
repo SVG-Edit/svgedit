@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import SvgCanvas from '../../packages/svgcanvas/svgcanvas.js'
 import BottomPanel from '../../src/editor/panels/BottomPanel.js'
+import extConnector from '../../src/editor/extensions/ext-connector/ext-connector.js'
 
 const makeCanvas = () => {
   const container = document.createElement('div')
@@ -314,5 +315,46 @@ describe('zero stroke width guard for lines and paths', () => {
 
     expect(canvas.getSvgContent().querySelector('polyline').getAttribute('stroke-width')).toBe('0')
     expect(Number(canvas.getStrokeWidth())).toBe(0)
+  })
+
+  const startConnector = async (strokeWidth) => {
+    const rect = addShapes()[2]
+    rect.getBBox = () => ({ x: 10, y: 50, width: 80, height: 60 })
+    const widened = []
+    canvas.bind('strokeWidthWidened', (_win, width) => widened.push(width))
+    const ext = await extConnector.init.call({
+      svgCanvas: canvas,
+      i18next: {
+        language: 'en',
+        addResourceBundle () {},
+        t: key => key
+      }
+    }, {
+      svgroot: canvas.getSvgRoot(),
+      selectorManager: canvas.selectorManager
+    })
+    canvas.setMode('rect')
+    canvas.setStrokeWidth(strokeWidth)
+    canvas.setMode('connector')
+    ext.mouseDown({ event: { target: rect }, start_x: 50, start_y: 80 })
+    return { connector: canvas.getSvgContent().querySelector('polyline[id^="conn_"]'), widened }
+  }
+
+  it.each(['0', '0rem'])('widens %s stroke width when creating a connector', async (value) => {
+    const { connector, widened } = await startConnector(value)
+
+    expect(connector).not.toBeNull()
+    expect(drawnWidth(connector)).toBe('1')
+    expect(Number(canvas.getStrokeWidth())).toBe(1)
+    expect(widened).toEqual([1])
+  })
+
+  it.each(['0x10', '0b10', '0o10'])('does not widen base-prefixed width %s when creating a connector', async (raw) => {
+    const { connector, widened } = await startConnector(raw)
+
+    expect(connector).not.toBeNull()
+    expect(connector.getAttribute('stroke-width')).toBe(raw)
+    expect(canvas.getStrokeWidth()).toBe(raw)
+    expect(widened).toEqual([])
   })
 })
