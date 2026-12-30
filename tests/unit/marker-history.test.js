@@ -31,6 +31,19 @@ beforeEach(async () => {
   canvas.bind('changed', (_win, elems) => extension.elementChanged({ elems }))
 })
 
+it.each([
+  ['', 'fill="red" stroke="none"', 'red', 'none'],
+  ['se_type="custom"', 'fill="none" stroke="red"', 'none', '#ff0000'],
+  ['se_type="custom_o"', 'fill="blue"', '#ff0000', null]
+])('keeps imported marker paint behavior with metadata %s', (type, paint, expectedFill, expectedStroke) => {
+  reset(svgSource(line('shape', '#ff0000', 'marker-end="url(#mkr_end_shape)"'),
+    `<defs><marker id="mkr_end_shape" ${type}><path d="M0,0 L3,5 Z" ${paint}/></marker></defs>`))
+  extension.elementChanged({ elems: [canvas.getElement('shape')] })
+  const child = canvas.getElement('mkr_end_shape').firstElementChild
+  expect(child.getAttribute('fill')).toBe(expectedFill)
+  expect(child.getAttribute('stroke')).toBe(expectedStroke)
+})
+
 it('undo keeps the color of a shared marker whose id starts with the other line’s number', () => {
   reset(svgSource(line('shape', '#00f', 'marker-end="url(#mkr_end_2_shape)"') + line('2_shape', '#ff0000', 'marker-end="url(#mkr_end_2_shape)"'), defs('mkr_end_2_shape')))
   expect(attr('2_shape', 'marker-end')).toBe('url(#mkr_end_2_shape)')

@@ -96,3 +96,23 @@ for (const type of ['rightarrow', 'rightarrow_o']) {
     await check('#0000ff')
   })
 }
+
+test('changing a line stroke preserves imported marker paint choices', async ({ page }) => {
+  await open(page, `<defs>
+    <marker id="mkr_start_shape"><path d="M0 0L3 5Z" fill="red" stroke="none"/></marker>
+    <marker id="mkr_end_shape" se_type="custom_o"><path d="M0 0L3 5Z" fill="red"/></marker>
+  </defs>
+  <line id="shape" stroke="green" x1="100" y1="100" x2="200" y2="100"
+    marker-start="url(#mkr_start_shape)" marker-end="url(#mkr_end_shape)"/>`)
+  await page.evaluate(() => {
+    const { svgCanvas } = window.svgEditor
+    svgCanvas.selectOnly([document.getElementById('shape')], true)
+    svgCanvas.setColor('stroke', '#0000ff')
+  })
+  await expect(page.locator('#shape')).toHaveAttribute('stroke', '#0000ff')
+  await expect(page.locator('#mkr_start_shape path')).toHaveAttribute('fill', 'red')
+  await expect(page.locator('#mkr_start_shape path')).toHaveAttribute('stroke', 'none')
+  const custom = page.locator('#mkr_end_shape path')
+  await expect(custom).toHaveAttribute('fill', '#0000ff')
+  expect(await custom.getAttribute('stroke')).toBeNull()
+})

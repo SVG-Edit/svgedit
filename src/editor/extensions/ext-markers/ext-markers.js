@@ -305,14 +305,22 @@ export default {
       mtypes.forEach((pos) => {
         const marker = getLinked(elem, 'marker-' + pos)
         if (!marker) { return }
-        if (!marker.attributes.se_type) { return } // not created by this extension
+        const type = marker.getAttribute('se_type')
+        if (type === null) return // not created by this extension
         if (!isOwnMarker(marker, pos, elem)) { return } // made for another shape
         const ch = marker.lastElementChild
         if (!ch) { return }
-        // Before the first stroke, even a filled marker has fill="none".
-        const open = marker.getAttribute('se_type').endsWith('_o')
-        ch.setAttribute('fill', open ? 'none' : color)
-        ch.setAttribute('stroke', color)
+        if (Object.hasOwn(markerTypes, type) && type !== 'nomarker') {
+          // Before the first stroke, even a filled marker has fill="none".
+          ch.setAttribute('fill', type.endsWith('_o') ? 'none' : color)
+          ch.setAttribute('stroke', color)
+        } else {
+          // For an unfamiliar marker, only recolor paints the drawing already sets.
+          for (const attr of ['fill', 'stroke']) {
+            const paint = ch.getAttribute(attr)
+            if (paint && paint !== 'none') ch.setAttribute(attr, color)
+          }
+        }
       })
     }
 
