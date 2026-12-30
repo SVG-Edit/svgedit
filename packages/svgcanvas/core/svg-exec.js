@@ -1216,13 +1216,13 @@ const createRasterExport = svgCanvas => (
     const { issues, issueCodes } = getIssues(svgCanvas)
     const svgClone = copyWithoutDimming(svgCanvas)
     const { w: width, h: height } = svgCanvas.getResolution()
-    // Canvas dimensions are whole pixels, even for fractional SVG sizes.
-    const bitmap = imgType.toUpperCase() === 'BMP'
-      ? bitmapLayout(Math.trunc(width), Math.trunc(height))
-      : null
 
     convertImagesToBase64(svgClone)
       .then(() => {
+        // Canvas dimensions are whole pixels, even for fractional SVG sizes.
+        const bitmap = imgType.toUpperCase() === 'BMP'
+          ? bitmapLayout(Math.trunc(width), Math.trunc(height))
+          : null
         const svgData = new XMLSerializer().serializeToString(svgClone)
         const canvas = document.createElement('canvas')
         const ctx = canvas.getContext('2d')
