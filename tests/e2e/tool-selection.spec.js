@@ -83,6 +83,35 @@ test.describe('Tool selection', () => {
     await expect(rect).toHaveAttribute('opacity', '0')
   })
 
+  for (const [value, key, finish, expected] of [
+    ['0', 'ArrowDown', 'Tab', '0'],
+    ['100', 'ArrowUp', 'click', '1'],
+    ['97%', 'ArrowUp', 'Tab', '0.97']
+  ]) {
+    test(`opacity keeps ${value} when ${key} cannot step further`, async ({ page }) => {
+      await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="500" height="265">
+        <rect id="first" x="55" y="90" width="110" height="90" fill="blue" opacity="0.8"/>
+        <rect id="second" x="270" y="90" width="110" height="90" fill="green" opacity="0.6"/>
+      </svg>`)
+      const first = page.locator('#first')
+      const second = page.locator('#second')
+      const input = page.locator('#opacity input')
+      await first.click()
+      await input.click()
+      await input.pressSequentially(value)
+      await input.press(key)
+      if (finish === 'click') await second.click()
+      else await input.press('Tab')
+
+      expect(await first.getAttribute('opacity')).toBe(expected)
+      await expect(second).toHaveAttribute('opacity', '0.6')
+      await page.locator('#tool_undo').click()
+      await expect(first).toHaveAttribute('opacity', '0.8')
+      await page.locator('#tool_redo').click()
+      await expect(first).toHaveAttribute('opacity', expected)
+    })
+  }
+
   test('rectangle tool toggles pressed state', async ({ page }) => {
     const rectTool = page.locator('#tools_rect')
     await expect(rectTool).not.toHaveAttribute('pressed', /./)
@@ -107,6 +136,40 @@ test('disabled stroke tools explain how to restore a stroke from the palette', a
     await expect(tool).not.toHaveAttribute('disabled')
     await expect(tool.locator('div')).toHaveAttribute('title', titles[index])
   }
+})
+
+test('disabled tools cannot be chosen by click or shortcut', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  const palette = page.locator('#palette #js-se-palette')
+  const getMode = () => page.evaluate(() => window.svgEditor.svgCanvas.getMode())
+  await palette.locator('[data-rgb="none"]').click({ modifiers: ['Shift'] })
+  await expect(page.locator('#tool_line')).toHaveAttribute('disabled', 'true')
+
+  await page.locator('#tool_line').click()
+  await page.locator('#tool_fhpath').click()
+  await page.locator('#tool_connect').click()
+  await page.locator('body').press('l')
+  await page.locator('body').press('q')
+  expect(await getMode()).toBe('select')
+  await expect(page.locator('#tool_select')).toHaveAttribute('pressed', /./)
+  await expect(page.locator('#tool_line')).not.toHaveAttribute('pressed', /./)
+  await expect(page.locator('#tool_fhpath')).not.toHaveAttribute('pressed', /./)
+
+  await palette.locator('[data-rgb="none"]').click()
+  await expect(page.locator('#tool_text')).toHaveAttribute('disabled', 'true')
+  await page.locator('#tool_text').click()
+  await page.locator('body').press('t')
+  expect(await getMode()).toBe('select')
+
+  await palette.locator('[data-rgb="#ff0000"]').click({ modifiers: ['Shift'] })
+  for (const [key, mode] of [['l', 'line'], ['q', 'fhpath'], ['t', 'text']]) {
+    await page.locator('#tool_select').click()
+    await page.locator('body').press(key)
+    expect(await getMode()).toBe(mode)
+  }
+  await page.locator('#tool_select').click()
+  await page.locator('#tool_line').click()
+  expect(await getMode()).toBe('line')
 })
 
 const loadStrokeTools = async page => {
@@ -154,3 +217,24 @@ test('cycling the selection updates the stroke tools in both directions', async 
   }
   await expect.poll(() => page.evaluate(() => window.svgEditor.svgCanvas.getColor('stroke'))).toBe('green')
 })
+
+for (const hasTouch of [true, false]) {
+  test.describe(hasTouch ? 'Touch input' : 'Mouse input', () => {
+    test.use({ hasTouch })
+
+    test('selection handles match the input and leave room to rotate', async ({ page }) => {
+      await visitAndApproveStorage(page)
+      await setSvgSource(page, '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480"><rect id="tile" x="160" y="120" width="200" height="140"/></svg>')
+      await page.locator('#tile').click()
+      const resize = page.locator('#selectorGrip_resize_n')
+      const rotate = page.locator('#selectorGrip_rotate')
+      await expect(resize).toBeVisible()
+      const radius = hasTouch ? 10 : 4
+      expect(await resize.getAttribute('r')).toBe(String(radius))
+      expect(await rotate.getAttribute('r')).toBe(String(radius))
+      const north = Number(await resize.getAttribute('cy'))
+      const top = Number(await rotate.getAttribute('cy'))
+      expect(north - top).toBeCloseTo(radius * 5)
+    })
+  })
+}

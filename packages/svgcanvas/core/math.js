@@ -105,14 +105,14 @@ export const getRotationCenterFromRotateTransform = (transform) => {
     return { x: transform.cx, y: transform.cy }
   }
 
+  // Only a whole turn has no unique center. Even a tiny rotation can
+  // translate a shape by several pixels when its center is far away.
+  if (transform.angle % 360 === 0) return { x: 0, y: 0 }
+
   const angle = transform.angle * Math.PI / 180
   const cos = Math.cos(angle)
   const sin = Math.sin(angle)
   const det = (1 - cos) * (1 - cos) + sin * sin
-
-  if (Math.abs(det) < NEAR_ZERO) {
-    return { x: 0, y: 0 }
-  }
 
   const { e, f } = transform.matrix
   return {
@@ -145,6 +145,27 @@ export const getRotationTransformSummary = (tlist) => {
     rotationAngle: normalizeRotationAngle(rotationAngle),
     rotationCenter
   }
+}
+
+/**
+ * Gets the angle the top bar shows: the value as written when the element has one
+ * rotate(), otherwise the sum of all its rotate() transforms, normalized.
+ * @function getDisplayedRotationAngle
+ * @param {SVGTransformList} tlist - The transform list
+ * @returns {number} The angle in degrees
+ */
+export const getDisplayedRotationAngle = (tlist) => {
+  const angles = []
+  if (tlist) {
+    for (let i = 0; i < tlist.numberOfItems; i++) {
+      const transform = tlist.getItem(i)
+      if (transform.type === SVGTransform.SVG_TRANSFORM_ROTATE) {
+        angles.push(transform.angle)
+      }
+    }
+  }
+  if (angles.length === 1) return angles[0]
+  return normalizeRotationAngle(angles.reduce((sum, angle) => sum + angle, 0))
 }
 
 /**

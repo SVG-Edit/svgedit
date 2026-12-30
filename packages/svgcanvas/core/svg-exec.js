@@ -33,7 +33,7 @@ import { isGecko, isChrome, isWebkit } from '../common/browser.js'
 import * as pathModule from './path.js'
 import { NS } from './namespaces.js'
 import * as draw from './draw.js'
-import { syncFormControlState } from './sanitize.js'
+import { inheritsGradientSpace, styleSheetMatcher, syncFormControlState } from './sanitize.js'
 import { addUrlReferences, remapUrlReferences } from './clipboard.js'
 import { getClosest } from '../common/util.js'
 
@@ -43,6 +43,16 @@ const {
   ChangeElementCommand,
   BatchCommand
 } = history
+
+// Filter coefficients and frequencies are not drawing coordinates. Rounding
+// a small baseFrequency to zero, for example, removes the texture entirely.
+const filterParameters = new Set([
+  'amplitude', 'baseFrequency', 'bias', 'diffuseConstant', 'divisor', 'exponent',
+  'intercept', 'k1', 'k2', 'k3', 'k4', 'kernelMatrix', 'kernelUnitLength',
+  'offset', 'radius', 'scale', 'seed', 'slope', 'specularConstant', 'specularExponent',
+  'stdDeviation', 'surfaceScale', 'azimuth', 'elevation', 'limitingConeAngle',
+  'tableValues', 'values'
+])
 
 // Rounding an ID like "001" to "1" can point a <use> at a different shape.
 const nameAttributes = new Set(['id', 'class', 'href', 'target', 'viewTarget', 'in', 'in2', 'result'])
@@ -84,14 +94,9 @@ const copyWithoutDimming = canvas => {
       else if (original !== undefined) copies[i].setAttribute('opacity', original)
     })
   }
-  return copy
-}
-
-// The path and group tools still operate on the last canvas initialized.
-// Reproduce their save cleanup on a copy without disturbing either live edit.
-const copyForSave = canvas => {
-  const content = canvas.getSvgContent()
-  const copy = copyWithoutDimming(canvas)
+  // Render committed artwork without ending an active path or changing
+  // the default values of embedded controls on the live canvas.
+  syncFormControlState(copy, content)
   const draft = canvas.getDrawnPath()
   if (draft && content.contains(draft)) copy.getElementById(draft.id)?.remove()
   return copy
@@ -107,7 +112,7 @@ const createSvgCanvasToString = canvas => () => {
   // attributes before any copy for saving is made from them.
   syncFormControlState(canvas.getSvgContent())
   const ownsTools = canvas === svgCanvas
-  const content = ownsTools ? canvas.getSvgContent() : copyForSave(canvas)
+  const content = ownsTools ? canvas.getSvgContent() : copyWithoutDimming(canvas)
   while (removeUnusedDefElems(canvas, content) > 0) {} // eslint-disable-line no-empty
 
   if (ownsTools) canvas.pathActions.clear(true)
@@ -270,7 +275,7 @@ const createSvgToString = canvas => (elem, indent) => {
 
         // only serialize attributes we don't use internally
         if (
-          attrVal !== '' &&
+          (attrVal !== '' || attr.localName === 'lang') &&
           !attrNames.includes(attr.localName) &&
           (!attr.namespaceURI || nsMap[attr.namespaceURI])
         ) {
@@ -298,6 +303,12 @@ const createSvgToString = canvas => (elem, indent) => {
           : attr.value)
         // The prefix of an element is not saved, so its default namespace has to be its own
         if (attr.nodeName === 'xmlns' && [NS.HTML, NS.MATH].includes(elem.namespaceURI)) attrVal = elem.namespaceURI
+        // HTML boolean attributes are true even with an empty value. Spell them
+        // out so they survive the omission of empty values below.
+        if (elem.namespaceURI === NS.HTML && attrVal === '' &&
+          ['checked', 'disabled', 'multiple', 'reversed', 'selected'].includes(attr.localName)) {
+          attrVal = attr.localName
+        }
         const isDataAttr = /^data-/i.test(attr.localName)
         // remove bogus attributes added by Gecko
         if (mozAttrs.includes(attr.localName)) {
@@ -312,7 +323,8 @@ const createSvgToString = canvas => (elem, indent) => {
           }
         }
 
-        if (attrVal !== '') {
+        // An empty language tag explicitly stops inheritance from the parent.
+        if (attrVal !== '' || attr.localName === 'lang') {
           if (attr.localName === 'class' && attrVal.startsWith('se_')) {
             continue
           }
@@ -324,6 +336,7 @@ const createSvgToString = canvas => (elem, indent) => {
           const preserveValue = isDataAttr || elem.namespaceURI === NS.HTML ||
             nameAttributes.has(attr.localName) || attr.localName.startsWith('aria-') ||
             opacityAttributes.has(attr.localName) ||
+            (elem.localName.startsWith('fe') && filterParameters.has(attr.localName)) ||
             (elem.localName === 'stop' && attr.localName === 'offset')
           if (!preserveValue && !isNaN(attrVal) && !isNaN(parseFloat(attrVal))) {
             attrVal = shortFloat(attrVal, elemDigits)
@@ -560,7 +573,8 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
       return false
     }
 
-    canvas.prepareSvg(newDoc)
+    const deferredSpaces = new Set()
+    canvas.prepareSvg(newDoc, deferredSpaces)
     const newContent = newDoc.documentElement
     if (/transform-/i.test(xmlString)) applyTransformOrigins(newContent)
     canvas.scaledRectResize?.cancel()
@@ -629,6 +643,25 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
     canvas.getSvgRoot().append(canvas.getSvgContent())
     const content = canvas.getSvgContent()
 
+    // Resolve variables on the original container before Firefox moves the
+    // gradient or the picker copies it. New fills must not inherit the fallback.
+    if (deferredSpaces.size || (/color-interpolation\s*:/i.test(xmlString) && content.querySelector('style'))) {
+      const isStyled = styleSheetMatcher(content)
+      for (const gradient of content.querySelectorAll('linearGradient, radialGradient')) {
+        // Unlink assigns new IDs, so a rule targeting the original gradient
+        // won't follow the copy. Keep the winning value before the ID changes.
+        if (isStyled(gradient, 'color-interpolation')) {
+          const computed = getComputedStyle(gradient).colorInterpolation
+          const space = ['linearRGB', 'sRGB', 'auto'].find(value => value.toLowerCase() === computed)
+          if (space) gradient.setAttribute('color-interpolation', space)
+        } else if (inheritsGradientSpace(gradient) &&
+          getComputedStyle(gradient.parentElement).colorInterpolation === 'linearrgb') {
+          gradient.setAttribute('color-interpolation', 'linearRGB')
+        }
+      }
+      for (const node of deferredSpaces) node.removeAttribute('color-interpolation')
+    }
+
     canvas.current_drawing_ = new draw.Drawing(
       canvas.getSvgContent(),
       canvas.getIdPrefix(),
@@ -669,7 +702,7 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
     for (const use of content.querySelectorAll('use')) {
       const href = canvas.getHref(use)
       if (!href?.startsWith('#') || !/%[89a-f][0-9a-f]/i.test(href)) continue
-      const id = resolveHrefId(href, content)
+      const id = resolveHrefId(href, ids)
       if (id !== href.slice(1) && ids.has(id)) {
         canvas.setHref(use, '#' + id.replace(/[% \t\r\n]/g, encodeURIComponent))
       }
@@ -693,15 +726,21 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
       }
     })
 
-    // For Firefox: Put all paint elems in defs
+    // Firefox needs paint from hidden layers to be available to other layers.
+    // Moving a pattern between defs can change the paint its children inherit.
     if (isGecko()) {
-      const svgDefs = canvas.findDefs()
-      const findElems = content.querySelectorAll(
-        'linearGradient, radialGradient, pattern'
-      )
-      Array.prototype.forEach.call(findElems, ele => {
-        svgDefs.appendChild(ele)
-      })
+      let target
+      for (const paint of content.querySelectorAll('linearGradient, radialGradient, pattern')) {
+        // Hidden layers can supply paint, but explicitly hidden definitions
+        // must not become visible as a side effect of moving them.
+        if (paint.closest('defs[display="none"]')) continue
+        if (paint.closest('defs') && !paint.closest('g[display="none"]')) continue
+        if (!target) {
+          target = content.ownerDocument.createElementNS(NS.SVG, 'defs')
+          content.prepend(target)
+        }
+        target.append(paint)
+      }
     }
 
     // Set ref element for <use> elements
@@ -711,6 +750,8 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
 
     canvas.convertGradients(content)
 
+    // An inline overflow on the outer SVG would override the canvas setting below.
+    content.style.removeProperty('overflow')
     const attrs = {
       id: 'svgcontent',
       overflow: curConfig.show_outside_canvas ? 'visible' : 'hidden'
@@ -760,24 +801,17 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
       })
     })
 
-    // Percentage width/height, so let's base it on visible elements
+    // Infer only the missing or percentage dimension from the artwork.
+    // The other dimension can be a fixed length with intentional margins.
     if (percs) {
       const bb = canvas.getStrokedBBox()
       if (bb && typeof bb === 'object') {
-        attrs.width = bb.width + bb.x
-        attrs.height = bb.height + bb.y
-      } else {
-        if (attrs.width === null || attrs.width === undefined) {
-          attrs.width = 100
-        }
-        if (attrs.height === null || attrs.height === undefined) {
-          attrs.height = 100
-        }
+        attrs.width ??= bb.width + bb.x
+        attrs.height ??= bb.height + bb.y
       }
     }
 
-    // Just in case negative numbers are given or
-    // result from the percs calculation
+    // No visible artwork, invalid lengths or artwork behind the origin.
     if (!Number.isFinite(attrs.width) || attrs.width <= 0) {
       attrs.width = 100
     }
@@ -872,7 +906,6 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
 const createImportSvgString = svgCanvas => (xmlString, preserveDimension, doNotUseExisting, centerOnPage = false) => {
   const { findDefs } = svgCanvas
   const dataStorage = svgCanvas.getDataStorage()
-  let j
   let ts
   let useEl
   try {
@@ -883,7 +916,9 @@ const createImportSvgString = svgCanvas => (xmlString, preserveDimension, doNotU
     let symbol
     if (cachedImport && content.contains(cachedImport.symbol)) {
       symbol = cachedImport.symbol
-      ts = cachedImport.xform
+      // The page may have been resized since the first import.
+      ts = importTransform(svgCanvas, symbol)
+      cachedImport.xform = ts
     } else {
       // convert string into XML document
       const newDoc = text2xml(xmlString)
@@ -900,38 +935,7 @@ const createImportSvgString = svgCanvas => (xmlString, preserveDimension, doNotU
 
       svgCanvas.uniquifyElems(svg)
 
-      const innerw = convertToNum('width', svg.getAttribute('width'), svgCanvas)
-      const innerh = convertToNum('height', svg.getAttribute('height'), svgCanvas)
-      const innervb = svg.getAttribute('viewBox')
-      // if no explicit viewbox, create one out of the width and height
-      const vb = innervb ? innervb.trim().split(/[\s,]+/) : [0, 0, innerw, innerh]
-      for (j = 0; j < 4; ++j) {
-        vb[j] = Number(vb[j])
-      }
-
-      // TODO: properly handle preserveAspectRatio
-      const // canvasw = +svgContent.getAttribute('width'),
-        rawCanvash = Number(content.getAttribute('height'))
-      const canvash =
-        Number.isFinite(rawCanvash) && rawCanvash > 0
-          ? rawCanvash
-          : (Number(svgCanvas.getCurConfig().dimensions?.[1]) || 100)
-      // imported content should be 1/3 of the canvas on its largest dimension
-
-      const vbWidth = vb[2]
-      const vbHeight = vb[3]
-      const importW = Number.isFinite(vbWidth) && vbWidth > 0 ? vbWidth : (innerw > 0 ? innerw : 100)
-      const importH = Number.isFinite(vbHeight) && vbHeight > 0 ? vbHeight : (innerh > 0 ? innerh : 100)
-      const safeImportW = Number.isFinite(importW) && importW > 0 ? importW : 100
-      const safeImportH = Number.isFinite(importH) && importH > 0 ? importH : 100
-      ts =
-        safeImportH > safeImportW
-          ? 'scale(' + canvash / 3 / safeImportH + ')'
-          : 'scale(' + canvash / 3 / safeImportW + ')'
-
-      // Hack to make recalculateDimensions understand how to scale
-      ts = `translate(0) ${ts} translate(0)`
-
+      ts = importTransform(svgCanvas, svg)
       symbol = svgCanvas.getDOMDocument().createElementNS(NS.SVG, 'symbol')
       while (svg.firstChild) {
         const first = svg.firstChild
@@ -998,6 +1002,26 @@ const createImportSvgString = svgCanvas => (xmlString, preserveDimension, doNotU
   // we want to return the element so we can automatically select it
   return useEl
 }
+
+// Scale the displayed viewport to a third of the current page height.
+// A viewBox defines the coordinate system inside it, not the rendered size.
+const importTransform = (canvas, svg) => {
+  const viewBox = svg.getAttribute('viewBox')?.trim().split(/[\s,]+/).map(Number)
+  const dimension = (name, index) => {
+    const length = convertToNum(name, svg.getAttribute(name), canvas)
+    if (Number.isFinite(length) && length > 0) return length
+    const span = viewBox?.[index]
+    return Number.isFinite(span) && span > 0 ? span : 100
+  }
+  const longest = Math.max(dimension('width', 2), dimension('height', 3))
+  const height = Number(canvas.getSvgContent().getAttribute('height'))
+  const pageHeight = Number.isFinite(height) && height > 0
+    ? height
+    : (Number(canvas.getCurConfig().dimensions?.[1]) || 100)
+  // Keep the transform list in the form recalculateDimensions expects.
+  return `translate(0) scale(${pageHeight / 3 / longest}) translate(0)`
+}
+
 /**
  * Function to run when image data is found.
  * @callback module:svgcanvas.ImageEmbeddedCallback
@@ -1056,34 +1080,16 @@ const createEmbedImage = canvas => src => {
  * @returns {module:svgcanvas.IssuesAndCodes}
  */
 const getIssues = svgCanvas => {
-  const uiStrings = svgCanvas.getUIStrings()
-  // remove the selected outline before serializing
+  // Remove the selected outline before serializing.
   svgCanvas.clearSelection()
 
-  // Check for known CanVG issues
-  const issues = []
-  const issueCodes = []
-
-  // Selector and notice
-  const issueList = {
-    feGaussianBlur: uiStrings.NoBlur,
-    foreignObject: uiStrings.NoforeignObject,
-    '[stroke-dasharray]': uiStrings.NoDashArray
+  // PNG and PDF use the browser's SVG renderer, which draws dashed lines,
+  // blur and embedded HTML. The old CanVG warnings no longer apply.
+  if (!('font' in (globalThis.CanvasRenderingContext2D?.prototype ?? {})) &&
+    svgCanvas.getSvgContent().querySelector('text')) {
+    return { issues: [svgCanvas.getUIStrings().NoText], issueCodes: ['text'] }
   }
-  const content = svgCanvas.getSvgContent()
-
-  // An embedded editor need not have an HTML canvas on the page.
-  if (!('font' in (globalThis.CanvasRenderingContext2D?.prototype ?? {}))) {
-    issueList.text = uiStrings.NoText
-  }
-
-  for (const [sel, descr] of Object.entries(issueList)) {
-    if (content.querySelectorAll(sel).length) {
-      issueCodes.push(sel)
-      issues.push(descr)
-    }
-  }
-  return { issues, issueCodes }
+  return { issues: [], issueCodes: [] }
 }
 /**
  * @typedef {PlainObject} module:svgcanvas.ImageedResults
@@ -1091,7 +1097,7 @@ const getIssues = svgCanvas => {
  * @property {string} bloburl May be the empty string
  * @property {string} svg The SVG contents as a string
  * @property {string[]} issues The localization messages of `issueCodes`
- * @property {module:svgcanvas.IssueCode[]} issueCodes CanVG issues found with the SVG
+ * @property {module:svgcanvas.IssueCode[]} issueCodes Rendering issues found with the SVG
  * @property {"PNG"|"JPEG"|"BMP"|"WEBP"|"ICO"} type The chosen image type
  * @property {"image/png"|"image/jpeg"|"image/bmp"|"image/webp"} mimeType The image MIME type
  * @property {Float} quality A decimal between 0 and 1 (for use with JPEG or WEBP)
@@ -1125,6 +1131,22 @@ const convertImagesToBase64 = async svgElement => {
     }
   })
   await Promise.all(promises)
+}
+
+// A browser can decode a subpixel SVG as an empty image before drawImage
+// gets a chance to scale it. Map the whole page to the backing pixels on
+// the copy only. The document and the PDF page keep their exact dimensions.
+const sizeExportImage = (canvas, copy, { w, h }) => {
+  const width = Math.ceil(w)
+  const height = Math.ceil(h)
+  if (width !== w || height !== h) {
+    const { x, y } = canvas.getPageOrigin()
+    copy.setAttribute('width', width)
+    copy.setAttribute('height', height)
+    copy.setAttribute('viewBox', `${x} ${y} ${w} ${h}`)
+    copy.setAttribute('preserveAspectRatio', 'none')
+  }
+  return { width, height }
 }
 
 const renderExportImage = async (svg, source, render) => {
@@ -1173,7 +1195,7 @@ const createRasterExport = svgCanvas => (
     const mimeType = `image/${type.toLowerCase()}`
     const { issues, issueCodes } = getIssues(svgCanvas)
     const svgClone = copyWithoutDimming(svgCanvas)
-    const { w: width, h: height } = svgCanvas.getResolution()
+    const { width, height } = sizeExportImage(svgCanvas, svgClone, svgCanvas.getResolution())
 
     convertImagesToBase64(svgClone)
       .then(() => {
@@ -1251,17 +1273,18 @@ const createExportPDF = svgCanvas => (
     const orientation = res.w > res.h ? 'landscape' : 'portrait'
     const unit = 'pt'
     const svgElement = copyWithoutDimming(svgCanvas)
+    const { width, height } = sizeExportImage(svgCanvas, svgElement, res)
 
     convertImagesToBase64(svgElement)
       .then(() => {
         const svgData = new XMLSerializer().serializeToString(svgElement)
         const canvas = document.createElement('canvas')
         const ctx = canvas.getContext('2d')
-        canvas.width = res.w
-        canvas.height = res.h
+        canvas.width = width
+        canvas.height = height
 
         return renderExportImage(svgElement, svgData, img => {
-          ctx.drawImage(img, 0, 0, res.w, res.h)
+          ctx.drawImage(img, 0, 0, width, height)
 
           const imgData = canvas.toDataURL('image/png')
           const doc = new JsPDF({ orientation, unit, format: [res.w, res.h] })
@@ -1318,15 +1341,7 @@ const remapIds = (canvas, g, onlyId) => {
   const ids = Object.create(null)
   const urlAttrs = [...canvas.getrefAttrs(), 'style']
   const urlRefs = []
-  const ariaRefs = []
-  // TODO: Handle markers and connectors. These are not yet re-identified properly
-  // as their referring elements do not get remapped.
-  //
-  // <marker id='se_marker_end_svg_7'/>
-  // <polyline id='svg_7' se:connector='svg_1 svg_6' marker-end='url(#se_marker_end_svg_7)'/>
-  //
-  // Problem #1: if svg_1 gets renamed, we do not update the polyline's se:connector attribute
-  // Problem #2: if the polyline svg_7 gets renamed, we do not update the marker id nor the polyline's marker-end attribute
+  const idLists = []
   const refElems = [
     'a',
     'filter',
@@ -1359,7 +1374,12 @@ const remapIds = (canvas, g, onlyId) => {
 
       for (const name of ['aria-labelledby', 'aria-describedby']) {
         const attr = n.getAttributeNode(name)
-        if (attr) ariaRefs.push(attr)
+        if (attr) idLists.push(attr)
+      }
+
+      if (n.localName === 'polyline') {
+        const connector = n.getAttributeNodeNS(NS.SE, 'connector')
+        if (connector) idLists.push(connector)
       }
 
       const href = canvas.getHref(n)
@@ -1406,8 +1426,8 @@ const remapIds = (canvas, g, onlyId) => {
     attr.value = remapUrlReferences(attr.value, urlIds)
   }
 
-  // ARIA references are lists of IDs. Replace each token once, after all IDs are known.
-  for (const attr of ariaRefs) {
+  // Connector endpoints and ARIA references are lists of IDs. Replace each token once.
+  for (const attr of idLists) {
     attr.value = attr.value.replace(/\S+/g, id => newIds[id] ?? id)
   }
 
@@ -1464,9 +1484,14 @@ const removeUnusedDefElems = (canvas, svgContent) => {
 
   const references = new Map()
   const attrs = [...canvas.getrefAttrs(), 'style']
-  for (const el of [svgContent, ...svgContent.querySelectorAll('*')]) {
+  const elements = [svgContent, ...svgContent.querySelectorAll('*')]
+  const ids = new Set()
+  for (const el of elements) {
+    if (el.id) ids.add(el.id)
+  }
+  for (const el of elements) {
     const href = getHref(el)
-    if (href?.startsWith('#')) references.set(href.slice(1), 'visual')
+    if (href?.startsWith('#')) references.set(resolveHrefId(href, ids), 'visual')
     for (const name of attrs) addUrlReferences(el.getAttribute(name), references)
     if (el.localName === 'style') addUrlReferences(el.textContent, references)
   }
@@ -1492,6 +1517,9 @@ const removeUnusedDefElems = (canvas, svgContent) => {
       const { id } = defelem
       if (defelem.localName === 'svg' && hasReferencedAncestor(defelem)) continue
       if (!references.has(id)) {
+        // We visit children first. A gradient still inside an unused marker
+        // or symbol can paint a shape elsewhere in the drawing.
+        if (defelem.querySelector('linearGradient, radialGradient')) continue
         // Only live definitions belong in the undo cache.
         if (svgContent === canvas.getSvgContent()) canvas.setRemovedElements(id, defelem)
         defelem.remove()
@@ -1505,7 +1533,7 @@ const removeUnusedDefElems = (canvas, svgContent) => {
 
 const gradientCoords = {
   linearGradient: ['x1', 'y1', 'x2', 'y2'],
-  radialGradient: ['cx', 'cy', 'r', 'fx', 'fy']
+  radialGradient: ['cx', 'cy', 'r', 'fx', 'fy', 'fr']
 }
 
 /**
@@ -1522,7 +1550,7 @@ const getUserSpaceCoords = (grad, resolve) => {
     } else if (attr === 'fx' || attr === 'fy') {
       coords[attr] = coords[attr.replace('f', 'c')]
     } else {
-      coords[attr] = ['x1', 'y1', 'y2'].includes(attr) ? 0 : NaN
+      coords[attr] = ['x1', 'y1', 'y2', 'fr'].includes(attr) ? 0 : NaN
     }
     if (!Number.isFinite(coords[attr]) && resolve) coords[attr] = grad[attr]?.baseVal?.value
     if (!Number.isFinite(coords[attr])) return null
@@ -1581,7 +1609,7 @@ const convertSharedGradient = (canvas, grad, coords, users, paintRoot, deferred)
     const x = isRadial ? cx - r : Math.min(x1, x2)
     const y = isRadial ? cy - r : Math.min(y1, y2)
     coords = Object.fromEntries(Object.entries(coords).map(([attr, value]) => [
-      attr, (value - (attr === 'r' ? 0 : attr.includes('x') ? x : y)) / span
+      attr, (value - (['r', 'fr'].includes(attr) ? 0 : attr.includes('x') ? x : y)) / span
     ]))
     toUserSpace = `translate(${x} ${y}) scale(${span})`
   }
@@ -1627,6 +1655,9 @@ const convertSharedGradient = (canvas, grad, coords, users, paintRoot, deferred)
         canvas.setHref(derived, '#' + grad.id)
         derived.setAttribute('gradientUnits', 'objectBoundingBox')
         for (const [attr, value] of Object.entries(coords)) derived.setAttribute(attr, value)
+        // This is a style, so the link does not pass it on
+        const colorSpace = grad.getAttribute('color-interpolation')
+        if (colorSpace) derived.setAttribute('color-interpolation', colorSpace)
         derived.setAttribute('gradientTransform', [mapping, grad.getAttribute('gradientTransform'), toUserSpace].filter(Boolean).join(' '))
         grad.after(derived)
         byTransform.set(mapping, derived)
@@ -1677,7 +1708,7 @@ const tidy = value => Number(value.toPrecision(12))
  * @returns {void}
  */
 const convertSingleGradient = (grad, coords, box) => {
-  const { x1, y1, x2, y2, cx, cy, r, fx, fy } = coords
+  const { x1, y1, x2, y2, cx, cy, r, fx, fy, fr } = coords
   const own = transformListToTransform(getTransformList(grad)).matrix
   const toFractions = (x, y) => {
     const point = transformPoint(x, y, own)
@@ -1698,6 +1729,7 @@ const convertSingleGradient = (grad, coords, box) => {
       fx: start.x + (fx - cx) * a,
       fy: start.y + (fy - cy) * a
     }
+    if (fr) converted.fr = fr * a
   } else {
     start = toFractions(x1, y1)
     const end = toFractions(x2, y2)

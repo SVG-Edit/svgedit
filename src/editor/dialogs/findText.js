@@ -1,3 +1,4 @@
+import { getTextNodes } from '@svgedit/svgcanvas/core/text-content.js'
 import { getTextLines, setTextValue } from '@svgedit/svgcanvas/core/text-lines.js'
 import template from './findText.html'
 
@@ -10,8 +11,12 @@ const textRuns = element => {
       if (node.nodeType === 3 || node.nodeType === 4) {
         if (node.data) runs.at(-1).push(node)
       } else if (['a', 'tspan', 'textPath'].includes(node.localName)) {
-        if (node.matches('[x], [y], [dy], textPath')) runs.push([])
+        // A match inherits its first character's formatting. Keep both
+        // ends of a link or path separate from the surrounding label.
+        const separate = node.localName === 'textPath' || node.localName === 'a'
+        if (separate || node.matches('[x], [y], [dy]')) runs.push([])
         visit(node)
+        if (separate) runs.push([])
       }
     }
   }
@@ -53,27 +58,32 @@ const findChanges = (nodes, pattern, replacement) => {
 // Imported lines may use fixed offsets instead of the editor's em spacing.
 // Empty spans no longer advance the pen. Carry their offsets only across
 // consecutive positioned lines, never past an absolute baseline.
-const collectLineOffsets = (element, replacements, offsets) => {
-  let carry = 0
+const collectLineOffsets = (element, replacements, offsets, baselines) => {
+  let carry = null
+  let previous
   for (const line of element.childNodes) {
     if (line.nodeType === 3 && !line.data.trim()) continue
+    // Allow nested formatting spans, but stop at independently positioned text.
     if (line.localName !== 'tspan' || !line.hasAttribute('x') || line.hasAttribute('y') ||
-      line.children.length || line.dy.baseVal.numberOfItems > 1) {
-      carry = 0
+      line.dy.baseVal.numberOfItems > 1 || line.querySelector(':not(tspan), [x], [y], [dy]')) {
+      carry = null
+      previous = undefined
       continue
     }
     if (!line.textContent) continue
-    const length = line.dy.baseVal[0]
-    if (length && ![SVGLength.SVG_LENGTHTYPE_NUMBER, SVGLength.SVG_LENGTHTYPE_PX].includes(length.unitType)) {
-      carry = 0
-      continue
-    }
-    const dy = length?.value ?? 0
-    if (Array.from(line.childNodes).every(node => !(replacements.get(node) ?? node.textContent))) {
-      carry += dy
-    } else if (carry) {
-      offsets.set(line, dy + carry)
-      carry = 0
+    if (getTextNodes(line).every(node => !(replacements.get(node) ?? node.data))) {
+      carry = (carry ?? 0) + (line.dy.baseVal[0]?.value ?? 0)
+    } else if (carry !== null && !element.getNumberOfChars()) {
+      // A hidden layer has no measurable baselines. Keep its authored spacing.
+      offsets.set(line, (line.dy.baseVal[0]?.value ?? 0) + carry)
+      carry = null
+    } else if (carry !== null && line.getNumberOfChars()) {
+      // Browsers differ on whether hidden text contributes its line offset.
+      // Record the next visible baseline before replacing any text.
+      const baseline = { line, y: line.getStartPositionOfChar(0).y, previous }
+      baselines.push(baseline)
+      previous = baseline
+      carry = null
     }
   }
 }
@@ -193,10 +203,11 @@ export const showFindText = async editor => {
       nodes.forEach((node, i) => replacements.set(node, values[i]))
     }
     const offsets = new Map()
+    const baselines = []
     for (const element of elements) {
       const lines = getTextLines(element)
       if (!lines) {
-        collectLineOffsets(element, replacements, offsets)
+        collectLineOffsets(element, replacements, offsets, baselines)
         continue
       }
       const values = lines.map(line => Array.from(line.childNodes, node => {
@@ -208,9 +219,22 @@ export const showFindText = async editor => {
     }
     for (const [node, value] of replacements) node.data = value
     const batch = canvas.undoMgr.finishUndoableChange()
+    for (const baseline of baselines) {
+      const { line, y, previous } = baseline
+      if (!line.getNumberOfChars()) continue
+      baseline.shift = y - line.getStartPositionOfChar(0).y
+      // Earlier corrections move every subsequent line in the same run.
+      const shift = baseline.shift - (previous?.shift ?? 0)
+      if (shift) offsets.set(line, (line.dy.baseVal[0]?.value ?? 0) + shift)
+    }
     if (offsets.size) {
       canvas.undoMgr.beginUndoableChange('dy', [...offsets.keys()])
-      for (const [line, dy] of offsets) line.setAttribute('dy', dy)
+      for (const [line, dy] of offsets) {
+        // Assign in user units while keeping the next line's original unit.
+        const length = line.dy.baseVal[0]
+        if (length) length.value = dy
+        else line.setAttribute('dy', dy)
+      }
       batch.addSubCommand(canvas.undoMgr.finishUndoableChange())
     }
     batch.notifySubcommands = false

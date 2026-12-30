@@ -8,16 +8,68 @@
 import Layer from './layer.js'
 import HistoryRecordingService from './historyrecording.js'
 
+import { styleSheetMatcher } from './sanitize.js'
 import { NS } from './namespaces.js'
-import { getElement } from './utilities.js'
-import { copyElem as utilCopyElem, copyNodes } from './copy-elem.js'
+import { getElement, getHref, resolveHrefId } from './utilities.js'
+import { copyElem as utilCopyElem } from './copy-elem.js'
 import { getParentsUntil } from '../common/util.js'
 import { warn } from '../common/logger.js'
+import { removeLabelReferences } from './label-references.js'
 
 const visElems =
   'a,circle,ellipse,foreignObject,g,image,line,path,polygon,polyline,rect,svg,text,tspan,use'.split(
     ','
   )
+
+// Groups only paint through their children. Don't descend into definitions.
+const hasArtwork = el => el.localName === 'g'
+  ? Array.from(el.children).some(hasArtwork)
+  : el.localName === 'switch' || visElems.includes(el.localName)
+
+// Keep a linked copy scoped to its original artwork. In documents with
+// style sheets an ID can also affect descendants through CSS selectors.
+const hasLayerReference = group => {
+  if (!group.id) return false
+  const root = group.parentNode
+  if (root.querySelector('style')) return true
+  return Array.from(root.querySelectorAll('use')).some(use => {
+    const href = getHref(use)
+    return href?.startsWith('#') && resolveHrefId(href, root) === group.id
+  })
+}
+
+// Flattening a transformed or styled layer would change its children. A
+// styled destination would also apply its own paint to incoming artwork.
+// Ignore the pointer-events bookkeeping that Layer adds to every group.
+const needsGroup = group =>
+  group.classList.length > 1 ||
+  Array.from(group.style).some(name => name !== 'pointer-events') ||
+  Array.from(group.attributes).some(attr => !['class', 'style', 'id'].includes(attr.name)) ||
+  hasLayerReference(group)
+
+const keepAsGroup = (group, destination, history) => {
+  // Removing a root layer refreshes the layer list during redo. A move
+  // into a nested group alone would leave the old layer in the list.
+  history.removeElement(group, group.nextSibling, group.parentNode)
+  const previous = { class: group.getAttribute('class'), style: group.getAttribute('style') }
+  group.classList.remove(Layer.CLASS_NAME)
+  if (!group.classList.length) group.removeAttribute('class')
+  group.style.pointerEvents = 'inherit'
+  destination.append(group)
+  // Undo must restore the layer class before moving the group back to
+  // the root, where layer discovery would otherwise treat it as an orphan.
+  history.insertElement(group)
+  history.changeElement(group, previous)
+}
+
+// A switch can paint between layers without being a layer itself. Moving
+// the upper layer's children into the lower one would put them behind it.
+const hasArtworkBetween = (lower, upper) => {
+  for (let el = upper.previousElementSibling; el && el !== lower; el = el.previousElementSibling) {
+    if (hasArtwork(el)) return true
+  }
+  return false
+}
 
 const RandomizeModes = {
   LET_DOCUMENT_DECIDE: 0,
@@ -43,7 +95,7 @@ const historyRecordingService = (hrService, canvas = svgCanvas) => {
  * @returns {string} The layer name or empty string.
  */
 const findLayerNameInGroup = (group) => {
-  const sel = group.querySelector('title')
+  const sel = group.querySelector(':scope > title')
   return sel ? sel.textContent : ''
 }
 
@@ -351,6 +403,8 @@ export class Drawing {
    * @returns {string|null} The new name if changed; otherwise, null.
    */
   setCurrentLayerName (name, hrService) {
+    // API callers can bypass the Layers panel's check for a name in use.
+    if (this.hasLayer(name)) return null
     let finalName = null
     if (this.current_layer) {
       const oldName = this.current_layer.getName()
@@ -405,54 +459,79 @@ export class Drawing {
   }
 
   /**
+   * Check the target before switching to a layer from its row menu.
+   * @param {string} [name]
+   * @returns {SVGGElement|null} The group below, if merging is safe.
+   */
+  getMergeTarget (name) {
+    const layer = name === undefined ? this.current_layer : this.layer_map[name]
+    const lower = this.all_layers[this.all_layers.indexOf(layer) - 1]?.getGroup()
+    if (!lower || this.lockedLayers.has(lower) || hasArtworkBetween(lower, layer.getGroup())) return null
+    return lower
+  }
+
+  /**
    * @param {module:history.HistoryRecordingService} hrService
-   * @returns {void}
+   * @returns {boolean} Whether any layers were merged.
    */
   mergeLayer (hrService) {
     const currentGroup = this.current_layer.getGroup()
-    // A defs or style element can sit between consecutive layers.
-    const prevGroup = this.all_layers[this.indexCurrentLayer() - 1]?.getGroup()
-    if (!prevGroup || this.lockedLayers.has(prevGroup)) {
-      return
-    }
+    const prevGroup = this.getMergeTarget()
+    if (!prevGroup) return false
 
     hrService.startBatchCommand('Merge Layer')
 
-    const layerNextSibling = currentGroup.nextSibling
-    hrService.removeElement(currentGroup, layerNextSibling, this.svgElem_)
-
-    while (currentGroup.firstChild) {
-      const child = currentGroup.firstChild
-      if (child.localName === 'title') {
-        hrService.removeElement(child, child.nextSibling, currentGroup)
-        child.remove()
-        continue
-      }
-      const oldNextSibling = child.nextSibling
-      prevGroup.append(child)
-      hrService.moveElement(child, oldNextSibling, currentGroup)
-    }
-
-    // Remove current layer's group
-    this.current_layer.removeGroup()
-    // Remove the current layer and set the previous layer as the new current layer
     const index = this.indexCurrentLayer()
+    let destination = prevGroup
+    if (needsGroup(prevGroup)) {
+      const name = this.all_layers[index - 1].getName()
+      const layer = new Layer(name, prevGroup, this.svgElem_)
+      destination = layer.getGroup()
+      hrService.insertElement(destination)
+      keepAsGroup(prevGroup, destination, hrService)
+      this.all_layers[index - 1] = this.layer_map[name] = layer
+    }
+    if (needsGroup(currentGroup)) {
+      keepAsGroup(currentGroup, destination, hrService)
+    } else {
+      hrService.removeElement(currentGroup, currentGroup.nextSibling, this.svgElem_)
+      while (currentGroup.firstChild) {
+        const child = currentGroup.firstChild
+        const oldNextSibling = child.nextSibling
+        if (child.localName === 'title') {
+          hrService.removeElement(child, oldNextSibling, currentGroup)
+          child.remove()
+        } else {
+          destination.append(child)
+          hrService.moveElement(child, oldNextSibling, currentGroup)
+        }
+      }
+      this.current_layer.removeGroup()
+    }
+    // Remove the current layer and set the previous layer as the new current layer
     if (index > 0) {
       const name = this.current_layer.getName()
       this.current_layer = this.all_layers[index - 1]
+      this.current_layer.activate()
       this.all_layers.splice(index, 1)
       delete this.layer_map[name]
     }
 
     hrService.endBatchCommand()
+    return true
   }
 
   /**
    * @param {module:history.HistoryRecordingService} hrService
-   * @returns {void}
+   * @returns {boolean} Whether any layers were merged.
    */
   mergeAllLayers (hrService) {
-    if (this.all_layers.some(item => this.lockedLayers.has(item.getGroup()))) return
+    if (this.all_layers.length < 2 || this.all_layers.some(item => this.lockedLayers.has(item.getGroup()))) return false
+    // Check every gap before starting. A blocked merge would leave the
+    // loop below retrying the same pair after a partial merge.
+    for (let i = 1; i < this.all_layers.length; i++) {
+      if (hasArtworkBetween(this.all_layers[i - 1].getGroup(), this.all_layers[i].getGroup())) return false
+    }
     // Set the current layer to the last layer.
     this.current_layer = this.all_layers[this.all_layers.length - 1]
 
@@ -461,6 +540,7 @@ export class Drawing {
       this.mergeLayer(hrService)
     }
     hrService.endBatchCommand()
+    return true
   }
 
   isLayerLocked (name) {
@@ -576,6 +656,7 @@ export class Drawing {
       labels.set(group, prior.name)
       claimed.add(prior.name)
     }
+    let nextUntitled = 1
     const nextSuffix = new Map()
     let layer = null
     let childgroups = false
@@ -588,7 +669,13 @@ export class Drawing {
           if (titles.has(child)) {
             const title = titles.get(child)
             let name = labels.get(child) ?? title
-            if (!labels.has(child) && claimed.has(name)) {
+            // A shape's tooltip is not the name of its layer. Give unnamed
+            // groups a label without adding a title to the saved drawing.
+            if (!name) {
+              do {
+                name = `Layer ${nextUntitled++}`
+              } while (reserved.has(name) || claimed.has(name))
+            } else if (!labels.has(child) && claimed.has(name)) {
               let suffix = nextSuffix.get(title) || 2
               do {
                 name = `${title} (${suffix++})`
@@ -690,16 +777,16 @@ export class Drawing {
       name = getNewLayerName(Object.keys(this.layer_map))
     }
 
-    // Create new group and add to DOM just after current_layer
+    // Copy the group with its children so layer transforms, paint and local references stay together.
     const currentGroup = this.current_layer.getGroup()
-    const layer = new Layer(name, currentGroup, this.svgElem_)
-    const group = layer.getGroup()
-
-    // The new layer already has its own title.
-    const children = [...currentGroup.childNodes].filter(child => child.localName !== 'title')
-    for (const copy of copyNodes(children, () => this.getNextId(), this.svgElem_)) {
-      group.append(copy)
+    const group = this.copyElem(currentGroup)
+    const layer = new Layer(name, group, undefined, { preservePointerEvents: true })
+    if (!layer.getTitleElement()) {
+      group.prepend(group.ownerDocument.createElementNS(NS.SVG, 'title'))
     }
+    layer.setName(name)
+    currentGroup.after(group)
+    layer.activate()
 
     if (hrService) {
       hrService.startBatchCommand('Duplicate Layer')
@@ -982,6 +1069,7 @@ export const deleteCurrentLayer = (canvas = svgCanvas) => {
     batchCmd.addSubCommand(
       new RemoveElementCommand(removedLayer, nextSibling, parent)
     )
+    removeLabelReferences(canvas.getSvgContent(), [removedLayer], batchCmd)
     canvas.addCommandToHistory(batchCmd)
     canvas.clearSelection(false, canvas)
     canvas.call('changed', [parent])
@@ -1077,13 +1165,13 @@ export const setLayerVisibility = (layerName, bVisible, canvas = svgCanvas) => {
     warn('setLayerVisibility: layer not found', layerName, 'draw')
     return false
   }
-  const oldDisplay = layerGroup.getAttribute('display')
+  const oldDisplay = canvas.history.getLayerDisplay(layerGroup)
   const layer = drawing.setLayerVisibility(layerName, bVisible)
   if (!layer) {
     return false
   }
   canvas.addCommandToHistory(
-    new ChangeElementCommand(layer, { display: oldDisplay }, 'Layer Visibility')
+    new ChangeElementCommand(layer, oldDisplay, 'Layer Visibility')
   )
 
   if (layer === drawing.getCurrentLayer()) {
@@ -1096,45 +1184,120 @@ export const setLayerVisibility = (layerName, bVisible, canvas = svgCanvas) => {
   return true
 }
 
-/**
- * Moves the selected elements to layerName. If the name is not a valid layer name, then `false`
- * is returned. Otherwise it returns `true`. This is an undo-able action.
- * @function module:draw.moveSelectedToLayer
- * @param {string} layerName - The name of the layer you want to which you want to move the selected elements
- * @returns {boolean} Whether the selected elements were moved to the layer.
- */
-export const moveSelectedToLayer = (layerName, canvas = svgCanvas) => {
-  const { BatchCommand, MoveElementCommand } = canvas.history
-  // find the layer
-  const drawing = canvas.getCurrentDrawing()
-  const layer = drawing.getLayerByName(layerName)
-  if (!layer || drawing.isLayerLocked?.(layerName)) {
-    return false
+// Resolve links before moving any children. A title, description or
+// formatting whitespace does not make a selected link incomplete.
+export const selectionRoots = (elements, canvas) => {
+  const selected = new Set(elements)
+  const context = canvas.getCurrentGroup()
+  const covered = node => {
+    if (selected.has(node)) return true
+    if (!node.matches('g, a')) return false
+    const artwork = [...node.children].filter(child => !child.matches('title,desc,metadata,style,defs'))
+    return artwork.length > 0 && artwork.every(covered)
   }
 
-  const batchCmd = new BatchCommand('Move Elements to Layer')
-
-  // loop for each selected element and move it
-  const selElems = canvas.getSelectedElements()
-  if (selElems.some(el => el && drawing.isInLockedLayer?.(el))) return false
-  let i = selElems.length
-  while (i--) {
-    const elem = selElems[i]
-    const oldLayer = elem?.parentNode
-    if (!elem || !oldLayer || oldLayer === layer) {
-      continue
+  const links = new Map()
+  const roots = new Set()
+  for (const element of elements) {
+    const link = element.closest('a')
+    if (link && !links.has(link)) {
+      links.set(link, !(context && link.contains(context)) && covered(link))
     }
+    roots.add(links.get(link) ? link : element)
+  }
+  return [...roots]
+}
+
+// Decide which links can move intact before removing any children.
+// The editor uses the same decision before asking for confirmation.
+const layerMove = (layerName, canvas) => {
+  const drawing = canvas.getCurrentDrawing()
+  const layer = drawing.getLayerByName(layerName)
+  if (!layer || drawing.isLayerLocked?.(layerName)) return null
+
+  const elements = canvas.getSelectedElements().filter(Boolean)
+  if (elements.some(el => drawing.isInLockedLayer?.(el))) return null
+  const roots = new Set()
+  // The selection is front to back. Append in paint order.
+  for (const root of selectionRoots(elements, canvas).reverse()) {
+    if (root.parentNode && root.parentNode !== layer) roots.add(root)
+  }
+  if (!roots.size) return null
+
+  // Map each source parent into the destination before changing the DOM.
+  // A collapsed destination cannot represent the original positions.
+  const offsets = new Map()
+  if (layer.getScreenCTM) {
+    // Firefox can return the identity screen matrix for a collapsed layer.
+    const css = getComputedStyle(layer).transform
+    const collapsed = m => m.a * m.d === m.b * m.c
+    if (css && css !== 'none' && collapsed(new DOMMatrix(css))) return null
+    const target = layer.getScreenCTM()
+    if (!target || collapsed(target)) return null
+    const inverse = target.inverse()
+    for (const elem of roots) {
+      const parent = elem.parentNode
+      if (offsets.has(parent)) continue
+      const source = parent.getScreenCTM()
+      if (!source) return null
+      const { a, b, c, d, e, f } = inverse.multiply(source)
+      const values = [a, b, c, d, e, f]
+      if (!values.every(Number.isFinite)) return null
+      const same = Math.abs(a - 1) + Math.abs(b) + Math.abs(c) +
+        Math.abs(d - 1) + Math.abs(e) + Math.abs(f) < 1e-9
+      offsets.set(parent, same ? '' : `matrix(${values.join(' ')})`)
+    }
+  }
+  return { layer, roots, offsets }
+}
+
+export const canMoveSelectedToLayer = (layerName, canvas = svgCanvas) => Boolean(layerMove(layerName, canvas))
+
+/**
+ * Moves the selected artwork to another layer in one undo step.
+ * @param {string} layerName - Destination layer
+ * @param {module:draw.DrawCanvasInit} canvas - Canvas that owns the selection
+ * @returns {boolean} Whether any artwork moved
+ */
+export const moveSelectedToLayer = (layerName, canvas = svgCanvas) => {
+  const move = layerMove(layerName, canvas)
+  if (!move) return false
+  const { layer, roots, offsets } = move
+  const { BatchCommand, MoveElementCommand, ChangeElementCommand, InsertElementCommand } = canvas.history
+  const batchCmd = new BatchCommand('Move Elements to Layer')
+  const referenced = new Set()
+  let isStyled
+  if ([...offsets.values()].some(Boolean)) {
+    const content = canvas.getSvgContent()
+    isStyled = styleSheetMatcher(content)
+    for (const link of content.querySelectorAll('use, textPath:not([path])')) {
+      const href = getHref(link)
+      if (href?.startsWith('#')) referenced.add(resolveHrefId(href, content))
+    }
+  }
+  for (const elem of roots) {
+    const oldLayer = elem.parentNode
     const oldNextSibling = elem.nextSibling
-    layer.append(elem)
+    const offset = offsets.get(oldLayer)
+    let destination = layer
+    if (offset && (referenced.has(elem.id) || elem.style.transform || isStyled(elem, 'transform'))) {
+      // A use or textPath includes the target's own transform, and CSS can
+      // override it. In either case apply the layer offset on a parent.
+      destination = layer.ownerDocument.createElementNS(NS.SVG, 'g')
+      destination.setAttribute('transform', offset)
+      layer.append(destination)
+      batchCmd.addSubCommand(new InsertElementCommand(destination))
+    } else if (offset) {
+      const transform = elem.getAttribute('transform')
+      elem.setAttribute('transform', transform ? `${offset} ${transform}` : offset)
+      batchCmd.addSubCommand(new ChangeElementCommand(elem, { transform }))
+    }
+    destination.append(elem)
     batchCmd.addSubCommand(
       new MoveElementCommand(elem, oldNextSibling, oldLayer)
     )
   }
 
-  if (batchCmd.isEmpty()) {
-    warn('moveSelectedToLayer: no elements moved', null, 'draw')
-    return false
-  }
   canvas.addCommandToHistory(batchCmd)
 
   return true
@@ -1143,27 +1306,27 @@ export const moveSelectedToLayer = (layerName, canvas = svgCanvas) => {
 /**
  * @function module:draw.mergeLayer
  * @param {module:history.HistoryRecordingService} hrService
- * @returns {void}
+ * @returns {boolean} Whether any layers were merged.
  */
 export const mergeLayer = (hrService, canvas = svgCanvas) => {
-  canvas.getCurrentDrawing().mergeLayer(historyRecordingService(hrService, canvas))
+  if (!canvas.getCurrentDrawing().mergeLayer(historyRecordingService(hrService, canvas))) return false
   canvas.clearSelection(false, canvas)
   leaveContext(canvas)
   canvas.changeSvgContent()
+  return true
 }
 
 /**
  * @function module:draw.mergeAllLayers
  * @param {module:history.HistoryRecordingService} hrService
- * @returns {void}
+ * @returns {boolean} Whether any layers were merged.
  */
 export const mergeAllLayers = (hrService, canvas = svgCanvas) => {
-  canvas
-    .getCurrentDrawing()
-    .mergeAllLayers(historyRecordingService(hrService, canvas))
+  if (!canvas.getCurrentDrawing().mergeAllLayers(historyRecordingService(hrService, canvas))) return false
   canvas.clearSelection(false, canvas)
   leaveContext(canvas)
   canvas.changeSvgContent()
+  return true
 }
 
 /**
