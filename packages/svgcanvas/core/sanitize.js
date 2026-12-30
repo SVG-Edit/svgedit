@@ -133,6 +133,7 @@ const svgWhiteList_ = {
   ol: [],
   ul: [],
   span: [],
+  font: ['color', 'face', 'size'],
   hr: [],
   br: [],
   h1: [],
