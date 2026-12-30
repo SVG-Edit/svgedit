@@ -41,6 +41,30 @@ test('a transparent or missing page color shows the one of the editor', async ({
   }
   await setSvgSource(page, drawing('background: #044 url(#picture)'))
   await expectPageColor(page, 'rgb(0, 68, 68)')
+  expect(await save(page)).not.toContain('picture')
+})
+
+test('an important page color stays important', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  const styles = '<style>svg { background-color: rgb(255, 0, 0) !important; }</style>'
+  await setSvgSource(page, drawing('background-color: rgb(0, 68, 68) !important;', styles))
+  await expectPageColor(page, 'rgb(0, 68, 68)')
+  expect(await save(page)).toContain('style="background-color: rgb(0, 68, 68) !important;"')
+})
+
+test('a page color covers the chessboard or picture that the editor is set to', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  const picture = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
+  for (const [id, color, url] of [['background_pattern', 'chessboard', ''], ['background_image', '#888', picture]]) {
+    const background = page.locator(`#${id}`)
+    await setSvgSource(page, drawing('background-color: rgb(0, 68, 68);'))
+    await page.evaluate(args => window.svgEditor.setBackground(...args), [color, url])
+    await expect(background).toBeAttached()
+    await expect(background).toBeHidden()
+    await expectPageColor(page, 'rgb(0, 68, 68)')
+    await setSvgSource(page, drawing(''))
+    await expect(background).toBeVisible()
+  }
 })
 
 test('importing a drawing leaves its page color behind', async ({ page }) => {

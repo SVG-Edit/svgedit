@@ -417,6 +417,11 @@ hr {
   fill: #FFF !important;
 }
 
+#canvasBackground.page_color #background_pattern,
+#canvasBackground.page_color #background_image {
+  display: none;
+}
+
 #cur_context_panel {
   grid-area: rulerX;
   line-height: 22px;
