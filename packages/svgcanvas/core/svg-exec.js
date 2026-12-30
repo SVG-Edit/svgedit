@@ -364,9 +364,10 @@ const createSvgToString = canvas => (elem, indent) => {
             attr.localName === 'href' &&
             canvas.getSvgOptionImages() === 'embed'
           ) {
-            const img = canvas.getEncodableImages(attrVal)
+            // Image loading caches the original URL, before XML escaping.
+            const img = canvas.getEncodableImages(attr.value)
             if (img) {
-              attrVal = img
+              attrVal = toXml(img)
             }
           }
 
@@ -1135,6 +1136,7 @@ const importTransform = (canvas, svg) => {
  * @returns {Promise<string|false>} Resolves to a Data URL (string|false)
  */
 const createEmbedImage = canvas => src => {
+  const drawing = canvas.getCurrentDrawing()
   // Todo: Remove this Promise in favor of making an async/await `Image.load` utility
   return new Promise((resolve, reject) => {
     // load in the image and once it's loaded, get the dimensions
@@ -1147,15 +1149,16 @@ const createEmbedImage = canvas => src => {
       // load the raster image into the canvas
       cvs.getContext('2d').drawImage(e.currentTarget, 0, 0)
       // retrieve the data: URL
+      let data
       try {
-        let urldata = ';svgedit_url=' + encodeURIComponent(src)
-        urldata = cvs.toDataURL().replace(';base64', urldata + ';base64')
-        canvas.setEncodableImages(src, urldata)
-      } catch (e) {
-        canvas.setEncodableImages(src, false)
+        const hint = ';svgedit_url=' + encodeURIComponent(src)
+        data = cvs.toDataURL().replace(';base64', hint + ';base64')
+      } catch {
+        data = false
       }
-      canvas.setGoodImage(src)
-      resolve(canvas.getEncodableImages(src))
+      canvas.setEncodableImages(src, data, drawing)
+      if (canvas.getCurrentDrawing() === drawing) canvas.setGoodImage(src)
+      resolve(data)
     })
     imgI.addEventListener('error', e => {
       reject(
@@ -1165,6 +1168,8 @@ const createEmbedImage = canvas => src => {
       )
     })
     imgI.setAttribute('src', src)
+    // Resolve the link before the host page can switch project directories.
+    drawing.imageSources.set(src, imgI.src)
   })
 }
 
@@ -1207,30 +1212,38 @@ const getIssues = svgCanvas => {
 /**
  * Utility function to convert all external image links in an SVG element to Base64 data URLs.
  * @param {SVGElement} svgElement - The SVG element to process.
+ * @param {module:svgcanvas.SvgCanvas} canvas - Canvas being exported
  * @returns {Promise<void>}
  */
-const convertImagesToBase64 = async svgElement => {
+const convertImagesToBase64 = async (svgElement, canvas) => {
   const imageElements = svgElement.querySelectorAll('image')
-  const promises = Array.from(imageElements).map(async img => {
+  await Promise.all(Array.from(imageElements, async img => {
     const href = getHref(img)
-    if (href && !href.startsWith('data:')) {
-      try {
-        const response = await fetch(href)
-        const blob = await response.blob()
+    if (!href || /^data:/i.test(href.trim())) return
+    // Take the fallback from the same drawing as the export snapshot.
+    // The user can replace the drawing while the request is in flight.
+    const cached = canvas.getEncodableImages(href)
+    try {
+      const source = canvas.getCurrentDrawing().imageSources.get(href) ?? href
+      const response = await fetch(source)
+      if (!response.ok) throw new Error(response.statusText || String(response.status))
+      const blob = await response.blob()
+      const data = await new Promise((resolve, reject) => {
         const reader = new FileReader()
-        return new Promise(resolve => {
-          reader.onload = () => {
-            setHref(img, reader.result)
-            resolve()
-          }
-          reader.readAsDataURL(blob)
-        })
-      } catch (err) {
-        error('Failed to fetch image', err, 'svg-exec')
-      }
+        reader.onload = () => resolve(reader.result)
+        reader.onerror = () => reject(reader.error)
+        reader.readAsDataURL(blob)
+      })
+      // Fetch returns the whole file. Its fragment selects the view
+      // to draw, for example icons.svg#blue or #svgView(viewBox(...)).
+      const hash = href.indexOf('#')
+      setHref(img, hash < 0 ? data : data + href.slice(hash))
+    } catch (err) {
+      // Save's cached PNG already contains the selected view.
+      if (cached) setHref(img, cached)
+      else error('Failed to fetch image', err, 'svg-exec')
     }
-  })
-  await Promise.all(promises)
+  }))
 }
 
 // A browser can decode a subpixel SVG as an empty image before drawImage
@@ -1297,7 +1310,7 @@ const createRasterExport = svgCanvas => (
     const svgClone = copyWithoutDimming(svgCanvas)
     const { width, height } = sizeExportImage(svgCanvas, svgClone, svgCanvas.getResolution())
 
-    convertImagesToBase64(svgClone)
+    convertImagesToBase64(svgClone, svgCanvas)
       .then(() => {
         const svgData = new XMLSerializer().serializeToString(svgClone)
         const canvas = document.createElement('canvas')
@@ -1375,7 +1388,7 @@ const createExportPDF = svgCanvas => (
     const svgElement = copyWithoutDimming(svgCanvas)
     const { width, height } = sizeExportImage(svgCanvas, svgElement, res)
 
-    convertImagesToBase64(svgElement)
+    convertImagesToBase64(svgElement, svgCanvas)
       .then(() => {
         const svgData = new XMLSerializer().serializeToString(svgElement)
         const canvas = document.createElement('canvas')

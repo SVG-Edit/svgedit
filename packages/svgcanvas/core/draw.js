@@ -168,6 +168,10 @@ export class Drawing {
      * @type {SVGSVGElement}
      */
     this.svgElem_ = svgElem
+    // The same relative URL can refer to different images in two drawings.
+    // Undo and Redo restore the drawing together with its embedded images.
+    this.encodableImages = new Map()
+    this.imageSources = new Map()
 
     /**
      * The latest object number used in this drawing.
