@@ -142,24 +142,26 @@ test('Merge All keeps a layer title used in an accessible name', async ({ page }
   await expect(marker).toHaveAccessibleName('Bus Station')
 })
 
-test('a link with spaces around its fragment still works in the exported drawing', async ({ page }) => {
-  await visitAndApproveStorage(page)
-  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">
-    <g class="layer"><title>Map</title>
-      <a id="jump" href=" #st%61tion "><rect x="80" width="40" height="40"/></a>
-    </g>
-    <g class="layer" id="station"><title>Station</title><rect id="tile" width="40" height="40"/></g>
-  </svg>`)
-  const body = await page.evaluate(() => {
-    const canvas = window.svgEditor.svgCanvas
-    canvas.mergeLayer()
-    return canvas.getSvgString()
+for (const [href, id] of [[' #st%61tion ', 'station'], ['#caf%C3%A9%', 'café%']]) {
+  test(`a link to "${href}" still works in the exported drawing`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">
+      <g class="layer"><title>Map</title>
+        <a id="jump" href="${href}"><rect x="80" width="40" height="40"/></a>
+      </g>
+      <g class="layer" id="${id}"><title>Station</title><rect id="tile" width="40" height="40"/></g>
+    </svg>`)
+    const body = await page.evaluate(() => {
+      const canvas = window.svgEditor.svgCanvas
+      canvas.mergeLayer()
+      return canvas.getSvgString()
+    })
+    await page.route('**/map.svg', route => route.fulfill({ contentType: 'image/svg+xml', body }))
+    await page.goto('/map.svg')
+    await page.locator('#jump rect').click()
+    await expect(page.locator(':target #tile')).toHaveCount(1)
   })
-  await page.route('**/map.svg', route => route.fulfill({ contentType: 'image/svg+xml', body }))
-  await page.goto('/map.svg')
-  await page.locator('#jump rect').click()
-  await expect(page.locator(':target #tile')).toHaveCount(1)
-})
+}
 
 for (const [fragment, decoded] of [['st%61tion', 'station'], ['caf%C3%A9', 'café']]) {
   test(`Merge All keeps both possible targets of #${fragment}`, async ({ page }) => {

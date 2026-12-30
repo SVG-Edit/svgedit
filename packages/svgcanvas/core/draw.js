@@ -31,24 +31,19 @@ const hasArtwork = el => el.localName === 'g'
 const layerReferences = root => {
   const ids = new Set()
   for (const link of root.querySelectorAll('use, a')) {
-    let href = getHref(link)
-    if (!href) continue
-    if (link.localName === 'a') {
-      // Navigation ignores surrounding URL whitespace. Keep the original link intact.
-      if (!/^[\t\n\r ]*#/.test(href)) continue
-      href = new URL(href, 'https://example.invalid/').hash
-    }
-    if (!href.startsWith('#')) continue
-    // The browser may follow either the literal or the decoded ID. Do not
-    // change which artwork a link or a <use> reaches by removing one of them.
-    const fragment = href.slice(1)
+    const href = getHref(link)
+    if (!href || !/^[\t\n\r ]*#/.test(href)) continue
+    // A link or <use> can match a literal ID or one resolved by the URL
+    // parser. Keep both targets without rewriting the original reference.
+    if (href.startsWith('#')) ids.add(href.slice(1))
+    const fragment = new URL(href, 'https://example.invalid/').hash.slice(1)
     ids.add(fragment)
     if (!fragment.includes('%')) continue
     try {
-      ids.add(decodeURIComponent(fragment))
+      // A literal percent sign need not invalidate nearby UTF-8 escapes.
+      ids.add(decodeURIComponent(fragment.replace(/%(?![\da-f]{2})/gi, '%25')))
     } catch {
-      // A stray percent sign can coexist with valid ASCII escapes.
-      ids.add(resolveHrefId(href, root))
+      // Invalid UTF-8. The literal ID is already protected.
     }
   }
   for (const elem of [root, ...root.querySelectorAll('[aria-labelledby], [aria-describedby]')]) {

@@ -642,13 +642,17 @@ describe('draw.Drawing', function () {
     cleanupSVG(svg)
   })
 
-  it('keeps both destinations when a link mixes an escape with a literal percent sign', function () {
+  it.each([
+    ['a', '%350%', '50%'],
+    ['a', 'caf%C3%A9%', 'café%'],
+    ['use', 'station ', 'station']
+  ])('keeps both literal and resolved targets of <%s href="#%s">', (tag, fragment, decoded) => {
     const drawing = new draw.Drawing(svg)
     const [bottom, middle, top] = setupSVGWith3Layers(svg)
-    middle.id = '50%'
-    top.id = '%350%'
-    const link = document.createElementNS(NS.SVG, 'a')
-    link.setAttribute('href', '#%350%')
+    middle.id = decoded
+    top.id = fragment
+    const link = document.createElementNS(NS.SVG, tag)
+    link.setAttribute('href', '#' + fragment)
     bottom.append(link)
     drawing.identifyLayers()
     drawing.mergeAllLayers({
@@ -662,7 +666,7 @@ describe('draw.Drawing', function () {
     assert.equal(drawing.getNumLayers(), 1)
     assert.equal(middle.parentNode, bottom)
     assert.equal(top.parentNode, bottom)
-    assert.equal(link.getAttribute('href'), '#%350%')
+    assert.equal(link.getAttribute('href'), '#' + fragment)
     cleanupSVG(svg)
   })
 
