@@ -1690,6 +1690,11 @@ const remapIds = (canvas, g, onlyId, groupId) => {
     attr.value = remapUrlReferences(attr.value, urlIds)
   }
 
+  for (const label of g.getElementsByTagNameNS(NS.HTML, 'label')) {
+    const id = newIds[label.htmlFor]
+    if (id) label.htmlFor = id
+  }
+
   // Connector endpoints and ARIA references are lists of IDs. Replace each token once.
   for (const attr of idLists) {
     attr.value = attr.value.replace(/\S+/g, id => newIds[id] ?? id)
