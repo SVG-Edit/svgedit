@@ -38,7 +38,18 @@ const layerReferences = root => {
       if (!/^[\t\n\r ]*#/.test(href)) continue
       href = new URL(href, 'https://example.invalid/').hash
     }
-    if (href.startsWith('#')) ids.add(resolveHrefId(href, root))
+    if (!href.startsWith('#')) continue
+    // The browser may follow either the literal or the decoded ID. Do not
+    // change which artwork a link or a <use> reaches by removing one of them.
+    const fragment = href.slice(1)
+    ids.add(fragment)
+    if (!fragment.includes('%')) continue
+    try {
+      ids.add(decodeURIComponent(fragment))
+    } catch {
+      // A stray percent sign can coexist with valid ASCII escapes.
+      ids.add(resolveHrefId(href, root))
+    }
   }
   for (const elem of [root, ...root.querySelectorAll('[aria-labelledby], [aria-describedby]')]) {
     for (const attr of ['aria-labelledby', 'aria-describedby']) {

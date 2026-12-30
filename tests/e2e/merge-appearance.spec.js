@@ -160,3 +160,39 @@ test('a link with spaces around its fragment still works in the exported drawing
   await page.locator('#jump rect').click()
   await expect(page.locator(':target #tile')).toHaveCount(1)
 })
+
+for (const [fragment, decoded] of [['st%61tion', 'station'], ['caf%C3%A9', 'café']]) {
+  test(`Merge All keeps both possible targets of #${fragment}`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="240">
+      <g class="layer"><title>Map</title>
+        <a id="jump" href="#${fragment}"><rect x="120" width="50" height="40"/></a>
+        <use id="instance" href="#${fragment}" y="100"/>
+      </g>
+      <g class="layer" id="${decoded}"><title>Blue</title><circle cx="235" cy="65" r="12" fill="blue"/></g>
+      <g class="layer" id="${fragment}"><title>Red</title><rect width="40" height="40" fill="red"/></g>
+    </svg>`)
+    const width = () => page.locator('#instance').evaluate(use => use.getBBox().width)
+    const before = await width()
+    expect([24, 40]).toContain(before)
+    const save = () => page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+    const original = await save()
+    await page.evaluate(() => window.svgEditor.svgCanvas.mergeAllLayers())
+    await expect(page.locator('#svgcontent g.layer')).toHaveCount(1)
+    expect(await width()).toBe(before)
+    await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.undo())
+    expect(await width()).toBe(before)
+    await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.redo())
+    expect(await width()).toBe(before)
+    const merged = await save()
+
+    // Firefox and Chromium can navigate to different targets for the same fragment.
+    const destination = async (name, body) => {
+      await page.route('**/' + name, route => route.fulfill({ contentType: 'image/svg+xml', body }))
+      await page.goto('/' + name)
+      await page.locator('#jump rect').click()
+      return page.locator(':target').getAttribute('id')
+    }
+    expect(await destination('after.svg', merged)).toBe(await destination('before.svg', original))
+  })
+}

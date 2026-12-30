@@ -642,6 +642,30 @@ describe('draw.Drawing', function () {
     cleanupSVG(svg)
   })
 
+  it('keeps both destinations when a link mixes an escape with a literal percent sign', function () {
+    const drawing = new draw.Drawing(svg)
+    const [bottom, middle, top] = setupSVGWith3Layers(svg)
+    middle.id = '50%'
+    top.id = '%350%'
+    const link = document.createElementNS(NS.SVG, 'a')
+    link.setAttribute('href', '#%350%')
+    bottom.append(link)
+    drawing.identifyLayers()
+    drawing.mergeAllLayers({
+      startBatchCommand: vi.fn(),
+      endBatchCommand: vi.fn(),
+      insertElement: vi.fn(),
+      moveElement: vi.fn(),
+      removeElement: vi.fn(),
+      changeElement: vi.fn()
+    })
+    assert.equal(drawing.getNumLayers(), 1)
+    assert.equal(middle.parentNode, bottom)
+    assert.equal(top.parentNode, bottom)
+    assert.equal(link.getAttribute('href'), '#%350%')
+    cleanupSVG(svg)
+  })
+
   it('Test mergeAllLayers()', function () {
     const mockHrService = {
       startBatchCommand () { /* empty fn */ },
