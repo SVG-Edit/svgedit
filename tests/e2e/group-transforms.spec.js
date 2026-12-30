@@ -361,6 +361,39 @@ test.describe('Group transform preservation', () => {
     await expectSamePosition(path, before)
   })
 
+  test('ungroup, undo and redo keep a translated and rotated child group in place', async ({ page }) => {
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
+      <g class="layer"><title>Layer 1</title>
+        <g id="outer" transform="rotate(-13 240 200)">
+          <g id="inner" transform="translate(20 10) rotate(45 180 160)">
+            <path id="shape" transform="translate(20 10) rotate(20 120 120)"
+              d="M 100,110 L 140,110 L 140,150 L 110,150 Z" fill="blue"/>
+          </g>
+        </g>
+      </g>
+    </svg>`)
+
+    const path = page.locator('#inner > #shape')
+    const before = await screenPoints(path)
+    const nested = page.locator('.layer > #outer > #inner')
+    const expectUngrouped = async () => {
+      await expect(page.locator('#outer')).toHaveCount(0)
+      await expect(page.locator('.layer > #inner')).toHaveCount(1)
+      await expectSamePosition(path, before)
+    }
+
+    await nested.locator('#shape').click()
+    await page.locator('#tool_ungroup').click()
+    await expectUngrouped()
+
+    await page.locator('#tool_undo').click()
+    await expect(nested).toHaveCount(1)
+    await expectSamePosition(path, before)
+
+    await page.locator('#tool_redo').click()
+    await expectUngrouped()
+  })
+
   test('ungroup keeps the rectangles in place and the arrow keys move them together', async ({ page }) => {
     await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480">
       <g id="testGroup" transform="translate(100,100)">

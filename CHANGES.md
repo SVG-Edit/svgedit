@@ -17,6 +17,7 @@
 - Fix: exporting a page with fractional dimensions keeps the final row and column, even for pages narrower or shorter than a pixel.
 - Fix: PNG and PDF exports no longer report missing dashed lines, blur or embedded HTML that the browser renders.
 - Fix: opening and saving an SVG keeps the order of mixed right-to-left and left-to-right text that uses `unicode-bidi`.
+- Fix: opening a drawing keeps the color, style, thickness and offset of text underlines.
 - Fix: opening a drawing keeps the capitals, shadow, kerning and orientation that a style gives to text.
 - Fix: pressing Z switches to the Zoom tool as shown in its tooltip.
 - Fix: the URL of an image can be typed again, and the field shows the URL of the selected image.
@@ -32,8 +33,10 @@
 - Fix: use a layer's own title instead of a shape's tooltip and allow untitled layers to be renamed and restored with Undo.
 - Fix: opening a drawing keeps CSS transforms with units, such as `style="transform: rotate(45deg)"`.
 - Fix: the shortcuts Ctrl+Shift+arrow, Ctrl+Shift+[, Ctrl+Shift+] and Ctrl+Shift+L work, and undo and redo use the Command key on a Mac.
+- Fix: opening a drawing keeps raised and lowered text in place, including labels aligned to a path.
 - Fix: opening a drawing keeps text on the right side of a path, and text with a path of its own.
 - Fix: switching Layer View off keeps the layers hidden that were hidden before.
+- Fix: opening a drawing keeps artwork visible outside a nested SVG when it specifies `overflow="visible"`.
 - Fix: copies of a nested SVG keep their position and size when its group is removed.
 - Fix: resizing a group, image or other shape that has a scale follows the pointer.
 - Fix: touch screens use larger handles for resizing and rotating a selection.
@@ -206,6 +209,7 @@
 - Fix: ask before opening another file while a changed text is still being edited.
 - Fix: redo brings back an underline, overline or line-through that was added or removed.
 - Fix: keep the path editor's selection outline on smooth cubic curves.
+- Fix: ungrouping keeps the fill and outline of shapes styled by a group selector.
 - Fix: keep the fill, stroke and font that shapes inherit from a group when ungrouping it.
 - Fix: keep the opacity and blur of a group when ungrouping it, and undo it in one step.
 - Fix: keep the clip path and mask of a group when ungrouping it.

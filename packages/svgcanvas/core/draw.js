@@ -1165,13 +1165,13 @@ export const setLayerVisibility = (layerName, bVisible, canvas = svgCanvas) => {
     warn('setLayerVisibility: layer not found', layerName, 'draw')
     return false
   }
-  const oldDisplay = layerGroup.getAttribute('display')
+  const oldDisplay = canvas.history.getLayerDisplay(layerGroup)
   const layer = drawing.setLayerVisibility(layerName, bVisible)
   if (!layer) {
     return false
   }
   canvas.addCommandToHistory(
-    new ChangeElementCommand(layer, { display: oldDisplay }, 'Layer Visibility')
+    new ChangeElementCommand(layer, oldDisplay, 'Layer Visibility')
   )
 
   if (layer === drawing.getCurrentLayer()) {

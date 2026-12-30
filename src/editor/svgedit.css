@@ -239,12 +239,33 @@ hr {
   cursor: pointer;
 }
 
-#layerlist td.layervis * {
+#layerlist .layervis button,
+#layerlist .layername button {
   display: block;
+  width: 100%;
+  min-height: 22px;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
 }
 
-#layerlist td.layerinvis * {
-  display: none;
+#layerlist button:focus-visible {
+  outline: 2px solid #145aae;
+  outline-offset: -2px;
+}
+
+#layerlist td.layervis img {
+  display: block;
+  margin: auto;
+}
+
+#layerlist td.layerinvis img {
+  visibility: hidden;
 }
 
 #layerlist td.layername {

@@ -15,6 +15,68 @@ const historySize = page => page.evaluate(() => window.svgEditor.svgCanvas.undoM
 const visibility = page => page.locator('#svgcontent .layer').evaluateAll(layers =>
   layers.map(layer => getComputedStyle(layer).display !== 'none'))
 
+test('Tab reaches layer names and visibility buttons even for hidden layers', async ({ page }) => {
+  const before = await historySize(page)
+  const rows = page.locator('#layerlist')
+  const notes = rows.getByRole('button', { name: 'Layer visibility Notes', exact: true })
+  const art = rows.getByRole('button', { name: 'Layer visibility Art (2)', exact: true })
+  const name = rows.getByRole('button', { name: 'Art (2)', exact: true })
+  await page.locator('#layer_search').focus()
+  await page.keyboard.press('Tab')
+  await expect(notes).toBeFocused()
+  await expect(notes).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('Tab')
+  await expect(rows.getByRole('button', { name: 'Notes', exact: true })).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(rows.getByRole('button', { name: 'Lock layer Notes' })).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(art).toBeFocused()
+  await expect(art).toHaveAttribute('aria-pressed', 'false')
+  await page.keyboard.press('Space')
+  await expect(art).toBeFocused()
+  await expect(art).toHaveAttribute('aria-pressed', 'true')
+  expect(await visibility(page)).toEqual([true, true, true])
+  expect(await historySize(page)).toBe(before + 1)
+  await expect(rows.locator('.layersel')).toHaveText('Notes')
+  await page.keyboard.press('Tab')
+  await expect(name).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(name).toHaveAttribute('aria-current', 'true')
+  await expect(rows.locator('[aria-current=true]')).toHaveCount(1)
+  await expect(rows.locator('.layersel')).toHaveText('Art (2)')
+  await expect(page.locator('#objectlist option')).toHaveCount(1)
+  await page.locator('#tool_undo').click()
+  await expect(art).toHaveAttribute('aria-pressed', 'false')
+  expect(await visibility(page)).toEqual([true, false, true])
+  await page.locator('#tool_redo').click()
+  await expect(art).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('a locked layer can be hidden with Enter but cannot be selected', async ({ page }) => {
+  const rows = page.locator('#layerlist')
+  await rows.getByRole('button', { name: 'Lock layer Art', exact: true }).click()
+  const row = rows.locator('tr.layer').last()
+  await expect(row.locator('.layervis button')).toHaveCount(1)
+  await expect(row.getByRole('button', { name: 'Art', exact: true })).toHaveCount(0)
+  await row.locator('.layervis button').press('Enter')
+  expect(await visibility(page)).toEqual([false, false, true])
+  await expect(rows.locator('.layersel')).toHaveText('Notes')
+})
+
+test('layer controls follow the language and return mouse focus to the canvas', async ({ page }) => {
+  await page.evaluate(async () => {
+    const i18n = window.svgEditor.i18next
+    i18n.addResourceBundle('fr', 'translation', { layers: { visibility: 'Visibilité du calque' } })
+    await i18n.changeLanguage('fr')
+  })
+  const rows = page.locator('#layerlist')
+  const eye = rows.getByRole('button', { name: 'Visibilité du calque Art', exact: true })
+  await eye.click()
+  await expect(eye).not.toBeFocused()
+  await rows.getByRole('button', { name: 'Notes', exact: true }).click()
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true)
+})
+
 test('isolate a hidden layer by its row and restore mixed visibility with one undo', async ({ page }) => {
   const before = await historySize(page)
   const rows = page.locator('#layerlist tr.layer')
@@ -79,6 +141,7 @@ test('show all exits Layer View and preserves selected artwork', async ({ page }
   await page.locator('#se-cmenu-layers-more').getByText('Show All Layers').click()
   expect(await visibility(page)).toEqual([true, true, true])
   await expect(page.locator('#layerlist .layerinvis')).toHaveCount(0)
+  await expect(page.locator('#layerlist .layervis [aria-pressed=true]')).toHaveCount(3)
   expect(await page.evaluate(() => window.svgEditor.svgCanvas.getSelectedElements()[0] === document.querySelector('#back rect'))).toBe(true)
   await page.locator('#layerlist .layername').first().click()
   expect(await visibility(page)).toEqual([true, true, true])
@@ -117,6 +180,7 @@ test('switching Layer View off keeps layers hidden that were hidden before', asy
   await page.locator('#tool_layerView').click()
   expect(await visibility(page)).toEqual([false, false, true])
   await expect(page.locator('#layerlist .layerinvis')).toHaveCount(2)
+  await expect(rows.locator('.layervis [aria-pressed=false]')).toHaveCount(2)
   await page.locator('#tool_layerView').click()
   expect(await visibility(page)).toEqual([true, false, true])
   await expect(page.locator('#layerlist .layerinvis')).toHaveCount(1)
@@ -170,4 +234,45 @@ test('Layer View remembers the hidden layers of a drawing that is opened while i
     expect(await visibility(page)).toEqual([hidden !== 'Wires', hidden !== 'Walls', true])
     await page.locator('#tool_layerView').click()
   }
+})
+
+const styledLayers = page => setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120">
+  <style>#guide { display: none !important } #art { display: inline }</style>
+  <g id="guide" class="layer"><title>Guide</title><rect width="80" height="40"/></g>
+  <g id="art" class="layer" display="none"><title>Art</title><circle r="20"/></g>
+  <g id="notes" class="layer"><title>Notes</title><text y="20">Notes</text></g>
+</svg>`)
+
+test('the eye reflects stylesheet visibility and can reveal a hidden guide', async ({ page }) => {
+  await styledLayers(page)
+  const guide = page.locator('#guide')
+  const eyes = page.locator('#layerlist .layervis')
+  expect(await visibility(page)).toEqual([false, true, true])
+  expect(await eyes.evaluateAll(cells => cells.map(cell => cell.classList.contains('layerinvis')))).toEqual([false, false, true])
+  await eyes.last().click()
+  expect(await visibility(page)).toEqual([true, true, true])
+  await page.locator('#tool_undo').click()
+  expect(await visibility(page)).toEqual([false, true, true])
+  await expect(guide).not.toHaveAttribute('display')
+  expect(await guide.evaluate(el => el.style.display)).toBe('')
+  await page.locator('#tool_redo').click()
+  expect(await visibility(page)).toEqual([true, true, true])
+  await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+  expect(await visibility(page)).toEqual([true, true, true])
+})
+
+test('isolating a styled layer overrides display rules in one undo step', async ({ page }) => {
+  await styledLayers(page)
+  const before = await historySize(page)
+  const rows = page.locator('#layerlist tr.layer')
+  await rows.last().locator('.layervis').click({ button: 'right' })
+  await page.locator('#se-cmenu-layers-list').getByText('Show Only This Layer').click()
+  expect(await visibility(page)).toEqual([true, false, false])
+  expect(await historySize(page)).toBe(before + 1)
+  await page.locator('#tool_undo').click()
+  expect(await visibility(page)).toEqual([false, true, true])
+  await page.locator('#tool_redo').click()
+  expect(await visibility(page)).toEqual([true, false, false])
+  await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+  expect(await visibility(page)).toEqual([true, false, false])
 })
