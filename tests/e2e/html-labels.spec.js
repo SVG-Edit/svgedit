@@ -56,3 +56,88 @@ for (const [program, source] of Object.entries(drawings)) {
     expect(await look(page)).toEqual(expected)
   })
 }
+
+const drawing = (labels, content = '') => `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
+  ${content}
+  <foreignObject x="50" y="50" width="100" height="50" style="overflow: visible">
+    ${labels.map(style => `<div ${xhtml} style="${style}">Label</div>`).join('')}
+  </foreignObject>
+</svg>`
+
+// Opens a drawing twice: as it is, and as the editor saves it
+const openAndReopen = async (page, source, check) => {
+  await setSvgSource(page, source)
+  await check()
+  const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+  await setSvgSource(page, drawing([]))
+  await setSvgSource(page, saved)
+  await check()
+}
+
+test('labels request no file, not even through a variable', async ({ page }) => {
+  const requests = []
+  await page.route('https://example.com/**', route => {
+    requests.push(route.request().url())
+    return route.abort()
+  })
+  await visitAndApproveStorage(page)
+  // Every property that this browser knows, so the test also finds the ones that a list forgets
+  const names = await page.evaluate(() => {
+    const names = []
+    for (const key in document.body.style) {
+      const name = key.replace(/[A-Z]/g, letter => `-${letter.toLowerCase()}`).replace(/^(webkit|moz)-/, '-$1-')
+      if (CSS.supports(name, 'var(--file)')) names.push(name)
+    }
+    return names
+  })
+  expect(names).toEqual(expect.arrayContaining(['background', 'background-image', 'border-image', 'content', 'list-style']))
+  const labels = names.flatMap(name => [`${name}: var(--file)`, `${name}: url(https://example.com/${name}.png)`])
+  // The style sheet shows this variable as a picture
+  const pictures = ['url(https://example.com/a.png)', String.raw`u\72l(https://example.com/b.png)`, "image-set('https://example.com/c.png' 1x)"]
+  labels.push(...pictures.map(value => `--picture: ${value}`))
+  const sheet = '<style>:root { --file: url(https://example.com/file.png) } div { background-image: var(--picture) }</style>'
+  await openAndReopen(page, drawing(labels, sheet), async () => {
+    await expect(page.locator('#svgcontent foreignObject > div')).toHaveCount(labels.length)
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  })
+  expect(requests).toEqual([])
+})
+
+test('labels stay on the canvas and do not cover the editor', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  const look = () => page.evaluate(() => {
+    const { svgCanvas } = window.svgEditor
+    svgCanvas.selectOnly([document.querySelector('#svgcontent #box')], true)
+    const area = document.getElementById('workarea')
+    const { left, right, top, bottom } = area.getBoundingClientRect()
+    const covered = []
+    for (let x = 4; x < window.innerWidth; x += 8) {
+      for (let y = 4; y < window.innerHeight; y += 8) {
+        const isCanvas = x >= left && x <= right && y >= top && y <= bottom
+        if (!isCanvas && document.elementFromPoint(x, y)?.closest('#svgcontent')) covered.push([x, y])
+      }
+    }
+    const grip = document.getElementById('selectorGrip_resize_se').getBoundingClientRect()
+    return {
+      covered,
+      grip: document.elementFromPoint(grip.x + grip.width / 2, grip.y + grip.height / 2).id,
+      scrollSize: [area.scrollWidth, area.scrollHeight]
+    }
+  })
+  const box = '<rect id="box" x="100" y="100" width="200" height="100"/>'
+  await setSvgSource(page, drawing([], box))
+  const { scrollSize } = await look()
+  const huge = 'width: 9000px; height: 9000px; background: red'
+  await openAndReopen(page, drawing([
+    `position: fixed; inset: 0; z-index: 2147483647; ${huge}`,
+    `position: absolute; left: -4000px; top: -4000px; z-index: 2147483647; ${huge}`,
+    `margin: -4000px; ${huge}`,
+    `transform: translate3d(-4000px, -4000px, 999px); ${huge}`,
+    'border: 4000px solid red; margin: -4000px; outline: 4000px solid red; box-shadow: 0 0 0 4000px red'
+  ], box), async () => {
+    expect(await look()).toEqual({ covered: [], grip: 'selectorGrip_resize_se', scrollSize })
+    await page.locator('#tool_line').click()
+    expect(await page.evaluate(() => window.svgEditor.svgCanvas.getMode())).toBe('line')
+    await page.locator('#tool_select').click()
+  })
+})
