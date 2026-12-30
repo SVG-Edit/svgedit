@@ -255,6 +255,17 @@ describe('TextActions', () => {
   })
 
   describe('mouseDown', () => {
+    it('selects a whole joined emoji even when the browser hits an interior character', () => {
+      textElement.textContent = inputElement.value = 'A👩‍💻B'
+      svgCanvas.getOffset = () => ({ x: 0, y: 0 })
+      textElement.getCharNumAtPosition = () => 3
+      textActionsMethod.start(textElement)
+      textActionsMethod.mouseDown({}, textElement, 120, 100)
+      expect(inputElement.selectionStart).toBe(1)
+      textActionsMethod.mouseUp({ target: textElement }, 150, 100)
+      expect(inputElement.value.slice(inputElement.selectionStart, inputElement.selectionEnd)).toBe('👩‍💻')
+    })
+
     it('should handle mouse down event', () => {
       textActionsMethod.start(textElement)
 
