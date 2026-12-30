@@ -56,3 +56,37 @@ test('aligning and selecting a shape uses the stroke of its group', async ({ pag
   expect(frame).toEqual({ x: 89, y: 89, width: 122, height: 72 })
   expect(left).toBeCloseTo(0, 1)
 })
+
+for (const fixed of [false, true]) {
+  test(`a percentage ${fixed ? 'non-scaling ' : ''}stroke fits the selection and aligns to the page at 200%`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="560" height="80">
+      <g stroke="red" stroke-width="3%"><title>Layer 1</title>
+        <rect id="shape" x="40" y="20" width="100" height="40" ${fixed ? 'vector-effect="non-scaling-stroke"' : ''}/>
+      </g></svg>`)
+    const result = await page.locator('#shape').evaluate(elem => {
+      const editor = window.svgEditor
+      const { svgCanvas } = editor
+      svgCanvas.setZoom(2)
+      editor.updateCanvas(true)
+      svgCanvas.selectOnly([elem], true)
+      const box = svgCanvas.getStrokedBBox([elem])
+      const frame = svgCanvas.selectorManager.requestSelector(elem).selectorRect.getBBox()
+      svgCanvas.alignSelectedElements('l', 'page')
+      return { width: box.width, frame: frame.width, left: elem.x.baseVal.value }
+    })
+    // The normalized diagonal is 400 units, so 3% paints a 12-unit stroke.
+    const pixels = fixed ? 12 : 24
+    expect(result.width).toBeCloseTo(100 + pixels / 2)
+    expect(result.frame).toBeCloseTo(200 + pixels + 2)
+    expect(result.left).toBeCloseTo(pixels / 4, 1)
+  })
+}
+
+test('a percentage stroke uses the nested viewBox', async ({ page }) => {
+  await open(page, `<svg width="200" height="200" viewBox="0 0 100 100">
+    <rect id="nestedRect" x="10" y="10" width="60" height="60" stroke="red" stroke-width="10%"/>
+  </svg>`)
+  const width = await page.locator('#nestedRect').evaluate(elem => window.svgEditor.svgCanvas.getStrokedBBox([elem]).width)
+  expect(width).toBeCloseTo(70)
+})
