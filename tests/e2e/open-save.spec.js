@@ -483,3 +483,97 @@ for (const action of ['New', 'Open']) {
     await expect.poll(savedFiles).toEqual(['new.svg'])
   })
 }
+
+// Distinct handles with the same name can point to the same file or to two folders.
+const trackSnapshots = async (page, sameEntry) => {
+  const { shortcut } = await openOriginal(page)
+  await setSvgSource(page, '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><circle id="dot" cx="50" cy="50" r="10"/></svg>')
+  await page.evaluate(same => {
+    window.commits = []
+    window.newFile.name = window.originalFile.name
+    for (const file of [window.originalFile, window.newFile]) {
+      file.isSameEntry = async other => {
+        window.compared = true
+        return same || file === other
+      }
+      file.createWritable = async () => {
+        const chunks = []
+        return new WritableStream({
+          write (chunk) { chunks.push(chunk) },
+          async close () {
+            if (file === window.originalFile && window.pendingSave) {
+              window.closing = true
+              await window.pendingSave
+            }
+            const svg = new DOMParser().parseFromString(await new Blob(chunks).text(), 'image/svg+xml')
+            window.commits.push([file === window.originalFile ? 'original' : 'picked', svg.querySelector('circle').getAttribute('r')])
+          }
+        })
+      }
+    }
+  }, sameEntry)
+  return {
+    save: () => shortcut('s'),
+    saveAs: async () => {
+      await openMainMenu(page)
+      await page.locator('#tool_save_as').click()
+    },
+    edit: () => page.evaluate(() => window.svgEditor.svgCanvas.changeSelectedAttribute('r', '25', [document.getElementById('dot')])),
+    commits: () => page.evaluate(() => window.commits)
+  }
+}
+
+for (const sameEntry of [true, false]) {
+  const destination = sameEntry ? 'the original file' : 'another file with the same name'
+  test(`Save As to ${destination} while Save is closing`, async ({ page }) => {
+    const { save, saveAs, edit, commits } = await trackSnapshots(page, sameEntry)
+    await page.evaluate(() => {
+      window.pendingSave = new Promise(resolve => { window.finishSave = resolve })
+    })
+    await save()
+    await page.waitForFunction(() => window.closing)
+    await edit()
+    await saveAs()
+    // The picker must open immediately. Only a different file may finish first.
+    await page.waitForFunction(same => (same && window.compared) || window.commits.length, sameEntry)
+    await page.evaluate(() => window.finishSave())
+    const original = ['original', '10']
+    const picked = ['picked', '25']
+    await expect.poll(commits).toEqual(sameEntry ? [original, picked] : [picked, original])
+  })
+
+  for (const slow of ['Save', 'Save As']) {
+    test(`a delayed ${slow} preserves the latest snapshot per file when Save As targets ${destination}`, async ({ page }) => {
+      const { save, saveAs, edit, commits } = await trackSnapshots(page, sameEntry)
+      await page.evaluate(slow => {
+        if (slow === 'Save') {
+          const getFile = window.originalFile.getFile
+          window.originalFile.getFile = async () => {
+            window.originalFile.getFile = getFile
+            await new Promise(resolve => { window.release = resolve })
+            return getFile()
+          }
+        } else {
+          window.showSaveFilePicker = () => new Promise(resolve => { window.release = () => resolve(window.newFile) })
+        }
+      }, slow)
+      const saveFirst = slow === 'Save'
+      await (saveFirst ? save() : saveAs())
+      await page.waitForFunction(() => !!window.release)
+      await edit()
+      await (saveFirst ? saveAs() : save())
+      const latest = [saveFirst ? 'picked' : 'original', '25']
+      await expect.poll(commits).toEqual([latest])
+      await page.evaluate(() => window.release())
+      // Once a late picker resolves, it must either check the entry or write.
+      // A different destination is observable through the saved snapshots.
+      if (sameEntry && !saveFirst) await page.waitForFunction(() => window.compared || window.commits.length > 1)
+      const expected = [latest]
+      if (!sameEntry) expected.push([saveFirst ? 'original' : 'picked', '10'])
+      await expect.poll(commits).toEqual(expected)
+      // The delayed copy cannot become the destination of the next Save.
+      await save()
+      await expect.poll(commits).toEqual([...expected, latest])
+    })
+  }
+}
