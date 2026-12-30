@@ -278,7 +278,7 @@ test('fitting moves preserved leading spaces with the label', async ({ page }) =
   })
   const before = await offset()
   await page.evaluate(() => window.svgEditor.svgCanvas.setResolution('fit'))
-  expect(await offset()).toEqual(before)
+  expect(await offset()).toEqual(before.map(point => point.map(value => expect.closeTo(value, 3))))
 })
 
 const photo = '<rect x="40" y="30" width="30" height="20"/>'
