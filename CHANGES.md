@@ -314,6 +314,7 @@
 - Fix (markers): preserve line endpoints given in percentages or physical units and keep the line’s title and description when adding a middle marker.
 - Fix: keep drop shadows, lighting, blend modes and other filter settings when opening and saving SVG files.
 - Fix: keep gradients, filters and markers that only a style sheet refers to when saving, as in files from Illustrator.
+- Fix: opening a drawing from Illustrator that needs Illustrator for a part of it no longer shows a blank page. A `<switch>` keeps the conditions of its children.
 - Testing (UI): collect Playwright coverage from embedded editors.
 - Testing (UI): rebuild the Playwright preview after canvas changes, source deletions or incomplete builds.
 - Testing (CI): run the browser tests of pull requests in Firefox too.

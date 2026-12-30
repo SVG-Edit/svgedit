@@ -223,6 +223,12 @@ addAttributes(resourceContainers, [
 
 addAttributes(['button', 'input', 'select', 'textarea'], ['aria-label', 'aria-labelledby', 'aria-describedby'])
 
+// A switch shows the first child that meets these. Without them it can choose another one.
+addAttributes([
+  'a', 'circle', 'ellipse', 'foreignObject', 'g', 'image', 'line', 'path', 'polygon', 'polyline', 'rect', 'svg',
+  'switch', ...textElements, 'use'
+], ['requiredExtensions', 'systemLanguage'])
+
 // add generic attributes to all elements of the whitelist
 for (const [element, attrs] of Object.entries(svgWhiteList_)) {
   svgWhiteList_[element] = [...attrs, ...svgGenericWhiteList]
