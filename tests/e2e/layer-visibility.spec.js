@@ -171,3 +171,44 @@ test('Layer View remembers the hidden layers of a drawing that is opened while i
     await page.locator('#tool_layerView').click()
   }
 })
+
+const styledLayers = page => setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120">
+  <style>#guide { display: none !important } #art { display: inline }</style>
+  <g id="guide" class="layer"><title>Guide</title><rect width="80" height="40"/></g>
+  <g id="art" class="layer" display="none"><title>Art</title><circle r="20"/></g>
+  <g id="notes" class="layer"><title>Notes</title><text y="20">Notes</text></g>
+</svg>`)
+
+test('the eye reflects stylesheet visibility and can reveal a hidden guide', async ({ page }) => {
+  await styledLayers(page)
+  const guide = page.locator('#guide')
+  const eyes = page.locator('#layerlist .layervis')
+  expect(await visibility(page)).toEqual([false, true, true])
+  expect(await eyes.evaluateAll(cells => cells.map(cell => cell.classList.contains('layerinvis')))).toEqual([false, false, true])
+  await eyes.last().click()
+  expect(await visibility(page)).toEqual([true, true, true])
+  await page.locator('#tool_undo').click()
+  expect(await visibility(page)).toEqual([false, true, true])
+  await expect(guide).not.toHaveAttribute('display')
+  expect(await guide.evaluate(el => el.style.display)).toBe('')
+  await page.locator('#tool_redo').click()
+  expect(await visibility(page)).toEqual([true, true, true])
+  await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+  expect(await visibility(page)).toEqual([true, true, true])
+})
+
+test('isolating a styled layer overrides display rules in one undo step', async ({ page }) => {
+  await styledLayers(page)
+  const before = await historySize(page)
+  const rows = page.locator('#layerlist tr.layer')
+  await rows.last().locator('.layervis').click({ button: 'right' })
+  await page.locator('#se-cmenu-layers-list').getByText('Show Only This Layer').click()
+  expect(await visibility(page)).toEqual([true, false, false])
+  expect(await historySize(page)).toBe(before + 1)
+  await page.locator('#tool_undo').click()
+  expect(await visibility(page)).toEqual([false, true, true])
+  await page.locator('#tool_redo').click()
+  expect(await visibility(page)).toEqual([true, false, false])
+  await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+  expect(await visibility(page)).toEqual([true, false, false])
+})
