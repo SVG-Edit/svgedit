@@ -177,6 +177,7 @@ export default class SvgCanvas {
   getId(): string
   getNextId(): string
   getSvgString(): string
+  getSvgFragment(elements: Element[]): string
   rasterExport(
     imgType?: RasterFormat,
     quality?: number,

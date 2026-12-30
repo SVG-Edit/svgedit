@@ -35,7 +35,7 @@ import { NS } from './namespaces.js'
 import * as draw from './draw.js'
 import { ungroupIntoBatch } from './selected-elem.js'
 import { inheritsGradientSpace, styleSheetMatcher, syncFormControlState } from './sanitize.js'
-import { addUrlReferences, remapUrlReferences } from './clipboard.js'
+import { addUrlReferences, getElementReferences, remapUrlReferences } from './clipboard.js'
 import { getClosest } from '../common/util.js'
 
 const {
@@ -86,6 +86,7 @@ export const init = canvas => {
   canvas.setUseData = createSetUseData(canvas)
   canvas.convertGradients = createConvertGradients(canvas)
   canvas.removeUnusedDefElems = () => removeUnusedDefElems(canvas, canvas.getSvgContent())
+  canvas.getSvgFragment = elements => getSvgFragment(canvas, elements)
   canvas.svgCanvasToString = createSvgCanvasToString(canvas)
   canvas.svgToString = createSvgToString(canvas)
   canvas.embedImage = createEmbedImage(canvas)
@@ -113,6 +114,166 @@ const copyWithoutDimming = canvas => {
   const draft = canvas.getDrawnPath()
   if (draft && content.contains(draft)) copy.getElementById(draft.id)?.remove()
   return copy
+}
+
+// A rule can style a dependency discovered later, e.g. a pattern whose
+// children use a gradient. Match on the original nodes as they are copied,
+// and serialize in stylesheet order only after following all references.
+const fragmentStyles = styles => {
+  const unmatched = new Set()
+  const references = new Map()
+  const collect = rules => {
+    for (const rule of rules) {
+      if (rule.selectorText) unmatched.add(rule)
+      else if (rule.cssRules) collect(rule.cssRules)
+      else addUrlReferences(rule.cssText, references)
+    }
+  }
+  for (const style of styles) {
+    if (style.sheet) collect(style.sheet.cssRules)
+  }
+  const include = el => {
+    for (const rule of unmatched) {
+      try {
+        if (!el.matches(rule.selectorText)) continue
+      } catch {
+        // Preserve selectors with namespace prefixes matches() cannot resolve.
+      }
+      unmatched.delete(rule)
+      addUrlReferences(rule.cssText, references)
+    }
+  }
+  const serializeRule = rule => {
+    if (unmatched.has(rule)) return ''
+    if (rule.selectorText || !rule.cssRules) return rule.cssText
+    const nested = [...rule.cssRules].map(serializeRule).join('')
+    if (!nested) return ''
+    return rule.cssText.slice(0, rule.cssText.indexOf('{') + 1) + nested + '}'
+  }
+  const write = copied => {
+    for (const style of styles) {
+      if (style.sheet) {
+        copied.get(style).textContent = [...style.sheet.cssRules].map(serializeRule).filter(Boolean).join('\n')
+      }
+    }
+  }
+  return { include, references, write }
+}
+
+/**
+ * Serialize part of a drawing at its original page coordinates. Keep ancestor
+ * transforms, styles and paint order without leaving the live edit context.
+ * @param {object} canvas Owning canvas
+ * @param {Element[]} elements Artwork to export
+ * @returns {string} Empty for a missing or detached selection
+ */
+const getSvgFragment = (canvas, elements) => {
+  const source = canvas.getSvgContent()
+  const draft = canvas.getDrawnPath()
+  const selected = new Set(elements.filter(el => el && el !== draft && el !== source && source.contains(el)))
+  if (!selected.size) return ''
+  const parents = new Set()
+  for (const el of selected) {
+    for (let parent = el.parentElement; parent && parent !== source; parent = parent.parentElement) {
+      parents.add(parent)
+    }
+  }
+  const storage = canvas.getCurrentGroup() && canvas.getDataStorage()
+  const styles = [...source.querySelectorAll('style')]
+  const cssRules = fragmentStyles(styles)
+  const siblingRules = styles.some(style => /[+~]|:(?:first|last|only|nth)-/.test(style.textContent))
+  const copied = new Map()
+  // Only clone selected branches and their ancestor shells. The SVG root
+  // allows referenced shapes to be looked up lazily by ID.
+  const clone = (el, deep) => {
+    const node = el.cloneNode(false)
+    copied.set(el, node)
+    cssRules.include(el)
+    // Keep stylesheet text out of the unfiltered subtree reference scan.
+    if (el.localName === 'style' && el.sheet) return node
+    if (storage && el.hasAttribute('opacity')) {
+      const original = storage.get(el, 'orig_opac')
+      if (original === null) node.removeAttribute('opacity')
+      else if (original !== undefined) node.setAttribute('opacity', original)
+    }
+    if (selected.has(el) && canvas.isLayer(el)) {
+      node.removeAttribute('display')
+      const css = getComputedStyle(el)
+      if (css.display === 'none') node.style.setProperty('display', 'inline', 'important')
+      if (css.visibility !== 'visible') node.style.setProperty('visibility', 'visible', 'important')
+    }
+    // Removing a sibling can change the paint matched by a CSS combinator.
+    if (siblingRules && el instanceof SVGGraphicsElement && el !== source) {
+      const style = getComputedStyle(el)
+      for (const key of ['fill', 'stroke', 'stroke-width', 'fill-opacity', 'stroke-opacity', 'color', 'clip-path', 'mask-image', 'filter']) {
+        const value = style.getPropertyValue(key)
+        // Filters and masks can have multiple URLs. Only copy computed
+        // values when every reference stays within this SVG.
+        if (value && !/url\((?!["']?#)/i.test(value)) {
+          node.style.setProperty(key, value, 'important')
+        }
+      }
+    }
+    for (const child of el.childNodes) {
+      if (child === draft || (child.localName === 'style' && copied.has(child))) continue
+      if (child.nodeType !== 1) {
+        if (deep) node.append(child.cloneNode(true))
+        continue
+      }
+      const include = deep || selected.has(child) || ['title', 'desc', 'style'].includes(child.localName)
+      if (include || parents.has(child)) node.append(clone(child, include))
+    }
+    // Appending options can reset the selection. Match by source node since
+    // controls outside this fragment are absent from the exported drawing.
+    if (el.namespaceURI === NS.HTML && el.localName === 'select') {
+      for (const option of el.options) {
+        const item = copied.get(option)
+        if (item) item.selected = option.selected
+      }
+    }
+    return node
+  }
+  const copy = clone(source, false)
+  for (const style of styles) {
+    if (!copied.has(style)) copy.append(clone(style, true))
+  }
+
+  // A use, text path or paint server can depend on artwork in another
+  // layer. Keep only reachable targets, in defs so they do not paint twice.
+  const defs = source.ownerDocument.createElementNS(NS.SVG, 'defs')
+  const pending = [copy]
+  const labels = new Set()
+  while (pending.length) {
+    const node = pending.pop()
+    const ids = new Set(getElementReferences(node, true).keys())
+    for (const id of cssRules.references.keys()) ids.add(id)
+    cssRules.references.clear()
+    for (const el of [node, ...node.querySelectorAll('[aria-labelledby], [aria-describedby]')]) {
+      for (const attr of ['aria-labelledby', 'aria-describedby']) {
+        for (const id of el.getAttribute(attr)?.match(/\S+/g) || []) labels.add(id)
+      }
+    }
+    for (const id of ids) {
+      const target = source.getElementById(id) || source.getElementById(resolveHrefId('#' + id, source))
+      if (!target || target === draft || copied.has(target)) continue
+      const dependency = clone(target, true)
+      defs.append(dependency)
+      pending.push(dependency)
+    }
+  }
+  cssRules.write(copied)
+  // A label alone should never pull a hidden group's geometry into the file.
+  for (const id of labels) {
+    const target = source.getElementById(id)
+    if (!target || copied.has(target) || target === draft) continue
+    const label = source.ownerDocument.createElementNS(NS.SVG, 'desc')
+    label.id = id
+    label.textContent = target.getAttribute('aria-label') || target.querySelector('title')?.textContent || target.textContent
+    defs.append(label)
+  }
+  if (defs.childElementCount) copy.prepend(defs)
+  syncFormControlState(copy)
+  return canvas.svgToString(copy, 0)
 }
 
 /**
@@ -1009,6 +1170,8 @@ const createImportSvgString = (svgCanvas, asShapes = false) => (xmlString, prese
         // Ok for `NamedNodeMap`
         symbol.setAttribute(attr.nodeName, attr.value)
       }
+      // The color of the page stays behind, only the artwork is imported
+      symbol.style.removeProperty('background-color')
       symbol.id = svgCanvas.getNextId()
 
       // A transient symbol must not replace a cached linked import.
@@ -1401,14 +1564,14 @@ const createExportPDF = svgCanvas => (
   })
 }
 /**
- * Gives the ids in a style sheet their new names, in selectors and in `url(#id)`.
- * @function module:svg-exec.renameIdsInStyleSheet
+ * Updates ID selectors in an imported style sheet.
+ * @function module:svg-exec.renameIdSelectors
  * @param {string} css
  * @param {PlainObject<string, string>} newIds - New ids by their old ones
  * @param {string} [groupId] - Original ID of an SVG root converted to a group
  * @returns {string}
  */
-const renameIdsInStyleSheet = (css, newIds, groupId) => {
+const renameIdSelectors = (css, newIds, groupId) => {
   const rename = (match, start, id, offset, selector) => {
     if (!id) return match
     const original = id.replace(/\\(.)/g, '$1')
@@ -1423,12 +1586,11 @@ const renameIdsInStyleSheet = (css, newIds, groupId) => {
   }
   // Only what comes right before a brace is a selector. In front of a semicolon,
   // `#fff` is a color, even if an element has that id. Quoted text stays as it is.
-  const renamed = css.replace(/([^{};]+)(\{?)/g, (match, text, brace) =>
+  return css.replace(/([^{};]+)(\{?)/g, (match, text, brace) =>
     brace && !text.trimStart().startsWith('@')
       ? text.replace(/"[^"]*"|'[^']*'|((?:svg(?:\.(?:[\w-]|[^\0-\x7f]|\\.)+)*)?#)((?:[\w-]|[^\0-\x7f]|\\.)+)/g, rename) + brace
       : match
   )
-  return remapUrlReferences(renamed, { get: id => newIds[id] })
 }
 
 /**
@@ -1523,7 +1685,7 @@ const remapIds = (canvas, g, onlyId, groupId) => {
   }
 
   // A filter can contain several URLs. Replace each once, after all IDs are known.
-  const urlIds = { get: id => newIds[id] }
+  const urlIds = { get: id => newIds[getLocalHrefId('#' + id) ?? id] }
   for (const attr of urlRefs) {
     attr.value = remapUrlReferences(attr.value, urlIds)
   }
@@ -1534,7 +1696,8 @@ const remapIds = (canvas, g, onlyId, groupId) => {
   }
 
   for (const style of g.getElementsByTagName('style')) {
-    style.textContent = renameIdsInStyleSheet(style.textContent, newIds, groupId)
+    const css = renameIdSelectors(style.textContent, newIds, groupId)
+    style.textContent = remapUrlReferences(css, urlIds)
   }
 }
 

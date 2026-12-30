@@ -19,6 +19,8 @@ editor.svgCanvas?.setConfig({ show_outside_canvas: false, selectNew: false })
 await editor.loadFromString('<svg xmlns="http://www.w3.org/2000/svg"/>')
 const drawing: string | undefined = editor.svgCanvas?.getSvgString()
 void drawing
+const fragment: string | undefined = editor.svgCanvas?.getSvgFragment([])
+void fragment
 if (editor.svgCanvas) {
   type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends
     (<T>() => T extends B ? 1 : 2) ? true : false

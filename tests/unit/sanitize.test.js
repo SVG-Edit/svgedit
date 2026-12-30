@@ -471,6 +471,7 @@ describe('sanitize', function () {
   it('sanitizeSvg() keeps how shapes and text are drawn', function () {
     const kept = {
       circle: { 'marker-start': 'url(#dot)', pathLength: '100' },
+      defs: { 'color-interpolation-filters': 'sRGB' },
       ellipse: { 'marker-mid': 'url(#dot)', pathLength: '100' },
       line: { 'font-size': '24', pathLength: '100' },
       clipPath: { 'clip-path': 'url(#clip)', 'clip-rule': 'evenodd' },
@@ -484,7 +485,7 @@ describe('sanitize', function () {
       rect: { 'marker-end': 'url(#dot)', pathLength: '100', 'paint-order': 'stroke', 'shape-rendering': 'crispEdges', visibility: 'hidden' },
       image: { 'font-size': '20', 'image-rendering': 'pixelated', visibility: 'hidden' },
       svg: { overflow: 'visible' },
-      foreignObject: { 'clip-path': 'url(#clip)', filter: 'url(#blur)', 'font-family': 'monospace', mask: 'url(#mask)', overflow: 'visible', visibility: 'hidden' },
+      foreignObject: { 'color-interpolation-filters': 'sRGB', 'clip-path': 'url(#clip)', filter: 'url(#blur)', 'font-family': 'monospace', mask: 'url(#mask)', overflow: 'visible', visibility: 'hidden' },
       use: { 'marker-mid': 'url(#dot)', opacity: '0.5', 'paint-order': 'stroke', visibility: 'hidden' },
       g: { 'alignment-baseline': 'middle', 'baseline-shift': '20', direction: 'rtl', 'dominant-baseline': 'hanging', 'font-variant': 'small-caps', 'image-rendering': 'pixelated', 'letter-spacing': '6', 'marker-start': 'url(#dot)', visibility: 'hidden' },
       a: { 'font-size': '20', 'text-anchor': 'middle', 'text-decoration': 'underline' },
@@ -528,6 +529,54 @@ describe('sanitize', function () {
     const span = panel.querySelector('span')
     assert.equal(span.getAttribute('unicode-bidi'), 'embed')
     assert.equal(span.style.getPropertyValue('unicode-bidi'), 'isolate')
+  })
+
+  it('keeps CSS font variants on text and its parent group', function () {
+    const group = svg.appendChild(createSvgElement('g'))
+    const text = group.appendChild(createSvgElement('text'))
+    group.setAttribute('style', 'font-variant-caps:small-caps')
+    text.setAttribute('style', 'font-variant-ligatures:none;font-variant-numeric:tabular-nums')
+
+    sanitize.sanitizeSvg(group)
+
+    assert.equal(group.style.fontVariantCaps, 'small-caps')
+    assert.equal(text.style.fontVariantLigatures, 'none')
+    assert.equal(text.style.fontVariantNumeric, 'tabular-nums')
+  })
+
+  it('keeps textPath variants and resets earlier longhands with font', () => {
+    const text = svg.appendChild(createSvgElement('text'))
+    const path = text.appendChild(createSvgElement('textPath'))
+    path.setAttribute('style', 'font-variant-numeric:tabular-nums')
+    text.setAttribute('style', 'font-variant-caps:small-caps;font-variant-ligatures:none !important;font:24px serif')
+    sanitize.sanitizeSvg(text)
+    assert.equal(path.style.fontVariantNumeric, 'tabular-nums')
+    assert.equal(text.style.fontVariantCaps, '')
+    assert.equal(text.style.fontVariantLigatures, 'none')
+  })
+
+  it('resets font-variant-caps with a later shorthand unless the longhand is important', () => {
+    for (const priority of ['', ' !important']) {
+      const text = svg.appendChild(createSvgElement('text'))
+      text.setAttribute('style', `font-variant-caps:small-caps${priority};font-variant:normal`)
+      sanitize.sanitizeSvg(text)
+      assert.equal(text.style.getPropertyValue('font-variant-caps'), priority ? 'small-caps' : '')
+    }
+  })
+
+  it('keeps important font-variant ahead of later ordinary longhands after reopening', () => {
+    for (const [name, value] of [['caps', 'small-caps'], ['ligatures', 'none'], ['numeric', 'tabular-nums']]) {
+      for (const priority of ['', ' !important']) {
+        const text = svg.appendChild(createSvgElement('text'))
+        const prop = 'font-variant-' + name
+        text.setAttribute('style', `font-variant:normal !important;${prop}:${value}${priority}`)
+        sanitize.sanitizeSvg(text)
+        const reopened = new DOMParser().parseFromString(new XMLSerializer().serializeToString(text), 'image/svg+xml').documentElement
+        sanitize.sanitizeSvg(reopened)
+        assert.equal(reopened.getAttribute('font-variant'), 'normal')
+        assert.equal(reopened.style.getPropertyValue(prop), priority ? value : '')
+      }
+    }
   })
 
   it('resets font-size-adjust with a later shorthand unless the longhand is important', () => {
