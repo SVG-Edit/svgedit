@@ -25,6 +25,8 @@ if (editor.svgCanvas) {
   type Assert<T extends true> = T
   type CurrentIdIsString = Assert<Equal<ReturnType<typeof editor.svgCanvas.getId>, string>>
   type NextIdIsString = Assert<Equal<ReturnType<typeof editor.svgCanvas.getNextId>, string>>
+  const importedShapes: Element[] | null = editor.svgCanvas.importSvgAsShapes(drawing ?? '', { centerOnPage: true })
+  void importedShapes
   const aligned = editor.svgCanvas.alignSelectedElements('c', 'page', false)
   type AlignmentResult = Assert<Equal<typeof aligned, HistoryCommand | undefined>>
   const label: string | undefined = aligned?.getText()

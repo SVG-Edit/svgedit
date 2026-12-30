@@ -1817,11 +1817,24 @@ const convertToGroup = (svgCanvas, elem, batchCmd) => {
  * @returns {void}
  */
 const ungroupSelectedElement = (svgCanvas, g = svgCanvas.getSelectedElements()[0]) => {
-  const dataStorage = svgCanvas.getDataStorage()
-  if (!g) {
-    return
-  }
+  if (!g) return
   const batchCmd = new BatchCommand('Ungroup Elements')
+  const children = ungroupIntoBatch(svgCanvas, g, batchCmd)
+  if (!children) return
+  if (!batchCmd.isEmpty()) svgCanvas.addCommandToHistory(batchCmd)
+  svgCanvas.addToSelection(children)
+}
+
+/**
+ * Let an import include unlinking in its own undo command.
+ * @param {module:svgcanvas.SvgCanvas} svgCanvas
+ * @param {Element} g
+ * @param {BatchCommand} batchCmd
+ * @param {string} [viewportClip] Clip for the imported viewport after unlinking.
+ * @returns {Element[]|undefined} Children to select after committing the batch
+ */
+export const ungroupIntoBatch = (svgCanvas, g, batchCmd, viewportClip) => {
+  const dataStorage = svgCanvas.getDataStorage()
   // Nested SVG wrappers are already groups. Moving their children below
   // keeps the SVG viewport intact and lets Undo restore the original wrapper.
   if (dataStorage.has(g, 'symbol')) {
@@ -1844,6 +1857,7 @@ const ungroupSelectedElement = (svgCanvas, g = svgCanvas.getSelectedElements()[0
     g = convertToGroup(svgCanvas, g, batchCmd)
     if (!g) { return }
   }
+  if (viewportClip) g.setAttribute('clip-path', viewportClip)
 
   // Removing a hyperlink passes the anchor itself. Never promote a child
   // to its anchor, even if Ungroup is invoked again on the remaining shape.
@@ -1877,7 +1891,7 @@ const ungroupSelectedElement = (svgCanvas, g = svgCanvas.getSelectedElements()[0
       }
 
       parent.insertBefore(elem, anchor)
-      if (elem.localName !== 'defs' && !isDefinition(elem)) children.push(elem)
+      if (elem.nodeType === 1 && elem.matches(svgCanvas.getVisElems() + ',switch')) children.push(elem)
       batchCmd.addSubCommand(
         new MoveElementCommand(elem, oldNextSibling, oldParent)
       )
@@ -1892,12 +1906,7 @@ const ungroupSelectedElement = (svgCanvas, g = svgCanvas.getSelectedElements()[0
     batchCmd.addSubCommand(new RemoveElementCommand(g, gNextSibling, parent))
 
     if (paint?.size) withDrawingPaint(content, () => restoreGroupPaint(svgCanvas, paint, batchCmd))
-    if (!batchCmd.isEmpty()) {
-      svgCanvas.addCommandToHistory(batchCmd)
-    }
-
-    // update selection
-    svgCanvas.addToSelection(children)
+    return children
   }
 }
 /**
