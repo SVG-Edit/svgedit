@@ -74,6 +74,49 @@ test.describe('Export', () => {
     expect(colors).toEqual([[0, 0, 255, 255], [255, 0, 0, 255]])
   })
 
+  test('PNG and PDF follow Undo between projects with the same relative image name', async ({ page }) => {
+    await page.route('**/tile.svg', route => {
+      const color = new URL(route.request().url()).pathname === '/first/tile.svg' ? 'red' : 'blue'
+      return route.fulfill({
+        contentType: 'image/svg+xml',
+        body: `<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect width="80" height="40" fill="${color}"/></svg>`
+      })
+    })
+    for (const folder of ['first', 'second']) {
+      await page.evaluate(folder => {
+        history.pushState(null, '', '/' + folder + '/')
+        window.svgEditor.svgCanvas.setSvgString('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><image width="80" height="40" href="tile.svg"/></svg>')
+      }, folder)
+      await page.waitForFunction(() => window.svgEditor.svgCanvas.getEncodableImages('tile.svg'))
+    }
+    // Undo restores the drawing. The host page is still under /second/.
+    for (const action of ['undo', 'redo']) {
+      const result = await page.evaluate(async action => {
+        const canvas = window.svgEditor.svgCanvas
+        canvas.undoMgr[action]()
+        const png = await canvas.rasterExport('PNG', 1, '', { avoidEvent: true })
+        URL.revokeObjectURL(png.bloburl)
+        const image = new Image()
+        image.src = png.datauri
+        await image.decode()
+        const ctx = new OffscreenCanvas(80, 40).getContext('2d')
+        ctx.drawImage(image, 0, 0)
+        const pdf = await canvas.exportPDF('', 'arraybuffer')
+        return {
+          pixel: Array.from(ctx.getImageData(40, 20, 1, 1).data),
+          bytes: Array.from(new Uint8Array(pdf.output)),
+          link: canvas.getHref(canvas.getSvgContent().querySelector('image'))
+        }
+      }, action)
+      const rgb = action === 'undo' ? [255, 0, 0] : [0, 0, 255]
+      expect(result.link).toBe('tile.svg')
+      expect.soft(result.pixel).toEqual([...rgb, 255])
+      const pdf = Buffer.from(result.bytes)
+      const offset = pdfImageStart(pdf) + (20 * 80 + 40) * 3
+      expect.soft([...pdf.subarray(offset, offset + 3)]).toEqual(rgb)
+    }
+  })
+
   for (const availability of ['online', 'offline']) {
     test(`PNG and PDF keep the views selected by linked SVG images ${availability}`, async ({ page }) => {
       // The default view is red. The drawing uses two other tiles from this sheet.

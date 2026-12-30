@@ -1068,6 +1068,8 @@ const createEmbedImage = canvas => src => {
       )
     })
     imgI.setAttribute('src', src)
+    // Resolve the link before the host page can switch project directories.
+    drawing.imageSources.set(src, imgI.src)
   })
 }
 
@@ -1122,7 +1124,8 @@ const convertImagesToBase64 = async (svgElement, canvas) => {
     // The user can replace the drawing while the request is in flight.
     const cached = canvas.getEncodableImages(href)
     try {
-      const response = await fetch(href)
+      const source = canvas.getCurrentDrawing().imageSources.get(href) ?? href
+      const response = await fetch(source)
       if (!response.ok) throw new Error(response.statusText || String(response.status))
       const blob = await response.blob()
       const data = await new Promise((resolve, reject) => {
