@@ -289,12 +289,7 @@ const splitDeclarations = (style) => {
 const splitFontShorthand = (value) => {
   const { style } = document.createElement('span')
   style.font = value
-  const properties = FONT_ATTRIBUTES.map(name => [name, style.getPropertyValue(name)]).filter(([, longhand]) => longhand)
-  // Some CSSOMs expose only the caps longhand for a valid font shorthand.
-  if (properties.length && !style.getPropertyValue('font-variant')) {
-    properties.push(['font-variant', style.getPropertyValue('font-variant-caps') || 'normal'])
-  }
-  return properties
+  return FONT_ATTRIBUTES.map(name => [name, style.getPropertyValue(name)]).filter(([, longhand]) => longhand)
 }
 
 /**
@@ -587,7 +582,7 @@ const sanitizeNode = (node, context) => {
           }
           const embeddedHtml = node.namespaceURI === NS.HTML && node.closest('foreignObject')
           if (TEXT_STYLE_PROPERTIES.includes(name) && valid &&
-            (allowedAttrs.includes('letter-spacing') || ['a', 'defs', 'foreignObject', 'switch', 'textPath'].includes(elementName) || embeddedHtml)) {
+            (allowedAttrs.includes('letter-spacing') || ['a', 'defs', 'foreignObject', 'switch'].includes(elementName) || embeddedHtml)) {
             node.style.setProperty(name, value, important ? 'important' : '')
             return
           }
