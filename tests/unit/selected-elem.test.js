@@ -535,6 +535,78 @@ describe('selected-elem', () => {
     expect(svgCanvas.getSvgContent().querySelector('#use-no-href')).toBeTruthy()
   })
 
+  it('respects child rules and inline priorities when ungrouping a styled group', () => {
+    const sheet = document.createElement('style')
+    sheet.textContent = '#variants { font-variant-caps: small-caps } .local { font-variant-caps: normal }'
+    document.head.append(sheet)
+    try {
+      const group = svgCanvas.addSVGElementsFromJson({ element: 'g', attr: { id: 'variants' } })
+      const add = () => group.appendChild(document.createElementNS(NS.SVG, 'text'))
+      const child = add()
+      child.classList.add('local')
+      const inherited = add()
+      const explicit = add()
+      explicit.style.setProperty('font-variant-caps', 'inherit', 'important')
+      svgCanvas.selectOnly([group], true)
+      svgCanvas.ungroupSelectedElement()
+      expect(child.style.fontVariantCaps).toBe('')
+      expect(inherited.style.fontVariantCaps).toBe('small-caps')
+      expect(explicit.style.getPropertyPriority('font-variant-caps')).toBe('important')
+      svgCanvas.undoMgr.undo()
+      expect(inherited.style.fontVariantCaps).toBe('')
+    } finally {
+      sheet.remove()
+    }
+  })
+
+  it('keeps a symbol shorthand reset ahead of the use longhand', () => {
+    const root = svgCanvas.getSvgContent()
+    const symbol = root.appendChild(document.createElementNS(NS.SVG, 'symbol'))
+    symbol.id = 'reset'
+    symbol.setAttribute('font-variant', 'normal')
+    symbol.appendChild(document.createElementNS(NS.SVG, 'text'))
+    const use = svgCanvas.addSVGElementsFromJson({
+      element: 'use',
+      attr: { id: 'instance', href: '#reset' }
+    })
+    use.style.fontVariantCaps = 'small-caps'
+    svgCanvas.setUseData(use)
+    svgCanvas.selectOnly([use], true)
+    svgCanvas.ungroupSelectedElement()
+    expect(root.querySelector('g > text').style.fontVariantCaps).toBe('normal')
+  })
+
+  it('keeps inherited font variants inline when ungrouping text', () => {
+    const group = svgCanvas.addSVGElementsFromJson({ element: 'g', attr: { id: 'variants' } })
+    group.style.fontVariantNumeric = 'tabular-nums'
+    const text = group.appendChild(document.createElementNS(NS.SVG, 'text'))
+    svgCanvas.selectOnly([group], true)
+    svgCanvas.ungroupSelectedElement()
+    expect(text.style.fontVariantNumeric).toBe('tabular-nums')
+    svgCanvas.undoMgr.undo()
+    expect(text.style.fontVariantNumeric).toBe('')
+  })
+
+  it('keeps the symbol mask inside the clip on its use when unlinking', () => {
+    const root = svgCanvas.getSvgContent()
+    const symbol = root.appendChild(document.createElementNS(NS.SVG, 'symbol'))
+    symbol.id = 'masked'
+    symbol.style.maskImage = 'url(#shade)'
+    symbol.setAttribute('mask', 'url(#shade)')
+    symbol.appendChild(document.createElementNS(NS.SVG, 'rect'))
+    const use = svgCanvas.addSVGElementsFromJson({
+      element: 'use',
+      attr: { id: 'instance', href: '#masked', 'clip-path': 'url(#window)' }
+    })
+    use.style.clipPath = 'url(#window)'
+    svgCanvas.setUseData(use)
+    svgCanvas.selectOnly([use], true)
+    svgCanvas.ungroupSelectedElement()
+    expect(root.querySelector('g[clip-path] > g[mask]')?.getAttribute('mask')).toContain('#shade')
+    svgCanvas.undoMgr.undo()
+    expect(root.querySelector('#instance')).toBe(use)
+  })
+
   it('gives children the style they inherited from the group during ungroup', () => {
     const group = svgCanvas.addSVGElementsFromJson({
       element: 'g',

@@ -26,7 +26,8 @@ const BLENDING_PROPERTIES = ['isolation', 'mix-blend-mode']
 // Properties of text that stay in the style, because Chrome ignores them as attributes.
 // `xml:space` can't stand in for `white-space`: it turns line breaks into spaces.
 const TEXT_STYLE_PROPERTIES = [
-  'white-space', 'font-feature-settings', 'font-kerning', 'font-variation-settings', 'text-orientation',
+  'font-size-adjust',
+  'white-space', 'font-feature-settings', 'font-kerning', 'font-variant-caps', 'font-variant-ligatures', 'font-variant-numeric', 'font-variation-settings', 'text-orientation',
   'text-decoration-line', 'text-decoration-color', 'text-decoration-style', 'text-decoration-thickness', 'text-underline-offset',
   'text-shadow', 'text-transform'
 ]
@@ -85,7 +86,7 @@ const svgAndMathMLAttributes = {
   style: ['media', 'type'],
   svg: [...ACCESSIBILITY_ATTRIBUTES, ...FONT_ATTRIBUTES, 'clip-path', 'clip-rule', 'enable-background', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'height', 'mask', 'oi:animations', 'opacity', 'overflow', 'preserveAspectRatio', 'requiredFeatures', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'text-anchor', 'version', 'viewBox', 'width', 'x', 'xml:space', 'xmlns', 'xmlns:oi', 'xmlns:se', 'xmlns:xlink', 'y'],
   switch: ['requiredFeatures', 'systemLanguage'],
-  symbol: [...ACCESSIBILITY_ATTRIBUTES, ...FONT_ATTRIBUTES, 'fill', 'fill-opacity', 'fill-rule', 'filter', 'opacity', 'overflow', 'preserveAspectRatio', 'requiredFeatures', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'viewBox', 'width', 'height'],
+  symbol: [...ACCESSIBILITY_ATTRIBUTES, ...FONT_ATTRIBUTES, 'clip-path', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'mask', 'opacity', 'overflow', 'preserveAspectRatio', 'requiredFeatures', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'viewBox', 'width', 'height'],
   text: [...FONT_ATTRIBUTES, 'clip-path', 'clip-rule', 'dominant-baseline', 'dx', 'dy', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'mask', 'opacity', 'requiredFeatures', 'rotate', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'text-anchor', 'letter-spacing', 'word-spacing', 'text-decoration', 'textLength', 'lengthAdjust', 'x', 'xml:space', 'y'],
   textPath: ['clip-path', 'dominant-baseline', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'href', 'lengthAdjust', 'mask', 'method', 'opacity', 'path', 'requiredFeatures', 'side', 'spacing', 'startOffset', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'textLength', 'xlink:href'],
   title: [],
@@ -152,6 +153,7 @@ const htmlAttributes = {
   ol: ['reversed', 'start', 'type'],
   ul: [],
   span: [],
+  font: ['color', 'face', 'size'],
   hr: [],
   br: [],
   h1: [],
@@ -212,12 +214,20 @@ addAttributes([...containers, 'circle', 'ellipse', 'rect'], MARKER_ATTRIBUTES)
 addAttributes(shapes, ['pathLength'])
 // The chosen child inherits paint from its switch. The switch clips and composites it as a group.
 addAttributes(['switch'], [...PAINT_ATTRIBUTES, 'clip-path', 'filter', 'mask', 'opacity'])
+// Filters inherit their working color space from the surrounding SVG or definitions.
+addAttributes([...containers, 'defs', 'clipPath', 'marker', 'mask', 'pattern', 'foreignObject'], ['color-interpolation-filters'])
 // The shapes in these inherit from them, like the shapes in a group
 addAttributes(resourceContainers, [
   ...PAINT_ATTRIBUTES, ...RENDERING_ATTRIBUTES, ...FONT_ATTRIBUTES, ...TEXT_LAYOUT_ATTRIBUTES, 'text-anchor'
 ])
 
 addAttributes(['button', 'input', 'select', 'textarea'], ['aria-label', 'aria-labelledby', 'aria-describedby'])
+
+// A switch shows the first child that meets these. Without them it can choose another one.
+addAttributes([
+  'a', 'circle', 'ellipse', 'foreignObject', 'g', 'image', 'line', 'path', 'polygon', 'polyline', 'rect', 'svg',
+  'switch', ...textElements, 'use'
+], ['requiredExtensions', 'systemLanguage'])
 
 // add generic attributes to all elements of the whitelist
 for (const [element, attrs] of Object.entries(svgWhiteList_)) {
@@ -311,9 +321,19 @@ const SHORTHANDS = { font: splitFontShorthand, marker: splitMarkerShorthand }
  */
 const parseStyleDeclarations = (style) => {
   const isValid = (name, value) => globalThis.CSS?.supports?.(name, value) ?? true
+  const variants = ['font-variant-caps', 'font-variant-ligatures', 'font-variant-numeric']
   const declarations = new Map()
   const declare = (name, value, important) => {
     const valid = isValid(name, value)
+    // A later shorthand resets earlier inline variants before it becomes an attribute.
+    if (name === 'font-variant' && valid) {
+      for (const prop of variants) {
+        if (important || !declarations.get(prop)?.important) declarations.delete(prop)
+      }
+    }
+    // Once the shorthand becomes an attribute, any remaining inline longhand wins.
+    const shorthand = declarations.get('font-variant')
+    if (!important && shorthand?.valid && shorthand.important && variants.includes(name)) return
     const previous = declarations.get(name)
     if (previous) {
       // A browser ignores values it does not understand, so a valid one always wins.
@@ -331,6 +351,10 @@ const parseStyleDeclarations = (style) => {
     if (!name || !value) return
 
     const longhands = Object.hasOwn(SHORTHANDS, name) ? SHORTHANDS[name](value) : [[name, value]]
+    // The font shorthand also resets font-size-adjust, which has no SVG attribute.
+    if (name === 'font' && longhands.length && (value !== rawValue || !declarations.get('font-size-adjust')?.important)) {
+      declarations.delete('font-size-adjust')
+    }
     longhands.forEach(([longhand, longhandValue]) => declare(longhand, longhandValue, value !== rawValue))
   })
   return declarations
@@ -519,6 +543,9 @@ const sanitizeNode = (node, context) => {
   // if this element is supported, sanitize it
   if (typeof allowedAttrs !== 'undefined') {
     const seAttrs = []
+    // The color of the page is a style, there is no attribute for it
+    const pageColor = node === context.root && node.nodeName === 'svg' ? node.style.backgroundColor : ''
+    const pagePriority = pageColor && node.style.getPropertyPriority('background-color')
     let i = node.attributes.length
     while (i--) {
       // if the attribute is not in our whitelist, then remove it
@@ -669,6 +696,7 @@ const sanitizeNode = (node, context) => {
     Object.values(seAttrs).forEach(([att, val, ns]) => {
       node.setAttributeNS(ns, att, val)
     })
+    if (pageColor) node.style.setProperty('background-color', pageColor, pagePriority)
 
     // for some elements that have a xlink:href or href, ensure the URI refers to a local element
     // (but not for links and other elements where external hrefs are allowed)

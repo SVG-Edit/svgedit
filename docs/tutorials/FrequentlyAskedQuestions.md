@@ -8,12 +8,17 @@ you edit the fill and lets you add new gradients with their own color space.
 
 **How can I replace repeated labels?**
 
-Choose **Find and Replace Text** and enter a literal phrase. The preview
-lists matches by layer, including hidden layers. Uncheck any lines to leave
-alone and choose **Replace checked**. Leave the replacement empty to remove
-the matching text. Undo restores all changed labels together. A replacement
-uses the first matched character’s formatting. Searches stop at positioned
-line breaks and skip layer names, descriptions and text in definitions.
+Choose **Find and Replace Text** and enter a literal phrase. To replace
+“Bus” while keeping “Business” and “Minibus” intact, check **Whole words
+only**. This option uses your browser’s word boundaries when available.
+Combine it with **Match case** to leave “BUS” unchanged too.
+
+The preview lists matches by layer, including hidden layers.
+Uncheck any lines to leave alone and choose **Replace checked**. Leave
+the replacement empty to remove the matching text. Undo restores all
+changed labels together. A replacement uses the first matched character’s
+formatting. Searches stop at positioned line breaks and skip layer names,
+descriptions and text in definitions.
 
 **Q: Why am I not able to export?**
 
@@ -43,6 +48,15 @@ stroke compare the paint, including inherited colors, independently of opacity
 and stroke width. Choose **Select same stroke width** to match line weights
 regardless of color. It compares the computed width before transforms and
 ignores shapes with no stroke or a zero width.
+
+**How can I export just the selection or one file per layer?**
+
+Open **Export selection or layers**. Choose **Selection** or a named layer for a
+single SVG. Choose **Visible layers (ZIP)** for one SVG per visible layer.
+Files keep their positions on the original page so they can be overlaid.
+Numbered filenames keep duplicate layer names distinct. Exporting a hidden
+layer individually makes it visible in its file. The drawing and its Save
+destination stay unchanged. Linked images still need their original sources.
 
 **Q: How can I make SVG-edit save files on my server?**
 

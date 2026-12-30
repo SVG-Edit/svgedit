@@ -2,9 +2,12 @@
 
 ## Unreleased
 - Fix: a stroke width of 0 no longer hides lines, polylines and newly drawn paths, including those in a group or a multiple selection; other selected shapes still take 0.
+- Fix: importing an SVG keeps gradients referenced by percent-encoded URLs in attributes and style sheets.
+- Fix: opening and saving a drawing keeps the clip path and mask on a reused symbol.
 - Fix: closing the editor warns about a text edit while the cursor is still in the label, even after cancelling an earlier close.
 - Fix: the rotation angle shown in the top bar adds up every rotation of a shape, such as `rotate(30) rotate(20)`, as the drawing does.
 - Fix: fitting the page keeps text on a path in place when the same label also has separately positioned words.
+- Fix: opening a drawing preserves small capitals, ligatures and number styles set with CSS font variant properties.
 - Fix: double-clicking a word while editing text selects the whole word, including accented letters and non-Latin scripts.
 - Fix: typing and replacing styled text keep emoji and accented letters intact when saving and reopening the drawing.
 - Fix: changing one arrowhead takes one Undo step and leaves shared arrowheads at the other end intact.
@@ -23,10 +26,12 @@
 - Fix: opening a drawing keeps the capitals, shadow, kerning and orientation that a style gives to text.
 - Fix: pressing Z switches to the Zoom tool as shown in its tooltip.
 - Fix: the URL of an image can be typed again, and the field shows the URL of the selected image.
+- Fix: a pasted group keeps its own gradients and filters when a local URL uses an ASCII escape such as `%5F`.
 - Fix: copying a very small rotation from a group to its children keeps the offset from the rotation center.
 - Fix: fitting a large page or selection uses tenths of a percent so the drawing fits even below 1% zoom.
 - Fix: zooming to the selection or layer fits the visible artwork at its position and scale on the page.
 - Fix: drawing a star or polygon follows the pointer when the zoom is not 100%.
+- Fix: opening a drawing in Firefox keeps the size of patterns with percentages in a nested SVG or a symbol.
 - Fix: undo brings back an arrowhead or other marker that was removed or replaced, and removing one keeps it on other shapes that use it.
 - Fix: distributing shapes with room between them keeps the selection in place even when a smaller shape starts inside a larger one.
 - Fix: the position fields show 0 instead of `null` for a shape without a position, work for a `<switch>`, and convert percentages when the unit is not px.
@@ -66,6 +71,7 @@
 - Fix: moving or resizing a shape keeps sizes in `rem`, `vw`, `Q`, `calc()` and other units that the editor doesn't know, instead of writing `NaN`.
 - Fix: opening a drawing keeps arrowheads and other markers from the `marker` shorthand in a style.
 - Fix: typing an ID, class or group label is one undo step, and an ID can start with the ID of another shape.
+- Fix: opening a drawing keeps the text size set by the CSS `font-size-adjust` property.
 - Fix: the text panel shows the font, size, alignment and spacing text takes from its group or a style sheet, and knows bold text written as `700`.
 - Fix: moving a shape keeps dimensions in `em` and `ex` relative to its own font, even in hidden groups.
 - Fix: the context menu of the canvas closes after choosing a command and with Escape.
@@ -97,8 +103,10 @@
 - Fix: Duplicate Layer keeps the layer’s position, opacity and inherited paint when copying its artwork.
 - Fix: deleting the original selection, group or layer no longer breaks linked shapes, text on a path, gradients, patterns, clips, masks, filters or markers in the copy.
 - Fix: shape tools and Paste from the canvas menu place artwork at the pointer when the current layer, a background layer or the group being edited is scaled or translated.
+- Fix: opening a drawing keeps the color space that blurs and other filters inherit from their container.
 - Fix: keep filter frequencies and transfer curves when rounding SVG coordinates.
 - Fix: preserve spaces and line breaks in embedded HTML when opening and saving drawings.
+- Fix: importing an SVG keeps form labels connected to their own controls when the drawing already uses the same IDs.
 - Fix: duplicating a shape or layer keeps embedded HTML and connects copied labels to their own form controls.
 - Fix: embedded controls keep slider ranges, read-only fields and the names and disabled state of choices when opening and saving.
 - Fix: opening a drawing keeps form and inline formatting HTML elements inside a `foreignObject`, instead of keeping only their text (#187).
@@ -131,6 +139,7 @@
 - Fix: keep unchanged page dimensions exact, reject invalid sizes and round outward when fitting the page to small shapes.
 - Fix: editing titles or fitting the page to a drawing only affects its own canvas. Undoing a fit also works when the page size stays the same.
 - Fix: keep icons on the page when their viewBox starts away from 0,0.
+- Enhancement: export selected artwork or one layer as SVG, or save the visible layers as separate SVGs in a ZIP archive.
 - Fix: show the translated heading and missing warning descriptions in the image export notice.
 - Fix: PNG and PDF exports show current form values and omit the unfinished path without ending the edit.
 - Fix: the document properties keep the choice between embedded pictures and file references, forget cancelled changes, and mark the height when it is not valid.
@@ -164,6 +173,7 @@
 - Fix: a clip path or mask moves together with its shape.
 - Fix: the greyed-out Line, Pencil, connector and Text tools can no longer be chosen by clicking them or with their shortcut.
 - Fix: ungrouping works when a clip path, mask, marker or pattern is directly in the group.
+- Fix: stars, polygons and shapes from the shape library are drawn under the pointer, at the right size, on a scaled or translated layer or group.
 - Fix: a pattern with `patternUnits="userSpaceOnUse"` moves and flips together with its shape.
 - Fix: moving or flipping a shape keeps its gradient in place on it when the gradient has `gradientUnits="userSpaceOnUse"` or comes from a group or style sheet.
 - Fix: flipping a shape also flips a pattern or picture fill that is measured in fractions of the shape.
@@ -199,6 +209,7 @@
 - Fix: converting a shape to a path works with units and percentages, and when a line leaves out coordinates that are 0.
 - Fix: clearing a line in Find and Replace keeps later text in position when the spacing uses em or percentages.
 - Enhancement: find text across layers, preview replacements and apply checked changes with one undo step.
+- Enhancement: choose Whole words only in Find and Replace to change “Bus” while keeping “Minibus” intact.
 - Feature: press Enter while editing text to start a new line (#1062).
 - Fix: keep styled parts, and lines made in another program, when their text is edited.
 - Fix: Find and Replace keeps text on a path and inside links separate from the surrounding label.
@@ -268,9 +279,11 @@
 - Fix: keep the shape of paths with arcs, horizontal, vertical or relative segments when they are resized or take over a group's transform.
 - Fix: keep group contents intact when pressing Shift+Tab from the group label.
 - Fix: keep the correct page and import sizes when a viewBox contains leading spaces or tabs.
+- Fix: labels from draw.io keep the color, size and font that a `<font>` element sets.
 - Fix: export JPEG and BMP images on a white background instead of a black one.
 - Fix: undo a bitmap import in one step without undoing the previous edit.
 - Fix: include the scaled outline when selecting or aligning a scaled shape.
+- Fix: keep the page color of a drawing when opening and saving it, and show it on the canvas.
 - Fix: moving a scaled shape keeps its stroke width, dashes, rounded corners and ellipse shape (#1211).
 - Fix: apply the chosen gradient instead of reusing one with a different transform or spread.
 - Fix: changing the size or position of a shape that is rotated around another point, such as a clock hand, no longer makes it jump, and undo restores it.
@@ -296,6 +309,7 @@
 - Fix: save and undo new shapes immediately without including the editor's fade in the drawing.
 - Fix: copying or cutting a linked shape keeps its hyperlink and inherited paint when pasted.
 - Fix: saving, viewing the source and pasting keep a shape without an outline in a group with one, and the square corners of a rectangle with an `rx` or `ry` of 0.
+- Enhancement: import an SVG as editable shapes in one undo step, from the main menu or via `importSvgAsShapes` (#1108).
 - Enhancement: provide TypeScript declarations for embedding the editor from the svgedit package.
 - Localization: translate size controls and image loading, saving and export prompts into Hindi.
 - Localization: clarify Hindi file prompts and translate clipboard conflict choices.
@@ -307,6 +321,7 @@
 - Fix (markers): preserve line endpoints given in percentages or physical units and keep the line’s title and description when adding a middle marker.
 - Fix: keep drop shadows, lighting, blend modes and other filter settings when opening and saving SVG files.
 - Fix: keep gradients, filters and markers that only a style sheet refers to when saving, as in files from Illustrator.
+- Fix: opening a drawing from Illustrator that needs Illustrator for a part of it no longer shows a blank page. A `<switch>` keeps the conditions of its children.
 - Testing (UI): collect Playwright coverage from embedded editors.
 - Testing (UI): rebuild the Playwright preview after canvas changes, source deletions or incomplete builds.
 - Testing (CI): run the browser tests of pull requests in Firefox too.

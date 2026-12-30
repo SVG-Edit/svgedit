@@ -19,12 +19,16 @@ editor.svgCanvas?.setConfig({ show_outside_canvas: false, selectNew: false })
 await editor.loadFromString('<svg xmlns="http://www.w3.org/2000/svg"/>')
 const drawing: string | undefined = editor.svgCanvas?.getSvgString()
 void drawing
+const fragment: string | undefined = editor.svgCanvas?.getSvgFragment([])
+void fragment
 if (editor.svgCanvas) {
   type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends
     (<T>() => T extends B ? 1 : 2) ? true : false
   type Assert<T extends true> = T
   type CurrentIdIsString = Assert<Equal<ReturnType<typeof editor.svgCanvas.getId>, string>>
   type NextIdIsString = Assert<Equal<ReturnType<typeof editor.svgCanvas.getNextId>, string>>
+  const importedShapes: Element[] | null = editor.svgCanvas.importSvgAsShapes(drawing ?? '', { centerOnPage: true })
+  void importedShapes
   const aligned = editor.svgCanvas.alignSelectedElements('c', 'page', false)
   type AlignmentResult = Assert<Equal<typeof aligned, HistoryCommand | undefined>>
   const label: string | undefined = aligned?.getText()

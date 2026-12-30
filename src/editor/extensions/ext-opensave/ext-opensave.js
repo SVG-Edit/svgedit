@@ -15,6 +15,7 @@
    * @listens module:svgcanvas.SvgCanvas#event:saved
    * @returns {void}
    */
+import { openPartExport } from './export-parts.js'
 import { fileOpen, fileSave } from 'browser-fs-access'
 import { beginSave, pickSaveTarget } from './save-queue.js'
 
@@ -58,7 +59,12 @@ export default {
       const file = input ? input.files[0] : e.dataTransfer.files[0]
       // Keep the File but allow the same selection to trigger another change.
       if (input) input.value = ''
-      if (!file?.type.includes('image')) return
+      const asShapes = input === shapesImport
+      if (!file) return
+      // Some file pickers supply an empty MIME type or application/octet-stream.
+      const isSvg = file.type === 'image/svg+xml' || /\.svg$/i.test(file.name)
+      if (!isSvg && (asShapes || !file.type.startsWith('image/'))) return
+      const preserveDimension = Boolean(input?.shiftKey)
 
       // Elix removes a closed dialog from the page. Give each import its own
       // prompt so a cancelled read cannot insert an image or close a retry.
@@ -68,18 +74,31 @@ export default {
         // Setting close toggles the dialog, so don't reopen it after Cancel.
         if (prompt.dialog.opened) prompt.close = true
       }
+      // Undo can restore the same drawing before a pending read finishes.
+      // Retire this import on the first replacement, even if the read stalls.
+      const root = svgCanvas.getSvgRoot()
       const reader = new FileReader()
+      let cancelled = false
+      const cancelImport = () => {
+        cancelled = true
+        reader.onload = null
+        if (reader.readyState === FileReader.LOADING) reader.abort()
+        // A synchronous Clear can run while the drop dialog is opening.
+        queueMicrotask(() => prompt.dialog.close())
+      }
+      root.addEventListener('drawingreplaced', cancelImport, { once: true })
+      prompt.dialog.whenClosed().then(() => root.removeEventListener('drawingreplaced', cancelImport))
       reader.onerror = finishImport
       reader.onabort = finishImport
-      if (file.type.includes('svg')) {
+      if (isSvg) {
         reader.onload = (ev) => {
           if (!prompt.dialog.opened) return
-          // imgImport.shiftKey (shift key pressed or not) will determine if import should preserve dimension)
-          // Import and center-on-page are bundled into a single undoable step so that a
-          // single undo fully reverses the import (see importSvgString `centerOnPage`).
-          const newElement = this.svgCanvas.importSvgString(ev.target.result, imgImport.shiftKey, false, true)
-          // highlight imported element, otherwise we get strange empty selectbox
-          if (newElement) this.svgCanvas.selectOnly([newElement])
+          if (asShapes) {
+            svgCanvas.importSvgAsShapes(ev.target.result, { preserveDimension, centerOnPage: true })
+          } else {
+            const newElement = svgCanvas.importSvgString(ev.target.result, preserveDimension, false, true)
+            if (newElement) svgCanvas.selectOnly([newElement])
+          }
           finishImport()
         }
         reader.readAsText(file)
@@ -130,7 +149,7 @@ export default {
           img.style.opacity = 0
           img.addEventListener('error', finishImport)
           img.addEventListener('load', () => {
-            if (!prompt.dialog.opened) return
+            if (cancelled || !prompt.dialog.opened) return
             imgWidth = img.offsetWidth || img.naturalWidth || img.width
             imgHeight = img.offsetHeight || img.naturalHeight || img.height
             insertNewImage(imgWidth, imgHeight)
@@ -144,6 +163,10 @@ export default {
     const imgImport = document.createElement('input')
     imgImport.type = 'file'
     imgImport.addEventListener('change', importImage)
+    const shapesImport = document.createElement('input')
+    shapesImport.type = 'file'
+    shapesImport.accept = 'image/svg+xml,.svg'
+    shapesImport.addEventListener('change', importImage)
     // dropping a svg file will import it in the svg as well
     this.workarea.addEventListener('drop', importImage)
 
@@ -292,6 +315,10 @@ export default {
       },
       // The callback should be used to load the DOM with the appropriate UI items
       callback () {
+        const exportParts = '<se-menu-item id="tool_export_parts" label="opensave.parts" src="export.svg"></se-menu-item>'
+        $id('tool_export').after(svgCanvas.stringToHTML(exportParts))
+        $id('tool_export_parts').addEventListener('click', () => openPartExport(svgEditor))
+
         const buttonTemplate = `
         <se-menu-item id="tool_clear" label="opensave.new_doc" shortcut="N" src="new.svg"></se-menu-item>`
         svgCanvas.insertChildAtIndex($id('main_button'), buttonTemplate, 0)
@@ -304,13 +331,21 @@ export default {
         const importButtonTemplate = '<se-menu-item id="tool_import" label="tools.import_doc" src="importImg.svg"></se-menu-item>'
         svgCanvas.insertChildAtIndex($id('main_button'), importButtonTemplate, 4)
 
+        const shapesTemplate = '<se-menu-item id="tool_import_shapes" label="opensave.import_shapes" src="unlink_use.svg"></se-menu-item>'
+        svgCanvas.insertChildAtIndex($id('main_button'), shapesTemplate, 5)
+
         // handler
         $click($id('tool_clear'), clickClear.bind(this))
         $click($id('tool_open'), clickOpen.bind(this))
         $click($id('tool_save'), clickSave.bind(this, 'save'))
         $click($id('tool_save_as'), clickSave.bind(this, 'saveas'))
-        // tool_import pressed with shiftKey will not scale the SVG
-        $click($id('tool_import'), (ev) => { imgImport.shiftKey = ev.shiftKey; imgImport.click() })
+        // Shift preserves the original SVG dimensions in both modes.
+        const pick = input => ev => {
+          input.shiftKey = ev.shiftKey
+          input.click()
+        }
+        $click($id('tool_import'), pick(imgImport))
+        $click($id('tool_import_shapes'), pick(shapesImport))
       }
     }
   }

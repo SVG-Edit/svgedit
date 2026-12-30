@@ -177,6 +177,7 @@ export default class SvgCanvas {
   getId(): string
   getNextId(): string
   getSvgString(): string
+  getSvgFragment(elements: Element[]): string
   rasterExport(
     imgType?: RasterFormat,
     quality?: number,
@@ -191,6 +192,8 @@ export default class SvgCanvas {
     doNotUseExisting?: boolean,
     centerOnPage?: boolean
   ): Element | null
+  /** Select editable top-level shapes in one undo step. Nested groups stay grouped. */
+  importSvgAsShapes(xmlString: string, options?: { preserveDimension?: boolean, centerOnPage?: boolean }): Element[] | null
   getSelectedElements(): Element[]
   addToSelection(elements: ArrayLike<Element>, showGrips?: boolean): void
   removeFromSelection(elements: Element[]): void
