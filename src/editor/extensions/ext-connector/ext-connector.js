@@ -448,6 +448,11 @@ export default {
             // Set the flag to indicate the line has started
             started = true
 
+            // A connector has only its stroke to show
+            if (Number.parseFloat(svgCanvas.getStyle().stroke_width) === 0) {
+              svgCanvas.setCurShape('stroke_width', 1)
+            }
+
             // Create a new polyline element
             curLine = addSVGElementsFromJson({
               element: 'polyline',

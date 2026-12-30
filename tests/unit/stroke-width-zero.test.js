@@ -21,6 +21,9 @@ const makeCanvas = () => {
   return { container, canvas }
 }
 
+// The panel writes the field back after the change event is over
+const written = () => new Promise(resolve => setTimeout(resolve))
+
 describe('zero stroke width guard for lines and paths', () => {
   let container
   let canvas
@@ -33,7 +36,7 @@ describe('zero stroke width guard for lines and paths', () => {
     container?.remove()
   })
 
-  it('clamps string and unit zero stroke widths to 1 for selected line and polyline in BottomPanel', () => {
+  it('clamps string and unit zero stroke widths to 1 for selected line and polyline in BottomPanel', async () => {
     for (const tag of ['line', 'polyline']) {
       for (const rawValue of ['0', '0.0', '0px', 0]) {
         const shape = canvas.addSVGElementsFromJson({
@@ -47,6 +50,7 @@ describe('zero stroke width guard for lines and paths', () => {
         const target = { value: rawValue }
 
         panel.changeStrokeWidth({ target })
+        await written()
 
         expect(shape.getAttribute('stroke-width')).toBe('1')
         expect(Number(canvas.getStrokeWidth())).toBe(1)
@@ -72,8 +76,8 @@ describe('zero stroke width guard for lines and paths', () => {
     expect(target.value).toBe('0')
   })
 
-  it('clamps string and unit zero stroke widths to 1 in line, path, and fhpath modes and syncs input value', () => {
-    for (const mode of ['line', 'path', 'fhpath']) {
+  it('clamps string and unit zero stroke widths to 1 in line, path, fhpath, and connector modes and syncs input value', async () => {
+    for (const mode of ['line', 'path', 'fhpath', 'connector']) {
       for (const rawValue of ['0', '0.0', '0px', 0]) {
         canvas.clearSelection()
         canvas.setMode(mode)
@@ -82,6 +86,7 @@ describe('zero stroke width guard for lines and paths', () => {
         const target = { value: rawValue }
 
         panel.changeStrokeWidth({ target })
+        await written()
 
         expect(Number(canvas.getStrokeWidth())).toBe(1)
         expect(Number(target.value)).toBe(1)
@@ -116,5 +121,189 @@ describe('zero stroke width guard for lines and paths', () => {
     const polyline = content.querySelector('polyline')
     expect(polyline).not.toBeNull()
     expect(polyline.getAttribute('stroke-width') ?? '1').toBe('1')
+  })
+
+  const addShapes = () => {
+    const stroke = { stroke: '#000', 'stroke-width': 5 }
+    return [
+      { element: 'line', attr: { id: 'a_line', x1: 10, y1: 10, x2: 90, y2: 10, ...stroke } },
+      { element: 'polyline', attr: { id: 'a_polyline', points: '10,20 50,40 90,20', fill: 'none', ...stroke } },
+      { element: 'rect', attr: { id: 'a_rect', x: 10, y: 50, width: 80, height: 60, ...stroke } }
+    ].map(data => canvas.addSVGElementsFromJson(data))
+  }
+  const widths = shapes => shapes.map(shape => shape.getAttribute('stroke-width'))
+  // A new element loses stroke-width="1", which is the SVG default
+  const drawnWidth = shape => shape.getAttribute('stroke-width') ?? '1'
+  const zeroFromPanel = async (selectedElement, value = '0') => {
+    const target = { value }
+    new BottomPanel({ selectedElement, svgCanvas: canvas }).changeStrokeWidth({ target })
+    await written()
+    return target
+  }
+  const mouse = (type, x = 20, y = 20) => {
+    const layer = canvas.getCurrentDrawing().getCurrentLayer()
+    layer.getScreenCTM = () => canvas.getSvgRoot().createSVGMatrix()
+    canvas.getSvgContent().dispatchEvent(
+      new MouseEvent(type, { bubbles: true, clientX: x, clientY: y, button: 0 }))
+  }
+  // A rect allows zero, and the next tool starts with that width
+  const keepZeroFromRect = (mode) => {
+    canvas.setMode('rect')
+    canvas.setStrokeWidth('0')
+    canvas.setMode(mode)
+  }
+
+  it('widens only the lines of a multiple selection, as one undo step', async () => {
+    const shapes = addShapes()
+    canvas.selectOnly(shapes)
+    const steps = canvas.undoMgr.getUndoStackSize()
+
+    await zeroFromPanel(null)
+
+    expect(widths(shapes)).toEqual(['1', '1', '0'])
+    expect(canvas.undoMgr.getUndoStackSize()).toBe(steps + 1)
+    canvas.undoMgr.undo()
+    expect(widths(shapes)).toEqual(['5', '5', '5'])
+    canvas.undoMgr.redo()
+    expect(widths(shapes)).toEqual(['1', '1', '0'])
+  })
+
+  it('widens only the lines inside a selected group', async () => {
+    const shapes = addShapes()
+    const group = canvas.addSVGElementsFromJson({ element: 'g', attr: { id: 'a_group' } })
+    group.append(...shapes)
+    canvas.selectOnly([group])
+
+    await zeroFromPanel(group)
+
+    expect(widths(shapes)).toEqual(['1', '1', '0'])
+  })
+
+  it('shows 1 after zero on a selection made only of lines', async () => {
+    const [line, polyline] = addShapes()
+    canvas.selectOnly([line, polyline])
+
+    const target = await zeroFromPanel(null)
+
+    expect(widths([line, polyline])).toEqual(['1', '1'])
+    expect(Number(target.value)).toBe(1)
+  })
+
+  it('stores 1 for a group of lines that has a title', () => {
+    const [line] = addShapes()
+    const group = canvas.addSVGElementsFromJson({ element: 'g', attr: { id: 'titled' } })
+    group.append(document.createElementNS('http://www.w3.org/2000/svg', 'title'), line)
+    canvas.selectOnly([group])
+
+    canvas.setStrokeWidth('0')
+
+    expect(line.getAttribute('stroke-width')).toBe('1')
+    expect(Number(canvas.getStrokeWidth())).toBe(1)
+  })
+
+  it('does not rewrite the field while a zero is still being typed', async () => {
+    const [line] = addShapes()
+    canvas.selectOnly([line])
+    const target = { value: '0', manualEdit: false }
+
+    new BottomPanel({ selectedElement: line, svgCanvas: canvas }).changeStrokeWidth({ target })
+    // The field marks the edit after its first change event
+    target.manualEdit = true
+    await written()
+
+    expect(line.getAttribute('stroke-width')).toBe('1')
+    expect(target.value).toBe('0')
+  })
+
+  it('does not overwrite a value entered after the zero', async () => {
+    const [line] = addShapes()
+    canvas.selectOnly([line])
+    const target = { value: '0', manualEdit: false }
+
+    new BottomPanel({ selectedElement: line, svgCanvas: canvas }).changeStrokeWidth({ target })
+    target.value = '0.5'
+    await written()
+
+    expect(target.value).toBe('0.5')
+  })
+
+  it('widens selected lines when the API sets zero in select mode', () => {
+    for (const value of [0, '0']) {
+      const shapes = addShapes()
+      for (const shape of shapes.slice(0, 2)) {
+        canvas.selectOnly([shape])
+        canvas.setStrokeWidth(value)
+        expect(shape.getAttribute('stroke-width')).toBe('1')
+        expect(Number(canvas.getStrokeWidth())).toBe(1)
+      }
+      shapes.forEach(shape => shape.remove())
+    }
+  })
+
+  it('keeps zero on a selected rect while a drawing tool is active', () => {
+    const rect = addShapes()[2]
+    canvas.selectOnly([rect])
+    canvas.setMode('fhpath')
+
+    canvas.setStrokeWidth('0')
+
+    expect(rect.getAttribute('stroke-width')).toBe('0')
+    expect(Number(canvas.getStrokeWidth())).toBe(1)
+  })
+
+  it('draws a visible path with the path tool after zero from a rect', () => {
+    keepZeroFromRect('path')
+
+    mouse('mousedown')
+
+    const path = canvas.getDrawnPath()
+    expect(drawnWidth(path)).toBe('1')
+    expect(Number(canvas.getStrokeWidth())).toBe(1)
+  })
+
+  it('stores the width a new line is drawn with', () => {
+    keepZeroFromRect('line')
+
+    mouse('mousedown')
+
+    expect(drawnWidth(canvas.getSvgContent().querySelector('line'))).toBe('1')
+    expect(Number(canvas.getStrokeWidth())).toBe(1)
+  })
+
+  it('finalizes a freehand stroke with a visible width', () => {
+    keepZeroFromRect('fhpath')
+
+    mouse('mousedown')
+    const preview = canvas.getSvgContent().querySelector('polyline')
+    // jsdom has no SVGPointList
+    const points = [[20, 20], [30, 30], [40, 25], [50, 40], [60, 30]].map(([x, y]) => ({ x, y }))
+    preview.setAttribute('points', points.map(({ x, y }) => `${x},${y}`).join(' '))
+    Object.defineProperty(preview, 'points', {
+      value: { numberOfItems: points.length, getItem: i => points[i] }
+    })
+    mouse('mouseup', 60, 30)
+
+    const path = canvas.getSvgContent().querySelector('path')
+    expect(drawnWidth(path)).toBe('1')
+    expect(Number(canvas.getStrokeWidth())).toBe(1)
+  })
+
+  it.each(['0rem', '0vw', '0vmin', '0ch', '0Q', '0lh'])('treats %s as zero', async (value) => {
+    const [line] = addShapes()
+    canvas.selectOnly([line])
+
+    const target = await zeroFromPanel(line, value)
+
+    expect(line.getAttribute('stroke-width')).toBe('1')
+    expect(Number(target.value)).toBe(1)
+  })
+
+  it.each(['fhrect', 'fhellipse'])('previews %s with the zero width it will have', (mode) => {
+    keepZeroFromRect(mode)
+
+    mouse('mousedown')
+
+    expect(canvas.getSvgContent().querySelector('polyline').getAttribute('stroke-width')).toBe('0')
+    expect(Number(canvas.getStrokeWidth())).toBe(0)
   })
 })
