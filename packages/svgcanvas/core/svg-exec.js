@@ -103,6 +103,50 @@ const copyWithoutDimming = canvas => {
   return copy
 }
 
+// A rule can style a dependency discovered later, e.g. a pattern whose
+// children use a gradient. Match on the original nodes as they are copied,
+// and serialize in stylesheet order only after following all references.
+const fragmentStyles = styles => {
+  const unmatched = new Set()
+  const references = new Map()
+  const collect = rules => {
+    for (const rule of rules) {
+      if (rule.selectorText) unmatched.add(rule)
+      else if (rule.cssRules) collect(rule.cssRules)
+      else addUrlReferences(rule.cssText, references)
+    }
+  }
+  for (const style of styles) {
+    if (style.sheet) collect(style.sheet.cssRules)
+  }
+  const include = el => {
+    for (const rule of unmatched) {
+      try {
+        if (!el.matches(rule.selectorText)) continue
+      } catch {
+        // Preserve selectors with namespace prefixes matches() cannot resolve.
+      }
+      unmatched.delete(rule)
+      addUrlReferences(rule.cssText, references)
+    }
+  }
+  const serializeRule = rule => {
+    if (unmatched.has(rule)) return ''
+    if (rule.selectorText || !rule.cssRules) return rule.cssText
+    const nested = [...rule.cssRules].map(serializeRule).join('')
+    if (!nested) return ''
+    return rule.cssText.slice(0, rule.cssText.indexOf('{') + 1) + nested + '}'
+  }
+  const write = copied => {
+    for (const style of styles) {
+      if (style.sheet) {
+        copied.get(style).textContent = [...style.sheet.cssRules].map(serializeRule).filter(Boolean).join('\n')
+      }
+    }
+  }
+  return { include, references, write }
+}
+
 /**
  * Serialize part of a drawing at its original page coordinates. Keep ancestor
  * transforms, styles and paint order without leaving the live edit context.
@@ -123,6 +167,7 @@ const getSvgFragment = (canvas, elements) => {
   }
   const storage = canvas.getCurrentGroup() && canvas.getDataStorage()
   const styles = [...source.querySelectorAll('style')]
+  const cssRules = fragmentStyles(styles)
   const siblingRules = styles.some(style => /[+~]|:(?:first|last|only|nth)-/.test(style.textContent))
   const copied = new Map()
   // Only clone selected branches and their ancestor shells. The SVG root
@@ -130,6 +175,9 @@ const getSvgFragment = (canvas, elements) => {
   const clone = (el, deep) => {
     const node = el.cloneNode(false)
     copied.set(el, node)
+    cssRules.include(el)
+    // Keep stylesheet text out of the unfiltered subtree reference scan.
+    if (el.localName === 'style' && el.sheet) return node
     if (storage && el.hasAttribute('opacity')) {
       const original = storage.get(el, 'orig_opac')
       if (original === null) node.removeAttribute('opacity')
@@ -154,7 +202,7 @@ const getSvgFragment = (canvas, elements) => {
       }
     }
     for (const child of el.childNodes) {
-      if (child === draft) continue
+      if (child === draft || (child.localName === 'style' && copied.has(child))) continue
       if (child.nodeType !== 1) {
         if (deep) node.append(child.cloneNode(true))
         continue
@@ -177,32 +225,6 @@ const getSvgFragment = (canvas, elements) => {
     if (!copied.has(style)) copy.append(clone(style, true))
   }
 
-  // Stylesheets can reference definitions for artwork that is not part of the
-  // fragment. Keep rules which match copied nodes, but do not let a rule for an
-  // omitted layer pull its private definitions into the export.
-  for (const style of styles) {
-    const target = copied.get(style)
-    if (!target || !style.sheet?.cssRules) continue
-    const serializeRule = rule => {
-      if (rule.selectorText) {
-        let matches
-        try {
-          matches = [...source.querySelectorAll(rule.selectorText)].some(el => copied.has(el))
-        } catch {
-          matches = true
-        }
-        return matches ? rule.cssText : ''
-      }
-      if (!rule.cssRules) return rule.cssText
-      const nested = [...rule.cssRules].map(serializeRule).filter(Boolean)
-      if (!nested.length) return ''
-      const open = rule.cssText.indexOf('{')
-      const header = open < 0 ? rule.cssText : rule.cssText.slice(0, open).trim()
-      return `${header}{${nested.join('')}}`
-    }
-    target.textContent = [...style.sheet.cssRules].map(serializeRule).filter(Boolean).join('\n')
-  }
-
   // A use, text path or paint server can depend on artwork in another
   // layer. Keep only reachable targets, in defs so they do not paint twice.
   const defs = source.ownerDocument.createElementNS(NS.SVG, 'defs')
@@ -211,6 +233,8 @@ const getSvgFragment = (canvas, elements) => {
   while (pending.length) {
     const node = pending.pop()
     const ids = new Set(getElementReferences(node, true).keys())
+    for (const id of cssRules.references.keys()) ids.add(id)
+    cssRules.references.clear()
     for (const el of [node, ...node.querySelectorAll('[aria-labelledby], [aria-describedby]')]) {
       for (const attr of ['aria-labelledby', 'aria-describedby']) {
         for (const id of el.getAttribute(attr)?.match(/\S+/g) || []) labels.add(id)
@@ -224,6 +248,7 @@ const getSvgFragment = (canvas, elements) => {
       pending.push(dependency)
     }
   }
+  cssRules.write(copied)
   // A label alone should never pull a hidden group's geometry into the file.
   for (const id of labels) {
     const target = source.getElementById(id)
