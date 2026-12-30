@@ -741,21 +741,7 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
     })
 
     // Firefox needs paint from hidden layers to be available to other layers.
-    // Moving a pattern between defs can change the paint its children inherit.
-    if (isGecko()) {
-      let target
-      for (const paint of content.querySelectorAll('linearGradient, radialGradient, pattern')) {
-        // Hidden layers can supply paint, but explicitly hidden definitions
-        // must not become visible as a side effect of moving them.
-        if (paint.closest('defs[display="none"]')) continue
-        if (paint.closest('defs') && !paint.closest('g[display="none"]')) continue
-        if (!target) {
-          target = content.ownerDocument.createElementNS(NS.SVG, 'defs')
-          content.prepend(target)
-        }
-        target.append(paint)
-      }
-    }
+    if (isGecko()) movePaintToDefs(content)
 
     // Set ref element for <use> elements
 
@@ -1713,6 +1699,47 @@ const indexPaintUsers = (content) => {
     }
   }
   return users
+}
+
+// Moving a pattern between defs can change the paint its children inherit.
+const movePaintToDefs = (content) => {
+  const users = new Map()
+  const hasStyles = content.querySelector('style')
+  for (const user of [content, ...content.querySelectorAll('*')]) {
+    const refs = new Map()
+    const href = getHref(user)
+    if (href?.startsWith('#')) refs.set(href.slice(1))
+    for (const { value } of user.attributes) addUrlReferences(value, refs)
+    if (hasStyles) {
+      const { fill, stroke } = getComputedStyle(user)
+      addUrlReferences(`${fill} ${stroke}`, refs)
+    }
+    for (const id of refs.keys()) {
+      if (!users.has(id)) users.set(id, [])
+      users.get(id).push(user)
+    }
+  }
+  let defs
+  const move = paint => {
+    // Hidden layers can supply paint, but explicitly hidden definitions
+    // must not become visible as a side effect of moving them.
+    if (paint.closest('defs[display="none"]')) return false
+    if (paint.closest('defs') && !paint.closest('g[display="none"]')) return false
+    const viewport = paint.parentNode.closest('svg, symbol')
+    if (viewport !== content && !users.get(paint.id)?.some(user => !viewport.contains(user))) return false
+    if (!defs) {
+      defs = content.ownerDocument.createElementNS(NS.SVG, 'defs')
+      content.prepend(defs)
+    }
+    defs.append(paint)
+    return true
+  }
+  let paints = [...content.querySelectorAll('linearGradient, radialGradient, pattern')]
+  let count
+  do {
+    count = paints.length
+    paints = paints.filter(paint => !move(paint))
+  } while (paints.length < count)
 }
 
 // A shared gradient needs a separate bounding-box transform for each distinct

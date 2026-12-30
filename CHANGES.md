@@ -27,6 +27,7 @@
 - Fix: fitting a large page or selection uses tenths of a percent so the drawing fits even below 1% zoom.
 - Fix: zooming to the selection or layer fits the visible artwork at its position and scale on the page.
 - Fix: drawing a star or polygon follows the pointer when the zoom is not 100%.
+- Fix: opening a drawing in Firefox keeps the size of patterns with percentages in a nested SVG or a symbol.
 - Fix: undo brings back an arrowhead or other marker that was removed or replaced, and removing one keeps it on other shapes that use it.
 - Fix: distributing shapes with room between them keeps the selection in place even when a smaller shape starts inside a larger one.
 - Fix: the position fields show 0 instead of `null` for a shape without a position, work for a `<switch>`, and convert percentages when the unit is not px.
