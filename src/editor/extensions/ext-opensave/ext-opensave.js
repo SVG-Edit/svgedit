@@ -16,6 +16,7 @@
    * @returns {void}
    */
 import { fileOpen, fileSave } from 'browser-fs-access'
+import { beginSave, pickSaveTarget } from './save-queue.js'
 
 const name = 'opensave'
 
@@ -34,7 +35,7 @@ const loadExtensionTranslation = async function (svgEditor) {
 export default {
   name,
   async init (_S) {
-    const writes = new WeakMap()
+    const saves = new Set()
     let nextSave = 0
     let lastSuccessfulSave = 0
     let handle = null
@@ -238,34 +239,26 @@ export default {
         const savingVersion = documentVersion
         const request = ++nextSave
         let target = type === 'save' ? handle : null
-        // A deleted file needs a replacement picker, which the user can cancel.
-        if (target) {
-          try {
-            await target.getFile()
-          } catch {
-            target = null
-          }
-          if (savingVersion !== documentVersion || request < lastSuccessfulSave) return
-        }
+        const save = beginSave(saves)
         let savedHandle
         try {
-          const write = () => fileSave(blob, {
-            fileName: svgEditor.title,
-            extensions: ['.svg']
-          }, target, true, picked => { target = picked })
+          // A deleted file needs a replacement picker, which the user can cancel.
           if (target) {
-            // A slow getFile() can let a newer Save reach the same file first.
-            const previous = writes.get(target)
-            if (previous && previous.request > request) return
-            // Wait for the last stream to close, even if it failed. Each Save
-            // keeps its own snapshot and file when the editor moves on.
-            const pending = previous ? previous.pending.then(write, write) : write()
-            writes.set(target, { request, pending })
-            savedHandle = await pending
-          } else {
-            // Opening a picker needs the current user gesture.
-            savedHandle = await write()
+            try {
+              await target.getFile()
+            } catch {
+              target = null
+            }
+            if (savingVersion !== documentVersion || (!target && request < lastSuccessfulSave)) return
           }
+          const fileName = svgEditor.title
+          if (!target) {
+            target = await pickSaveTarget(fileName, blob.type)
+            if (savingVersion !== documentVersion) return
+          }
+          const write = () => fileSave(blob, { fileName, extensions: ['.svg'] }, target, true)
+          savedHandle = target ? await save.write(target, write) : await write()
+          if (target && !savedHandle) return
           // An older write can finish after Save As on the same document.
           // A cancelled picker must still let a pending save succeed.
           if (savingVersion !== documentVersion || request < lastSuccessfulSave) return
@@ -284,6 +277,8 @@ export default {
           console.error(err)
           // A title update or extension can fail after the file was written.
           if (!savedHandle) seAlert(svgEditor.i18next.t('opensave.save_error'))
+        } finally {
+          save.finish()
         }
       }
     }
