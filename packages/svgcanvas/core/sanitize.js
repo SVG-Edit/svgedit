@@ -153,6 +153,7 @@ const htmlAttributes = {
   ol: ['reversed', 'start', 'type'],
   ul: [],
   span: [],
+  font: ['color', 'face', 'size'],
   hr: [],
   br: [],
   h1: [],
