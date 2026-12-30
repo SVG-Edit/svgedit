@@ -1009,6 +1009,8 @@ const createImportSvgString = (svgCanvas, asShapes = false) => (xmlString, prese
         // Ok for `NamedNodeMap`
         symbol.setAttribute(attr.nodeName, attr.value)
       }
+      // The color of the page stays behind, only the artwork is imported
+      symbol.style.removeProperty('background-color')
       symbol.id = svgCanvas.getNextId()
 
       // A transient symbol must not replace a cached linked import.
