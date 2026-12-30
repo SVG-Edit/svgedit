@@ -223,6 +223,7 @@ export default {
     find_help: 'Use ↑ and ↓ to browse matches, Enter to select and Esc to clear.',
     no_match: 'No matching layers',
     del: 'Delete Layer',
+    visibility: 'Layer visibility',
     lock: 'Lock layer',
     unlock: 'Unlock layer',
     move_down: 'Move Layer Down',
