@@ -2,6 +2,7 @@
 
 ## Unreleased
 - Fix: a stroke width of 0 no longer hides lines, polylines and newly drawn paths, including those in a group or a multiple selection; other selected shapes still take 0.
+- Fix: when applying a gradient through the canvas API, an empty `href` takes precedence over `xlink:href`. Legacy links still work with any XLink prefix.
 - Fix: importing an SVG keeps gradients referenced by percent-encoded URLs in attributes and style sheets.
 - Fix: opening and saving a drawing keeps the clip path and mask on a reused symbol.
 - Fix: closing the editor warns about a text edit while the cursor is still in the label, even after cancelling an earlier close.
@@ -121,6 +122,7 @@
 - Fix: bring a linked shape forward or send it backward along with its hyperlink.
 - Fix: Bring to Front, Send to Back, Move Up and Move Down act on the full selection and undo in one step.
 - Fix: cloning linked and unlinked shapes together keeps them in the same stacking order.
+- Fix: cloning a linked shape keeps its destination and the paint it inherits from the link.
 - Fix: keep undo and redo attached to the replacement when cloning a parent element.
 - Enhancement: open the fill and stroke pickers with Enter or Space, switch paint types with the arrow keys and cancel with Escape.
 - Fix: undo the color and opacity together after using the fill or stroke picker.
