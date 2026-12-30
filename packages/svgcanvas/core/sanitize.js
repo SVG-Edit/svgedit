@@ -27,6 +27,7 @@ const BLENDING_PROPERTIES = ['isolation', 'mix-blend-mode']
 // `xml:space` can't stand in for `white-space`: it turns line breaks into spaces.
 const TEXT_STYLE_PROPERTIES = [
   'white-space', 'font-feature-settings', 'font-kerning', 'font-variation-settings', 'text-orientation',
+  'text-decoration-line', 'text-decoration-color', 'text-decoration-style', 'text-decoration-thickness', 'text-underline-offset',
   'text-shadow', 'text-transform'
 ]
 // Attributes that every filter primitive accepts
