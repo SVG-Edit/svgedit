@@ -1,0 +1,203 @@
+import { test, expect } from './fixtures.js'
+import { setSvgSource, visitAndApproveStorage } from './helpers.js'
+
+const curve = '<path id="shape" d="M40 120Q160 40 280 120" fill="none" stroke="teal" stroke-width="4"/>'
+const label = '<text id="linked" font-size="28"><textPath href="#shape">Bus stop here</textPath></text>'
+const drawings = {
+  'an instance': '<rect id="shape" x="40" y="60" width="60" height="50"/><use id="linked" href="#shape" x="80"/>',
+  'an instance of an instance': `<rect id="shape" x="40" y="60" width="60" height="50"/>
+    <use id="between" href="#shape" x="80"/><use id="linked" href="#between" x="80"/>`,
+  'a rotated and scaled instance': `<rect id="shape" x="40" y="60" width="60" height="50"/>
+    <use id="linked" href="#shape" transform="rotate(30 200 100) scale(1.5)" x="60"/>`,
+  'an instance in a group': `<rect id="shape" x="40" y="60" width="60" height="50"/>
+    <g transform="rotate(10)"><use id="linked" href="#shape" x="80"/><circle cx="250" cy="160" r="20"/></g>`,
+  'text on a path': curve + label,
+  // The clipped path moves by its transform instead of its points
+  'text on a clipped path': curve.replace('/>', ' clip-path="url(#page)"/>') + label,
+  'text on a path in a group': `${curve}<g>${label}<circle cx="250" cy="180" r="20"/></g>`
+}
+
+const open = async (page, content) => {
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="500" height="300">
+    <defs><clipPath id="page"><rect width="500" height="300"/></clipPath></defs>
+    <g class="layer"><title>Layer 1</title>${content}</g></svg>`)
+  await page.evaluate(() => window.svgEditor.svgCanvas.selectAllInCurrentLayer())
+}
+
+const places = page => page.locator('#svgcontent').evaluate(content => {
+  const page = document.querySelector('#canvasBackground > rect').getBoundingClientRect()
+  return ['#shape', '#linked'].map(id => {
+    const { x, y } = content.querySelector(id).getBoundingClientRect()
+    return { x: x - page.x, y: y - page.y }
+  })
+})
+
+const expectMoved = async (page, before, dx, dy, message) => {
+  const after = await places(page)
+  for (const [i, name] of ['source', 'linked'].entries()) {
+    expect(Math.abs(after[i].x - before[i].x - dx), `${message}: x of the ${name}`).toBeLessThan(1)
+    expect(Math.abs(after[i].y - before[i].y - dy), `${message}: y of the ${name}`).toBeLessThan(1)
+  }
+}
+
+// A point on the outline of the source, near its end
+const grab = page => page.locator('#shape').evaluate(elem => {
+  const { x, y } = elem.getPointAtLength(elem.getTotalLength() * 0.9).matrixTransform(elem.getScreenCTM())
+  return [x, y]
+})
+
+test.beforeEach(async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await page.evaluate(() => window.svgEditor.setConfig({ gridSnapping: false }))
+})
+
+for (const [name, content] of Object.entries(drawings)) {
+  test(`dragging everything keeps ${name} next to its source`, async ({ page }) => {
+    await open(page, content)
+    const before = await places(page)
+    const [x, y] = await grab(page)
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + 20, y + 10)
+    await expectMoved(page, before, 20, 10, 'halfway')
+    await page.mouse.move(x + 40, y + 20)
+    await expectMoved(page, before, 40, 20, 'before the release')
+    await page.mouse.up()
+    await expectMoved(page, before, 40, 20, 'released')
+
+    await page.locator('#tool_undo').click()
+    await expectMoved(page, before, 0, 0, 'undone')
+    await page.locator('#tool_redo').click()
+    await expectMoved(page, before, 40, 20, 'redone')
+    await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+    await expectMoved(page, before, 40, 20, 'reopened')
+  })
+
+  test(`moving everything by a distance keeps ${name} next to its source`, async ({ page }) => {
+    for (const method of ['moveSelectedElements', 'moveSelectedElementsInDocument']) {
+      await open(page, content)
+      const before = await places(page)
+      const source = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+      const move = (x, y) => page.evaluate(([method, x, y]) => window.svgEditor.svgCanvas[method](x, y), [method, x, y])
+      await move(30, 10)
+      await move(10, 10)
+      await expectMoved(page, before, 40, 20, method)
+      // Each move extends the previous one
+      expect((await page.locator('#linked').getAttribute('transform') ?? '').split('translate').length, method).toBeLessThan(4)
+
+      await page.locator('#tool_undo').click()
+      await expectMoved(page, before, 30, 10, `${method}, undone`)
+      await page.locator('#tool_undo').click()
+      await expectMoved(page, before, 0, 0, `${method}, undone twice`)
+      expect(await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())).toBe(source)
+      await page.locator('#tool_redo').click()
+      await page.locator('#tool_redo').click()
+      await expectMoved(page, before, 40, 20, `${method}, redone`)
+    }
+  })
+}
+
+test('the arrow keys move a shape and its instance by the same distance', async ({ page }) => {
+  await open(page, drawings['an instance'])
+  const before = await places(page)
+  await page.keyboard.press('Shift+ArrowRight')
+  const [source, linked] = await places(page)
+  expect(source.x).toBeGreaterThan(before[0].x)
+  expect(linked.x - before[1].x).toBeCloseTo(source.x - before[0].x, 3)
+  await expect(page.locator('#linked')).not.toHaveAttribute('transform')
+})
+
+test('aligning a shape and its instance puts both at the same side', async ({ page }) => {
+  await open(page, drawings['an instance'])
+  await page.evaluate(() => window.svgEditor.svgCanvas.alignSelectedElements('l', 'page'))
+  const [source, linked] = await places(page)
+  // Firefox includes the outline of the page
+  expect(Math.abs(source.x)).toBeLessThan(1)
+  expect(linked.x).toBeCloseTo(source.x, 3)
+})
+
+test('pasting a shape and its instance keeps them next to each other', async ({ page }) => {
+  await open(page, drawings['an instance'])
+  const distance = () => page.locator('#svgcontent').evaluate(content =>
+    content.querySelector('g.layer > use').getBoundingClientRect().x - content.querySelector('g.layer > rect').getBoundingClientRect().x)
+  const before = await distance()
+  await page.evaluate(() => {
+    const { svgCanvas } = window.svgEditor
+    svgCanvas.cutSelectedElements()
+    svgCanvas.pasteElements('point', 300, 200)
+  })
+  expect(await distance()).toBeCloseTo(before, 3)
+})
+
+test('an instance still follows a source that moves alone, and moves alone itself', async ({ page }) => {
+  await open(page, drawings['an instance'])
+  const before = await places(page)
+  const move = id => page.evaluate(id => {
+    const { svgCanvas } = window.svgEditor
+    svgCanvas.selectOnly([svgCanvas.getElement(id)], true)
+    svgCanvas.moveSelectedElements(40, 20)
+  }, id)
+  await move('shape')
+  await expectMoved(page, before, 40, 20, 'source')
+  await move('linked')
+  const [source, linked] = await places(page)
+  expect(source.x - before[0].x).toBeCloseTo(40, 3)
+  expect(linked.x - before[1].x).toBeCloseTo(80, 3)
+})
+
+for (const method of ['moveSelectedElements', 'moveSelectedElementsInDocument', 'drag']) {
+  test(`undo puts back the connector between a shape and its instance after ${method}`, async ({ page }) => {
+    await open(page, `<rect id="shape" x="40" y="60" width="60" height="50"/><use id="linked" href="#shape" x="150"/>
+      <polyline id="line" points="100,85 145,85 190,85" fill="none" stroke="black"
+        xmlns:se="http://svg-edit.googlecode.com" se:connector="shape linked"/>`)
+    const line = page.locator('#line')
+    const before = await line.getAttribute('points')
+    await page.evaluate(() => {
+      const { svgCanvas } = window.svgEditor
+      svgCanvas.selectOnly(['shape', 'linked'].map(id => svgCanvas.getElement(id)))
+    })
+    if (method === 'drag') {
+      const [x, y] = await grab(page)
+      await page.mouse.move(x, y)
+      await page.mouse.down()
+      await page.mouse.move(x + 40, y + 20)
+      await page.mouse.up()
+    } else {
+      await page.evaluate(method => window.svgEditor.svgCanvas[method](40, 20), method)
+    }
+    await expect(line).not.toHaveAttribute('points', before)
+    await page.locator('#tool_undo').click()
+    await expect(line).toHaveAttribute('points', before)
+  })
+}
+
+test('a source that stays in place does not change its instance in a group', async ({ page }) => {
+  await open(page, `<rect id="shape" x="40" y="60" width="60" height="50"/>
+    <g><use id="linked" href="#shape" x="80"/><circle cx="300" cy="200" r="20"/></g>`)
+  await page.evaluate(() => window.svgEditor.svgCanvas.alignSelectedElements('l', 'selected'))
+  const [shape, linked] = await places(page)
+  expect(linked.x).toBeCloseTo(shape.x, 3)
+  await expect(page.locator('#linked')).not.toHaveAttribute('transform')
+})
+
+test('dragging a shape and its instance back to where they were keeps the history', async ({ page }) => {
+  await open(page, drawings['an instance'])
+  await page.evaluate(() => {
+    const { svgCanvas } = window.svgEditor
+    svgCanvas.moveSelectedElements(40, 20)
+    svgCanvas.undoMgr.undo()
+    svgCanvas.selectAllInCurrentLayer()
+  })
+  const sizes = () => page.evaluate(() => {
+    const { undoMgr } = window.svgEditor.svgCanvas
+    return [undoMgr.getUndoStackSize(), undoMgr.getRedoStackSize()]
+  })
+  const before = await sizes()
+  const [x, y] = await grab(page)
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + 40, y + 20)
+  await page.mouse.move(x, y)
+  await page.mouse.up()
+  expect(await sizes()).toEqual(before)
+})

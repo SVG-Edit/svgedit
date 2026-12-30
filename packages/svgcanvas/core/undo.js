@@ -9,6 +9,7 @@ import * as draw from './draw.js'
 import * as hstry from './history.js'
 import { NS } from './namespaces.js'
 import { getCenterIfRotated, relocateRotationCenter } from './history.js'
+import { refreshTexts } from './linked-moves.js'
 import { alignTextLines, getTextValue, setTextValue } from './text-lines.js'
 import {
   getBBox as utilsGetBBox, getHref, setHref, getLocalHrefId, getStrokedBBoxDefaultVisible
@@ -86,6 +87,7 @@ export const getUndoManager = (canvas = activeCanvas) => {
           }
         }
         const elems = cmd.elements()
+        refreshTexts(cmd.movedTexts)
         // An element can refer to a gradient or filter that saving took out in
         // the meantime. Anything that reacts to the change may look for it.
         elems.filter(elem => elem.isConnected).forEach(elem => canvas.restoreRefElements(elem))
