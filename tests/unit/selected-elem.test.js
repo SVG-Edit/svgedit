@@ -546,6 +546,26 @@ describe('selected-elem', () => {
     expect(text.style.fontVariantNumeric).toBe('')
   })
 
+  it('keeps the symbol mask inside the clip on its use when unlinking', () => {
+    const root = svgCanvas.getSvgContent()
+    const symbol = root.appendChild(document.createElementNS(NS.SVG, 'symbol'))
+    symbol.id = 'masked'
+    symbol.style.maskImage = 'url(#shade)'
+    symbol.setAttribute('mask', 'url(#shade)')
+    symbol.appendChild(document.createElementNS(NS.SVG, 'rect'))
+    const use = svgCanvas.addSVGElementsFromJson({
+      element: 'use',
+      attr: { id: 'instance', href: '#masked', 'clip-path': 'url(#window)' }
+    })
+    use.style.clipPath = 'url(#window)'
+    svgCanvas.setUseData(use)
+    svgCanvas.selectOnly([use], true)
+    svgCanvas.ungroupSelectedElement()
+    expect(root.querySelector('g[clip-path] > g[mask]')?.getAttribute('mask')).toContain('#shade')
+    svgCanvas.undoMgr.undo()
+    expect(root.querySelector('#instance')).toBe(use)
+  })
+
   it('gives children the style they inherited from the group during ungroup', () => {
     const group = svgCanvas.addSVGElementsFromJson({
       element: 'g',

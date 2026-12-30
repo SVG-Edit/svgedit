@@ -1688,6 +1688,16 @@ const convertToGroup = (svgCanvas, elem, batchCmd) => {
     const filter = styleOf('filter')
     if (filter) g.setAttribute('filter', filter)
 
+    // The symbol's effects belong inside the instance's frame, in viewBox coordinates.
+    let symbolClipped = false
+    if (isContainer) {
+      for (const name of ['clip-path', 'mask']) {
+        const value = getClip(elem, name)
+        if (!isLocalClip(value)) continue
+        g.setAttribute(name, value)
+        symbolClipped = true
+      }
+    }
     svgCanvas.uniquifyElems(g)
 
     // Before the transform, which can be written into the size of a shape
@@ -1721,7 +1731,7 @@ const convertToGroup = (svgCanvas, elem, batchCmd) => {
     const finishPaint = []
     // A cloned SVG keeps its viewport. Flattening it would shift the rotation
     // center and resolve percentage gradients against the outer drawing.
-    if (!frame && elem.localName !== 'svg') {
+    if (!frame && !symbolClipped && elem.localName !== 'svg') {
       svgCanvas.convertGradients(g, g, finishPaint)
 
       // recalculate dimensions on the top-level children so that unnecessary transforms
@@ -1750,7 +1760,7 @@ const convertToGroup = (svgCanvas, elem, batchCmd) => {
     })
 
     svgCanvas.selectOnly([replacement])
-    if (frame) {
+    if (frame || symbolClipped) {
       // The instance is now editable. Stop before Ungroup would split the
       // effect across children with different bounds or coordinates.
       svgCanvas.addCommandToHistory(batchCmd)
