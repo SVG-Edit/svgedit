@@ -72,6 +72,140 @@ test('a connector follows its shape during a grid-snapped drag', async ({ page }
   }
 })
 
+for (const { where, layerScale, linked, fixed, grouped, separate, inset } of [
+  { where: 'on a scaled layer with grid snapping', layerScale: 2, inset: 0 },
+  { where: 'with its connector on an unscaled layer', layerScale: 2, separate: true, inset: 0 },
+  { where: 'inside a scaled link', layerScale: 1, linked: true, inset: 3 },
+  { where: 'in a group inside a scaled link', layerScale: 1, linked: true, grouped: true, inset: 3 },
+  { where: 'inside a scaled link with a non-scaling stroke', layerScale: 2, linked: true, fixed: true, inset: 6 }
+]) {
+  test(`a connector stays attached after dragging a circle ${where}`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    const outline = 'stroke="black" stroke-width="12"'
+    const effect = fixed ? 'vector-effect="non-scaling-stroke"' : ''
+    const circle = `<circle ${grouped ? '' : 'id="right"'} cx="200" cy="100" r="20" fill="blue" ${linked && !fixed ? outline : ''} ${effect}/>`
+    const target = grouped ? `<g id="right">${circle}</g>` : circle
+    const points = separate ? '200,200 280,200 360,200' : `100,100 140,100 ${linked ? 177 : 180},100`
+    const connector = `<polyline id="conn_line" se:connector="left right" points="${points}" fill="none" stroke="black"/>`
+    await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg" xmlns:se="http://svg-edit.googlecode.com">
+      <g class="layer"><title>Back</title><circle cx="20" cy="20" r="5"/>${separate ? connector : ''}</g>
+      <g class="layer" transform="scale(${layerScale})"><title>Front</title>
+        ${separate ? '' : connector}
+        <circle id="left" cx="80" cy="100" r="20" fill="red"/>
+        ${linked ? `<a transform="translate(90 50) scale(0.5)" ${fixed ? outline : ''}>${target}</a>` : target}
+      </g>
+    </svg>`)
+    await page.evaluate(linked => {
+      window.svgEditor.svgCanvas.setCurrentLayer('Front')
+      window.svgEditor.svgCanvas.setZoom(1)
+      window.svgEditor.updateCanvas(true)
+      window.svgEditor.svgCanvas.setConfig({ gridSnapping: !linked, snappingStep: 10 })
+    }, Boolean(linked))
+    const shape = page.locator('#svgcontent #right')
+    const before = await shape.boundingBox()
+    const check = async delta => {
+      const box = await shape.boundingBox()
+      const endX = await page.locator('#svgcontent #conn_line').evaluate(el =>
+        el.points.getItem(2).matrixTransform(el.getScreenCTM()).x)
+      expect(box.x - before.x).toBeCloseTo(delta, 0)
+      // getBBox measures the fill, even when Playwright's box includes the stroke.
+      const edge = await shape.evaluate(el => {
+        const { x, y } = el.getBBox()
+        return new DOMPoint(x, y).matrixTransform(el.getScreenCTM()).x
+      })
+      expect(endX).toBeCloseTo(edge - inset, 0)
+    }
+    const cx = before.x + before.width / 2
+    const cy = before.y + before.height / 2
+    await check(0)
+    await page.mouse.move(cx, cy)
+    await page.mouse.down()
+    await page.mouse.move(cx + (linked ? 30 : 27), cy, { steps: 3 })
+    await check(30)
+    await page.mouse.up()
+    await check(30)
+    await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.undo())
+    await check(0)
+    await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.redo())
+    await check(30)
+  })
+}
+
+for (const kind of ['hidden', 'partly hidden', 'rotated']) {
+  test(`a connector stays on the target of a ${kind} linked group`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    const peer = kind === 'partly hidden' ? '<circle cx="150" cy="100" r="10" visibility="hidden"/>' : ''
+    const transform = kind === 'rotated' ? 'translate(30 0) rotate(45 200 100)' : 'translate(30 0)'
+    const visibility = kind === 'hidden' ? 'hidden' : 'visible'
+    await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg" xmlns:se="http://svg-edit.googlecode.com">
+      <g class="layer"><title>Front</title>
+        <polyline id="conn_line" se:connector="left item" points="100,100 140,100 210,100" fill="none" stroke="black"/>
+        <circle id="left" cx="80" cy="100" r="20" fill="red"/>
+        <a transform="${transform}"><g id="item"><circle id="right" cx="200" cy="100" r="20" fill="blue" visibility="${visibility}"/>${peer}</g></a>
+      </g>
+    </svg>`)
+    await page.evaluate(() => {
+      window.svgEditor.svgCanvas.setCurrentLayer('Front')
+      window.svgEditor.svgCanvas.setConfig({ gridSnapping: false })
+    })
+    const left = page.locator('#svgcontent #left')
+    const endX = () => page.locator('#svgcontent #conn_line').evaluate(el => el.points.getItem(2).x)
+    const box = await left.boundingBox()
+    const x = box.x + box.width / 2
+    const y = box.y + box.height / 2
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x - 20, y, { steps: 3 })
+    expect(await endX()).toBeCloseTo(210, 0)
+    await page.mouse.up()
+    expect((await left.boundingBox()).x - box.x).toBeCloseTo(-20, 0)
+    await page.locator('#svgcontent #right').evaluate(el => el.removeAttribute('visibility'))
+    expect(await endX()).toBeCloseTo(210, 0)
+  })
+}
+
+for (const reverse of [false, true]) {
+  test(`dragging a linked group keeps the ${reverse ? 'start' : 'end'} attached to its child`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    const ids = reverse ? 'right left' : 'left right'
+    const points = reverse ? '210,100 155,100 100,100' : '100,100 155,100 210,100'
+    await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg" xmlns:se="http://svg-edit.googlecode.com">
+      <g class="layer"><title>Front</title>
+        <polyline id="conn_line" se:connector="${ids}" points="${points}" fill="none" stroke="black"/>
+        <circle id="left" cx="80" cy="100" r="20" fill="red"/>
+        <a transform="translate(30 0)"><g id="item">
+          <rect id="right" x="180" y="80" width="40" height="40" fill="blue"/>
+          <rect x="130" y="80" width="20" height="40" fill="green"/>
+        </g></a>
+      </g>
+    </svg>`)
+    await page.evaluate(() => {
+      window.svgEditor.svgCanvas.setCurrentLayer('Front')
+      window.svgEditor.svgCanvas.setConfig({ gridSnapping: false })
+    })
+    const shape = page.locator('#svgcontent #right')
+    const before = await shape.boundingBox()
+    const check = async delta => {
+      const xs = await page.locator('#svgcontent #conn_line').evaluate(el => Array.from(el.points, p => p.x))
+      expect((await shape.boundingBox()).x - before.x).toBeCloseTo(delta, 0)
+      expect(xs[reverse ? 0 : 2]).toBeCloseTo(210 + delta, 0)
+      expect(xs[reverse ? 2 : 0]).toBeCloseTo(100, 0)
+    }
+    const x = before.x + before.width / 2
+    const y = before.y + before.height / 2
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + 30, y, { steps: 3 })
+    await check(30)
+    await page.mouse.up()
+    await check(30)
+    await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.undo())
+    await check(0)
+    await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.redo())
+    await check(30)
+  })
+}
+
 test('a connector follows its shape during a document move', async ({ page }) => {
   await visitAndApproveStorage(page)
   await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" xmlns:se="http://svg-edit.googlecode.com" viewBox="0 0 640 480">
