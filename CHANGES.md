@@ -23,6 +23,7 @@
 - Fix: opening a drawing keeps the capitals, shadow, kerning and orientation that a style gives to text.
 - Fix: pressing Z switches to the Zoom tool as shown in its tooltip.
 - Fix: the URL of an image can be typed again, and the field shows the URL of the selected image.
+- Fix: a pasted group keeps its own gradients and filters when a local URL uses an ASCII escape such as `%5F`.
 - Fix: copying a very small rotation from a group to its children keeps the offset from the rotation center.
 - Fix: fitting a large page or selection uses tenths of a percent so the drawing fits even below 1% zoom.
 - Fix: zooming to the selection or layer fits the visible artwork at its position and scale on the page.
