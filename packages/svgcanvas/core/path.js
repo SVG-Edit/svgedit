@@ -486,6 +486,9 @@ export const recalcRotatedPath = () => {
   // un-rotate the new center to the proper position
   const dx = newcx - oldcx
   const dy = newcy - oldcy
+  // Leaving node editing can happen without moving the path. Replacing an
+  // off-center rotation with one around the bounding box would move the artwork.
+  if (dx === 0 && dy === 0) { return }
   const r = Math.sqrt(dx * dx + dy * dy)
   const theta = Math.atan2(dy, dx) + angle
 
