@@ -364,6 +364,7 @@ const pasteWithDependencies = async (svgCanvas, clipboard, type, x, y, sameDocum
 
   const useTargetIds = new Set(sameDocument ? [] : clipboard.useTargetIds)
   const destination = svgCanvas.getSvgContent()
+  const documentId = getClipboardDocumentId(destination)
   const existing = getTargetElementsById(svgCanvas)
   const matches = createEquivalenceChecker(svgCanvas, dependencyIndex, existing)
   const conflicts = [...useTargetIds].filter((id) => (
@@ -373,6 +374,8 @@ const pasteWithDependencies = async (svgCanvas, clipboard, type, x, y, sameDocum
   )).sort()
   const policy = sameDocument ? 'use-existing' : await resolveUseConflicts(svgCanvas, conflicts)
   if (policy === 'cancel' || destination !== svgCanvas.getSvgContent()) return
+  // Clear reuses the SVG root for a new drawing while a conflict prompt can still be open.
+  if (getClipboardDocumentId(destination) !== documentId) return
 
   // A second paste can finish while the conflict dialog is waiting.
   // Allocate IDs and resolve replacements against the current document.

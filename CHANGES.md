@@ -2,9 +2,11 @@
 
 ## Unreleased
 - Fix: opening and saving a drawing keeps the clip path and mask on a reused symbol.
+- Fix: closing the editor warns about a text edit while the cursor is still in the label, even after cancelling an earlier close.
 - Fix: the rotation angle shown in the top bar adds up every rotation of a shape, such as `rotate(30) rotate(20)`, as the drawing does.
 - Fix: fitting the page keeps text on a path in place when the same label also has separately positioned words.
 - Fix: double-clicking a word while editing text selects the whole word, including accented letters and non-Latin scripts.
+- Fix: typing and replacing styled text keep emoji and accented letters intact when saving and reopening the drawing.
 - Fix: changing one arrowhead takes one Undo step and leaves shared arrowheads at the other end intact.
 - Compatibility fix: images with automatic width or height are visible and editable again in Chromium 158.
 - Fix: clicking a right-to-left letter places the cursor on the side you clicked.
@@ -17,6 +19,7 @@
 - Fix: exporting a page with fractional dimensions keeps the final row and column, even for pages narrower or shorter than a pixel.
 - Fix: PNG and PDF exports no longer report missing dashed lines, blur or embedded HTML that the browser renders.
 - Fix: opening and saving an SVG keeps the order of mixed right-to-left and left-to-right text that uses `unicode-bidi`.
+- Fix: opening a drawing keeps the color, style, thickness and offset of text underlines.
 - Fix: opening a drawing keeps the capitals, shadow, kerning and orientation that a style gives to text.
 - Fix: pressing Z switches to the Zoom tool as shown in its tooltip.
 - Fix: the URL of an image can be typed again, and the field shows the URL of the selected image.
@@ -32,8 +35,10 @@
 - Fix: use a layer's own title instead of a shape's tooltip and allow untitled layers to be renamed and restored with Undo.
 - Fix: opening a drawing keeps CSS transforms with units, such as `style="transform: rotate(45deg)"`.
 - Fix: the shortcuts Ctrl+Shift+arrow, Ctrl+Shift+[, Ctrl+Shift+] and Ctrl+Shift+L work, and undo and redo use the Command key on a Mac.
+- Fix: opening a drawing keeps raised and lowered text in place, including labels aligned to a path.
 - Fix: opening a drawing keeps text on the right side of a path, and text with a path of its own.
 - Fix: switching Layer View off keeps the layers hidden that were hidden before.
+- Fix: opening a drawing keeps artwork visible outside a nested SVG when it specifies `overflow="visible"`.
 - Fix: copies of a nested SVG keep their position and size when its group is removed.
 - Fix: resizing a group, image or other shape that has a scale follows the pointer.
 - Fix: touch screens use larger handles for resizing and rotating a selection.
@@ -206,6 +211,7 @@
 - Fix: ask before opening another file while a changed text is still being edited.
 - Fix: redo brings back an underline, overline or line-through that was added or removed.
 - Fix: keep the path editor's selection outline on smooth cubic curves.
+- Fix: ungrouping keeps the fill and outline of shapes styled by a group selector.
 - Fix: keep the fill, stroke and font that shapes inherit from a group when ungrouping it.
 - Fix: keep the opacity and blur of a group when ungrouping it, and undo it in one step.
 - Fix: keep the clip path and mask of a group when ungrouping it.
@@ -290,6 +296,7 @@
 - Fix: save and undo new shapes immediately without including the editor's fade in the drawing.
 - Fix: copying or cutting a linked shape keeps its hyperlink and inherited paint when pasted.
 - Fix: saving, viewing the source and pasting keep a shape without an outline in a group with one, and the square corners of a rectangle with an `rx` or `ry` of 0.
+- Enhancement: import an SVG as editable shapes in one undo step, from the main menu or via `importSvgAsShapes` (#1108).
 - Enhancement: provide TypeScript declarations for embedding the editor from the svgedit package.
 - Localization: translate size controls and image loading, saving and export prompts into Hindi.
 - Localization: clarify Hindi file prompts and translate clipboard conflict choices.

@@ -309,3 +309,101 @@ test('setting the stroke to none cancels a connector that is being drawn', async
   await page.mouse.up()
   await expect(connector).toHaveAttribute('se:connector', 'left right')
 })
+
+const diagram = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:se="http://svg-edit.googlecode.com" width="480" height="240">
+  <g class="layer"><title>Original</title>
+    <polyline id="conn_line" se:connector="left right" points="100,100 140,100 180,100" fill="none" stroke="black"/>
+    <circle id="left" cx="80" cy="100" r="20" fill="red"/>
+    <circle id="right" cx="200" cy="100" r="20" fill="blue"/>
+  </g>
+</svg>`
+
+test('duplicating a layer keeps each connector attached to its own shapes', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, diagram)
+  await page.evaluate(() => window.svgEditor.svgCanvas.cloneLayer('Copy'))
+  const move = () => page.locator('#svgcontent .layer').last().evaluate(layer => {
+    const canvas = window.svgEditor.svgCanvas
+    canvas.selectOnly([layer.querySelectorAll('circle')[1]])
+    canvas.moveSelectedElementsInDocument(30, 0)
+  })
+  const ends = () => page.locator('#svgcontent .layer polyline').evaluateAll(lines =>
+    lines.map(line => line.points.getItem(2).x))
+  await move()
+  expect(await ends()).toEqual([180, 210])
+  await page.locator('#tool_undo').click()
+  expect(await ends()).toEqual([180, 180])
+  await page.locator('#tool_redo').click()
+  expect(await ends()).toEqual([180, 210])
+  await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+  await move()
+  expect(await ends()).toEqual([180, 240])
+})
+
+test('deleting a shape removes a renamed connector in the same undo step', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, diagram)
+  await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    canvas.changeSelectedAttribute('id', 'route', [document.getElementById('conn_line')])
+  })
+  await expect(page.locator('#route')).toHaveCount(1)
+  await page.locator('#right').click()
+  await page.keyboard.press('Delete')
+  await expect(page.locator('#right')).toHaveCount(0)
+  expect(await page.locator('#route').count()).toBe(0)
+  await page.locator('#tool_undo').click()
+  await expect(page.locator('#right')).toHaveCount(1)
+  await expect(page.locator('#route')).toHaveAttribute('se:connector', 'left right')
+})
+
+test('a two-point connector keeps both ends when its shape moves', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, diagram.replace('conn_line', 'route').replace('140,100 ', ''))
+  const points = await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    canvas.selectOnly([document.getElementById('right')])
+    canvas.moveSelectedElementsInDocument(30, 0)
+    return Array.from(document.getElementById('route').points, point => [point.x, point.y])
+  })
+  expect(points).toEqual([[100, 100], [210, 100]])
+})
+
+test('deleting a shape leaves polylines with malformed endpoint pairs alone', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, diagram.replace('</g>', `
+    <polyline id="extra" se:connector="left middle right" points="90,120 160,120 220,120" fill="none" stroke="black"/>
+    <polyline id="partial" se:connector="left" points="90,140 160,140 220,140" fill="none" stroke="black"/>
+    <circle id="middle" cx="150" cy="100" r="20" fill="blue"/>
+  </g>`))
+  await page.locator('#left').click()
+  await page.keyboard.press('Delete')
+  await expect(page.locator('#left, #conn_line')).toHaveCount(0)
+  await expect(page.locator('#extra, #partial')).toHaveCount(2)
+})
+
+for (const [pair, both] of [['left&#9;right', true], ['left  right', false]]) {
+  test(`pasting a connector with extra whitespace and ${both ? 'both endpoints' : 'one endpoint'}`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, diagram.replace('left right', pair).replace('conn_line', 'route'))
+    const copied = await page.evaluate(async both => {
+      const canvas = window.svgEditor.svgCanvas
+      const ids = both ? ['left', 'right', 'route'] : ['left', 'route']
+      canvas.selectOnly(ids.map(id => document.getElementById(id)))
+      canvas.copySelectedElements()
+      await canvas.pasteElements('in_place')
+      const pasted = canvas.getSelectedElements().filter(Boolean)
+      const circles = pasted.filter(el => el.localName === 'circle')
+      const left = circles.find(el => el.getAttribute('fill') === 'red')
+      const right = circles.find(el => el.getAttribute('fill') === 'blue')
+      return [left?.id, right?.id].filter(Boolean)
+    }, both)
+    expect(copied).toHaveLength(both ? 2 : 1)
+    const line = page.locator('#svgcontent polyline:not(#route)')
+    expect(await line.count()).toBe(both ? 1 : 0)
+    if (both) await expect(line).toHaveAttribute('se:connector', copied.join(' '))
+    await page.locator('#tool_undo').click()
+    await expect(page.locator('#svgcontent circle')).toHaveCount(2)
+    await expect(page.locator('#svgcontent polyline')).toHaveCount(1)
+  })
+}
