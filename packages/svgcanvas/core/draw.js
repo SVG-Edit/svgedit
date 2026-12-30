@@ -26,31 +26,46 @@ const hasArtwork = el => el.localName === 'g'
   ? Array.from(el.children).some(hasArtwork)
   : el.localName === 'switch' || visElems.includes(el.localName)
 
-// Keep a linked copy scoped to its original artwork. In documents with
-// style sheets an ID can also affect descendants through CSS selectors.
-const hasLayerReference = group => {
-  if (!group.id) return false
-  const root = group.parentNode
-  if (root.querySelector('style')) return true
-  return Array.from(root.querySelectorAll('use')).some(use => {
-    const href = getHref(use)
-    return href?.startsWith('#') && resolveHrefId(href, root) === group.id
-  })
+// Collect targets before Merge All starts moving children and removing titles.
+// Unlike local href fragments, ARIA references are lists of literal IDs.
+const layerReferences = root => {
+  const ids = new Set()
+  for (const link of root.querySelectorAll('use, a')) {
+    const href = getHref(link)
+    if (!href || !/^[\t\n\r ]*#/.test(href)) continue
+    // A link or <use> can match a literal ID or one resolved by the URL
+    // parser. Keep both targets without rewriting the original reference.
+    if (href.startsWith('#')) ids.add(href.slice(1))
+    const fragment = new URL(href, 'https://example.invalid/').hash.slice(1)
+    ids.add(fragment)
+    if (!fragment.includes('%')) continue
+    try {
+      // A literal percent sign need not invalidate nearby UTF-8 escapes.
+      ids.add(decodeURIComponent(fragment.replace(/%(?![\da-f]{2})/gi, '%25')))
+    } catch {
+      // Invalid UTF-8. The literal ID is already protected.
+    }
+  }
+  for (const elem of [root, ...root.querySelectorAll('[aria-labelledby], [aria-describedby]')]) {
+    for (const attr of ['aria-labelledby', 'aria-describedby']) {
+      const tokens = elem.getAttribute(attr)?.match(/[^\t\n\r\f ]+/g)
+      tokens?.forEach(id => ids.add(id))
+    }
+  }
+  return { ids, styled: Boolean(root.querySelector('style')) }
 }
 
 // Flattening a transformed or styled layer would change its children. A
 // styled destination would also apply its own paint to incoming artwork.
 // Ignore the pointer-events bookkeeping that Layer adds to every group.
-const needsGroup = group =>
+const needsGroup = (group, { ids, styled }) =>
   group.classList.length > 1 ||
   Array.from(group.style).some(name => name !== 'pointer-events') ||
   Array.from(group.attributes).some(attr => !['class', 'style', 'id'].includes(attr.name)) ||
-  hasLayerReference(group)
+  (group.id && (styled || ids.has(group.id))) ||
+  Array.from(group.querySelectorAll(':scope > title[id]')).some(title => ids.has(title.id))
 
 const keepAsGroup = (group, destination, history) => {
-  // Removing a root layer refreshes the layer list during redo. A move
-  // into a nested group alone would leave the old layer in the list.
-  history.removeElement(group, group.nextSibling, group.parentNode)
   const previous = { class: group.getAttribute('class'), style: group.getAttribute('style') }
   group.classList.remove(Layer.CLASS_NAME)
   if (!group.classList.length) group.removeAttribute('class')
@@ -472,9 +487,10 @@ export class Drawing {
 
   /**
    * @param {module:history.HistoryRecordingService} hrService
+   * @param {{ids: Set<string>, styled: boolean}} [references] Targets shared by a Merge All operation.
    * @returns {boolean} Whether any layers were merged.
    */
-  mergeLayer (hrService) {
+  mergeLayer (hrService, references = layerReferences(this.svgElem_)) {
     const currentGroup = this.current_layer.getGroup()
     const prevGroup = this.getMergeTarget()
     if (!prevGroup) return false
@@ -483,18 +499,22 @@ export class Drawing {
 
     const index = this.indexCurrentLayer()
     let destination = prevGroup
-    if (needsGroup(prevGroup)) {
+    if (needsGroup(prevGroup, references)) {
       const name = this.all_layers[index - 1].getName()
+      // History rebuilds the layer list after each root change. Record the
+      // removal before creating the wrapper, or Redo sees two layers with
+      // the same title and gives the replacement a permanent suffix.
+      hrService.removeElement(prevGroup, prevGroup.nextSibling, this.svgElem_)
       const layer = new Layer(name, prevGroup, this.svgElem_)
       destination = layer.getGroup()
       hrService.insertElement(destination)
       keepAsGroup(prevGroup, destination, hrService)
       this.all_layers[index - 1] = this.layer_map[name] = layer
     }
-    if (needsGroup(currentGroup)) {
+    hrService.removeElement(currentGroup, currentGroup.nextSibling, this.svgElem_)
+    if (needsGroup(currentGroup, references)) {
       keepAsGroup(currentGroup, destination, hrService)
     } else {
-      hrService.removeElement(currentGroup, currentGroup.nextSibling, this.svgElem_)
       while (currentGroup.firstChild) {
         const child = currentGroup.firstChild
         const oldNextSibling = child.nextSibling
@@ -535,9 +555,10 @@ export class Drawing {
     // Set the current layer to the last layer.
     this.current_layer = this.all_layers[this.all_layers.length - 1]
 
+    const references = layerReferences(this.svgElem_)
     hrService.startBatchCommand('Merge all Layers')
     while (this.all_layers.length > 1) {
-      this.mergeLayer(hrService)
+      this.mergeLayer(hrService, references)
     }
     hrService.endBatchCommand()
     return true
@@ -1165,13 +1186,13 @@ export const setLayerVisibility = (layerName, bVisible, canvas = svgCanvas) => {
     warn('setLayerVisibility: layer not found', layerName, 'draw')
     return false
   }
-  const oldDisplay = layerGroup.getAttribute('display')
+  const oldDisplay = canvas.history.getLayerDisplay(layerGroup)
   const layer = drawing.setLayerVisibility(layerName, bVisible)
   if (!layer) {
     return false
   }
   canvas.addCommandToHistory(
-    new ChangeElementCommand(layer, { display: oldDisplay }, 'Layer Visibility')
+    new ChangeElementCommand(layer, oldDisplay, 'Layer Visibility')
   )
 
   if (layer === drawing.getCurrentLayer()) {

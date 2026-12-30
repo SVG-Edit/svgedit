@@ -27,6 +27,7 @@ const BLENDING_PROPERTIES = ['isolation', 'mix-blend-mode']
 // `xml:space` can't stand in for `white-space`: it turns line breaks into spaces.
 const TEXT_STYLE_PROPERTIES = [
   'white-space', 'font-feature-settings', 'font-kerning', 'font-variant-caps', 'font-variant-ligatures', 'font-variant-numeric', 'font-variation-settings', 'text-orientation',
+  'text-decoration-line', 'text-decoration-color', 'text-decoration-style', 'text-decoration-thickness', 'text-underline-offset',
   'text-shadow', 'text-transform'
 ]
 // Attributes that every filter primitive accepts
@@ -62,7 +63,7 @@ const svgAndMathMLAttributes = {
   feMorphology: [...FILTER_PRIMITIVE_ATTRIBUTES, 'in', 'operator', 'radius'],
   feOffset: [...FILTER_PRIMITIVE_ATTRIBUTES, 'dx', 'in', 'dy'],
   filter: ['color-interpolation-filters', 'filterRes', 'filterUnits', 'height', 'href', 'primitiveUnits', 'requiredFeatures', 'width', 'x', 'xlink:href', 'y'],
-  foreignObject: ['clip-path', 'filter', 'height', 'mask', 'opacity', 'requiredFeatures', 'width', 'x', 'y'],
+  foreignObject: ['clip-path', 'filter', 'height', 'mask', 'opacity', 'overflow', 'requiredFeatures', 'width', 'x', 'y'],
   g: [...FONT_ATTRIBUTES, 'clip-path', 'clip-rule', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'mask', 'opacity', 'requiredFeatures', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'text-anchor'],
   image: [
     'clip-path', 'clip-rule', 'filter', 'height', 'mask', 'opacity',
@@ -82,13 +83,13 @@ const svgAndMathMLAttributes = {
   rect: ['clip-path', 'clip-rule', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'height', 'mask', 'opacity', 'requiredFeatures', 'rx', 'ry', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'width', 'x', 'y'],
   stop: ['offset', 'requiredFeatures', 'stop-opacity', 'systemLanguage', 'stop-color', 'gradientUnits', 'gradientTransform'],
   style: ['media', 'type'],
-  svg: [...ACCESSIBILITY_ATTRIBUTES, ...FONT_ATTRIBUTES, 'clip-path', 'clip-rule', 'enable-background', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'height', 'mask', 'oi:animations', 'opacity', 'preserveAspectRatio', 'requiredFeatures', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'text-anchor', 'version', 'viewBox', 'width', 'x', 'xml:space', 'xmlns', 'xmlns:oi', 'xmlns:se', 'xmlns:xlink', 'y'],
+  svg: [...ACCESSIBILITY_ATTRIBUTES, ...FONT_ATTRIBUTES, 'clip-path', 'clip-rule', 'enable-background', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'height', 'mask', 'oi:animations', 'opacity', 'overflow', 'preserveAspectRatio', 'requiredFeatures', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'text-anchor', 'version', 'viewBox', 'width', 'x', 'xml:space', 'xmlns', 'xmlns:oi', 'xmlns:se', 'xmlns:xlink', 'y'],
   switch: ['requiredFeatures', 'systemLanguage'],
   symbol: [...ACCESSIBILITY_ATTRIBUTES, ...FONT_ATTRIBUTES, 'fill', 'fill-opacity', 'fill-rule', 'filter', 'opacity', 'overflow', 'preserveAspectRatio', 'requiredFeatures', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'viewBox', 'width', 'height'],
-  text: [...FONT_ATTRIBUTES, 'clip-path', 'clip-rule', 'alignment-baseline', 'dominant-baseline', 'dx', 'dy', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'mask', 'opacity', 'requiredFeatures', 'rotate', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'text-anchor', 'letter-spacing', 'word-spacing', 'text-decoration', 'textLength', 'lengthAdjust', 'x', 'xml:space', 'y'],
+  text: [...FONT_ATTRIBUTES, 'clip-path', 'clip-rule', 'dominant-baseline', 'dx', 'dy', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'mask', 'opacity', 'requiredFeatures', 'rotate', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'text-anchor', 'letter-spacing', 'word-spacing', 'text-decoration', 'textLength', 'lengthAdjust', 'x', 'xml:space', 'y'],
   textPath: ['clip-path', 'dominant-baseline', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'href', 'lengthAdjust', 'mask', 'method', 'opacity', 'path', 'requiredFeatures', 'side', 'spacing', 'startOffset', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'textLength', 'xlink:href'],
   title: [],
-  tspan: [...FONT_ATTRIBUTES, 'clip-path', 'clip-rule', 'dx', 'dy', 'alignment-baseline', 'baseline-shift', 'dominant-baseline', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'mask', 'opacity', 'requiredFeatures', 'rotate', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'text-anchor', 'textLength', 'lengthAdjust', 'x', 'xml:space', 'y'],
+  tspan: [...FONT_ATTRIBUTES, 'clip-path', 'clip-rule', 'dx', 'dy', 'dominant-baseline', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'mask', 'opacity', 'requiredFeatures', 'rotate', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'systemLanguage', 'text-anchor', 'textLength', 'lengthAdjust', 'x', 'xml:space', 'y'],
   use: ['clip-path', 'clip-rule', 'fill', 'fill-opacity', 'fill-rule', 'filter', 'height', 'href', 'mask', 'opacity', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'width', 'x', 'xlink:href', 'y', 'overflow'],
   // Filter Primitives
   feComponentTransfer: [...FILTER_PRIMITIVE_ATTRIBUTES, 'in'],
@@ -189,12 +190,17 @@ const addAttributes = (elements, attrs) => {
   for (const element of elements) svgWhiteList_[element] = [...new Set([...svgWhiteList_[element], ...attrs])]
 }
 const containers = ['a', 'g', 'svg', 'switch', 'symbol', 'use']
+const resourceContainers = ['defs', 'clipPath', 'marker', 'mask', 'pattern']
+const gradientContainers = [...containers, ...resourceContainers]
+addAttributes(gradientContainers, ['color-interpolation'])
 const textElements = ['text', 'textPath', 'tspan']
 const shapes = ['circle', 'ellipse', 'line', 'path', 'polygon', 'polyline', 'rect']
 const graphics = [...shapes, 'foreignObject', 'image']
 addAttributes([...containers, ...textElements, ...graphics], [...RENDERING_ATTRIBUTES, ...ACCESSIBILITY_ATTRIBUTES])
 addAttributes(['a', 'g', 'svg', 'switch', 'use', ...textElements, ...graphics], ['transform-origin'])
 addAttributes([...containers, ...textElements], [...FONT_ATTRIBUTES, ...TEXT_LAYOUT_ATTRIBUTES, 'text-anchor'])
+// A label can explicitly inherit its baseline from a container.
+addAttributes([...containers, ...textElements], ['alignment-baseline', 'baseline-shift'])
 // Text can inherit its spacing from a group, or reset it nearer the label.
 addAttributes([...containers, ...textElements, 'defs', 'clipPath', 'marker', 'mask', 'pattern'], ['xml:space'])
 addAttributes(['foreignObject', ...Object.keys(htmlAttributes)], ['unicode-bidi'])
@@ -207,7 +213,7 @@ addAttributes(shapes, ['pathLength'])
 // The chosen child inherits paint from its switch. The switch clips and composites it as a group.
 addAttributes(['switch'], [...PAINT_ATTRIBUTES, 'clip-path', 'filter', 'mask', 'opacity'])
 // The shapes in these inherit from them, like the shapes in a group
-addAttributes(['defs', 'clipPath', 'marker', 'mask', 'pattern'], [
+addAttributes(resourceContainers, [
   ...PAINT_ATTRIBUTES, ...RENDERING_ATTRIBUTES, ...FONT_ATTRIBUTES, ...TEXT_LAYOUT_ATTRIBUTES, 'text-anchor'
 ])
 
@@ -308,6 +314,12 @@ const parseStyleDeclarations = (style) => {
   const declarations = new Map()
   const declare = (name, value, important) => {
     const valid = isValid(name, value)
+    // A later shorthand resets earlier inline variants before it becomes an attribute.
+    if (name === 'font-variant' && valid) {
+      for (const prop of ['font-variant-caps', 'font-variant-ligatures', 'font-variant-numeric']) {
+        if (important || !declarations.get(prop)?.important) declarations.delete(prop)
+      }
+    }
     const previous = declarations.get(name)
     if (previous) {
       // A browser ignores values it does not understand, so a valid one always wins.
@@ -425,10 +437,11 @@ const hasExternalReference = (value, context) => {
 * It only keeps what is allowed from our whitelist defined above.
 * @function module:sanitize.sanitizeSvg
 * @param {Text|Element} node - The DOM element to be checked (we'll also check its children) or text node to be cleaned up
+* @param {Set<Element>} [deferredSpaces] - Containers awaiting live color resolution
 * @returns {void}
 */
-export const sanitizeSvg = (node) => {
-  sanitizeNode(node, { root: node })
+export const sanitizeSvg = (node, deferredSpaces) => {
+  sanitizeNode(node, { root: node, deferredSpaces })
 }
 
 /**
@@ -465,6 +478,16 @@ export const syncFormControlState = (root, source = root) => {
       }
     }
   }
+}
+
+export const inheritsGradientSpace = node => {
+  const space = node.getAttribute('color-interpolation')?.trim()
+  const keyword = space?.toLowerCase()
+  // Invalid declarations leave the inherited color in effect. Let the
+  // browser recognize values such as var(--space, sRGB) as well.
+  const valid = space && (globalThis.CSS?.supports?.('color-interpolation', space) ??
+    (['linearrgb', 'srgb', 'auto', 'initial'].includes(keyword) || keyword.startsWith('var(')))
+  return !valid || ['inherit', 'unset', 'revert', 'revert-layer'].includes(keyword)
 }
 
 const sanitizeNode = (node, context) => {
@@ -563,6 +586,15 @@ const sanitizeNode = (node, context) => {
           // Now check that this attribute is supported, and do not let a value the
           // browser would ignore replace an existing attribute
           if (allowedAttrs.includes(name) && (valid || !node.hasAttribute(name))) {
+            // Rolling back the inline layer exposes the presentation attribute.
+            if (name === 'color-interpolation') {
+              if (value.toLowerCase() === 'revert-layer') return
+              context.isStyled ??= styleSheetMatcher(context.root)
+              if (valid && context.isStyled(node, name) && !hasExternalReference(value, context)) {
+                node.style.setProperty(name, value, important ? 'important' : '')
+                return
+              }
+            }
             // CSS turns the root around its center, but the attribute turns it around 0,0,
             // which can move the whole drawing off the page
             if (name === 'transform' && node === context.root && node.localName === 'svg') {
@@ -600,6 +632,36 @@ const sanitizeNode = (node, context) => {
             node.setAttribute(name, value)
           }
         })
+      }
+    }
+
+    // The picker and duplicate check read the gradient itself. Keep the
+    // inherited value there, so new gradients added to defs stay independent.
+    if (gradientContainers.includes(elementName) && (context.gradientSpace || node.hasAttribute('color-interpolation'))) {
+      context.isStyled ??= styleSheetMatcher(context.root)
+      const space = node.getAttribute('color-interpolation')?.trim().toLowerCase()
+      // Variables resolve on the original container, not on the gradient.
+      // If substitution fails, the outer color still needs to be inherited.
+      if (space?.startsWith('var(')) {
+        context.deferredSpaces?.add(node)
+        if (context.gradientSpace) {
+          context.gradientSource.setAttribute('color-interpolation', context.gradientSpace)
+          context.deferredSpaces?.add(context.gradientSource)
+        }
+        context = { ...context, gradientSpace: null }
+      } else if (context.isStyled(node, 'color-interpolation')) {
+        context = { ...context, gradientSpace: null }
+      } else if (space !== undefined) {
+        const value = ['linearRGB', 'sRGB', 'auto'].find(value => value.toLowerCase() === space)
+        if (value || space === 'initial') {
+          context = { ...context, gradientSpace: value || 'sRGB', gradientSource: node }
+        }
+        node.removeAttribute('color-interpolation')
+      }
+    }
+    if (context.gradientSpace && (elementName === 'linearGradient' || elementName === 'radialGradient')) {
+      if (inheritsGradientSpace(node)) {
+        node.setAttribute('color-interpolation', context.gradientSpace)
       }
     }
 

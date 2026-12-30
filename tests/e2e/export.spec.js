@@ -163,6 +163,23 @@ test.describe('Export', () => {
     expect(result.pdf).toEqual([null, null, '0.5', null])
   })
 
+  test('saving keeps a gradient used outside its marker', async ({ page }) => {
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">
+      <defs>
+        <marker id="arrow" color-interpolation="linearRGB">
+          <linearGradient id="paint"><stop stop-color="red"/><stop offset="1" stop-color="lime"/></linearGradient>
+        </marker>
+        <marker id="unused"><radialGradient id="spare"/></marker>
+      </defs>
+      <rect width="100" height="100" fill="url(#paint)"/>
+    </svg>`)
+    const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+    expect(saved).not.toContain('id="unused"')
+    expect(saved).toContain('id="paint"')
+    await setSvgSource(page, saved)
+    await expect(page.locator('#svgcontent #paint')).toHaveAttribute('color-interpolation', 'linearRGB')
+  })
+
   test('saving keeps nested SVG artwork in a referenced symbol', async ({ page }) => {
     await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="160">
       <defs>
@@ -206,6 +223,39 @@ test.describe('Export', () => {
     await setSvgSource(page, saved)
     await expect(page.locator('#svgcontent #cutout svg rect')).toHaveCount(1)
     expect(await width()).toBe(72)
+  })
+
+  test.describe('Export quality', () => {
+    test.use({ hasTouch: true })
+
+    for (const [format, input, expected, touch] of [
+      ['JPEG', '110', 0.65, false],
+      ['WEBP', '25%', 0.25, false],
+      ['JPEG', '0%', 0, true]
+    ]) {
+      test(`${format} export uses the last valid quality percentage after entering ${input}`, async ({ page }) => {
+        await page.evaluate(() => {
+          window.exportResult = new Promise(resolve => {
+            window.svgEditor.svgCanvas.bind('exported', (win, { type, quality, bloburl }) => {
+              URL.revokeObjectURL(bloburl)
+              resolve({ type, quality })
+            })
+          })
+        })
+        await openMainMenu(page)
+        await page.locator('#tool_export').click()
+        await page.locator('#export_box select').selectOption(format)
+        const quality = page.locator('#se-quality input')
+        await quality.fill('65')
+        await quality.press('Tab')
+        await quality.fill(input)
+        const ok = page.locator('#export_ok')
+        if (touch) await ok.tap()
+        else await ok.click()
+        expect(await page.evaluate(() => window.exportResult)).toEqual({ type: format, quality: expected })
+        await expect(quality).toHaveValue(String(expected * 100))
+      })
+    }
   })
 
   test('export dialog opens', async ({ page }) => {

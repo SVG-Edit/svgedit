@@ -1,5 +1,11 @@
 **NOTE: The following may contain or reference outdated content.**
 
+**Why did the color space move from `<defs>` to my gradients?**
+
+When you open a drawing, SVG-Edit puts the inherited `color-interpolation`
+value on each gradient that uses it. This keeps the colors the same when
+you edit the fill and lets you add new gradients with their own color space.
+
 **How can I replace repeated labels?**
 
 Choose **Find and Replace Text** and enter a literal phrase. The preview
@@ -12,6 +18,13 @@ line breaks and skip layer names, descriptions and text in definitions.
 **Q: Why am I not able to export?**
 
 A: It is possible you have a popup-blocker such as AdBlock Plus installed.
+
+**How can I switch layers or hide them with the keyboard?**
+
+In the Layers panel, press **Tab** from **Find layer** to reach the first
+visibility button. Press **Space** or **Enter** to show or hide that layer.
+Tab to a layer name and press **Enter** to edit that layer. Locked layers
+still have visibility buttons, but you must unlock them to select them.
 
 **How do I work on one layer without the others in the way?**
 

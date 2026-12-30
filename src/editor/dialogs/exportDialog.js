@@ -20,9 +20,7 @@ export class SeExportDialog extends HTMLElement {
     this.$okBtn = this._shadowRoot.querySelector('#export_ok')
     this.$cancelBtn = this._shadowRoot.querySelector('#export_cancel')
     this.$exportOption = this._shadowRoot.querySelector('#se-storage-pref')
-    this.$qualityCont = this._shadowRoot.querySelector('#se-quality')
     this.$input = this._shadowRoot.querySelector('#se-quality')
-    this.value = 1
   }
 
   /**
@@ -34,7 +32,6 @@ export class SeExportDialog extends HTMLElement {
     this.setAttribute('common-ok', i18next.t('common.ok'))
     this.setAttribute('common-cancel', i18next.t('common.cancel'))
     this.setAttribute('ui-export_type_label', i18next.t('ui.export_type_label'))
-    this.value = 100
   }
 
   /**
@@ -99,23 +96,17 @@ export class SeExportDialog extends HTMLElement {
    * @returns {void}
    */
   connectedCallback () {
-    this.$input.addEventListener('change', (e) => {
-      e.preventDefault()
-      this.value = e.target.value
-    })
-    svgEditor.$click(this.$input, (e) => {
-      e.preventDefault()
-      this.value = e.target.value
-    })
     const onSubmitHandler = (e, action) => {
       if (action === 'cancel') {
         document.getElementById('se-export-dialog').setAttribute('dialog', 'close')
       } else {
+        // Touch can activate OK before the input blurs and commits its value.
+        this.$okBtn.focus()
         const triggerEvent = new CustomEvent('change', {
           detail: {
             trigger: action,
             imgType: this.$exportOption.value,
-            quality: this.value
+            quality: this.$input.value
           }
         })
         this.dispatchEvent(triggerEvent)
@@ -124,9 +115,9 @@ export class SeExportDialog extends HTMLElement {
     }
     const onChangeHandler = (e) => {
       if (e.target.value === 'PDF') {
-        this.$qualityCont.style.display = 'none'
+        this.$input.style.display = 'none'
       } else {
-        this.$qualityCont.style.display = 'block'
+        this.$input.style.display = 'block'
       }
     }
     svgEditor.$click(this.$okBtn, (evt) => onSubmitHandler(evt, 'ok'))

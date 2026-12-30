@@ -33,7 +33,8 @@ import { isGecko, isChrome, isWebkit } from '../common/browser.js'
 import * as pathModule from './path.js'
 import { NS } from './namespaces.js'
 import * as draw from './draw.js'
-import { syncFormControlState } from './sanitize.js'
+import { ungroupIntoBatch } from './selected-elem.js'
+import { inheritsGradientSpace, styleSheetMatcher, syncFormControlState } from './sanitize.js'
 import { addUrlReferences, remapUrlReferences } from './clipboard.js'
 import { getClosest } from '../common/util.js'
 
@@ -69,6 +70,18 @@ export const init = canvas => {
   svgCanvas = canvas
   canvas.setSvgString = createSetSvgString(canvas)
   canvas.importSvgString = createImportSvgString(canvas)
+  const importShapes = createImportSvgString(canvas, true)
+  /**
+   * Import and unlink the outer SVG in one edit, preserving nested groups.
+   * @function module:svgcanvas.SvgCanvas#importSvgAsShapes
+   * @param {string} xml
+   * @param {PlainObject} [options]
+   * @param {boolean} [options.preserveDimension=false]
+   * @param {boolean} [options.centerOnPage=false]
+   * @returns {Element[]|null} The editable items, or null if none were imported.
+   */
+  canvas.importSvgAsShapes = (xml, { preserveDimension = false, centerOnPage = false } = {}) =>
+    importShapes(xml, preserveDimension, true, centerOnPage)
   canvas.uniquifyElems = createUniquifyElems(canvas)
   canvas.setUseData = createSetUseData(canvas)
   canvas.convertGradients = createConvertGradients(canvas)
@@ -573,7 +586,8 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
       return false
     }
 
-    canvas.prepareSvg(newDoc)
+    const deferredSpaces = new Set()
+    canvas.prepareSvg(newDoc, deferredSpaces)
     const newContent = newDoc.documentElement
     if (/transform-/i.test(xmlString)) applyTransformOrigins(newContent)
     canvas.scaledRectResize?.cancel()
@@ -641,6 +655,25 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
 
     canvas.getSvgRoot().append(canvas.getSvgContent())
     const content = canvas.getSvgContent()
+
+    // Resolve variables on the original container before Firefox moves the
+    // gradient or the picker copies it. New fills must not inherit the fallback.
+    if (deferredSpaces.size || (/color-interpolation\s*:/i.test(xmlString) && content.querySelector('style'))) {
+      const isStyled = styleSheetMatcher(content)
+      for (const gradient of content.querySelectorAll('linearGradient, radialGradient')) {
+        // Unlink assigns new IDs, so a rule targeting the original gradient
+        // won't follow the copy. Keep the winning value before the ID changes.
+        if (isStyled(gradient, 'color-interpolation')) {
+          const computed = getComputedStyle(gradient).colorInterpolation
+          const space = ['linearRGB', 'sRGB', 'auto'].find(value => value.toLowerCase() === computed)
+          if (space) gradient.setAttribute('color-interpolation', space)
+        } else if (inheritsGradientSpace(gradient) &&
+          getComputedStyle(gradient.parentElement).colorInterpolation === 'linearrgb') {
+          gradient.setAttribute('color-interpolation', 'linearRGB')
+        }
+      }
+      for (const node of deferredSpaces) node.removeAttribute('color-interpolation')
+    }
 
     canvas.current_drawing_ = new draw.Drawing(
       canvas.getSvgContent(),
@@ -730,6 +763,8 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
 
     canvas.convertGradients(content)
 
+    // An inline overflow on the outer SVG would override the canvas setting below.
+    content.style.removeProperty('overflow')
     const attrs = {
       id: 'svgcontent',
       overflow: curConfig.show_outside_canvas ? 'visible' : 'hidden'
@@ -840,6 +875,8 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
     canvas.getSvgRoot().append(canvas.selectorManager.selectorParentGroup)
 
     if (!preventUndo) canvas.addCommandToHistory(batchCmd)
+    // Notify pending imports only after a successful source change or Open.
+    canvas.getSvgRoot().dispatchEvent(new Event('drawingreplaced'))
     // Open is committed. Rolling back after an extension has already changed
     // its save destination would pair the old drawing with the new file.
     if (resetDocument) {
@@ -862,6 +899,42 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
   return true
 }
 
+// Unlinking removes the symbol viewport. Keep a clip in the same coordinates
+// as the instance when artwork crosses its edges.
+const preserveImportViewport = (canvas, instance, symbol, batch) => {
+  if (symbol.getAttribute('overflow') === 'visible') return
+  const size = instance.cloneNode()
+  for (const attr of ['width', 'height']) {
+    const value = symbol.getAttribute(attr)
+    size.setAttribute(attr, value && value !== 'auto' ? value : '100%')
+  }
+  instance.before(size)
+  const width = size.width.baseVal.value
+  const height = size.height.baseVal.value
+  size.remove()
+  // getBBox() excludes strokes, markers and filter effects. Keep the
+  // viewport when paint can extend beyond the geometry, including inherited
+  // strokes and stylesheets. Plain fills still use the unclipped fast path.
+  const paint = '[stroke]:not([stroke="none"]), [marker-start], [marker-mid], [marker-end], [filter], [style], style'
+  if (!symbol.matches(paint) && !symbol.querySelector(paint)) {
+    const box = instance.getBBox()
+    if (box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height) return
+  }
+
+  const doc = instance.ownerDocument
+  const clip = doc.createElementNS(NS.SVG, 'clipPath')
+  clip.id = canvas.getNextId()
+  const rect = doc.createElementNS(NS.SVG, 'rect')
+  rect.setAttribute('width', width)
+  rect.setAttribute('height', height)
+  const transform = instance.getAttribute('transform')
+  if (transform) rect.setAttribute('transform', transform)
+  clip.append(rect)
+  canvas.findDefs().append(clip)
+  batch.addSubCommand(new InsertElementCommand(clip))
+  return `url(#${clip.id})`
+}
+
 /**
  * This function imports the input SVG XML as a `<symbol>` in the `<defs>`, then adds a
  * `<use>` to the current layer.
@@ -873,7 +946,7 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
  * the same undoable step. This keeps the whole import (insert + centering) as a single
  * history command so a single undo fully reverses it.
  * @fires module:svgcanvas.SvgCanvas#event:changed
- * @returns {null|Element} This function returns null if the import was unsuccessful, or the element otherwise.
+ * @returns {null|Element|Element[]} The linked instance or the editable shapes, or null on failure.
  * @todo
  * - properly handle if namespace is introduced by imported content (must add to svgcontent
  * and update all prefixes in the imported node)
@@ -881,17 +954,19 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
  * arbitrary transform lists, but makes some assumptions about how the transform list
  * was obtained
  */
-const createImportSvgString = svgCanvas => (xmlString, preserveDimension, doNotUseExisting, centerOnPage = false) => {
+const createImportSvgString = (svgCanvas, asShapes = false) => (xmlString, preserveDimension, doNotUseExisting, centerOnPage = false) => {
   const { findDefs } = svgCanvas
   const dataStorage = svgCanvas.getDataStorage()
   let ts
-  let useEl
+  const batchCmd = new BatchCommand(asShapes ? 'Import SVG as shapes' : 'Import Image')
+  const previous = asShapes ? [...svgCanvas.getSelectedElements()] : null
+  let imported
   try {
     const content = svgCanvas.getSvgContent()
     const cachedImport = doNotUseExisting ? undefined : svgCanvas.getImportIds(xmlString)
 
-    const batchCmd = new BatchCommand('Import Image')
     let symbol
+    let rootTransform
     if (cachedImport && content.contains(cachedImport.symbol)) {
       symbol = cachedImport.symbol
       // The page may have been resized since the first import.
@@ -911,7 +986,35 @@ const createImportSvgString = svgCanvas => (xmlString, preserveDimension, doNotU
         ? svgCanvas.getDOMDocument().adoptNode(newContent)
         : svgCanvas.getDOMDocument().importNode(newContent, true)
 
-      svgCanvas.uniquifyElems(svg)
+      let groupId
+      if (asShapes) {
+        const artwork = svgCanvas.getVisElems() + ',switch'
+        if (![...svg.children].some(child => child.matches(artwork))) return null
+        // A root transform acts outside the viewBox, before the viewport mapping.
+        rootTransform = svg.getAttribute('transform')
+        svg.removeAttribute('transform')
+        // A root clip or mask needs one bounding box for all the artwork.
+        // Keep it on the same wrapper that preserves selectors like #logo .accent
+        // so the IDs and their references are remapped together.
+        const effects = ['clip-path', 'mask'].filter(name => getUrlFromAttr(svg.getAttribute(name))?.startsWith('#'))
+        if (effects.length || ((svg.id || svg.hasAttribute('class')) && svg.querySelector('style'))) {
+          const scope = svg.ownerDocument.createElementNS(NS.SVG, 'g')
+          for (const attr of ['id', 'class', ...effects]) {
+            if (svg.hasAttribute(attr)) scope.setAttribute(attr, svg.getAttribute(attr))
+            svg.removeAttribute(attr)
+          }
+          for (const name of effects) {
+            const value = svg.style.getPropertyValue(name)
+            if (value) scope.style.setProperty(name, value, svg.style.getPropertyPriority(name))
+            svg.style.removeProperty(name)
+          }
+          groupId = scope.id
+          while (svg.firstChild) scope.append(svg.firstChild)
+          svg.append(scope)
+        }
+      }
+      if (groupId) remapIds(svgCanvas, svg, undefined, groupId)
+      else svgCanvas.uniquifyElems(svg)
 
       ts = importTransform(svgCanvas, svg)
       symbol = svgCanvas.getDOMDocument().createElementNS(NS.SVG, 'symbol')
@@ -926,17 +1029,14 @@ const createImportSvgString = svgCanvas => (xmlString, preserveDimension, doNotU
       }
       symbol.id = svgCanvas.getNextId()
 
-      // Store data
-      svgCanvas.setImportIds(xmlString, {
-        symbol,
-        xform: ts
-      })
+      // A transient symbol must not replace a cached linked import.
+      if (!asShapes) svgCanvas.setImportIds(xmlString, { symbol, xform: ts })
 
       findDefs().append(symbol)
       batchCmd.addSubCommand(new InsertElementCommand(symbol))
     }
 
-    useEl = svgCanvas.getDOMDocument().createElementNS(NS.SVG, 'use')
+    const useEl = svgCanvas.getDOMDocument().createElementNS(NS.SVG, 'use')
     useEl.id = svgCanvas.getNextId()
     svgCanvas.setHref(useEl, '#' + symbol.id)
     ;(
@@ -949,6 +1049,9 @@ const createImportSvgString = svgCanvas => (xmlString, preserveDimension, doNotU
     if (!preserveDimension) {
       useEl.setAttribute('transform', ts)
       svgCanvas.recalculateDimensions(useEl)
+    }
+    if (rootTransform) {
+      useEl.setAttribute('transform', `${useEl.getAttribute('transform') || ''} ${rootTransform}`.trim())
     }
     dataStorage.put(useEl, 'symbol', symbol)
     dataStorage.put(useEl, 'ref', symbol)
@@ -970,15 +1073,34 @@ const createImportSvgString = svgCanvas => (xmlString, preserveDimension, doNotU
     // if (vb[0] !== 0 || vb[1] !== 0) {
     //   ts = 'translate(' + (-vb[0]) + ',' + (-vb[1]) + ') ' + ts;
     // }
-    svgCanvas.addCommandToHistory(batchCmd)
-    svgCanvas.call('changed', [svgCanvas.getSvgContent()])
+    // Unlink only the outer instance. Keep groups within the artwork intact.
+    // A clip on the temporary use would make unlinking commit a separate
+    // framed instance. Apply the viewport clip to the converted group instead.
+    const viewportClip = asShapes && preserveImportViewport(svgCanvas, useEl, symbol, batchCmd)
+    imported = asShapes ? ungroupIntoBatch(svgCanvas, useEl, batchCmd, viewportClip) : useEl
+    // The temporary symbol is private to this import. Normal unlinking can
+    // leave it behind if the drawing also contains unrelated instances.
+    if (asShapes && symbol.parentNode) {
+      batchCmd.addSubCommand(new RemoveElementCommand(symbol, symbol.nextSibling, symbol.parentNode))
+      symbol.remove()
+    }
+    if (asShapes && !imported?.length) {
+      batchCmd.unapply()
+      svgCanvas.selectOnly(previous)
+      return null
+    }
   } catch (e) {
+    if (asShapes && !batchCmd.isEmpty()) {
+      batchCmd.unapply()
+      svgCanvas.selectOnly(previous)
+    }
     error('Error importing SVG string', e, 'svg-exec')
     return null
   }
-
-  // we want to return the element so we can automatically select it
-  return useEl
+  svgCanvas.addCommandToHistory(batchCmd)
+  svgCanvas.call('changed', [svgCanvas.getSvgContent()])
+  if (asShapes) svgCanvas.selectOnly(imported)
+  return imported
 }
 
 // Scale the displayed viewport to a third of the current page height.
@@ -1289,19 +1411,27 @@ const createExportPDF = svgCanvas => (
  * @function module:svg-exec.renameIdsInStyleSheet
  * @param {string} css
  * @param {PlainObject<string, string>} newIds - New ids by their old ones
+ * @param {string} [groupId] - Original ID of an SVG root converted to a group
  * @returns {string}
  */
-const renameIdsInStyleSheet = (css, newIds) => {
-  const rename = (match, start, id) => {
+const renameIdsInStyleSheet = (css, newIds, groupId) => {
+  const rename = (match, start, id, offset, selector) => {
     if (!id) return match
-    const replacement = newIds[id.replace(/\\(.)/g, '$1')]
-    return replacement ? start + replacement : match
+    const original = id.replace(/\\(.)/g, '$1')
+    const replacement = newIds[original]
+    if (!replacement) return match
+    // Only the imported root changed type. Leave nested SVGs and class
+    // selectors like .svg#logo alone. A group keeps the same specificity.
+    if (original === groupId && start !== '#' && (!offset || /[\s>+~,(]/.test(selector[offset - 1]))) {
+      return 'g' + start.slice(3) + replacement
+    }
+    return start + replacement
   }
   // Only what comes right before a brace is a selector. In front of a semicolon,
   // `#fff` is a color, even if an element has that id. Quoted text stays as it is.
   const renamed = css.replace(/([^{};]+)(\{?)/g, (match, text, brace) =>
     brace && !text.trimStart().startsWith('@')
-      ? text.replace(/"[^"]*"|'[^']*'|(#)((?:[\w-]|[^\0-\x7f]|\\.)+)/g, rename) + brace
+      ? text.replace(/"[^"]*"|'[^']*'|((?:svg(?:\.(?:[\w-]|[^\0-\x7f]|\\.)+)*)?#)((?:[\w-]|[^\0-\x7f]|\\.)+)/g, rename) + brace
       : match
   )
   return remapUrlReferences(renamed, { get: id => newIds[id] })
@@ -1315,7 +1445,7 @@ const renameIdsInStyleSheet = (css, newIds) => {
  */
 const createUniquifyElems = canvas => g => remapIds(canvas, g)
 
-const remapIds = (canvas, g, onlyId) => {
+const remapIds = (canvas, g, onlyId, groupId) => {
   const ids = Object.create(null)
   const urlAttrs = [...canvas.getrefAttrs(), 'style']
   const urlRefs = []
@@ -1410,7 +1540,7 @@ const remapIds = (canvas, g, onlyId) => {
   }
 
   for (const style of g.getElementsByTagName('style')) {
-    style.textContent = renameIdsInStyleSheet(style.textContent, newIds)
+    style.textContent = renameIdsInStyleSheet(style.textContent, newIds, groupId)
   }
 }
 
@@ -1495,6 +1625,9 @@ const removeUnusedDefElems = (canvas, svgContent) => {
       const { id } = defelem
       if (defelem.localName === 'svg' && hasReferencedAncestor(defelem)) continue
       if (!references.has(id)) {
+        // We visit children first. A gradient still inside an unused marker
+        // or symbol can paint a shape elsewhere in the drawing.
+        if (defelem.querySelector('linearGradient, radialGradient')) continue
         // Only live definitions belong in the undo cache.
         if (svgContent === canvas.getSvgContent()) canvas.setRemovedElements(id, defelem)
         defelem.remove()

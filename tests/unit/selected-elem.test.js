@@ -535,6 +535,17 @@ describe('selected-elem', () => {
     expect(svgCanvas.getSvgContent().querySelector('#use-no-href')).toBeTruthy()
   })
 
+  it('keeps inherited font variants inline when ungrouping text', () => {
+    const group = svgCanvas.addSVGElementsFromJson({ element: 'g', attr: { id: 'variants' } })
+    group.style.fontVariantNumeric = 'tabular-nums'
+    const text = group.appendChild(document.createElementNS(NS.SVG, 'text'))
+    svgCanvas.selectOnly([group], true)
+    svgCanvas.ungroupSelectedElement()
+    expect(text.style.fontVariantNumeric).toBe('tabular-nums')
+    svgCanvas.undoMgr.undo()
+    expect(text.style.fontVariantNumeric).toBe('')
+  })
+
   it('gives children the style they inherited from the group during ungroup', () => {
     const group = svgCanvas.addSVGElementsFromJson({
       element: 'g',

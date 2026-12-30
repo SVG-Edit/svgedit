@@ -93,12 +93,17 @@ class Layer {
    * @param {boolean} visible - If true, make visible; otherwise, hide it.
    * @returns {void}
    */
-  setVisible (visible) {
-    const expected = (visible === undefined || visible) ? 'inline' : 'none'
-    const oldDisplay = this.group_.getAttribute('display')
-    if (oldDisplay !== expected) {
-      this.group_.setAttribute('display', expected)
-    }
+  setVisible (visible = true) {
+    const expected = visible ? 'inline' : 'none'
+    const group = this.group_
+    if (group.style.display && this.isVisible() === visible) return
+    if (group.getAttribute('display') !== expected) group.setAttribute('display', expected)
+    // A stylesheet can outrank the presentation attribute. Only override it
+    // where necessary, keeping the rule for other layers intact.
+    if (group.style.display) group.style.removeProperty('display')
+    if (this.isVisible() === visible) return
+    group.style.display = expected
+    if (this.isVisible() !== visible) group.style.setProperty('display', expected, 'important')
   }
 
   /**
@@ -106,7 +111,9 @@ class Layer {
    * @returns {boolean} True if visible.
    */
   isVisible () {
-    return this.group_.getAttribute('display') !== 'none'
+    const group = this.group_
+    const display = group.isConnected ? getComputedStyle(group).display : group.style.display
+    return (display || group.getAttribute('display')) !== 'none'
   }
 
   /**

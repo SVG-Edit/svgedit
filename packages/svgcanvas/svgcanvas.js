@@ -930,6 +930,7 @@ class SvgCanvas {
     this.selectorManager.initGroup()
     // reset the rubber band box
     this.rubberBox = this.selectorManager.getRubberBandBox()
+    this.getSvgRoot().dispatchEvent(new Event('drawingreplaced'))
     this.call('afterClear')
   }
 

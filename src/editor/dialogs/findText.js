@@ -1,3 +1,4 @@
+import { getTextNodes } from '@svgedit/svgcanvas/core/text-content.js'
 import { getTextLines, setTextValue } from '@svgedit/svgcanvas/core/text-lines.js'
 import template from './findText.html'
 
@@ -57,23 +58,32 @@ const findChanges = (nodes, pattern, replacement) => {
 // Imported lines may use fixed offsets instead of the editor's em spacing.
 // Empty spans no longer advance the pen. Carry their offsets only across
 // consecutive positioned lines, never past an absolute baseline.
-const collectLineOffsets = (element, replacements, offsets) => {
-  let carry = 0
+const collectLineOffsets = (element, replacements, offsets, baselines) => {
+  let carry = null
+  let previous
   for (const line of element.childNodes) {
     if (line.nodeType === 3 && !line.data.trim()) continue
+    // Allow nested formatting spans, but stop at independently positioned text.
     if (line.localName !== 'tspan' || !line.hasAttribute('x') || line.hasAttribute('y') ||
-      line.children.length || line.dy.baseVal.numberOfItems > 1) {
-      carry = 0
+      line.dy.baseVal.numberOfItems > 1 || line.querySelector(':not(tspan), [x], [y], [dy]')) {
+      carry = null
+      previous = undefined
       continue
     }
     if (!line.textContent) continue
-    // Resolve each offset in its own font and viewport before adding it.
-    const dy = line.dy.baseVal[0]?.value ?? 0
-    if (Array.from(line.childNodes).every(node => !(replacements.get(node) ?? node.textContent))) {
-      carry += dy
-    } else if (carry) {
-      offsets.set(line, dy + carry)
-      carry = 0
+    if (getTextNodes(line).every(node => !(replacements.get(node) ?? node.data))) {
+      carry = (carry ?? 0) + (line.dy.baseVal[0]?.value ?? 0)
+    } else if (carry !== null && !element.getNumberOfChars()) {
+      // A hidden layer has no measurable baselines. Keep its authored spacing.
+      offsets.set(line, (line.dy.baseVal[0]?.value ?? 0) + carry)
+      carry = null
+    } else if (carry !== null && line.getNumberOfChars()) {
+      // Browsers differ on whether hidden text contributes its line offset.
+      // Record the next visible baseline before replacing any text.
+      const baseline = { line, y: line.getStartPositionOfChar(0).y, previous }
+      baselines.push(baseline)
+      previous = baseline
+      carry = null
     }
   }
 }
@@ -193,10 +203,11 @@ export const showFindText = async editor => {
       nodes.forEach((node, i) => replacements.set(node, values[i]))
     }
     const offsets = new Map()
+    const baselines = []
     for (const element of elements) {
       const lines = getTextLines(element)
       if (!lines) {
-        collectLineOffsets(element, replacements, offsets)
+        collectLineOffsets(element, replacements, offsets, baselines)
         continue
       }
       const values = lines.map(line => Array.from(line.childNodes, node => {
@@ -208,6 +219,14 @@ export const showFindText = async editor => {
     }
     for (const [node, value] of replacements) node.data = value
     const batch = canvas.undoMgr.finishUndoableChange()
+    for (const baseline of baselines) {
+      const { line, y, previous } = baseline
+      if (!line.getNumberOfChars()) continue
+      baseline.shift = y - line.getStartPositionOfChar(0).y
+      // Earlier corrections move every subsequent line in the same run.
+      const shift = baseline.shift - (previous?.shift ?? 0)
+      if (shift) offsets.set(line, (line.dy.baseVal[0]?.value ?? 0) + shift)
+    }
     if (offsets.size) {
       canvas.undoMgr.beginUndoableChange('dy', [...offsets.keys()])
       for (const [line, dy] of offsets) {
