@@ -31,8 +31,14 @@ const hasArtwork = el => el.localName === 'g'
 const layerReferences = root => {
   const ids = new Set()
   for (const link of root.querySelectorAll('use, a')) {
-    const href = getHref(link)
-    if (href?.startsWith('#')) ids.add(resolveHrefId(href, root))
+    let href = getHref(link)
+    if (!href) continue
+    if (link.localName === 'a') {
+      // Navigation ignores surrounding URL whitespace. Keep the original link intact.
+      if (!/^[\t\n\r ]*#/.test(href)) continue
+      href = new URL(href, 'https://example.invalid/').hash
+    }
+    if (href.startsWith('#')) ids.add(resolveHrefId(href, root))
   }
   for (const elem of [root, ...root.querySelectorAll('[aria-labelledby], [aria-describedby]')]) {
     for (const attr of ['aria-labelledby', 'aria-describedby']) {

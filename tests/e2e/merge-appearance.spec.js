@@ -141,3 +141,22 @@ test('Merge All keeps a layer title used in an accessible name', async ({ page }
   await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
   await expect(marker).toHaveAccessibleName('Bus Station')
 })
+
+test('a link with spaces around its fragment still works in the exported drawing', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">
+    <g class="layer"><title>Map</title>
+      <a id="jump" href=" #st%61tion "><rect x="80" width="40" height="40"/></a>
+    </g>
+    <g class="layer" id="station"><title>Station</title><rect id="tile" width="40" height="40"/></g>
+  </svg>`)
+  const body = await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    canvas.mergeLayer()
+    return canvas.getSvgString()
+  })
+  await page.route('**/map.svg', route => route.fulfill({ contentType: 'image/svg+xml', body }))
+  await page.goto('/map.svg')
+  await page.locator('#jump rect').click()
+  await expect(page.locator(':target #tile')).toHaveCount(1)
+})
