@@ -34,6 +34,7 @@ const loadExtensionTranslation = async function (svgEditor) {
 export default {
   name,
   async init (_S) {
+    const writes = new WeakMap()
     let nextSave = 0
     let lastSuccessfulSave = 0
     let handle = null
@@ -248,10 +249,23 @@ export default {
         }
         let savedHandle
         try {
-          savedHandle = await fileSave(blob, {
+          const write = () => fileSave(blob, {
             fileName: svgEditor.title,
             extensions: ['.svg']
           }, target, true, picked => { target = picked })
+          if (target) {
+            // A slow getFile() can let a newer Save reach the same file first.
+            const previous = writes.get(target)
+            if (previous && previous.request > request) return
+            // Wait for the last stream to close, even if it failed. Each Save
+            // keeps its own snapshot and file when the editor moves on.
+            const pending = previous ? previous.pending.then(write, write) : write()
+            writes.set(target, { request, pending })
+            savedHandle = await pending
+          } else {
+            // Opening a picker needs the current user gesture.
+            savedHandle = await write()
+          }
           // An older write can finish after Save As on the same document.
           // A cancelled picker must still let a pending save succeed.
           if (savingVersion !== documentVersion || request < lastSuccessfulSave) return
