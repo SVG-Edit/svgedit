@@ -31,6 +31,7 @@
 - Fix: use a layer's own title instead of a shape's tooltip and allow untitled layers to be renamed and restored with Undo.
 - Fix: opening a drawing keeps CSS transforms with units, such as `style="transform: rotate(45deg)"`.
 - Fix: the shortcuts Ctrl+Shift+arrow, Ctrl+Shift+[, Ctrl+Shift+] and Ctrl+Shift+L work, and undo and redo use the Command key on a Mac.
+- Fix: opening a drawing keeps raised and lowered text in place, including labels aligned to a path.
 - Fix: opening a drawing keeps text on the right side of a path, and text with a path of its own.
 - Fix: switching Layer View off keeps the layers hidden that were hidden before.
 - Fix: copies of a nested SVG keep their position and size when its group is removed.
