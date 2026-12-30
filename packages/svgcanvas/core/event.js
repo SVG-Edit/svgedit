@@ -21,8 +21,10 @@ import * as pathModule from './path.js'
 import * as hstry from './history.js'
 import { findPos } from '../../svgcanvas/common/util.js'
 
+// Includes the drawing tools of the polystar and shapes extensions
 const shapeTools = new Set([
-  'rect', 'square', 'ellipse', 'circle', 'line', 'image', 'text', 'fhpath', 'fhrect', 'fhellipse'
+  'rect', 'square', 'ellipse', 'circle', 'line', 'image', 'text', 'fhpath', 'fhrect', 'fhellipse',
+  'star', 'polygon', 'shapelib'
 ])
 
 const {
