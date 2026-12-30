@@ -750,6 +750,8 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
 
     canvas.convertGradients(content)
 
+    // An inline overflow on the outer SVG would override the canvas setting below.
+    content.style.removeProperty('overflow')
     const attrs = {
       id: 'svgcontent',
       overflow: curConfig.show_outside_canvas ? 'visible' : 'hidden'
