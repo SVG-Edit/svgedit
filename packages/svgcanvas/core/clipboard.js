@@ -155,14 +155,19 @@ const addReference = (references, id, kind) => {
 /**
  * Collects local ID references from one DOM subtree.
  * @param {Element} root
+ * @param {boolean} [renderingOnly] Exclude navigation links and accessible name references
  * @returns {Map<string, 'use'|'visual'>}
  */
-export const getElementReferences = (root) => {
+export const getElementReferences = (root, renderingOnly = false) => {
   const references = new Map()
   const elements = [root, ...root.querySelectorAll('*')]
 
   elements.forEach((element) => {
     Array.from(element.attributes || []).forEach((attr) => {
+      if (renderingOnly) {
+        if (element.localName === 'a' && hrefAttributeNames.has(attr.name)) return
+        if (attr.name === 'aria-labelledby' || attr.name === 'aria-describedby') return
+      }
       const value = attr.value
       // Navigation does not require a hidden copy of its destination in defs.
       if (element.localName !== 'a' && hrefAttributeNames.has(attr.name) && value?.startsWith('#')) {

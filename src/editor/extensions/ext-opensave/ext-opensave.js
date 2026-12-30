@@ -15,6 +15,7 @@
    * @listens module:svgcanvas.SvgCanvas#event:saved
    * @returns {void}
    */
+import { openPartExport } from './export-parts.js'
 import { fileOpen, fileSave } from 'browser-fs-access'
 import { beginSave, pickSaveTarget } from './save-queue.js'
 
@@ -314,6 +315,10 @@ export default {
       },
       // The callback should be used to load the DOM with the appropriate UI items
       callback () {
+        const exportParts = '<se-menu-item id="tool_export_parts" label="opensave.parts" src="export.svg"></se-menu-item>'
+        $id('tool_export').after(svgCanvas.stringToHTML(exportParts))
+        $id('tool_export_parts').addEventListener('click', () => openPartExport(svgEditor))
+
         const buttonTemplate = `
         <se-menu-item id="tool_clear" label="opensave.new_doc" shortcut="N" src="new.svg"></se-menu-item>`
         svgCanvas.insertChildAtIndex($id('main_button'), buttonTemplate, 0)
