@@ -756,6 +756,29 @@ export class Segment {
   }
 }
 
+// Map the chord to the unit circle. Its perpendicular bisects the arc.
+// SVG enlarges undersized radii to span the chord. Use those same radii
+// for both halves, since each half has a shorter chord than the original.
+const bisectArc = (start, arc) => {
+  const dx = (start.x - arc.x) / 2
+  const dy = (start.y - arc.y) / 2
+  const angle = arc.angle * Math.PI / 180
+  const cos = Math.cos(angle)
+  const sin = Math.sin(angle)
+  const u = (cos * dx + sin * dy) / arc.r1
+  const v = (-sin * dx + cos * dy) / arc.r2
+  const halfChord = Math.hypot(u, v)
+  const scale = Math.max(1, halfChord)
+  const rx = arc.r1 * scale
+  const ry = arc.r2 * scale
+  const distance = Math.sqrt(Math.max(0, 1 - halfChord ** 2))
+  const height = arc.largeArcFlag ? 1 + distance : Math.min(1, halfChord ** 2) / (1 + distance)
+  const offset = (arc.sweepFlag ? height : -height) / halfChord
+  const x = -v * rx * offset
+  const y = u * ry * offset
+  return [arc.x + dx + cos * x - sin * y, arc.y + dy + sin * x + cos * y, rx, ry]
+}
+
 /**
 *
 */
@@ -896,35 +919,58 @@ export class Path {
     const seg = this.segs[index]
     if (!seg.prev) { return }
 
-    const { prev } = seg
+    // The list includes any smooth controls expanded for this edit.
+    const list = this.elem.pathSegList
+    const start = list.getItem(index - 1)
+    const item = list.getItem(index)
     let newseg; let newX; let newY
-    switch (seg.item.pathSegType) {
+    switch (item.pathSegType) {
       case 4: {
-        newX = (seg.item.x + prev.item.x) / 2
-        newY = (seg.item.y + prev.item.y) / 2
+        newX = (item.x + start.x) / 2
+        newY = (item.y + start.y) / 2
         newseg = this.elem.createSVGPathSegLinetoAbs(newX, newY)
         break
       } case 6: { // make it a curved segment to preserve the shape (WRS)
       // https://en.wikipedia.org/wiki/De_Casteljau%27s_algorithm#Geometric_interpretation
-        const p0x = (prev.item.x + seg.item.x1) / 2
-        const p1x = (seg.item.x1 + seg.item.x2) / 2
-        const p2x = (seg.item.x2 + seg.item.x) / 2
+        const p0x = (start.x + item.x1) / 2
+        const p1x = (item.x1 + item.x2) / 2
+        const p2x = (item.x2 + item.x) / 2
         const p01x = (p0x + p1x) / 2
         const p12x = (p1x + p2x) / 2
         newX = (p01x + p12x) / 2
-        const p0y = (prev.item.y + seg.item.y1) / 2
-        const p1y = (seg.item.y1 + seg.item.y2) / 2
-        const p2y = (seg.item.y2 + seg.item.y) / 2
+        const p0y = (start.y + item.y1) / 2
+        const p1y = (item.y1 + item.y2) / 2
+        const p2y = (item.y2 + item.y) / 2
         const p01y = (p0y + p1y) / 2
         const p12y = (p1y + p2y) / 2
         newY = (p01y + p12y) / 2
         newseg = this.elem.createSVGPathSegCurvetoCubicAbs(newX, newY, p0x, p0y, p01x, p01y)
-        const pts = [seg.item.x, seg.item.y, p12x, p12y, p2x, p2y]
-        replacePathSegMethod(seg.type, index, pts)
+        const pts = [item.x, item.y, p12x, p12y, p2x, p2y]
+        replacePathSegMethod(item.pathSegType, index, pts)
         break
       }
+      case 8: {
+        const x1 = (start.x + item.x1) / 2
+        const y1 = (start.y + item.y1) / 2
+        const x2 = (item.x1 + item.x) / 2
+        const y2 = (item.y1 + item.y) / 2
+        newseg = this.elem.createSVGPathSegCurvetoQuadraticAbs((x1 + x2) / 2, (y1 + y2) / 2, x1, y1)
+        replacePathSegMethod(8, index, [item.x, item.y, x2, y2])
+        break
+      }
+      case 10: {
+        if (!item.r1 || !item.r2 || (start.x === item.x && start.y === item.y)) {
+          newseg = this.elem.createSVGPathSegLinetoAbs((start.x + item.x) / 2, (start.y + item.y) / 2)
+          break
+        }
+        const [x, y, rx, ry] = bisectArc(start, item)
+        const params = [rx, ry, item.angle, false, item.sweepFlag]
+        newseg = this.elem.createSVGPathSegArcAbs(x, y, ...params)
+        replacePathSegMethod(10, index, [item.x, item.y, ...params])
+        break
+      }
+      default: return
     }
-    const list = this.elem.pathSegList
     list.insertItemBefore(newseg, index)
   }
 

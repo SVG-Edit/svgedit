@@ -20,6 +20,23 @@ test.describe('Images that take their size from the picture', () => {
     await visitAndApproveStorage(page)
   })
 
+  test('automatic dimensions follow the picture unless the drawing supplies a style', async ({ page }) => {
+    await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
+      <style>.poster { width: 120px; height: 80px }</style>
+      <image id="item" width="auto" height="auto" href="${picture}"/>
+    </svg>`)
+    await expect.poll(() => box(page)).toEqual([0, 0, 60, 40])
+    await image(page).evaluate(el => el.setAttribute('class', 'poster'))
+    await expect.poll(() => box(page)).toEqual([0, 0, 120, 80])
+    await image(page).evaluate(el => el.removeAttribute('class'))
+    await expect.poll(() => box(page)).toEqual([0, 0, 60, 40])
+    const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+    await setSvgSource(page, saved)
+    await expect(image(page)).toHaveAttribute('width', 'auto')
+    await expect(image(page)).toHaveAttribute('height', 'auto')
+    await expect.poll(() => box(page)).toEqual([0, 0, 60, 40])
+  })
+
   for (const [name, attributes, size] of [
     ['no size', '', [60, 40]],
     ['only a width', 'width="120"', [120, 80]],

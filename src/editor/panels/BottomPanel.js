@@ -59,8 +59,9 @@ class BottomPanel {
         // Leave the same margin as Fit to canvas. Round down to the precision
         // of the percentage field so updating it cannot change the fit.
         const fraction = 0.95
-        const zoom = Math.floor(workarea.clientWidth * fraction * 1000 / w) / 1000
-        if (!Number.isFinite(zoom) || zoom < 0.001) return
+        if (!(w > 0 && workarea.clientWidth > 0)) return
+        const zoom = Math.max(1, Math.floor(workarea.clientWidth * fraction * 1000 / w)) / 1000
+        if (!Number.isFinite(zoom)) return
         this.editor.zoomChanged(window, {
           x: origin.x + w / 2,
           y: origin.y + Math.min(h / 2, workarea.clientHeight * fraction / (2 * zoom)),

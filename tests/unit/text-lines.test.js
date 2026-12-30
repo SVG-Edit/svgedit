@@ -132,3 +132,22 @@ describe('text lines', () => {
     expect([...elem.children].map(line => line.getAttribute('x'))).toEqual(['7', '7', '7'])
   })
 })
+
+it('keeps metadata nodes and their IDs when splitting and rejoining a line', () => {
+  const elem = text('<title id="name">Destination</title><desc>Platform 2</desc>Next train')
+  const [title, desc] = elem.children
+  const plain = getTextState(elem)
+  setTextValue(elem, 'Next\ntrain')
+  expect(getTextValue(elem)).toBe('Next\ntrain')
+  const split = getTextState(elem)
+  elem.setAttribute('x', '90')
+  alignTextLines(elem)
+  expect(getTextLines(elem).map(line => line.getAttribute('x'))).toEqual(['90', '90'])
+  setTextState(elem, plain)
+  expect(getTextValue(elem)).toBe('Next train')
+  expect([...elem.children]).toEqual([title, desc])
+  setTextState(elem, split)
+  expect(getTextValue(elem)).toBe('Next\ntrain')
+  expect(elem.firstElementChild).toBe(title)
+  expect(title.nextElementSibling).toBe(desc)
+})

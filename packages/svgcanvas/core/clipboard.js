@@ -1,3 +1,5 @@
+import { getLocalHrefId } from './utilities.js'
+
 const CLIPBOARD_DATA_VERSION = 2
 const documentIds = new WeakMap()
 let documentSequence = 0
@@ -155,14 +157,19 @@ const addReference = (references, id, kind) => {
 /**
  * Collects local ID references from one DOM subtree.
  * @param {Element} root
+ * @param {boolean} [renderingOnly] Exclude navigation links and accessible name references
  * @returns {Map<string, 'use'|'visual'>}
  */
-export const getElementReferences = (root) => {
+export const getElementReferences = (root, renderingOnly = false) => {
   const references = new Map()
   const elements = [root, ...root.querySelectorAll('*')]
 
   elements.forEach((element) => {
     Array.from(element.attributes || []).forEach((attr) => {
+      if (renderingOnly) {
+        if (element.localName === 'a' && hrefAttributeNames.has(attr.name)) return
+        if (attr.name === 'aria-labelledby' || attr.name === 'aria-describedby') return
+      }
       const value = attr.value
       // Navigation does not require a hidden copy of its destination in defs.
       if (element.localName !== 'a' && hrefAttributeNames.has(attr.name) && value?.startsWith('#')) {
@@ -269,7 +276,7 @@ const identifier = '((?:[\\w-]|[^\\0-\\x7f]|' + cssEscape.source + ')+)'
 // Match only exact ID and local href selectors. Other quoted values
 // (such as data-name="#fff") and substring matches must stay literal.
 const quotedValue = /(?<quote>["'])((?:\\[\s\S]|[^"'\\])*)\k<quote>/
-const exactAttribute = String.raw`(\[\s*(id|href)\s*=\s*)(?:${quotedValue.source}|${identifier})\s*\]`
+const exactAttribute = String.raw`(\[\s*(id|href|xlink\|href)\s*=\s*)(?:${quotedValue.source}|${identifier})\s*\]`
 const selectorTokens = new RegExp([cssLiteral.source, cssEscape.source, '[{};]', '#' + identifier, exactAttribute].join('|'), 'gi')
 const decodeEscape = escape => {
   const value = escape.slice(1)
@@ -284,7 +291,7 @@ const isSelector = prelude => {
   return !rule.startsWith('@') || /^@scope\b/i.test(rule)
 }
 
-export const remapStyleSelectors = (css, idMap, hrefMap = idMap) => {
+export const remapStyleSelectors = (css, idMap, hrefMap = idMap, xlinkMap) => {
   let result = ''
   let start = 0
   let pending = []
@@ -292,16 +299,26 @@ export const remapStyleSelectors = (css, idMap, hrefMap = idMap) => {
     const [token, id, prefix, name, quote = '', quoted, bare] = match
     const index = match.index
     if (id || prefix) {
-      if (prefix && name !== 'id' && name !== 'href') continue
+      const href = name === 'href' || name === 'xlink|href'
+      if (prefix && name !== 'id' && !href) continue
       const value = quoted ?? bare
-      const href = name === 'href'
       if (href && !value.startsWith('#')) continue
       const raw = id || (href ? value.slice(1) : value)
       const original = raw.replace(cssEscape, decodeEscape)
-      const replacement = (href ? hrefMap : idMap).get(original)
-      if (replacement && replacement !== original) {
-        const offset = id ? 1 : prefix.length + quote.length + Number(href)
-        pending.push({ index: index + offset, length: raw.length, replacement })
+      const ids = name === 'xlink|href' ? xlinkMap : href ? hrefMap : idMap
+      const mapped = ids?.get(original)
+      if (!mapped) continue
+      const offset = id ? 1 : prefix.length + quote.length + Number(href)
+      if (mapped instanceof Set && mapped.size > 1) {
+        // Preserve the specificity of one attribute selector, even when
+        // matching its copies now requires several fragment spellings.
+        const selectors = [...mapped].map(value => value === original
+          ? token
+          : token.slice(0, offset) + value + token.slice(offset + raw.length))
+        pending.push({ index, length: token.length, replacement: ':is(' + selectors.join(', ') + ')' })
+      } else {
+        const replacement = mapped instanceof Set ? mapped.values().next().value : mapped
+        if (replacement !== original) pending.push({ index: index + offset, length: raw.length, replacement })
       }
     } else if (token === '{' || token === '}' || token === ';') {
       if (token === '{' && pending.length && isSelector(css.slice(start, index))) {
@@ -343,6 +360,16 @@ export const remapJsonElementIds = (roots, idMap) => {
  * @returns {void}
  */
 export const remapJsonReferences = (roots, idMap, source) => {
+  // URL fragments decode percent escapes once. ARIA lists and ID selectors
+  // use literal IDs, even when they contain the same percent signs.
+  const urlIds = {
+    get (id) {
+      const target = getLocalHrefId('#' + id) ?? id
+      const replacement = idMap.get(target)
+      // A shared ID can itself contain an escape. Keep its URL spelling.
+      return replacement === target ? undefined : replacement
+    }
+  }
   const hrefs = new Map(idMap)
   const sheets = []
   roots.forEach((root) => {
@@ -368,11 +395,14 @@ export const remapJsonReferences = (roots, idMap, source) => {
           }
         }
 
-        // These are lists of IDs. Labels outside the copied subtree stay shared.
-        if (ariaIdLists.has(attrName)) {
+        // The connector extension handles top-level lines in IDsUpdated.
+        // Nested lines need the same mapping as other lists of local IDs.
+        if (ariaIdLists.has(attrName) || (node !== root && attrName === 'se:connector')) {
           node.attr[attrName] = attrValue.replace(/\S+/g, id => idMap.get(id) ?? id)
         }
-        if (urlAttributes.has(attrName)) node.attr[attrName] = remapUrlReferences(attrValue, idMap)
+        // A label of a form field in a foreignObject
+        if (attrName === 'for' && node.element === 'label') node.attr[attrName] = idMap.get(attrValue) ?? attrValue
+        if (urlAttributes.has(attrName)) node.attr[attrName] = remapUrlReferences(attrValue, urlIds)
       })
 
       if (node.element === 'style' && Array.isArray(node.children)) {
@@ -386,7 +416,7 @@ export const remapJsonReferences = (roots, idMap, source) => {
   // Only href selectors should follow that spelling, not other ID selectors.
   for (const node of sheets) {
     const css = node.children.join('')
-    const updated = remapStyleSelectors(remapUrlReferences(css, idMap), idMap, hrefs)
+    const updated = remapStyleSelectors(remapUrlReferences(css, urlIds), idMap, hrefs)
     if (updated !== css) node.children = [updated]
   }
 }
@@ -406,6 +436,7 @@ const canonicalizeJson = (node) => {
 
   return {
     element: node.element,
+    namespace: node.namespace,
     attr,
     children: (node.children || []).map(canonicalizeJson)
   }

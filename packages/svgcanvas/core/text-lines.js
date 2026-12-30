@@ -21,6 +21,13 @@ export const LINE_HEIGHT = 1.2
 const isLineAttribute = ({ name, value }) => ['x', 'dy', 'id'].includes(name) ||
   (name === 'style' && /^\s*pointer-events:[^;]*;?\s*$/.test(value))
 
+// A title or description labels the text but does not form a line.
+const isMetadata = node => node.nodeName === 'title' || node.nodeName === 'desc'
+
+const replaceLines = (elem, lines) => {
+  elem.replaceChildren(...[...elem.children].filter(isMetadata), ...lines)
+}
+
 /**
  * @function module:text-lines.getTextLines
  * @param {Element} elem
@@ -29,7 +36,8 @@ const isLineAttribute = ({ name, value }) => ['x', 'dy', 'id'].includes(name) ||
  */
 export const getTextLines = (elem) => {
   if (elem?.tagName !== 'text' || elem.childNodes.length < 2) return null
-  const lines = [...elem.childNodes]
+  const lines = [...elem.childNodes].filter(node => !isMetadata(node))
+  if (lines.length < 2) return null
   const x = lines[0].getAttribute?.('x')
   const areLines = Boolean(x) && lines.every((line, i) => {
     if (line.nodeType !== 1 || line.tagName !== 'tspan' || line.children.length) return false
@@ -45,7 +53,8 @@ export const getTextLines = (elem) => {
  * @returns {boolean} Whether the text has elements that an edit has to keep,
  * such as styled parts or lines made in another program
  */
-const hasOwnElements = (elem) => elem?.tagName === 'text' && Boolean(elem.firstElementChild) && !getTextLines(elem)
+const hasOwnElements = (elem) => elem?.tagName === 'text' &&
+  [...elem.children].some(child => !isMetadata(child)) && !getTextLines(elem)
 
 /**
  * @function module:text-lines.getTextValue
@@ -118,7 +127,7 @@ const replaceTextLines = (elem, texts) => {
       line.removeAttribute('dy')
     }
   })
-  elem.replaceChildren(...lines)
+  replaceLines(elem, lines)
 }
 
 /**
@@ -135,6 +144,10 @@ export const setTextValue = (elem, value, caret) => {
     return
   }
   const lines = String(value ?? '').replace(/\r\n?/g, '\n').split('\n')
+  if (elem.tagName === 'text' && lines.length === 1 && elem.firstElementChild) {
+    replaceLines(elem, lines)
+    return
+  }
   if (elem.tagName !== 'text' || lines.length === 1) {
     elem.textContent = lines.join('\n')
     return
@@ -183,7 +196,7 @@ export const setTextState = (elem, state) => {
   if (!Array.isArray(state)) {
     setTextValue(elem, state)
   } else if (state[0]?.line) {
-    elem.replaceChildren(...state.map(({ line, text, dy }) => {
+    replaceLines(elem, state.map(({ line, text, dy }) => {
       line.textContent = text
       if (dy === null) line.removeAttribute('dy')
       else line.setAttribute('dy', dy)

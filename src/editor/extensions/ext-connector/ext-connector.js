@@ -40,14 +40,16 @@ export default {
     let started = false
     let connections = []
 
-    /**
-     * Any shape can have an ID that starts with `conn_`, so look for the
-     * attribute that names the two shapes.
-     * @returns {Element[]}
-     */
-    const getConnectors = () =>
-      Array.from(svgCanvas.getSvgContent().querySelectorAll('[id^="conn_"]'))
-        .filter(elem => elem.hasAttributeNS(seNs, 'connector'))
+    const parseEndpoints = value => value?.match(/\S+/g) ?? []
+    const connectorLines = () => svgCanvas.getSvgContent().querySelectorAll('polyline[*|connector]')
+
+    // A copied or renamed connector can have any ID. Both ends need a point to update.
+    const endpointIds = line => {
+      const ids = parseEndpoints(line.getAttributeNS(seNs, 'connector'))
+      return ids.length === 2 && line.points?.numberOfItems >= 2 ? ids : null
+    }
+
+    const getConnectors = () => Array.from(connectorLines()).filter(endpointIds)
 
     // Save the original groupSelectedElements method
     const originalGroupSelectedElements = svgCanvas.groupSelectedElements
@@ -83,11 +85,9 @@ export default {
     // the shapes with them, so that one undo brings everything back
     svgCanvas.deleteSelectedElements = function (...args) {
       const selected = svgCanvas.getSelectedElements().filter(Boolean)
-      const connectors = Array.from(
-        svgCanvas.getSvgContent().querySelectorAll('[id^="conn_"]')
-      ).filter(connector => {
-        const ids = connector.getAttributeNS(seNs, 'connector')?.split(' ') ?? []
-        return !selected.includes(connector) && ids.some(id => {
+      const connectors = getConnectors().filter(connector => {
+        const ids = endpointIds(connector)
+        return !selected.some(elem => elem.contains(connector)) && ids.some(id => {
           const shape = getElement(id)
           return shape && selected.some(elem => elem.contains(shape))
         })
@@ -209,7 +209,7 @@ export default {
       pts.replaceItem(pt, pos)
 
       // Optionally, set the midpoint
-      if (setMid) {
+      if (setMid && pts.numberOfItems === 3) {
         const ptStart = pts.getItem(0)
         const ptEnd = pts.getItem(pts.numberOfItems - 1)
         setPoint(elem, 1, (ptEnd.x + ptStart.x) / 2, (ptEnd.y + ptStart.y) / 2)
@@ -274,30 +274,16 @@ export default {
         let addThis = false // Flag to indicate whether to add this connector
         const parts = [] // To hold the starting and ending elements connected by the connector
 
-        // Loop through the connector ends ("start" and "end")
+        // The names in the drawing can change on rename, undo or redo.
+        // Refresh the cached bounds only when an endpoint changes.
+        const ids = endpointIds(connector)
         for (const [i, pos] of ['start', 'end'].entries()) {
-          // Fetch connected element and its bounding box
-          let part = dataStorage.get(connector, `c_${pos}`)
-
-          // If part is null or undefined, fetch it and store it
-          if (!part) {
-            part = document.getElementById(
-              connector.getAttributeNS(seNs, 'connector').split(' ')[i]
-            )
-            if (part) {
-              dataStorage.put(connector, `c_${pos}`, part.id)
-              dataStorage.put(
-                connector,
-                `${pos}_bb`,
-                svgCanvas.getStrokedBBox([part])
-              )
-            }
-          } else {
-            // If part is already stored, fetch it by ID
-            part = document.getElementById(part)
+          const id = ids[i]
+          const part = id && getElement(id)
+          if (part && dataStorage.get(connector, `c_${pos}`) !== id) {
+            dataStorage.put(connector, `c_${pos}`, id)
+            dataStorage.put(connector, `${pos}_bb`, svgCanvas.getStrokedBBox([part]))
           }
-
-          // Add the part to the parts array
           parts.push(part)
         }
 
@@ -397,13 +383,9 @@ export default {
      */
     const reset = () => {
       const dataStorage = svgCanvas.getDataStorage()
-      // Make sure all connectors have data set
-      const svgContent = svgCanvas.getSvgContent()
-      const elements = svgContent.querySelectorAll('*')
-      elements.forEach(element => {
-        const conn = element.getAttributeNS(seNs, 'connector')
-        if (conn) {
-          const connData = conn.split(' ')
+      for (const element of connectorLines()) {
+        const connData = endpointIds(element)
+        if (connData) {
           const [start, end] = connData.map(id => getElement(id))
           // A shape can be missing, for example after its layer was deleted
           const sbb = start && svgCanvas.getStrokedBBox([start])
@@ -414,7 +396,7 @@ export default {
           dataStorage.put(element, 'end_bb', ebb)
           svgCanvas.getEditorNS(true)
         }
-      })
+      }
     }
 
     reset()
@@ -441,9 +423,6 @@ export default {
         const svgContent = svgCanvas.getSvgContent()
         const { event: e, start_x: startX, start_y: startY } = opts
         const mode = svgCanvas.getMode()
-        const {
-          curConfig: { initStroke }
-        } = svgEditor.configObj
 
         if (mode === 'connector') {
           // Return if the line is already started
@@ -472,19 +451,11 @@ export default {
             // Create a new polyline element
             curLine = addSVGElementsFromJson({
               element: 'polyline',
+              curStyles: true,
               attr: {
                 id: 'conn_' + svgCanvas.getNextId(),
                 points: `${x},${y} ${x},${y} ${startX},${startY}`,
-                stroke:
-                  initStroke.color === 'none'
-                    ? 'none'
-                    : `#${initStroke.color}`,
-                'stroke-width':
-                  !startElem.stroke_width || startElem.stroke_width === 0
-                    ? initStroke.width
-                    : startElem.stroke_width,
                 fill: 'none',
-                opacity: initStroke.opacity,
                 style: 'pointer-events:none'
               }
             })
@@ -606,7 +577,7 @@ export default {
         dataStorage.put(curLine, 'c_end', endId)
         dataStorage.put(curLine, 'end_bb', bb)
         curLine.setAttributeNS(seNs, 'se:connector', connStr)
-        curLine.setAttribute('opacity', 1)
+        curLine.setAttribute('opacity', svgCanvas.getOpacity())
 
         // Finalize the connector
         svgCanvas.addToSelection([curLine])
@@ -711,28 +682,28 @@ export default {
       },
       IDsUpdated (input) {
         const remove = []
-        input.elems.forEach(function (elem) {
-          if ('se:connector' in elem.attr) {
-            elem.attr['se:connector'] = elem.attr['se:connector']
-              .split(' ')
-              .map(function (oldID) {
-                return input.changes[oldID]
-              })
-              .join(' ')
+        for (const elem of input.elems) {
+          if (!('se:connector' in elem.attr)) continue
 
-            // Check validity - the field would be something like 'svg_21 svg_22', but
-            // if one end is missing, it would be 'svg_21' and therefore fail this test
-            if (!/. ./.test(elem.attr['se:connector'])) {
-              remove.push(elem.attr.id)
-            }
+          // A pasted line needs both shapes in the copy, regardless of the
+          // whitespace between their IDs in the original drawing.
+          const ids = parseEndpoints(elem.attr['se:connector'])
+          if (ids.length === 2 && ids.every(id => Object.hasOwn(input.changes, id))) {
+            elem.attr['se:connector'] = ids.map(id => input.changes[id]).join(' ')
+          } else {
+            remove.push(elem.attr.id)
           }
-        })
+        }
         return { remove }
       },
       toolButtonStateUpdate (opts) {
         const button = document.getElementById('tool_connect')
         if (opts.nostroke && button.pressed === true) {
-          svgEditor.clickSelect()
+          if (started) {
+            curLine.remove()
+            started = false
+          }
+          svgEditor.leftPanel.clickSelect()
         }
         button.disabled = opts.nostroke
       }

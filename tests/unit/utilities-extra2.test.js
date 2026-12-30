@@ -50,6 +50,13 @@ describe('utilities extra coverage', () => {
     expect(rect.getAttribute('height')).toBe('5')
   })
 
+  it('leaves coordinates alone when the configured grid step is unusable', () => {
+    for (const step of [0, -4, '', 'bad', Infinity, Number.MIN_VALUE]) {
+      const canvas = { getBaseUnit: () => 'px', getSnappingStep: () => step }
+      expect(snapToGrid(17, canvas)).toBe(17)
+    }
+  })
+
   it('snaps to grid with unit conversion and handles href helpers', () => {
     const value = snapToGrid(2.3)
     expect(value).toBe(0)

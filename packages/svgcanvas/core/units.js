@@ -14,7 +14,7 @@ const ncName = new RegExp(`^(?:[${nameStart}]|[\\u{200C}\\u{200D}])(?:[${nameSta
 
 const wAttrs = ['x', 'x1', 'x2', 'cx', 'rx', 'width']
 const hAttrs = ['y', 'y1', 'y2', 'cy', 'ry', 'height']
-const unitAttrs = ['r', 'radius', ...wAttrs, ...hAttrs]
+const unitAttrs = ['r', 'radius', 'stroke-width', ...wAttrs, ...hAttrs]
 
 // Container of elements.
 let elementContainer_
@@ -294,16 +294,17 @@ export const convertToNum = (attr, val, container = elementContainer_, elem = un
 */
 export const isValidUnit = (attr, val, selectedElement) => {
   if (unitAttrs.includes(attr)) {
-    // True if it's just a finite number ('Infinity' is not a valid length)
-    if (!isNaN(val) && isFinite(val)) {
-      return true
-    }
-    // Not a number, check if it has a valid unit
-    val = val.toLowerCase()
-    return Object.keys(typeMap_).some((unit) => {
-      const re = new RegExp(`^[+-]?(\\d+\\.?\\d*|\\.\\d+)([eE][+-]?\\d+)?${unit}$`)
-      return re.test(val)
-    })
+    if (typeof val === 'number') return Number.isFinite(val)
+    if (typeof val !== 'string') return false
+
+    // JavaScript also accepts empty strings and base-prefixed integers as
+    // numbers. SVG lengths use decimal notation with an optional exponent.
+    const value = val.trim()
+    const match = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?([a-z]*|%)$/i.exec(value)
+    if (!match) return false
+    const unit = match[1].toLowerCase()
+    if (!unit) return Number.isFinite(Number(value))
+    return val === value && Object.hasOwn(typeMap_, unit) && Number.isFinite(convertToNum(attr, val))
   }
   if (attr === 'id') {
     // if we're trying to change the id, make sure it's not already present in the doc

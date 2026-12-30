@@ -6,6 +6,37 @@ test.describe('Convert to path', () => {
     await visitAndApproveStorage(page)
   })
 
+  test('converting a polygon keeps its three middle markers after saving', async ({ page }) => {
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+      <defs><marker id="pin" markerWidth="12" markerHeight="12" refX="6" refY="6">
+        <circle cx="6" cy="6" r="5" fill="red"/>
+      </marker></defs>
+      <g class="layer"><title>Layer 1</title>
+        <polygon id="shape" points="70,55 270,55 270,195 70,195" fill="green" marker-mid="url(#pin)"/>
+      </g>
+    </svg>`)
+    const markers = () => page.evaluate(async () => {
+      const image = new Image()
+      image.src = `data:image/svg+xml,${encodeURIComponent(window.svgEditor.svgCanvas.getSvgString())}`
+      await image.decode()
+      const ctx = new OffscreenCanvas(400, 300).getContext('2d')
+      ctx.drawImage(image, 0, 0)
+      return [[70, 55], [270, 55], [270, 195], [70, 195]].map(([x, y]) => ctx.getImageData(x, y, 1, 1).data[0] > 200)
+    })
+    const expected = [false, true, true, true]
+    expect(await markers()).toEqual(expected)
+    await page.locator('#shape').click()
+    await page.locator('#tool_topath').click()
+    await expect(page.locator('path#shape')).toHaveCount(1)
+    expect(await markers()).toEqual(expected)
+    await page.locator('#tool_undo').click()
+    await expect(page.locator('polygon#shape')).toHaveCount(1)
+    expect(await markers()).toEqual(expected)
+    await page.locator('#tool_redo').click()
+    await expect(page.locator('path#shape')).toHaveCount(1)
+    expect(await markers()).toEqual(expected)
+  })
+
   test('keeps the look and the title of the shape', async ({ page }) => {
     await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
       <g class="layer"><title>Layer 1</title>
@@ -144,4 +175,119 @@ test.describe('Convert to path', () => {
       expect(await fills()).toEqual([true, false])
     })
   }
+})
+
+test('converted paths keep accessible names, descriptions and visibility after reopening', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="180">
+    <rect id="sign" width="60" height="40" role="img" lang="fr" xml:lang="fr"
+      aria-labelledby="name" aria-describedby="description">
+      <title id="name">Sortie</title><desc id="description">Porte verte</desc>
+    </rect>
+    <circle id="dot" cx="90" cy="60" r="20" aria-label="Stop"/>
+    <rect id="guide" width="20" height="10" visibility="hidden" aria-hidden="true"/>
+  </svg>`)
+  const read = () => page.evaluate(() => {
+    const sign = document.getElementById('sign')
+    const guide = document.getElementById('guide')
+    return [
+      sign.getAttribute('role'), sign.getAttribute('lang'), sign.getAttributeNS('http://www.w3.org/XML/1998/namespace', 'lang'),
+      sign.getAttribute('aria-labelledby'), sign.getAttribute('aria-describedby'),
+      document.getElementById('dot').getAttribute('aria-label'), guide.getAttribute('aria-hidden'), getComputedStyle(guide).visibility
+    ]
+  })
+  const before = await read()
+  expect(before).toEqual(['img', 'fr', 'fr', 'name', 'description', 'Stop', 'true', 'hidden'])
+  await page.evaluate(() => {
+    for (const id of ['sign', 'dot', 'guide']) window.svgEditor.svgCanvas.convertToPath(document.getElementById(id))
+  })
+  await expect(page.locator('#svgcontent path')).toHaveCount(3)
+  expect(await read()).toEqual(before)
+  await page.locator('#tool_undo').click()
+  await expect(page.locator('rect#guide')).toHaveCount(1)
+  await page.locator('#tool_redo').click()
+  await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+  await expect(page.locator('path#sign > #description')).toHaveText('Porte verte')
+  expect(await read()).toEqual(before)
+})
+
+for (const competingRule of ['', 'path.badge {fill: blue !important; stroke: none}']) {
+  const wireframe = Boolean(competingRule)
+  test(`conversion retains paint from element selectors in ${wireframe ? 'wireframe' : 'normal'} view`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+      <style>
+        rect.badge {fill: teal; stroke: red; stroke-width: 6; stroke-dasharray: 8 2; opacity: .6}
+        ${competingRule}
+      </style>
+      <rect id="shape" class="badge" x="20" y="30" width="100" height="80"/>
+    </svg>`)
+    const shape = page.locator('#shape')
+    const read = () => shape.evaluate(el => {
+      const s = getComputedStyle(el)
+      return [s.fill, s.stroke, s.strokeWidth, s.strokeDasharray, s.opacity]
+    })
+    const before = await read()
+    expect(before[0]).toBe('rgb(0, 128, 128)')
+    await shape.click()
+    if (wireframe) await page.locator('#workarea').evaluate(el => el.classList.add('wireframe'))
+    await page.locator('#tool_topath').click()
+    if (wireframe) {
+      await expect(page.locator('#workarea')).toHaveClass(/wireframe/)
+      await page.locator('#workarea').evaluate(el => el.classList.remove('wireframe'))
+    }
+    await expect(page.locator('path#shape')).toHaveCount(1)
+    expect(await read()).toEqual(before)
+    await page.locator('#tool_undo').click()
+    await expect(page.locator('rect#shape')).toHaveCount(1)
+    expect(await read()).toEqual(before)
+    await page.locator('#tool_redo').click()
+    expect(await read()).toEqual(before)
+    // Reopening competing inline and sheet rules is handled separately by the SVG reader.
+    if (!competingRule) {
+      await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+      expect(await read()).toEqual(before)
+    }
+  })
+}
+
+test('the palette can recolor paint retained from a rectangle selector', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+    <style>rect.badge { fill: teal; stroke: navy }</style>
+    <rect id="shape" class="badge" x="20" y="30" width="100" height="80"/>
+  </svg>`)
+  await page.locator('#shape').click()
+  await page.locator('#tool_topath').click()
+  const path = page.locator('path#shape')
+  await expect(path).toHaveCSS('fill', 'rgb(0, 128, 128)')
+  await expect(path).toHaveCSS('stroke', 'rgb(0, 0, 128)')
+  await page.locator('#palette #js-se-palette [data-rgb="#ff0000"]').click()
+  await expect(path).toHaveCSS('fill', 'rgb(255, 0, 0)')
+  await page.locator('#tool_undo').click()
+  await expect(path).toHaveCSS('fill', 'rgb(0, 128, 128)')
+  await page.locator('#tool_redo').click()
+  await expect(path).toHaveCSS('fill', 'rgb(255, 0, 0)')
+})
+
+test('converted stroke width remains editable through undo, redo and reopening', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+    <style>rect.badge { fill: teal; stroke-width: 6 }</style>
+    <rect id="shape" class="badge" stroke="navy" x="40" y="36" width="100" height="80"/>
+  </svg>`)
+  await page.locator('#shape').click()
+  await page.locator('#tool_topath').click()
+  const path = page.locator('path#shape')
+  await expect(path).toHaveCSS('stroke-width', '6px')
+  const width = page.locator('#stroke_width input')
+  await width.fill('12')
+  await width.press('Tab')
+  await expect(path).toHaveCSS('stroke-width', '12px')
+  await page.locator('#tool_undo').click()
+  await expect(path).toHaveCSS('stroke-width', '6px')
+  await page.locator('#tool_redo').click()
+  await expect(path).toHaveCSS('stroke-width', '12px')
+  await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+  await expect(path).toHaveCSS('stroke-width', '12px')
 })

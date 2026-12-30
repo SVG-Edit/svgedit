@@ -47,6 +47,7 @@ describe('MainMenu', () => {
       setDocumentTitle: vi.fn(),
       setDocumentDescription: vi.fn(),
       getDocumentDescription: vi.fn(() => 'Map of the park'),
+      convertToNum: (_attr, value) => Number(value),
       setResolution: vi.fn().mockReturnValue(true),
       getResolution: vi.fn(() => ({ w: 120, h: 80 })),
       getDocumentTitle: vi.fn(() => 'Doc'),
@@ -64,6 +65,7 @@ describe('MainMenu', () => {
       rulers: { display: vi.fn(), updateRulers: vi.fn() },
       setBackground: vi.fn(),
       updateCanvas: vi.fn(),
+      topPanel: { updateContextPanel: vi.fn() },
       customExportPDF: false,
       customExportImage: false
     }
@@ -181,6 +183,13 @@ describe('MainMenu', () => {
     editor.customExportPDF = true
     await menu.clickExport({ detail: { trigger: 'ok', imgType: 'PDF' } })
     expect(editor.svgCanvas.exportPDF).toHaveBeenLastCalledWith(undefined, undefined)
+  })
+
+  it('distinguishes zero export quality from missing or invalid quality', async () => {
+    for (const [quality, expected] of [[0, 0], ['0', 0], [undefined, 1], ['', 1], [-5, 1], [105, 1], ['bad', 1]]) {
+      await menu.clickExport({ detail: { trigger: 'ok', imgType: 'JPEG', quality } })
+      expect(editor.svgCanvas.rasterExport).toHaveBeenLastCalledWith('JPEG', expected, editor.exportWindowName)
+    }
   })
 
   it('reports raster export failures without rejecting the dialog event', async () => {

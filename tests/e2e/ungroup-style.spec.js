@@ -68,3 +68,133 @@ test('ungrouping keeps how text and edges are drawn', async ({ page }) => {
   await expect(page.locator('#group > #lined')).toHaveAttribute('text-decoration', 'overline')
   await expect(page.locator('#group > #plain')).not.toHaveAttribute('text-decoration')
 })
+
+test('ungrouping keeps paint inherited from a style sheet and child overrides', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+    <style>.art { fill: teal; stroke: navy; stroke-width: 4px } .art .spot { fill: gold } .fixed { fill: red }</style>
+    <g class="layer" fill="purple"><title>Layer 1</title>
+      <g id="drawing" class="art" fill="black">
+        <rect id="base" x="10" y="10" width="100" height="60"/>
+        <circle class="spot" cx="40" cy="40" r="10"/>
+        <path class="fixed" d="M140 30h50v50z"/>
+      </g>
+    </g>
+  </svg>`)
+  const colors = () => page.locator('#base, .spot, .fixed').evaluateAll(shapes => shapes.map(shape => {
+    const { fill, stroke, strokeWidth } = getComputedStyle(shape)
+    return [fill, stroke, strokeWidth]
+  }))
+  const before = await colors()
+  expect(before[0]).toEqual(['rgb(0, 128, 128)', 'rgb(0, 0, 128)', '4px'])
+  await page.locator('#base').click({ position: { x: 70, y: 30 } })
+  await page.locator('#tool_ungroup').click()
+  await expect(page.locator('#drawing')).toHaveCount(0)
+  expect(await colors()).toEqual(before)
+  await expect(page.locator('.fixed')).not.toHaveAttribute('style', /fill:/)
+  await page.locator('#tool_undo').click()
+  await expect(page.locator('#drawing > #base')).not.toHaveAttribute('fill')
+  expect(await colors()).toEqual(before)
+  await page.locator('#tool_redo').click()
+  await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+  expect(await colors()).toEqual(before)
+})
+
+for (const wireframe of [false, true]) {
+  test(`ungroup preserves competing fill and dashed strokes in ${wireframe ? 'wireframe' : 'normal'} view`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="150">
+      <style>.spot { fill: blue } .art { stroke: navy; stroke-dasharray: 5 3 } .art .spot { fill: gold }</style>
+      <g class="layer"><title>Art</title>
+        <g class="art" id="drawing"><rect id="tile" class="spot" width="60" height="40"/></g>
+      </g>
+    </svg>`)
+    const paint = () => page.locator('#tile').evaluate(el => {
+      const { fill, stroke, strokeDasharray } = getComputedStyle(el)
+      return [fill, stroke, strokeDasharray]
+    })
+    const before = await paint()
+    expect(before[0]).toBe('rgb(255, 215, 0)')
+    await page.locator('#tile').click()
+    if (wireframe) await page.locator('#workarea').evaluate(el => el.classList.add('wireframe'))
+    await page.locator('#tool_ungroup').click()
+    if (wireframe) {
+      await expect(page.locator('#workarea')).toHaveClass(/wireframe/)
+      await page.locator('#workarea').evaluate(el => el.classList.remove('wireframe'))
+    }
+    await expect(page.locator('#drawing')).toHaveCount(0)
+    expect(await paint()).toEqual(before)
+    await page.locator('#tool_undo').click()
+    await expect(page.locator('#drawing > #tile')).not.toHaveAttribute('style')
+    expect(await paint()).toEqual(before)
+    await page.locator('#tool_redo').click()
+    expect(await paint()).toEqual(before)
+    await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+    expect(await paint()).toEqual(before)
+  })
+}
+
+test('ungroup leaves a referenced child free to inherit each instance color', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="360" height="120">
+    <style>.sign { fill: none }</style>
+    <g class="layer"><title>Art</title>
+      <g class="sign" id="sign">
+        <rect id="tile" x="24" y="24" width="52" height="40"/>
+        <circle id="dot" cx="120" cy="45" r="16" fill="orange"/>
+      </g>
+      <use href="#tile" x="200" fill="crimson"/>
+    </g>
+  </svg>`)
+  const pixels = () => page.evaluate(async () => {
+    const image = new Image()
+    image.src = 'data:image/svg+xml,' + encodeURIComponent(window.svgEditor.svgCanvas.getSvgString())
+    await image.decode()
+    const ctx = new OffscreenCanvas(360, 120).getContext('2d')
+    ctx.drawImage(image, 0, 0)
+    return [50, 250].map(x => Array.from(ctx.getImageData(x, 40, 1, 1).data))
+  })
+  const before = await pixels()
+  expect(before[0][3]).toBe(0)
+  expect(before[1]).toEqual([220, 20, 60, 255])
+  await page.locator('#dot').click()
+  await page.locator('#tool_ungroup').click()
+  await expect(page.locator('#sign')).toHaveCount(0)
+  expect(await pixels()).toEqual(before)
+  await page.locator('#tool_undo').click()
+  await expect(page.locator('#sign > #tile')).toHaveCount(1)
+  expect(await pixels()).toEqual(before)
+  await page.locator('#tool_redo').click()
+  expect(await pixels()).toEqual(before)
+  await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+  expect(await pixels()).toEqual(before)
+})
+
+test('ungroup keeps a gradient and dashed outline over competing rules on reopen', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="150">
+    <defs><linearGradient id="ink"><stop stop-color="red"/><stop offset="1" stop-color="blue"/></linearGradient></defs>
+    <style>
+      .face { fill: none; stroke: navy; stroke-width: 2px; stroke-dasharray: none }
+      .sign .face { fill: url(#ink); stroke-width: 6px; stroke-dasharray: 5 3 }
+    </style>
+    <g class="layer"><title>Art</title>
+      <g id="sign" class="sign"><rect id="face" class="face" x="20" y="20" width="100" height="80"/></g>
+    </g>
+  </svg>`)
+  const face = page.locator('#face')
+  const paint = () => face.evaluate(elem => {
+    const { fill, strokeWidth, strokeDasharray } = getComputedStyle(elem)
+    return [fill, strokeWidth, strokeDasharray]
+  })
+  const before = await paint()
+  expect(before[0]).toContain('#ink')
+  expect(before[1]).toBe('6px')
+  expect(before[2]).not.toBe('none')
+  await face.click()
+  await page.locator('#tool_ungroup').click()
+  await expect(page.locator('#sign')).toHaveCount(0)
+  expect(await paint()).toEqual(before)
+  await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+  expect(await paint()).toEqual(before)
+})

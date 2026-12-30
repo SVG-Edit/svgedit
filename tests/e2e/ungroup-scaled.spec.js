@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.js'
-import { setSvgSource, visitAndApproveStorage } from './helpers.js'
+import { captureDrawing, setSvgSource, visitAndApproveStorage } from './helpers.js'
 
 const shapes = {
   'an outline': '<path d="M20 20h60v50" fill="none" stroke="red" stroke-width="6"/>',
@@ -22,30 +22,13 @@ test.describe('Ungrouping scaled shapes', () => {
     for (const [scale, transform] of Object.entries(scales)) {
       test(`keeps the look of ${name} with ${scale}`, async ({ page }) => {
         await visitAndApproveStorage(page)
-        // Draws the document without the editor around it
-        const draw = () => page.evaluate(async () => {
-          const { svgCanvas } = window.svgEditor
-          svgCanvas.clearSelection()
-          const image = new Image()
-          image.src = `data:image/svg+xml,${encodeURIComponent(svgCanvas.getSvgString())}`
-          await image.decode()
-          const context = new OffscreenCanvas(300, 200).getContext('2d')
-          context.drawImage(image, 0, 0)
-          const { data } = context.getImageData(0, 0, 300, 200)
-          return Array.from(data)
-        })
         for (const [button, artwork] of [
           ['#tool_ungroup', `<g id="target" ${style} transform="${transform}">${shape}</g>`],
           ['#tool_unlink_use', `<defs><symbol id="symbol" ${style} overflow="visible">${shape}</symbol></defs><use id="target" href="#symbol" transform="${transform}"/>`]
         ]) {
           await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><g class="layer"><title>Layer 1</title>${artwork}</g></svg>`)
-          const before = await draw()
-          expect(before.filter(value => value > 0).length).toBeGreaterThan(400)
-          const countChanged = async () => {
-            const after = await draw()
-            // Colors count as well as the outline of the drawing
-            return before.filter((_, i) => i % 4 === 0 && [0, 1, 2, 3].some(channel => Math.abs(after[i + channel] - before[i + channel]) > 60)).length
-          }
+          const original = await captureDrawing(page, { tolerance: 60, clearSelection: true })
+          expect(original.nonzeroChannels).toBeGreaterThan(400)
 
           await page.evaluate(() => {
             const { svgCanvas } = window.svgEditor
@@ -54,12 +37,13 @@ test.describe('Ungrouping scaled shapes', () => {
           await page.locator(button).click()
           await expect(page.locator('#target')).toHaveCount(0)
           // A few pixels at the edges can differ
-          expect(await countChanged(), button).toBeLessThan(20)
+          expect(await original.countChanged(), button).toBeLessThan(20)
           await page.locator('#tool_undo').click()
           await expect(page.locator('#target')).toHaveCount(1)
-          expect(await countChanged(), `${button}, undone`).toBe(0)
+          expect(await original.countChanged(), `${button}, undone`).toBe(0)
           await page.locator('#tool_redo').click()
-          expect(await countChanged(), `${button}, redone`).toBeLessThan(20)
+          expect(await original.countChanged(), `${button}, redone`).toBeLessThan(20)
+          await original.dispose()
         }
       })
     }
