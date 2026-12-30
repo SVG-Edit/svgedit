@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures.js'
-import { openMainMenu, setSvgSource, visitAndApproveStorage } from './helpers.js'
+import { clickDrawing, openMainMenu, setSvgSource, visitAndApproveStorage } from './helpers.js'
 
 test.beforeEach(async ({ page }) => {
   await visitAndApproveStorage(page)
@@ -189,3 +189,54 @@ test('a shape that still receives clicks on a locked layer stays out of the sele
   expect(await selected()).toEqual(['dot'])
   expect(errors).toEqual([])
 })
+
+for (const action of ['locking', 'switching']) {
+  for (const stage of ['node editing', 'Add sub-path', 'an unfinished sub-path']) {
+    test(`${action} the active layer during ${stage} leaves its path intact`, async ({ page }) => {
+      const rotation = action === 'locking' ? 'transform="rotate(18 120 120)"' : ''
+      await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="500" height="300">
+        <g class="layer" id="art"><title>Art</title></g>
+        <g class="layer" id="guide"><title>Guide</title><path id="outline" ${rotation} d="M80 70 L230 70 L230 210 L80 210z" fill="gold"/></g>
+      </svg>`)
+      const outline = page.locator('#outline')
+      await outline.dblclick()
+      const geometry = () => outline.evaluate(el => [el.getAttribute('d'), el.getAttribute('transform')])
+      const original = await geometry()
+      const historySize = () => page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.getUndoStackSize())
+      const before = await historySize()
+      const grip = page.locator('#pathpointgrip_1')
+      await expect(grip).toBeVisible()
+      if (stage === 'node editing') {
+        await grip.click({ force: true })
+      } else {
+        await page.locator('#tool_add_subpath').click()
+        if (stage === 'an unfinished sub-path') {
+          await clickDrawing(page, 280, 70)
+          await clickDrawing(page, 350, 150)
+          await expect(page.locator('#guide path')).toHaveCount(2)
+        }
+      }
+      if (action === 'locking') {
+        await page.getByRole('button', { name: 'Lock layer Guide', exact: true }).click()
+      } else {
+        await page.locator('#layerlist td.layername').getByText('Art', { exact: true }).click()
+      }
+      expect(await layer(page)).toBe('Art')
+      expect(await page.evaluate(() => window.svgEditor.svgCanvas.getMode())).toBe('select')
+      await expect(grip).toBeHidden()
+      await expect(page.locator('#guide path')).toHaveCount(1)
+      expect(await historySize()).toBe(before)
+      expect(await geometry()).toEqual(original)
+
+      await page.locator('#tool_path').click()
+      for (const [x, y] of [[280, 70], [350, 150], [280, 220], [280, 70]]) {
+        await clickDrawing(page, x, y)
+      }
+      expect(await geometry()).toEqual(original)
+      await expect(page.locator('#art path')).toHaveCount(1)
+      await page.locator('#tool_undo').click()
+      await expect(page.locator('#art path')).toHaveCount(0)
+      expect(await geometry()).toEqual(original)
+    })
+  }
+}

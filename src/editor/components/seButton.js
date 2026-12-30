@@ -1,5 +1,6 @@
 /* globals svgEditor */
 import { t } from '../locale.js'
+import { getPressedShortcut, normalizeShortcut } from '../shortcut.js'
 const template = document.createElement('template')
 template.innerHTML = `
   <style>
@@ -229,9 +230,7 @@ export class ToolButton extends HTMLElement {
       document.addEventListener('keydown', (e) => {
         // only track keyboard shortcuts for the body containing the SVG-Editor
         if (e.target.nodeName !== 'BODY') return
-        // normalize key
-        const key = `${(e.metaKey) ? 'meta+' : ''}${(e.ctrlKey) ? 'ctrl+' : ''}${e.key.toUpperCase()}`
-        if (shortcut !== key) return
+        if (normalizeShortcut(t(shortcut)) !== getPressedShortcut(e)) return
         // launch the click event
         this.click()
         e.preventDefault()

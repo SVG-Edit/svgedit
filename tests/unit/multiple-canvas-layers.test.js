@@ -45,6 +45,24 @@ describe('layers and groups on one of several canvases', () => {
     expect(b.undoMgr.getUndoStackSize()).toBe(0)
   })
 
+  it('undoes inline display without changing which layer accepts clicks', () => {
+    a.createLayer('Guide')
+    const drawing = a.getCurrentDrawing()
+    const guide = drawing.getLayerByName('Guide')
+    guide.style.setProperty('display', 'none', 'important')
+    expect(drawing.getLayerVisibility('Guide')).toBe(false)
+    a.setLayerVisibility('Guide', true)
+    expect(drawing.getLayerVisibility('Guide')).toBe(true)
+    a.setCurrentLayer('Layer 1')
+    a.undoMgr.undo()
+    expect(guide.style.display).toBe('none')
+    expect(guide.style.getPropertyPriority('display')).toBe('important')
+    expect(guide.style.pointerEvents).toBe('none')
+    a.undoMgr.redo()
+    expect(drawing.getLayerVisibility('Guide')).toBe(true)
+    expect(guide.style.pointerEvents).toBe('none')
+  })
+
   it('clones, moves and merges layers on the canvas that was asked', () => {
     a.cloneLayer('Copy of A')
     expect(layerNames(a)).toEqual(['Layer 1', 'Copy of A'])

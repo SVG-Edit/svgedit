@@ -17,6 +17,7 @@ import './components/index.js'
 import './dialogs/index.js'
 
 import { isMac } from '@svgedit/svgcanvas/common/browser'
+import { getPressedShortcut, normalizeShortcut } from './shortcut.js'
 
 import SvgCanvas from '@svgedit/svgcanvas'
 import ConfigObj from './ConfigObj.js'
@@ -445,7 +446,7 @@ class Editor extends EditorStartup {
         keyval = String(keyval)
         const { fn } = shortcut
         keyval.split('/').forEach((key) => {
-          keyHandler[key] = { fn, pd, repeat: shortcut.repeat !== false }
+          keyHandler[normalizeShortcut(key)] = { fn, pd, repeat: shortcut.repeat !== false }
         })
       }
       return true
@@ -454,10 +455,7 @@ class Editor extends EditorStartup {
     document.addEventListener('keydown', (e) => {
       // only track keyboard shortcuts for the body containing the SVG-Editor
       if (e.target.nodeName !== 'BODY') return
-      // normalize key
-      const key = `${e.altKey ? 'alt+' : ''}${e.shiftKey ? 'shift+' : ''}${
-        e.metaKey ? 'meta+' : ''
-      }${e.ctrlKey ? 'ctrl+' : ''}${e.key.toLowerCase()}`
+      const key = getPressedShortcut(e)
       // return if no shortcut defined for this key
       if (!keyHandler[key] || (e.repeat && !keyHandler[key].repeat)) return
       // launch associated handler and preventDefault if necessary
@@ -1384,17 +1382,25 @@ class Editor extends EditorStartup {
    */
   loadFromURL (url, { cache, noAlert } = {}) {
     return this.ready(async () => {
-      // A later URL can still be downloading. Clear and successful document
-      // replacements also change the drawing without starting another fetch.
-      const request = Symbol('loadFromURL')
+      // Startup waits for this promise, even if the original server never responds.
+      const previous = this.latestURLRequest
+      const request = new AbortController()
       this.latestURLRequest = request
+      previous?.abort()
+
       const drawing = this.svgCanvas.getCurrentDrawing()
-      const superseded = () => this.latestURLRequest !== request ||
+      const root = this.svgCanvas.getSvgRoot()
+      const cancel = () => request.abort()
+      root.addEventListener('drawingreplaced', cancel, { once: true })
+      const superseded = () => request.signal.aborted ||
         this.svgCanvas.getCurrentDrawing() !== drawing
 
       let str
       try {
-        const response = await fetch(url, { cache: cache ? 'force-cache' : 'no-cache' })
+        const response = await fetch(url, {
+          cache: cache ? 'force-cache' : 'no-cache',
+          signal: request.signal
+        })
         if (superseded()) return
         if (response.ok) str = await response.text()
       } catch (error) {
@@ -1402,6 +1408,9 @@ class Editor extends EditorStartup {
         if (noAlert) throw new Error('URLLoadFail')
         seAlert(this.i18next.t('notification.URLLoadFail') + ': \n' + error)
         return
+      } finally {
+        root.removeEventListener('drawingreplaced', cancel)
+        if (this.latestURLRequest === request) this.latestURLRequest = null
       }
       if (superseded()) return
       if (str === undefined) {

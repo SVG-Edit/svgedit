@@ -1,11 +1,53 @@
 import PlainAlertDialog from 'elix/src/plain/PlainAlertDialog.js'
-import { template, keydown } from 'elix/src/base/internal.js'
+import PlainBorderButton from 'elix/src/plain/PlainBorderButton.js'
+import { defaultState, firstRender, ids, keydown, render, template } from 'elix/src/base/internal.js'
 import { fragmentFrom } from 'elix/src/core/htmlLiterals.js'
+
+class DialogChoice extends PlainBorderButton {
+  get [template] () {
+    const result = super[template]
+    // Firefox can target the label slot without firing a click on touch.
+    // Let the native button receive taps across its full surface.
+    result.content.querySelector('slot').style.pointerEvents = 'none'
+    return result
+  }
+}
 
 /**
  * @class SePlainAlertDialog
  */
 export default class SePlainAlertDialog extends PlainAlertDialog {
+  get [defaultState] () {
+    return { ...super[defaultState], choiceButtonPartType: DialogChoice }
+  }
+
+  [render] (changed) {
+    super[render](changed)
+    if (this[firstRender]) {
+      // Elix reads the click target's text as the answer. The space around
+      // the buttons would submit all their labels together (e.g. "OkCancel").
+      const choices = this[ids].choiceButtonContainer
+      choices.tabIndex = -1
+      choices.addEventListener('click', event => {
+        if (event.target !== choices) return
+        event.stopImmediatePropagation()
+        choices.focus() // Keep Escape in the dialog, away from the menu behind it.
+      }, { capture: true })
+
+      // Touch hit testing can snap a tap in the gap to the nearest button.
+      // Suppress its synthetic click if the touch started outside that choice.
+      choices.addEventListener('touchstart', event => {
+        if (!event.cancelable || event.touches.length !== 1) return
+        const { clientX, clientY } = event.touches[0]
+        const { left, right, top, bottom } = event.target.getBoundingClientRect()
+        if (event.target === choices || clientX < left || clientX >= right || clientY < top || clientY >= bottom) {
+          event.preventDefault()
+          choices.focus()
+        }
+      }, { passive: false })
+    }
+  }
+
   /**
     * @function get
     * @returns {PlainObject}

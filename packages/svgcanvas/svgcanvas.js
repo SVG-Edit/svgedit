@@ -172,7 +172,6 @@ class SvgCanvas {
     this.bSpline = { x: 0, y: 0 }
     this.nextPos = { x: 0, y: 0 }
     this.idprefix = 'svg_' // Prefix string for element IDs
-    this.encodableImages = {}
 
     this.curConfig = {
       // Default configuration options
@@ -726,11 +725,11 @@ class SvgCanvas {
   }
 
   getEncodableImages (key) {
-    return this.encodableImages[key]
+    return this.getCurrentDrawing().encodableImages.get(key)
   }
 
-  setEncodableImages (key, value) {
-    this.encodableImages[key] = value
+  setEncodableImages (key, value, drawing = this.getCurrentDrawing()) {
+    drawing.encodableImages.set(key, value)
   }
 
   getVisElems () {
@@ -930,6 +929,7 @@ class SvgCanvas {
     this.selectorManager.initGroup()
     // reset the rubber band box
     this.rubberBox = this.selectorManager.getRubberBandBox()
+    this.getSvgRoot().dispatchEvent(new Event('drawingreplaced'))
     this.call('afterClear')
   }
 
