@@ -580,10 +580,9 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
   try {
     // convert string into XML document
     const newDoc = text2xml(xmlString)
-    if (
-      newDoc.firstElementChild &&
-      newDoc.firstElementChild.namespaceURI !== NS.SVG
-    ) {
+    // A fragment can have the SVG namespace without being a drawing.
+    const docRoot = newDoc.documentElement
+    if (docRoot?.tagName !== 'svg' || docRoot.namespaceURI !== NS.SVG) {
       return false
     }
 
@@ -593,29 +592,29 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
     if (/transform-/i.test(xmlString)) applyTransformOrigins(newContent)
     canvas.scaledRectResize?.cancel()
 
-    if (resetDocument) {
-      // Processing needs a live SVG (e.g. for bounding boxes). Keep the original
-      // nodes and history intact until the incoming drawing is ready.
-      const current = canvas.getSvgContent()
-      const { nextSibling } = current
-      const root = canvas.getSvgRoot()
-      const drawing = canvas.getCurrentDrawing()
-      const { undoMgr, contentW, contentH } = canvas
-      const zoom = canvas.getZoom()
-      // EditorStartup retains the manager for its unsaved-changes check.
-      const { undoStack, undoStackPointer } = undoMgr
-      rollback = () => {
-        canvas.getSvgContent().remove()
-        root.insertBefore(current, nextSibling?.parentNode === root ? nextSibling : null)
-        canvas.setSvgContent(current)
-        canvas.current_drawing_ = drawing
-        undoMgr.undoStack = undoStack
-        undoMgr.undoStackPointer = undoStackPointer
-        canvas.contentW = contentW
-        canvas.contentH = contentH
-        canvas.setZoom(zoom)
-      }
+    // Processing needs a live SVG (e.g. for bounding boxes). Keep the original
+    // nodes and history intact until the incoming drawing is ready.
+    const current = canvas.getSvgContent()
+    const { nextSibling } = current
+    const root = canvas.getSvgRoot()
+    const drawing = canvas.getCurrentDrawing()
+    const { undoMgr, contentW, contentH } = canvas
+    const zoom = canvas.getZoom()
+    // EditorStartup retains the manager for its unsaved-changes check.
+    const { undoStack, undoStackPointer } = undoMgr
+    rollback = () => {
+      canvas.getSvgContent().remove()
+      root.insertBefore(current, nextSibling?.parentNode === root ? nextSibling : null)
+      canvas.setSvgContent(current)
+      canvas.current_drawing_ = drawing
+      undoMgr.undoStack = undoStack
+      undoMgr.undoStackPointer = undoStackPointer
+      canvas.contentW = contentW
+      canvas.contentH = contentH
+      canvas.setZoom(zoom)
+    }
 
+    if (resetDocument) {
       // A successful Open can be undone to a blank page, never to the old file.
       const blank = current.cloneNode(false)
       current.replaceWith(blank)
@@ -785,10 +784,8 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
       })
     }
 
-    // identify layers
-    // Leave the old group context only when the Open succeeds.
-    if (resetDocument) canvas.getCurrentDrawing().identifyLayers()
-    else draw.identifyLayers(canvas)
+    // Keep the old group context until the incoming drawing is ready.
+    canvas.getCurrentDrawing().identifyLayers()
 
     // Give ID for any visible layer children missing one
     const chiElems = content.children
@@ -845,9 +842,9 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
         canvas.setDrawnPath(null)
         canvas.setStarted(false)
       }
-      if (canvas.getCurrentGroup()) draw.leaveContext(canvas)
       canvas.undoMgr.resetUndoStack()
     }
+    if (canvas.getCurrentGroup()) draw.leaveContext(canvas)
 
     // reset zoom
     canvas.setZoom(1)
@@ -866,16 +863,14 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
     canvas.getSvgRoot().dispatchEvent(new Event('drawingreplaced'))
     // Open is committed. Rolling back after an extension has already changed
     // its save destination would pair the old drawing with the new file.
-    if (resetDocument) {
-      for (const event of ['sourcechanged', 'afterClear']) {
-        try {
-          canvas.call(event, event === 'sourcechanged' ? [canvas.getSvgContent()] : undefined)
-        } catch (e) {
-          error('Error notifying ' + event, e, 'svg-exec')
-        }
+    // A source edit has also committed its history entry by this point.
+    const events = resetDocument ? ['sourcechanged', 'afterClear'] : ['sourcechanged']
+    for (const event of events) {
+      try {
+        canvas.call(event, event === 'sourcechanged' ? [canvas.getSvgContent()] : undefined)
+      } catch (e) {
+        error('Error notifying ' + event, e, 'svg-exec')
       }
-    } else {
-      canvas.call('sourcechanged', [canvas.getSvgContent()])
     }
   } catch (e) {
     rollback?.()
