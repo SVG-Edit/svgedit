@@ -225,6 +225,39 @@ test.describe('Export', () => {
     expect(await width()).toBe(72)
   })
 
+  test.describe('Export quality', () => {
+    test.use({ hasTouch: true })
+
+    for (const [format, input, expected, touch] of [
+      ['JPEG', '110', 0.65, false],
+      ['WEBP', '25%', 0.25, false],
+      ['JPEG', '0%', 0, true]
+    ]) {
+      test(`${format} export uses the last valid quality percentage after entering ${input}`, async ({ page }) => {
+        await page.evaluate(() => {
+          window.exportResult = new Promise(resolve => {
+            window.svgEditor.svgCanvas.bind('exported', (win, { type, quality, bloburl }) => {
+              URL.revokeObjectURL(bloburl)
+              resolve({ type, quality })
+            })
+          })
+        })
+        await openMainMenu(page)
+        await page.locator('#tool_export').click()
+        await page.locator('#export_box select').selectOption(format)
+        const quality = page.locator('#se-quality input')
+        await quality.fill('65')
+        await quality.press('Tab')
+        await quality.fill(input)
+        const ok = page.locator('#export_ok')
+        if (touch) await ok.tap()
+        else await ok.click()
+        expect(await page.evaluate(() => window.exportResult)).toEqual({ type: format, quality: expected })
+        await expect(quality).toHaveValue(String(expected * 100))
+      })
+    }
+  })
+
   test('export dialog opens', async ({ page }) => {
     await openMainMenu(page)
     await page.locator('#tool_export').click()

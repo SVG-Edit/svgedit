@@ -482,13 +482,14 @@ describe('sanitize', function () {
       polyline: { pathLength: '100' },
       rect: { 'marker-end': 'url(#dot)', pathLength: '100', 'paint-order': 'stroke', 'shape-rendering': 'crispEdges', visibility: 'hidden' },
       image: { 'font-size': '20', 'image-rendering': 'pixelated', visibility: 'hidden' },
+      svg: { overflow: 'visible' },
       foreignObject: { 'clip-path': 'url(#clip)', filter: 'url(#blur)', 'font-family': 'monospace', mask: 'url(#mask)', overflow: 'visible', visibility: 'hidden' },
       use: { 'marker-mid': 'url(#dot)', opacity: '0.5', 'paint-order': 'stroke', visibility: 'hidden' },
-      g: { direction: 'rtl', 'dominant-baseline': 'hanging', 'font-variant': 'small-caps', 'image-rendering': 'pixelated', 'letter-spacing': '6', 'marker-start': 'url(#dot)', visibility: 'hidden' },
+      g: { 'alignment-baseline': 'middle', 'baseline-shift': '20', direction: 'rtl', 'dominant-baseline': 'hanging', 'font-variant': 'small-caps', 'image-rendering': 'pixelated', 'letter-spacing': '6', 'marker-start': 'url(#dot)', visibility: 'hidden' },
       a: { 'font-size': '20', 'text-anchor': 'middle', 'text-decoration': 'underline' },
-      text: { dx: '20', dy: '10', 'font-variant': 'small-caps', rotate: '30', 'text-rendering': 'geometricPrecision', 'unicode-bidi': 'embed', 'writing-mode': 'vertical-rl' },
+      text: { 'baseline-shift': '12', dx: '20', dy: '10', 'font-variant': 'small-caps', rotate: '30', 'text-rendering': 'geometricPrecision', 'unicode-bidi': 'embed', 'writing-mode': 'vertical-rl' },
       tspan: { 'baseline-shift': 'super', 'letter-spacing': '6', 'paint-order': 'stroke', 'text-decoration': 'underline', 'word-spacing': '4' },
-      textPath: { 'clip-path': 'url(#clip)', fill: 'red', filter: 'url(#blur)', mask: 'url(#mask)', opacity: '0.5', 'font-size': '20', 'font-weight': 'bold', 'letter-spacing': '6', stroke: 'blue', 'text-anchor': 'end', textLength: '60' }
+      textPath: { 'alignment-baseline': 'middle', 'baseline-shift': '12', 'clip-path': 'url(#clip)', fill: 'red', filter: 'url(#blur)', mask: 'url(#mask)', opacity: '0.5', 'font-size': '20', 'font-weight': 'bold', 'letter-spacing': '6', stroke: 'blue', 'text-anchor': 'end', textLength: '60' }
     }
     for (const [name, attributes] of Object.entries(kept)) {
       const elem = createSvgElement(name)
@@ -526,6 +527,15 @@ describe('sanitize', function () {
     const span = panel.querySelector('span')
     assert.equal(span.getAttribute('unicode-bidi'), 'embed')
     assert.equal(span.style.getPropertyValue('unicode-bidi'), 'isolate')
+  })
+
+  it('resets font-size-adjust with a later shorthand unless the longhand is important', () => {
+    for (const priority of ['', ' !important']) {
+      const text = svg.appendChild(createSvgElement('text'))
+      text.setAttribute('style', `font-size-adjust:0.8${priority};font:40px serif`)
+      sanitize.sanitizeSvg(text)
+      assert.equal(text.style.getPropertyValue('font-size-adjust'), priority ? '0.8' : '')
+    }
   })
 
   it('sanitizeSvg() keeps how a style attribute draws text', function () {

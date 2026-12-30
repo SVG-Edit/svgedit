@@ -20,6 +20,26 @@ describe('text-content', () => {
     expect(getVisibleText(parse(content))).toBe(text)
   })
 
+  it.each([
+    ['🤗', '🔗'], // Same trailing UTF-16 unit
+    ['👨‍💻', '👩‍💻'],
+    ['e\u0301', 'a\u0301'],
+    ['🇫🇷', '🇧🇷'],
+    ['👩🏽', '👨🏽']
+  ])('keeps the whole replacement for A%s in one node', (before, after) => {
+    const elem = parse(`A<tspan fill="red">${before} end</tspan>`)
+    setVisibleText(elem, after + ' end')
+    expect(elem.firstChild.data).toBe(after)
+    expect(elem.lastChild.textContent).toBe(' end')
+  })
+
+  it('leaves an unchanged emoji with its own formatting', () => {
+    const elem = parse('A<tspan fill="red">🤗 end</tspan>')
+    setVisibleText(elem, '🔗🤗 end')
+    expect(elem.firstChild.data).toBe('🔗')
+    expect(elem.lastChild.textContent).toBe('🤗 end')
+  })
+
   it('keeps every space when the text asks for it', () => {
     expect(getVisibleText(parse('a\n  b', ' xml:space="preserve"'))).toBe('a   b')
   })
