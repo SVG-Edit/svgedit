@@ -499,6 +499,7 @@ export class Drawing {
     const prevGroup = this.getMergeTarget()
     if (!prevGroup) return false
 
+    this.#endPathEdit()
     hrService.startBatchCommand('Merge Layer')
 
     const index = this.indexCurrentLayer()
@@ -556,6 +557,7 @@ export class Drawing {
     for (let i = 1; i < this.all_layers.length; i++) {
       if (hasArtworkBetween(this.all_layers[i - 1].getGroup(), this.all_layers[i].getGroup())) return false
     }
+    this.#endPathEdit()
     // Set the current layer to the last layer.
     this.current_layer = this.all_layers[this.all_layers.length - 1]
 
@@ -566,6 +568,12 @@ export class Drawing {
     }
     hrService.endBatchCommand()
     return true
+  }
+
+  // Editing nodes or adding a sub-path leaves the ordinary selection empty.
+  // End the edit before the old layer is locked, copied or removed.
+  #endPathEdit () {
+    this.canvas?.pathActions?.leaveLayer(this.canvas, this.getCurrentLayer())
   }
 
   isLayerLocked (name) {
@@ -613,6 +621,7 @@ export class Drawing {
   setCurrentLayer (name) {
     const layer = this.layer_map[name]
     if (layer && !this.isLayerLocked(name)) {
+      if (layer !== this.current_layer) this.#endPathEdit()
       if (this.current_layer) {
         this.current_layer.deactivate()
       }
@@ -643,6 +652,7 @@ export class Drawing {
   deleteCurrentLayer () {
     if (this.current_layer && this.all_layers.some(item =>
       item !== this.current_layer && !this.lockedLayers.has(item.getGroup()))) {
+      this.#endPathEdit()
       const oldLayerGroup = this.current_layer.removeGroup()
       this.identifyLayers()
       return oldLayerGroup
@@ -753,6 +763,7 @@ export class Drawing {
    */
   createLayer (name, hrService) {
     if (this.current_layer) {
+      this.#endPathEdit()
       this.current_layer.deactivate()
     }
     // Check for duplicate name.
@@ -791,6 +802,7 @@ export class Drawing {
     if (!this.current_layer) {
       return null
     }
+    this.#endPathEdit()
     this.current_layer.deactivate()
     // Check for duplicate name.
     if (
