@@ -5,33 +5,77 @@ import template from './findText.html'
 // Inline formatting can split a word across multiple text nodes. Start a
 // separate search run at each positioned line and skip non-rendered metadata.
 const textRuns = element => {
-  const runs = [[]]
+  const runs = []
+  let line
+  const startRun = newLine => {
+    if (newLine) line = []
+    const nodes = []
+    line.push(nodes)
+    runs.push({ nodes, line })
+  }
+  startRun(true)
   const visit = parent => {
     for (const node of parent.childNodes) {
       if (node.nodeType === 3 || node.nodeType === 4) {
-        if (node.data) runs.at(-1).push(node)
+        if (node.data) runs.at(-1).nodes.push(node)
       } else if (['a', 'tspan', 'textPath'].includes(node.localName)) {
         // A match inherits its first character's formatting. Keep both
         // ends of a link or path separate from the surrounding label.
-        const separate = node.localName === 'textPath' || node.localName === 'a'
-        if (separate || node.matches('[x], [y], [dy]')) runs.push([])
+        const path = node.localName === 'textPath'
+        const link = node.localName === 'a'
+        if (path || node.matches('[x], [y], [dy]')) startRun(true)
+        else if (link) startRun(false)
         visit(node)
-        if (separate) runs.push([])
+        if (path || link) startRun(path)
       }
     }
   }
   visit(element)
-  return runs.filter(run => run.length)
+  return runs.filter(run => run.nodes.length)
 }
 
-const findChanges = (nodes, pattern, replacement) => {
+// A link is a separate edit target but may still be part of a word.
+// Segment the positioned line once, using the same UTF-16 offsets as RegExp.
+const segmentLine = (line, segmenter) => {
+  const offsets = new Map()
+  let text = ''
+  for (const nodes of line) {
+    offsets.set(nodes, text.length)
+    for (const node of nodes) text += node.data
+  }
+  // Repeated Segments.containing() calls rescan long labels in Firefox.
+  const bounds = new Uint8Array(text.length + 1)
+  for (const { index } of segmenter.segment(text)) bounds[index] = 1
+  bounds[text.length] = 1
+  return { offsets, bounds }
+}
+
+const findChanges = (nodes, pattern, replacement, words) => {
   const values = nodes.map(node => node.data)
   const before = values.join('')
   const matches = []
   let size = before.length
-  for (const match of before.matchAll(pattern)) {
+  pattern.lastIndex = 0
+  let match
+  while ((match = pattern.exec(before))) {
+    if (before.length > 65536) return null
+    if (words) {
+      // Skip segmentation for lines that have no literal matches.
+      words.boundaries ??= segmentLine(words.line, words.segmenter)
+      const { offsets, bounds } = words.boundaries
+      const offset = offsets.get(nodes)
+      const start = offset + match.index
+      const end = start + match[0].length
+      if (!bounds[start] || !bounds[end]) {
+        // A rejected phrase can overlap the next valid match.
+        let next = start + 1
+        while (next < end && !bounds[next]) next++
+        pattern.lastIndex = next - offset
+        continue
+      }
+    }
     size += replacement.length - match[0].length
-    if (matches.length >= 2000 || size > 65536 || before.length > 65536) return null
+    if (matches.length >= 2000 || size > 65536) return null
     matches.push(match)
   }
   if (!matches.length) return
@@ -104,7 +148,9 @@ export const showFindText = async editor => {
   const results = root.querySelector('#results')
   const output = root.querySelector('output')
   const submit = root.querySelector('[type=submit]')
-  const { find, replacement, exact } = form.elements
+  const { find, replacement, exact, words } = form.elements
+  const segmenter = Intl.Segmenter && new Intl.Segmenter(undefined, { granularity: 'word' })
+  if (!segmenter) words.parentElement.remove()
   const t = key => editor.i18next.t(key)
   for (const el of root.querySelectorAll('[data-key]')) el.textContent = t(el.dataset.key)
 
@@ -117,11 +163,12 @@ export const showFindText = async editor => {
     for (const element of layer.querySelectorAll('text')) {
       if (element.namespaceURI !== 'http://www.w3.org/2000/svg' ||
         element.closest('defs, symbol, clipPath, mask, pattern, marker, foreignObject, metadata')) continue
-      for (const nodes of textRuns(element)) texts.push({ element, name, nodes })
+      for (const run of textRuns(element)) texts.push({ element, name, ...run })
     }
   }
 
   let changes = []
+  const previewedLabels = new Map()
   const skipped = new Set()
   const update = () => {
     submit.disabled = !changes.some(({ nodes, before, after }) => before !== after && !skipped.has(nodes))
@@ -135,18 +182,21 @@ export const showFindText = async editor => {
     let size = 0
     let start = performance.now()
     changes = []
+    previewedLabels.clear()
     results.replaceChildren()
     output.textContent = ''
     if (find.value) {
       const escaped = find.value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
       const pattern = new RegExp(escaped, exact.checked ? 'gu' : 'giu')
-      for (const { nodes, name, element } of texts) {
+      let wordContext
+      for (const { nodes, name, element, line } of texts) {
         if (performance.now() - start > 8) {
           await new Promise(resolve => setTimeout(resolve, 0))
           if (request !== generation || !dialog.open) return
           start = performance.now()
         }
-        const change = findChanges(nodes, pattern, replacement.value)
+        if (words.checked && wordContext?.line !== line) wordContext = { line, segmenter }
+        const change = findChanges(nodes, pattern, replacement.value, wordContext)
         if (change === undefined) continue
         // Never offer to apply an incomplete preview.
         if (change === null || pending.length >= 250 ||
@@ -155,6 +205,8 @@ export const showFindText = async editor => {
           return
         }
         size += change.before.length + change.after.length
+        // Adjacent text outside a link can change which words are complete.
+        if (words.checked && !previewedLabels.has(element)) previewedLabels.set(element, element.innerHTML)
         pending.push({ element, ...change })
         const row = document.createElement('label')
         const check = document.createElement('input')
@@ -183,17 +235,20 @@ export const showFindText = async editor => {
   find.oninput = () => { skipped.clear(); preview() }
   replacement.oninput = preview
   exact.onchange = preview
+  words.onchange = preview
   root.querySelector('[type=button]').onclick = () => dialog.close()
   form.onsubmit = event => {
     event.preventDefault()
     const edits = changes.filter(({ nodes, before, after }) => before !== after && !skipped.has(nodes))
     if (!edits.length) return
-    if (edits.some(({ element, nodes, before }) => !canvas.getSvgContent().contains(element) ||
-      nodes.some(node => !element.contains(node)) || nodes.map(node => node.data).join('') !== before)) {
+    const elements = [...new Set(edits.map(edit => edit.element))]
+    if (elements.some(element => !canvas.getSvgContent().contains(element) ||
+      (words.checked && previewedLabels.get(element) !== element.innerHTML)) ||
+      edits.some(({ element, nodes, before }) =>
+        nodes.some(node => !element.contains(node)) || nodes.map(node => node.data).join('') !== before)) {
       dialog.close()
       return
     }
-    const elements = [...new Set(edits.map(edit => edit.element))]
     canvas.clearSelection()
     canvas.undoMgr.beginUndoableChange('#text', elements)
     // Empty tspans do not advance the baseline. Update each multiline

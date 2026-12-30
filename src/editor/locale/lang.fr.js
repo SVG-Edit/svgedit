@@ -126,6 +126,7 @@ export default {
     find: 'Rechercher',
     with: 'Remplacer par',
     exact: 'Respecter la casse',
+    words: 'Mots entiers uniquement',
     limit: 'Aperçu trop long. Précisez la recherche ou raccourcissez le remplacement.',
     matches: 'Passages trouvés',
     replace: 'Remplacer la sélection'

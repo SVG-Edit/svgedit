@@ -4,7 +4,9 @@
   h2 { margin: 0 0 12px; font-size: 19px }
   form { display: grid; gap: 12px }
   label { display: flex; align-items: center; gap: 8px; min-width: 0 }
+  .options { display: flex; gap: 8px 18px; flex-wrap: wrap }
   label span { flex: 0 0 30% }
+  .options span { flex: auto }
   input[type=text], button { font: inherit; color: inherit; background: white; border: 1px solid #879eaa; border-radius: 5px; padding: 7px 10px }
   input[type=text] { min-width: 0; flex: 1 }
   input[type=checkbox] { accent-color: #145966 }
@@ -23,7 +25,10 @@
   <form>
     <label><span data-key="findText.find"></span><input type="text" name="find" autofocus required autocomplete="off"></label>
     <label><span data-key="findText.with"></span><input type="text" name="replacement" autocomplete="off"></label>
-    <label><input type="checkbox" name="exact"><span data-key="findText.exact"></span></label>
+    <div class="options">
+      <label><input type="checkbox" name="exact"><span data-key="findText.exact"></span></label>
+      <label><input type="checkbox" name="words"><span data-key="findText.words"></span></label>
+    </div>
     <output aria-live="polite"></output>
     <div id="results"></div>
     <footer><button type="button" data-key="common.cancel"></button><button type="submit" data-key="findText.replace" disabled></button></footer>
