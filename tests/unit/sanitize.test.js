@@ -552,6 +552,21 @@ describe('sanitize', function () {
     }
   })
 
+  it('keeps important font-variant ahead of later ordinary longhands after reopening', () => {
+    for (const [name, value] of [['caps', 'small-caps'], ['ligatures', 'none'], ['numeric', 'tabular-nums']]) {
+      for (const priority of ['', ' !important']) {
+        const text = svg.appendChild(createSvgElement('text'))
+        const prop = 'font-variant-' + name
+        text.setAttribute('style', `font-variant:normal !important;${prop}:${value}${priority}`)
+        sanitize.sanitizeSvg(text)
+        const reopened = new DOMParser().parseFromString(new XMLSerializer().serializeToString(text), 'image/svg+xml').documentElement
+        sanitize.sanitizeSvg(reopened)
+        assert.equal(reopened.getAttribute('font-variant'), 'normal')
+        assert.equal(reopened.style.getPropertyValue(prop), priority ? value : '')
+      }
+    }
+  })
+
   it('resets font-size-adjust with a later shorthand unless the longhand is important', () => {
     for (const priority of ['', ' !important']) {
       const text = svg.appendChild(createSvgElement('text'))
