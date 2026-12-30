@@ -49,6 +49,52 @@ for (const menu of ['list', 'more']) {
     await page.locator('#tool_undo').click()
     await expect(page.locator('#svgcontent > g.layer > title')).toHaveText(['Art', 'Notes'])
   })
+
+  test(`Layers (${menu}) refuses Merge Down when the destination changes`, async ({ page }) => {
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="360" height="200">
+      <g class="layer" id="base"><title>Base</title></g>
+      <g class="layer" id="art"><title>Art</title></g>
+      <g class="layer" id="notes"><title>Notes</title><circle cx="150" cy="100" r="40"/></g>
+    </svg>`)
+    if (menu === 'list') {
+      await page.locator('#layerlist .layervis').first().click({ button: 'right' })
+    } else {
+      await open(page)
+    }
+    const merge = page.locator(root + ' #se-merge-down')
+    await expect(merge).toBeVisible()
+    const before = await page.evaluate(menu => {
+      const canvas = window.svgEditor.svgCanvas
+      const current = canvas.getCurrentDrawing()
+      const source = current.getCurrentLayer()
+      const destination = current.getMergeTarget()
+      if (menu === 'more') {
+        canvas.setCurrentLayerPosition(1)
+      } else {
+        destination.replaceWith(destination.cloneNode(true))
+        current.identifyLayers()
+      }
+      return {
+        sameSource: source === current.getCurrentLayer(),
+        sameTarget: destination === current.getMergeTarget(),
+        target: current.getMergeTarget()?.id,
+        undo: canvas.undoMgr.getUndoStackSize()
+      }
+    }, menu)
+    const target = menu === 'more' ? 'base' : 'art'
+    expect(before).toMatchObject({ sameSource: true, sameTarget: false, target })
+    await merge.click()
+    await expect(merge).toBeHidden()
+    await expect(page.locator('#notes circle')).toHaveCount(1)
+    expect(await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.getUndoStackSize())).toBe(before.undo)
+
+    // A new menu may merge into the new destination.
+    await page.locator('#layer_moreopts').click()
+    await page.locator('#se-cmenu-layers-more #se-merge-down').click()
+    await expect(page.locator('#' + target + ' circle')).toHaveCount(1)
+    await page.locator('#tool_undo').click()
+    await expect(page.locator('#notes circle')).toHaveCount(1)
+  })
 }
 
 test('More options cannot delete a different layer after the active layer changes', async ({ page }) => {

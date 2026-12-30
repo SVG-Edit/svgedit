@@ -116,6 +116,7 @@ export class SeCMenuLayerDialog extends HTMLElement {
     this.menuEvents?.abort()
     this.menuEvents = null
     this.layer = null
+    this.mergeTarget = null
     this.$dialog.style.display = 'none'
   }
 
@@ -123,8 +124,7 @@ export class SeCMenuLayerDialog extends HTMLElement {
     this.closeMenu()
   }
 
-  targetLayer () {
-    const drawing = svgEditor.svgCanvas.getCurrentDrawing()
+  targetLayer (drawing) {
     return this.layerName === undefined ? drawing.getCurrentLayer() : drawing.getLayerByName(this.layerName)
   }
 
@@ -139,8 +139,10 @@ export class SeCMenuLayerDialog extends HTMLElement {
       this.layerName = e.target.closest('tr.layer')?.querySelector('.layername')?.textContent
       // A locked or empty row must never target the active layer.
       if (this.source === 'layerlist' && (this.layerName === undefined || e.target.closest('.layerlock'))) return
-      this.layer = this.targetLayer()
+      const drawing = svgEditor.svgCanvas.getCurrentDrawing()
+      this.layer = this.targetLayer(drawing)
       if (!this.layer) return
+      this.mergeTarget = drawing.getMergeTarget(this.layerName)
       const menu = this.$dialog
       const point = e.changedTouches?.[0] ?? e
       menu.style.display = 'block'
@@ -164,7 +166,11 @@ export class SeCMenuLayerDialog extends HTMLElement {
       e.preventDefault()
       // Replacing a drawing can reuse every layer name, even without a
       // pointer event. Only run the command on the original SVG group.
-      const valid = this.layer && this.layer === this.targetLayer()
+      const drawing = svgEditor.svgCanvas.getCurrentDrawing()
+      const sameLayer = this.layer && this.layer === this.targetLayer(drawing)
+      // Reordering can change the destination without changing the source.
+      const valid = sameLayer && (action !== 'merge_down' ||
+        (this.mergeTarget && this.mergeTarget === drawing.getMergeTarget(this.layerName)))
       this.closeMenu()
       if (!valid) return
       this.dispatchEvent(new CustomEvent('change', {
