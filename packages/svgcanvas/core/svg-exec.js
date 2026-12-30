@@ -1580,7 +1580,6 @@ const indexPaintUsers = (content) => {
   return users
 }
 
-// Firefox needs paint from hidden layers to be available to other layers.
 // Moving a pattern between defs can change the paint its children inherit.
 const movePaintToDefs = (content) => {
   const users = new Map()
