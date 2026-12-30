@@ -1,6 +1,7 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
+- Fix: opening and saving a drawing keeps the clip path and mask on a reused symbol.
 - Fix: closing the editor warns about a text edit while the cursor is still in the label, even after cancelling an earlier close.
 - Fix: the rotation angle shown in the top bar adds up every rotation of a shape, such as `rotate(30) rotate(20)`, as the drawing does.
 - Fix: fitting the page keeps text on a path in place when the same label also has separately positioned words.
