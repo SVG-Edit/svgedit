@@ -120,6 +120,7 @@
 - Fix: bring a linked shape forward or send it backward along with its hyperlink.
 - Fix: Bring to Front, Send to Back, Move Up and Move Down act on the full selection and undo in one step.
 - Fix: cloning linked and unlinked shapes together keeps them in the same stacking order.
+- Fix: cloning a linked shape keeps its destination and the paint it inherits from the link.
 - Fix: keep undo and redo attached to the replacement when cloning a parent element.
 - Enhancement: open the fill and stroke pickers with Enter or Space, switch paint types with the arrow keys and cancel with Escape.
 - Fix: undo the color and opacity together after using the fill or stroke picker.
