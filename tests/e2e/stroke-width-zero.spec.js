@@ -100,6 +100,21 @@ test.describe('Zero stroke width', () => {
     await expect(field(page)).toHaveJSProperty('value', '1')
   })
 
+  for (const [name, step] of [
+    ['the down arrow key', page => page.locator('#stroke_width input').press('ArrowDown')],
+    ['the down button', page => page.locator('#stroke_width').getByRole('button', { name: '▼' }).click()]
+  ]) {
+    test(`keeps a line visible when ${name} reaches zero`, async ({ page }) => {
+      await select(page, 'rule')
+      await enter(page, '1')
+      await expect(page.locator('#rule')).toHaveAttribute('stroke-width', '1')
+      await step(page)
+
+      await expect(field(page)).toHaveJSProperty('value', '1')
+      expect(await width(page, '#rule')).toBe('1')
+    })
+  }
+
   test('draws a visible freehand stroke and shows its width', async ({ page }) => {
     await keepZeroFromRect(page, 'fhpath')
     await drag(page)
@@ -125,6 +140,16 @@ test.describe('Zero stroke width', () => {
     await page.mouse.click(box.x + box.width * 0.6, box.y + box.height * 0.8)
 
     expect(await width(page, drawn)).toBe('1')
+    await expect(field(page)).toHaveJSProperty('value', '1')
+  })
+
+  test('shows the width the next shape will get after a line is not dragged', async ({ page }) => {
+    await keepZeroFromRect(page, 'line')
+    const box = await page.locator('#canvasBackground').boundingBox()
+    await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.8)
+
+    const stored = await page.evaluate(() => String(window.svgEditor.svgCanvas.getStrokeWidth()))
+    await expect(field(page)).toHaveJSProperty('value', stored)
   })
 
   test('previews a freehand rectangle as it will be drawn', async ({ page }) => {
@@ -151,5 +176,6 @@ test.describe('Zero stroke width', () => {
 
     await expect(page.locator('#svgcontent polyline')).toHaveCount(1)
     expect(await width(page, '#svgcontent polyline')).toBe('1')
+    await expect(field(page)).toHaveJSProperty('value', '1')
   })
 })
