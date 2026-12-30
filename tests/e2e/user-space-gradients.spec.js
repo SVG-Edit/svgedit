@@ -46,8 +46,6 @@ test.describe('gradients in user space', () => {
   // A few pixels at the edges can differ
   const limit = 20
 
-  // The percentages refer to the nested <svg>, which is smaller than the drawing.
-  // In a <symbol>, only Firefox does that.
   const nested = {
     'a linear gradient': `<linearGradient ${units} x1="10%" x2="90%" y2="50%">${stops}</linearGradient>`,
     'a linear gradient without a place': `<linearGradient ${units}>${stops}</linearGradient>`,
@@ -75,7 +73,6 @@ test.describe('gradients in user space', () => {
         <g class="layer"><title>Layer 1</title><use id="instance" href="#nested" x="20" y="30"/></g>
       </svg>`
       await setSvgSource(page, linked)
-      // In Firefox, opening the drawing already moves the paint out of the nested <svg>
       const opened = await page.evaluate(() => {
         const { svgCanvas } = window.svgEditor
         const source = svgCanvas.getSvgString()

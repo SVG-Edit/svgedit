@@ -1544,24 +1544,12 @@ const resolvePercentages = (svgCanvas, root, { width, height }) => {
   }
 }
 
-// The lengths of paint in user space, with the values that they have by default
 const paintLengths = {
   linearGradient: { x1: '0%', y1: '0%', x2: '100%', y2: '0%' },
   radialGradient: { cx: '50%', cy: '50%', r: '50%', fx: null, fy: null, fr: null },
   pattern: { x: null, y: null, width: null, height: null }
 }
 
-/**
- * Percentages of a gradient or pattern in user space refer to a viewport that
- * unlinked artwork leaves, so this gives the copied paint the same lengths.
- * Firefox takes the viewport of the painted shape. Other browsers take the one
- * around the paint, which only changes for the content of a nested `<svg>`.
- * @param {module:svgcanvas.SvgCanvas} svgCanvas
- * @param {Element} symbol The unlinked `<symbol>` or `<svg>`
- * @param {Element} copy The group with the copied content and paint, not in the drawing yet
- * @param {{width: Float, height: Float}} viewport The viewport of the instance
- * @returns {void}
- */
 const resolvePaintPercentages = (svgCanvas, symbol, copy, { width, height }) => {
   if (!isGecko()) return
   const container = { getWidth: () => width, getHeight: () => height }
@@ -1569,11 +1557,9 @@ const resolvePaintPercentages = (svgCanvas, symbol, copy, { width, height }) => 
   const references = getElementReferences(copy)
   for (const paint of copy.querySelectorAll(Object.keys(paintLengths).join())) {
     const original = getById(paint.id)
-    // A nested viewport in the copy stays around its paint
     if (!original || paint.closest('svg')) continue
     const isNested = original.closest('svg, symbol') === symbol
     if (isNested && paint.localName === 'pattern') {
-      // The shapes of a pattern refer to the viewport around it, like other artwork
       const artwork = paint.ownerDocument.createElementNS(NS.SVG, 'g')
       artwork.append(...paint.childNodes)
       resolvePercentages(svgCanvas, artwork, { width, height })
