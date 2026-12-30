@@ -15,6 +15,7 @@ import {
   transformPoint, hasMatrixTransform, getMatrix, snapToAngle, getTransformList, NEAR_ZERO
 } from './math.js'
 import { copySelectionStyle, getSelectionTarget } from './selection.js'
+import { widenZeroDrawingStroke } from './stroke-width.js'
 import { withStartTransform } from './recalculate.js'
 import * as draw from './draw.js'
 import * as pathModule from './path.js'
@@ -1435,6 +1436,8 @@ const mouseDownEvent = (evt, svgCanvas, snapToGrid) => {
     case 'fhellipse':
     case 'fhrect':
     case 'fhpath':
+      // The other freehand tools keep a zero width, as their shapes may have it
+      if (svgCanvas.getCurrentMode() === 'fhpath') widenZeroDrawingStroke(svgCanvas)
       svgCanvas.setStart({ x: realX, y: realY })
       svgCanvas.setControllPoint1('x', 0)
       svgCanvas.setControllPoint1('y', 0)
@@ -1449,7 +1452,6 @@ const mouseDownEvent = (evt, svgCanvas, snapToGrid) => {
           points: svgCanvas.getDAttr(),
           id: svgCanvas.getNextId(),
           fill: 'none',
-          'stroke-width': Number.parseFloat(curShape.stroke_width) === 0 ? 1 : curShape.stroke_width,
           opacity: curShape.opacity / 2,
           'stroke-linecap': 'round',
           style: 'pointer-events:none'
@@ -1500,7 +1502,7 @@ const mouseDownEvent = (evt, svgCanvas, snapToGrid) => {
       break
     case 'line': {
       svgCanvas.setStarted(true)
-      const strokeW = Number.parseFloat(curShape.stroke_width) === 0 ? 1 : curShape.stroke_width
+      widenZeroDrawingStroke(svgCanvas)
       svgCanvas.addSVGElementsFromJson({
         element: 'line',
         curStyles: true,
@@ -1511,7 +1513,7 @@ const mouseDownEvent = (evt, svgCanvas, snapToGrid) => {
           y2: y,
           id: svgCanvas.getNextId(),
           stroke: curShape.stroke,
-          'stroke-width': strokeW,
+          'stroke-width': curShape.stroke_width,
           'stroke-dasharray': curShape.stroke_dasharray,
           'stroke-linejoin': curShape.stroke_linejoin,
           'stroke-linecap': curShape.stroke_linecap,

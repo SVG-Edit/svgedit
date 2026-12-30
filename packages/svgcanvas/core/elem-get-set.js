@@ -18,6 +18,8 @@ import {
 import { getParents } from '../common/util.js'
 import { getTextNodes, keepsSpaces } from './text-content.js'
 import { getTextValue } from './text-lines.js'
+import { BatchCommand } from './history.js'
+import { isZeroStrokeWidth } from './stroke-width.js'
 
 let svgCanvas = null
 
@@ -760,16 +762,10 @@ const setPaintMethod = (type, paint) => {
   }
 }
 
-const isZeroStrokeWidth = (val) => {
-  if (typeof val === 'number') return val === 0
-  if (typeof val !== 'string') return false
-  const trimmed = val.trim()
-  return Boolean(trimmed) && /^[+-]?(?:0+(?:\.0*)?|\.0+)(?:e[+-]?\d+)?(?:px|pt|pc|cm|mm|in|em|ex|%)?$/i.test(trimmed)
-}
-
 /**
 * Sets the stroke width for the current selected elements.
-* When attempting to set a line's width to 0, this changes it to 1 instead.
+* A zero width is changed to 1 for lines and polylines, which it would hide.
+* Other selected shapes keep it.
 * @function module:elem-get-set.SvgCanvas#setStrokeWidth
 * @param {Float} val - A Float indicating the new stroke width value
 * @fires module:elem-get-set.SvgCanvas#event:changed
@@ -777,12 +773,6 @@ const isZeroStrokeWidth = (val) => {
 */
 const setStrokeWidthMethod = (val) => {
   const selectedElements = svgCanvas.getSelectedElements()
-  if (isZeroStrokeWidth(val) && ['line', 'path', 'fhpath'].includes(svgCanvas.getMode())) {
-    svgCanvas.setStrokeWidth(1)
-    return
-  }
-  svgCanvas.setCurProperties('stroke_width', val)
-
   const elems = []
   /**
 *
@@ -805,10 +795,33 @@ const setStrokeWidthMethod = (val) => {
       }
     }
   }
-  if (elems.length > 0) {
+
+  const isZero = isZeroStrokeWidth(val)
+  const lines = isZero ? elems.filter(e => ['line', 'polyline'].includes(e.nodeName)) : []
+  const others = elems.filter(e => !lines.includes(e))
+  // The width for what comes next: widened when a line tool is active or when
+  // only lines are selected, ignoring the text that describes a group.
+  const onlyLines = lines.length > 0 &&
+    others.every(e => ['title', 'desc', 'metadata'].includes(e.nodeName))
+  const lineTool = ['line', 'path', 'fhpath', 'connector'].includes(svgCanvas.getMode())
+  svgCanvas.setCurProperties('stroke_width', isZero && (lineTool || onlyLines) ? 1 : val)
+
+  if (!elems.length) return
+  if (!lines.length) {
     svgCanvas.changeSelectedAttribute('stroke-width', val, elems)
-    svgCanvas.call('changed', selectedElements)
+  } else {
+    // Two widths, still one step to undo
+    const batchCmd = new BatchCommand('Change stroke-width')
+    for (const [width, group] of [[1, lines], [val, others]]) {
+      if (!group.length) continue
+      svgCanvas.undoMgr.beginUndoableChange('stroke-width', group)
+      svgCanvas.changeSelectedAttributeNoUndo('stroke-width', width, group)
+      const cmd = svgCanvas.undoMgr.finishUndoableChange()
+      if (!cmd.isEmpty()) batchCmd.addSubCommand(cmd)
+    }
+    if (!batchCmd.isEmpty()) svgCanvas.addCommandToHistory(batchCmd)
   }
+  svgCanvas.call('changed', selectedElements)
 }
 
 /**

@@ -1,0 +1,155 @@
+import { test, expect } from './fixtures.js'
+import { setSvgSource, visitAndApproveStorage } from './helpers.js'
+
+const markup = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
+  <g class="layer"><title>Layer 1</title>
+    <rect id="box" x="50" y="50" width="100" height="80" fill="red" stroke="blue" stroke-width="5"/>
+    <line id="rule" x1="50" y1="180" x2="250" y2="180" stroke="black" stroke-width="5"/>
+    <g id="pair">
+      <line id="inner_line" x1="50" y1="220" x2="250" y2="220" stroke="black" stroke-width="5"/>
+      <rect id="inner_box" x="300" y="200" width="60" height="40" fill="red" stroke="blue" stroke-width="5"/>
+    </g>
+  </g>
+</svg>`
+
+test.describe('Zero stroke width', () => {
+  test.beforeEach(async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, markup)
+  })
+
+  const select = (page, ...ids) => page.evaluate(ids => {
+    window.svgEditor.svgCanvas.selectOnly(ids.map(id => document.getElementById(id)), true)
+  }, ids)
+  const enter = async (page, value) => {
+    await page.locator('#stroke_width input').click()
+    await page.keyboard.type(value)
+    await page.keyboard.press('Enter')
+  }
+  // A new element loses stroke-width="1", which is the SVG default
+  const width = async (page, selector) =>
+    await page.locator(selector).getAttribute('stroke-width') ?? '1'
+  const field = page => page.locator('#stroke_width')
+  // A rect allows zero, and the next tool starts with that width
+  const keepZeroFromRect = async (page, mode) => {
+    await select(page, 'box')
+    await enter(page, '0')
+    await expect(page.locator('#box')).toHaveAttribute('stroke-width', '0')
+    await page.evaluate(mode => {
+      window.svgEditor.svgCanvas.clearSelection()
+      window.svgEditor.svgCanvas.setMode(mode)
+    }, mode)
+  }
+  const drag = async (page, release = true) => {
+    const box = await page.locator('#canvasBackground').boundingBox()
+    const x = box.x + box.width * 0.3
+    const y = box.y + box.height * 0.7
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    for (let i = 1; i <= 8; i++) {
+      await page.mouse.move(x + i * 20, y + (i % 2) * 25, { steps: 5 })
+    }
+    if (release) await page.mouse.up()
+  }
+  const drawn = '#svgcontent .layer > :last-child'
+
+  test('widens only the lines of a multiple selection, undone in one step', async ({ page }) => {
+    await select(page, 'box', 'rule')
+    await enter(page, '0')
+
+    expect(await width(page, '#rule')).toBe('1')
+    expect(await width(page, '#box')).toBe('0')
+    await page.locator('#tool_undo').click()
+    expect(await width(page, '#rule')).toBe('5')
+    expect(await width(page, '#box')).toBe('5')
+  })
+
+  test('widens only the lines inside a group', async ({ page }) => {
+    await select(page, 'pair')
+    await enter(page, '0')
+
+    expect(await width(page, '#inner_line')).toBe('1')
+    expect(await width(page, '#inner_box')).toBe('0')
+  })
+
+  test('treats a pasted zero with any unit as zero for a line', async ({ page, browserName }) => {
+    test.skip(browserName === 'firefox', 'insertText() does not act like a paste in Firefox')
+    await select(page, 'rule')
+    await page.locator('#stroke_width input').click()
+    // Arrives in one input event, like a paste
+    await page.keyboard.insertText('0rem')
+    await page.keyboard.press('Enter')
+
+    expect(await width(page, '#rule')).toBe('1')
+    await expect(field(page)).toHaveJSProperty('value', '1')
+  })
+
+  test('lets a width below 1 be typed for a line', async ({ page }) => {
+    await select(page, 'rule')
+    await enter(page, '0.5')
+
+    await expect(page.locator('#rule')).toHaveAttribute('stroke-width', '0.5')
+    await expect(field(page)).toHaveJSProperty('value', '0.5')
+  })
+
+  test('shows 1 once a zero typed for a line is committed', async ({ page }) => {
+    await select(page, 'rule')
+    await enter(page, '0')
+
+    expect(await width(page, '#rule')).toBe('1')
+    await expect(field(page)).toHaveJSProperty('value', '1')
+  })
+
+  test('draws a visible freehand stroke and shows its width', async ({ page }) => {
+    await keepZeroFromRect(page, 'fhpath')
+    await drag(page)
+
+    await expect(page.locator(drawn)).toHaveJSProperty('tagName', 'path')
+    expect(await width(page, drawn)).toBe('1')
+    await expect(field(page)).toHaveJSProperty('value', '1')
+  })
+
+  test('draws a visible line and shows its width', async ({ page }) => {
+    await keepZeroFromRect(page, 'line')
+    await drag(page)
+
+    await expect(page.locator(drawn)).toHaveJSProperty('tagName', 'line')
+    expect(await width(page, drawn)).toBe('1')
+    await expect(field(page)).toHaveJSProperty('value', '1')
+  })
+
+  test('draws a visible path with the path tool', async ({ page }) => {
+    await keepZeroFromRect(page, 'path')
+    const box = await page.locator('#canvasBackground').boundingBox()
+    await page.mouse.click(box.x + box.width * 0.3, box.y + box.height * 0.7)
+    await page.mouse.click(box.x + box.width * 0.6, box.y + box.height * 0.8)
+
+    expect(await width(page, drawn)).toBe('1')
+  })
+
+  test('previews a freehand rectangle as it will be drawn', async ({ page }) => {
+    await keepZeroFromRect(page, 'fhrect')
+    await drag(page, false)
+
+    expect(await width(page, drawn)).toBe('0')
+    await page.mouse.up()
+    await expect(page.locator(drawn)).toHaveJSProperty('tagName', 'rect')
+    expect(await width(page, drawn)).toBe('0')
+  })
+
+  test('draws a visible connector', async ({ page }) => {
+    await select(page, 'box')
+    await enter(page, '0')
+    await page.evaluate(() => window.svgEditor.svgCanvas.clearSelection())
+    await page.locator('#tool_connect').click()
+    const from = await page.locator('#box').boundingBox()
+    const to = await page.locator('#inner_box').boundingBox()
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 })
+    await page.mouse.up()
+
+    await expect(page.locator('#svgcontent polyline')).toHaveCount(1)
+    expect(await width(page, '#svgcontent polyline')).toBe('1')
+  })
+})

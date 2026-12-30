@@ -4,13 +4,6 @@ import BottomPanelHtml from './BottomPanel.html'
 
 const { $id } = SvgCanvas
 
-const isZeroStrokeWidth = (val) => {
-  if (typeof val === 'number') return val === 0
-  if (typeof val !== 'string') return false
-  const trimmed = val.trim()
-  return Boolean(trimmed) && /^[+-]?(?:0+(?:\.0*)?|\.0+)(?:e[+-]?\d+)?(?:px|pt|pc|cm|mm|in|em|ex|%)?$/i.test(trimmed)
-}
-
 /*
  * register actions for left panel
  */
@@ -43,20 +36,19 @@ class BottomPanel {
    * @type {module}
    */
   changeStrokeWidth (e) {
-    let val = e.target.value
-    const isZero = isZeroStrokeWidth(val)
-    if (
-      isZero &&
-      this.editor.selectedElement &&
-      ['line', 'polyline'].includes(this.editor.selectedElement.nodeName)
-    ) {
-      val = 1
-    }
+    const field = e.target
+    const val = field.value
     this.editor.svgCanvas.setStrokeWidth(val)
+    // The canvas widens a zero that would hide a line
     const applied = this.editor.svgCanvas.getStrokeWidth()
-    if (isZero && !isZeroStrokeWidth(applied)) {
-      e.target.value = applied
-    }
+    if (applied === val) return
+    // The field also changes on the first key typed, so writing back now would
+    // turn 0.5 into 1.5. Wait, then leave alone a field that has moved on or
+    // where a number is still being typed. A value with a unit was pasted whole.
+    setTimeout(() => {
+      if (field.value !== val) return
+      if (!field.manualEdit || Number.isNaN(Number(val))) field.value = applied
+    })
   }
 
   /**
