@@ -645,7 +645,7 @@ class TopPanel {
     } catch (error) {
       // For example, a path with invalid data or a shape that is scaled to 0
       console.error(error)
-      seAlert(this.editor.i18next.t('notification.combineFailed'))
+      seAlert(this.editor.i18next.t(`notification.${error instanceof RangeError ? 'combineTooComplex' : 'combineFailed'}`))
     }
   }
 

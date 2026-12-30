@@ -322,6 +322,7 @@ export default {
     noContentToFitTo: 'No content to fit to',
     combineFailed: 'The outline of a selected shape could not be read, so the shapes are not changed.',
     combineNothingLeft: 'Nothing would be left of the selected shapes, so they are not changed.',
+    combineTooComplex: 'The outlines of the selected shapes cross too often to combine them, so the shapes are not changed.',
     dupeLayerName: 'There is already a layer named that!',
     enterUniqueLayerName: 'Please enter a unique layer name',
     enterNewLayerName: 'Please enter the new layer name',

@@ -134,6 +134,31 @@ test.describe('Combine shapes', () => {
     expect(await ids(page)).toEqual(['a', 'other', 'b'])
   })
 
+  test('says when the outlines of the shapes are too complex', async ({ page }) => {
+    // Every line of one shape crosses every line of the other one
+    const zigzag = (count, getPoint) => Array.from({ length: count }, (_, i) => getPoint(100 + i * 200 / count, i % 2 * 200 + 100)).join(' ')
+    const shapes = count => `<polygon id="a" points="${zigzag(count, (x, y) => `${x},${y}`)}"/>` +
+      `<polygon id="b" points="${zigzag(count, (x, y) => `${y},${x}`)}"/>`
+
+    await open(page, shapes(200))
+    await select(page, ['a', 'b'])
+    await combine(page, 'union')
+    await expect(page.locator('se-elix-alert-dialog')).toContainText('cross too often')
+    expect(await ids(page)).toEqual(['a', 'b'])
+  })
+
+  test('combines detailed shapes that rarely cross', async ({ page }) => {
+    const circle = (id, cx) => `<polygon id="${id}" points="${Array.from({ length: 2000 }, (_, i) =>
+      `${cx + 100 * Math.cos(i * Math.PI / 1000)},${200 + 100 * Math.sin(i * Math.PI / 1000)}`).join(' ')}"/>`
+
+    await open(page, circle('a', 200) + circle('b', 250))
+    await select(page, ['a', 'b'])
+    await combine(page, 'union')
+    await expect(page.locator('#a')).toHaveAttribute('d', /^M/)
+    expect(await ids(page)).toEqual(['a'])
+    expect(await covers(page, 'a', [[110, 200], [225, 200], [340, 200], [360, 200]])).toEqual([true, true, true, false])
+  })
+
   test('keeps linked copies of the shapes', async ({ page }) => {
     await open(page, squares.replace(/(<rect id="b".*)$/, '<a href="https://example.com">$1</a>') +
       '<use id="copy" href="#b" x="100"/>')

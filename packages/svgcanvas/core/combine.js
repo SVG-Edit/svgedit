@@ -109,6 +109,41 @@ const transformSegments = (segments, { a, b, c, d, e, f }) => {
   ))
 }
 
+// The calculation takes about 2 seconds when so many pairs of lines cross. A pair with a curve takes longer.
+const maxCost = 15000
+const curveCost = 2.5
+
+/**
+ * The time of the calculation depends on how many segments overlap, much more than on how many there are.
+ * @param {Array[]} paths - The segments of each path
+ * @returns {boolean} Whether so many segments overlap that the calculation would block the page for too long
+ */
+const isTooComplex = paths => {
+  const boxes = paths.flat().map(segment => {
+    // Every array in a segment is a point. An arc can go further than its points.
+    const points = segment.filter(Array.isArray)
+    const margin = segment[0] === 'A' ? 2 * Math.max(segment[2], segment[3]) : 0
+    const [xs, ys] = [0, 1].map(i => points.map(point => point[i]))
+    return {
+      isLine: segment[0] === 'L',
+      left: Math.min(...xs) - margin,
+      right: Math.max(...xs) + margin,
+      top: Math.min(...ys) - margin,
+      bottom: Math.max(...ys) + margin
+    }
+  }).sort((a, b) => a.left - b.left)
+
+  let cost = 0
+  for (const [i, { isLine, right, top, bottom }] of boxes.entries()) {
+    for (let j = i + 1; j < boxes.length && boxes[j].left <= right; j++) {
+      if (boxes[j].top > bottom || boxes[j].bottom < top) continue
+      cost += isLine && boxes[j].isLine ? 1 : curveCost
+      if (cost > maxCost) return true
+    }
+  }
+  return false
+}
+
 // Leave out the noise of the calculation, like in 99.99999999999999
 const toText = number => Number(Number(number.toPrecision(9)).toFixed(8))
 
@@ -205,7 +240,8 @@ const getLinkedIds = canvas => new Set(
  * @param {"union"|"subtract"|"intersect"|"exclude"} operation - `subtract` removes the other shapes from the one at the
  *   bottom, and `exclude` removes the areas where an even number of shapes overlap
  * @fires module:svgcanvas.SvgCanvas#event:changed
- * @throws {Error} When the outline of a shape can't be read. The drawing is not changed then.
+ * @throws {Error} When the outline of a shape can't be read, or a `RangeError` when the outlines are too complex.
+ *   The drawing is not changed then.
  * @returns {SVGPathElement|null} The new path, or `null` when other elements are selected or nothing would be left.
  *   The drawing is not changed then.
  */
@@ -226,6 +262,7 @@ const combineSelectedElements = (canvas, operation) => {
       fillRule: getComputedStyle(elem).fillRule === 'evenodd' ? FillRule.EvenOdd : FillRule.NonZero
     }
   })
+  if (isTooComplex(paths.map(({ path }) => path))) throw new RangeError('The shapes are too complex to combine')
   const d = new PathBoolean(paths).get(operations[operation]).map(getPathData).join('')
   if (!d) return null
 
