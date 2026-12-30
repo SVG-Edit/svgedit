@@ -2,9 +2,11 @@
 
 ## Unreleased
 - Fix: a stroke width of 0 no longer hides lines, polylines and newly drawn paths, including those in a group or a multiple selection; other selected shapes still take 0.
+- Fix: closing the editor warns about a text edit while the cursor is still in the label, even after cancelling an earlier close.
 - Fix: the rotation angle shown in the top bar adds up every rotation of a shape, such as `rotate(30) rotate(20)`, as the drawing does.
 - Fix: fitting the page keeps text on a path in place when the same label also has separately positioned words.
 - Fix: double-clicking a word while editing text selects the whole word, including accented letters and non-Latin scripts.
+- Fix: typing and replacing styled text keep emoji and accented letters intact when saving and reopening the drawing.
 - Fix: changing one arrowhead takes one Undo step and leaves shared arrowheads at the other end intact.
 - Compatibility fix: images with automatic width or height are visible and editable again in Chromium 158.
 - Fix: clicking a right-to-left letter places the cursor on the side you clicked.
