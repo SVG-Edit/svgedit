@@ -21,8 +21,10 @@ import * as pathModule from './path.js'
 import * as hstry from './history.js'
 import { findPos } from '../../svgcanvas/common/util.js'
 
+// Includes the drawing tools of the polystar and shapes extensions
 const shapeTools = new Set([
-  'rect', 'square', 'ellipse', 'circle', 'line', 'image', 'text', 'fhpath', 'fhrect', 'fhellipse'
+  'rect', 'square', 'ellipse', 'circle', 'line', 'image', 'text', 'fhpath', 'fhrect', 'fhellipse',
+  'star', 'polygon', 'shapelib'
 ])
 
 const {
@@ -34,14 +36,24 @@ const {
 // Only an untransformed child can use its parent's axes for the grip delta.
 // Capture them before adding the temporary resize transforms. A link wrapper
 // may contribute its own scale between the edited group and the child.
-const getGroupResizeScale = (canvas, target) => {
+const getGroupResizeMatrix = (canvas, target) => {
   if (!canvas.getCurrentGroup?.() || canvas.getStartTransform()) return null
   const { transform, translate, rotate, scale } = getComputedStyle(target)
   if ([transform, translate, rotate, scale].some(value => value && value !== 'none')) return null
   const parentCTM = target.parentElement.getScreenCTM()
   if (!parentCTM) return null
   const m = canvas.getrootSctm().multiply(parentCTM)
-  return m.a > 0 && m.d > 0 && Math.abs(m.b) <= NEAR_ZERO * m.a && Math.abs(m.c) <= NEAR_ZERO * m.d ? m : null
+  const { a, b, c, d } = m
+  if (!(a * d - b * c)) return null
+  // With a quarter turn the horizontal grip changes the child's height.
+  // Express the matrix in the swapped frame and swap the drag axes too.
+  if (Math.abs(a) <= NEAR_ZERO * Math.abs(b) && Math.abs(d) <= NEAR_ZERO * Math.abs(c)) {
+    return { a: b, b: 0, c: 0, d: c, swapAxes: true }
+  }
+  // A scale, reflection or single skew leaves at least one axis aligned.
+  // Don't divide by a vanishing projection for an arbitrary rotation.
+  const aligned = Math.abs(b) <= NEAR_ZERO * Math.abs(a) || Math.abs(c) <= NEAR_ZERO * Math.abs(d)
+  return aligned ? m : null
 }
 
 // A resize goes inside the transforms of the element. Rotation is handled on its own, but a scale
@@ -68,13 +80,18 @@ const getResizeMatrix = (canvas, target, tlist) => {
 
 /**
  * Finds how to resize a shape so that the edges of its frame follow the pointer.
- * @param {{a: number, b: number, c: number, d: number}} matrix - From the shape to the frame
+ * @param {{a: number, b: number, c: number, d: number, swapAxes?: boolean}} matrix - From the shape to the frame
  * @param {string} mode - The grip on the frame, such as `se`
  * @param {number} dx - Movement of the pointer along the frame
  * @param {number} dy
  * @returns {{mode: string, dx: number, dy: number}} The same for the shape itself
  */
-const toLocalResize = ({ a, b, c, d }, mode, dx, dy) => {
+const toLocalResize = ({ a, b, c, d, swapAxes }, mode, dx, dy) => {
+  if (swapAxes) {
+    const swapped = { n: 'w', s: 'e', w: 'n', e: 's' }
+    mode = mode.replace(/[nsew]/g, side => swapped[side])
+    ;[dx, dy] = [dy, dx]
+  }
   let localMode = mode
   if (a < 0) localMode = localMode.replace(/[ew]/, side => side === 'e' ? 'w' : 'e')
   if (d < 0) localMode = localMode.replace(/[ns]/, side => side === 'n' ? 's' : 'n')
@@ -174,7 +191,6 @@ const startScaledRectResize = (canvas, rect) => {
     canvas.setStarted(false)
     canvas.setCurrentMode('select')
     canvas.setStartTransform(null)
-    canvas.groupResizeScale = null
     canvas.resizeMatrix = null
   }
   for (const type of ['mouseup', 'touchend', 'touchcancel', 'pointercancel', 'blur']) {
@@ -464,9 +480,9 @@ const mouseMoveEvent = (evt, svgCanvas, snapToGrid) => {
       }
 
       const matrix = !local && !hasMatrix && svgCanvas.resizeMatrix
-      if (svgCanvas.groupResizeScale && !matrix) {
-        dx /= svgCanvas.groupResizeScale.a
-        dy /= svgCanvas.groupResizeScale.d
+      if (local) {
+        dx /= local.scale.a
+        dy /= local.scale.d
       }
 
       // if rotated, adjust the dx,dy values
@@ -478,7 +494,7 @@ const mouseMoveEvent = (evt, svgCanvas, snapToGrid) => {
         dx = r * Math.cos(theta)
         dy = r * Math.sin(theta)
       }
-      // The new size goes inside a scale or skew of its own, so measure the drag there
+      // Measure the drag in the axes of the edited shape
       if (matrix) ({ mode, dx, dy } = toLocalResize(matrix, mode, dx, dy))
 
       // if not stretching in y direction, set dy to 0
@@ -1201,7 +1217,6 @@ const mouseUpEvent = (evt, svgCanvas) => {
     }
     svgCanvas.call('changed', [element])
   }
-  svgCanvas.groupResizeScale = null
   svgCanvas.resizeMatrix = null
   svgCanvas.setStartTransform(null)
 }
@@ -1281,7 +1296,13 @@ const mouseDownEvent = (evt, svgCanvas, snapToGrid) => {
   const screenCTM = parent?.getScreenCTM?.()
   if (!screenCTM) return
   if (placingArtwork && screenCTM.a * screenCTM.d === screenCTM.b * screenCTM.c) return
-  svgCanvas.setRootSctm(screenCTM.inverse())
+  // A group's resize handles live on the selection overlay. Start in its
+  // axes even when the first layer is mirrored or turned on its side.
+  const frame = dataStorage.get(evt.target, 'type') === 'resize' && svgCanvas.getCurrentGroup()
+    ? svgCanvas.selectorManager.selectorParentGroup.getScreenCTM()?.scale(zoom)
+    : screenCTM
+  if (!frame) return
+  svgCanvas.setRootSctm(frame.inverse())
 
   const pt = transformPoint(evt.clientX, evt.clientY, svgCanvas.getrootSctm())
   const mouseX = pt.x * zoom
@@ -1412,7 +1433,6 @@ const mouseDownEvent = (evt, svgCanvas, snapToGrid) => {
       svgCanvas.setInitBbox(bb)
 
       svgCanvas.scaledRectResize = startScaledRectResize(svgCanvas, mouseTarget)
-      svgCanvas.groupResizeScale = svgCanvas.scaledRectResize?.scale ?? getGroupResizeScale(svgCanvas, mouseTarget)
       previewResizeStroke(svgCanvas, mouseTarget)
       if (svgCanvas.scaledRectResize) break
 
@@ -1425,7 +1445,7 @@ const mouseDownEvent = (evt, svgCanvas, snapToGrid) => {
         tlist.insertItemBefore(svgRoot.createSVGTransform(), pos)
         tlist.insertItemBefore(svgRoot.createSVGTransform(), pos)
       } else {
-        svgCanvas.resizeMatrix = getResizeMatrix(svgCanvas, mouseTarget, tlist)
+        svgCanvas.resizeMatrix = getGroupResizeMatrix(svgCanvas, mouseTarget) ?? getResizeMatrix(svgCanvas, mouseTarget, tlist)
         tlist.appendItem(svgRoot.createSVGTransform())
         tlist.appendItem(svgRoot.createSVGTransform())
         tlist.appendItem(svgRoot.createSVGTransform())

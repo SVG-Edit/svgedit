@@ -1382,17 +1382,25 @@ class Editor extends EditorStartup {
    */
   loadFromURL (url, { cache, noAlert } = {}) {
     return this.ready(async () => {
-      // A later URL can still be downloading. Clear and successful document
-      // replacements also change the drawing without starting another fetch.
-      const request = Symbol('loadFromURL')
+      // Startup waits for this promise, even if the original server never responds.
+      const previous = this.latestURLRequest
+      const request = new AbortController()
       this.latestURLRequest = request
+      previous?.abort()
+
       const drawing = this.svgCanvas.getCurrentDrawing()
-      const superseded = () => this.latestURLRequest !== request ||
+      const root = this.svgCanvas.getSvgRoot()
+      const cancel = () => request.abort()
+      root.addEventListener('drawingreplaced', cancel, { once: true })
+      const superseded = () => request.signal.aborted ||
         this.svgCanvas.getCurrentDrawing() !== drawing
 
       let str
       try {
-        const response = await fetch(url, { cache: cache ? 'force-cache' : 'no-cache' })
+        const response = await fetch(url, {
+          cache: cache ? 'force-cache' : 'no-cache',
+          signal: request.signal
+        })
         if (superseded()) return
         if (response.ok) str = await response.text()
       } catch (error) {
@@ -1400,6 +1408,9 @@ class Editor extends EditorStartup {
         if (noAlert) throw new Error('URLLoadFail')
         seAlert(this.i18next.t('notification.URLLoadFail') + ': \n' + error)
         return
+      } finally {
+        root.removeEventListener('drawingreplaced', cancel)
+        if (this.latestURLRequest === request) this.latestURLRequest = null
       }
       if (superseded()) return
       if (str === undefined) {

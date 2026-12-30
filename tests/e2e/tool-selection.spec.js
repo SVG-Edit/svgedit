@@ -83,6 +83,35 @@ test.describe('Tool selection', () => {
     await expect(rect).toHaveAttribute('opacity', '0')
   })
 
+  for (const [value, key, finish, expected] of [
+    ['0', 'ArrowDown', 'Tab', '0'],
+    ['100', 'ArrowUp', 'click', '1'],
+    ['97%', 'ArrowUp', 'Tab', '0.97']
+  ]) {
+    test(`opacity keeps ${value} when ${key} cannot step further`, async ({ page }) => {
+      await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="500" height="265">
+        <rect id="first" x="55" y="90" width="110" height="90" fill="blue" opacity="0.8"/>
+        <rect id="second" x="270" y="90" width="110" height="90" fill="green" opacity="0.6"/>
+      </svg>`)
+      const first = page.locator('#first')
+      const second = page.locator('#second')
+      const input = page.locator('#opacity input')
+      await first.click()
+      await input.click()
+      await input.pressSequentially(value)
+      await input.press(key)
+      if (finish === 'click') await second.click()
+      else await input.press('Tab')
+
+      expect(await first.getAttribute('opacity')).toBe(expected)
+      await expect(second).toHaveAttribute('opacity', '0.6')
+      await page.locator('#tool_undo').click()
+      await expect(first).toHaveAttribute('opacity', '0.8')
+      await page.locator('#tool_redo').click()
+      await expect(first).toHaveAttribute('opacity', expected)
+    })
+  }
+
   test('rectangle tool toggles pressed state', async ({ page }) => {
     const rectTool = page.locator('#tools_rect')
     await expect(rectTool).not.toHaveAttribute('pressed', /./)

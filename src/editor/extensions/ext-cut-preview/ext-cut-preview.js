@@ -54,7 +54,7 @@ function showPreview (editor, labels) {
   }
   function render () {
     const groups = [...layers].filter(([, input]) => input.checked).map(([name]) => [name, drawing.getLayerByName(name)])
-    const { paths, warnings } = inspectLayers(groups)
+    const { paths, warnings } = inspectLayers(groups, canvas)
     const outlines = new Map()
     const frame = svgNode('rect', { x, y, width: box.width || w, height: box.height || h, fill: 'white', stroke: '#95aeb7', 'vector-effect': 'non-scaling-stroke' })
     const marks = svgNode('g', { stroke: '#b13b05', 'stroke-width': 3 })

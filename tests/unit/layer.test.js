@@ -48,6 +48,30 @@ describe('Layer', function () {
     assert.equal(group.style.getPropertyValue('pointer-events'), 'none')
   })
 
+  it('only overrides a stylesheet while the layer needs a different display', function () {
+    const svg = document.createElementNS(NS.SVG, 'svg')
+    const sheet = document.createElement('style')
+    sheet.textContent = '#guide { display: none }'
+    const layer = new Layer('Guide', null, svg)
+    const group = layer.getGroup()
+    group.id = 'guide'
+    document.body.append(sheet, svg)
+    try {
+      assert.equal(layer.isVisible(), false)
+      layer.setVisible(true)
+      assert.equal(group.style.display, 'inline')
+      assert.equal(group.style.getPropertyPriority('display'), '')
+      layer.setVisible(true)
+      assert.equal(layer.isVisible(), true)
+      layer.setVisible(false)
+      assert.equal(group.style.display, '')
+      assert.equal(layer.isVisible(), false)
+    } finally {
+      svg.remove()
+      sheet.remove()
+    }
+  })
+
   it('manages layer metadata and lifecycle helpers', function () {
     const svg = document.createElementNS(NS.SVG, 'svg')
     const anchor = document.createElementNS(NS.SVG, 'g')
