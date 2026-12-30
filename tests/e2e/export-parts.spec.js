@@ -255,3 +255,48 @@ test('selection export keeps the chosen options without changing the drawing', a
   expect(data.toString()).not.toContain('Outside')
   expect(await form.evaluate(el => el.outerHTML)).toBe(before)
 })
+
+test('export keeps a mask and filter matched through an omitted layer', async ({ page }) => {
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="60">
+    <defs>
+      <mask id="windowMask"><rect width="30" height="40" fill="white"/></mask>
+      <filter id="shift"><feOffset dx="10"/></filter>
+    </defs>
+    <style>#back + #front #bar { mask: url(#windowMask); filter: url(#shift) }</style>
+    <g class="layer" id="back"><title>Background</title></g>
+    <g class="layer" id="front"><title>Artwork</title><rect id="bar" width="100" height="40"/></g>
+  </svg>`)
+  const pixels = await page.evaluate(async () => {
+    const canvas = window.svgEditor.svgCanvas
+    const sample = async svg => {
+      const image = new Image()
+      image.src = 'data:image/svg+xml,' + encodeURIComponent(svg)
+      await image.decode()
+      const ctx = document.createElement('canvas').getContext('2d')
+      ctx.drawImage(image, 0, 0)
+      return [5, 15, 45].map(x => ctx.getImageData(x, 10, 1, 1).data[3])
+    }
+    const bar = document.getElementById('bar')
+    return [
+      await sample(canvas.getSvgString()),
+      await sample(canvas.getSvgFragment([bar])),
+      await sample(canvas.getSvgFragment([bar.parentElement]))
+    ]
+  })
+  expect(pixels).toEqual([[0, 255, 0], [0, 255, 0], [0, 255, 0]])
+})
+
+test('export does not inline a filter list with a nonlocal URL after a local one', async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    const style = document.createElementNS('http://www.w3.org/2000/svg', 'style')
+    style.textContent = '#instance + #extra { filter: url(#local) var(--other-filter) }'
+    document.getElementById('front').append(style)
+    document.documentElement.style.setProperty('--other-filter', 'url("other.svg#effect")')
+    const circle = document.getElementById('extra')
+    return [getComputedStyle(circle).filter, canvas.getSvgFragment([circle])]
+  })
+  expect(result[0]).toContain('#local')
+  expect(result[0]).toContain('other.svg')
+  expect(result[1]).not.toContain('other.svg')
+})
