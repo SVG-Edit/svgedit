@@ -1660,7 +1660,8 @@ export const insertChildAtIndex = (parent, child, index = 0) => {
 export const $id = id => document.getElementById(id)
 export const $qq = sel => document.querySelector(sel)
 export const $qa = sel => [...document.querySelectorAll(sel)]
+// A tap on a control already generates a click. Running the handler on
+// touchend as well can delete two layers or undo two edits with one tap.
 export const $click = (element, handler) => {
   element.addEventListener('click', handler)
-  element.addEventListener('touchend', handler)
 }
