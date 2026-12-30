@@ -46,8 +46,9 @@ test('the arrow keys move a node of a rotated and scaled path as seen on the scr
     const { x, y } = elem.getBoundingClientRect()
     return { x: Math.round(x), y: Math.round(y) }
   })
+  await page.evaluate(() => { window.svgEditor.configObj.curConfig.gridSnapping = false })
   const before = await grip()
   await page.keyboard.press('ArrowRight')
-  await expect.poll(async () => (await grip()).x).toBeGreaterThan(before.x)
+  await expect.poll(async () => (await grip()).x).toBe(before.x + 1)
   expect((await grip()).y).toBe(before.y)
 })
