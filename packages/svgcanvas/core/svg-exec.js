@@ -1564,14 +1564,14 @@ const createExportPDF = svgCanvas => (
   })
 }
 /**
- * Gives the ids in a style sheet their new names, in selectors and in `url(#id)`.
- * @function module:svg-exec.renameIdsInStyleSheet
+ * Updates ID selectors in an imported style sheet.
+ * @function module:svg-exec.renameIdSelectors
  * @param {string} css
  * @param {PlainObject<string, string>} newIds - New ids by their old ones
  * @param {string} [groupId] - Original ID of an SVG root converted to a group
  * @returns {string}
  */
-const renameIdsInStyleSheet = (css, newIds, groupId) => {
+const renameIdSelectors = (css, newIds, groupId) => {
   const rename = (match, start, id, offset, selector) => {
     if (!id) return match
     const original = id.replace(/\\(.)/g, '$1')
@@ -1586,12 +1586,11 @@ const renameIdsInStyleSheet = (css, newIds, groupId) => {
   }
   // Only what comes right before a brace is a selector. In front of a semicolon,
   // `#fff` is a color, even if an element has that id. Quoted text stays as it is.
-  const renamed = css.replace(/([^{};]+)(\{?)/g, (match, text, brace) =>
+  return css.replace(/([^{};]+)(\{?)/g, (match, text, brace) =>
     brace && !text.trimStart().startsWith('@')
       ? text.replace(/"[^"]*"|'[^']*'|((?:svg(?:\.(?:[\w-]|[^\0-\x7f]|\\.)+)*)?#)((?:[\w-]|[^\0-\x7f]|\\.)+)/g, rename) + brace
       : match
   )
-  return remapUrlReferences(renamed, { get: id => newIds[id] })
 }
 
 /**
@@ -1686,7 +1685,7 @@ const remapIds = (canvas, g, onlyId, groupId) => {
   }
 
   // A filter can contain several URLs. Replace each once, after all IDs are known.
-  const urlIds = { get: id => newIds[id] }
+  const urlIds = { get: id => newIds[getLocalHrefId('#' + id) ?? id] }
   for (const attr of urlRefs) {
     attr.value = remapUrlReferences(attr.value, urlIds)
   }
@@ -1697,7 +1696,8 @@ const remapIds = (canvas, g, onlyId, groupId) => {
   }
 
   for (const style of g.getElementsByTagName('style')) {
-    style.textContent = renameIdsInStyleSheet(style.textContent, newIds, groupId)
+    const css = renameIdSelectors(style.textContent, newIds, groupId)
+    style.textContent = remapUrlReferences(css, urlIds)
   }
 }
 
