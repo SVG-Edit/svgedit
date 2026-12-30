@@ -66,9 +66,6 @@ const needsGroup = (group, { ids, styled }) =>
   Array.from(group.querySelectorAll(':scope > title[id]')).some(title => ids.has(title.id))
 
 const keepAsGroup = (group, destination, history) => {
-  // Removing a root layer refreshes the layer list during redo. A move
-  // into a nested group alone would leave the old layer in the list.
-  history.removeElement(group, group.nextSibling, group.parentNode)
   const previous = { class: group.getAttribute('class'), style: group.getAttribute('style') }
   group.classList.remove(Layer.CLASS_NAME)
   if (!group.classList.length) group.removeAttribute('class')
@@ -504,16 +501,20 @@ export class Drawing {
     let destination = prevGroup
     if (needsGroup(prevGroup, references)) {
       const name = this.all_layers[index - 1].getName()
+      // History rebuilds the layer list after each root change. Record the
+      // removal before creating the wrapper, or Redo sees two layers with
+      // the same title and gives the replacement a permanent suffix.
+      hrService.removeElement(prevGroup, prevGroup.nextSibling, this.svgElem_)
       const layer = new Layer(name, prevGroup, this.svgElem_)
       destination = layer.getGroup()
       hrService.insertElement(destination)
       keepAsGroup(prevGroup, destination, hrService)
       this.all_layers[index - 1] = this.layer_map[name] = layer
     }
+    hrService.removeElement(currentGroup, currentGroup.nextSibling, this.svgElem_)
     if (needsGroup(currentGroup, references)) {
       keepAsGroup(currentGroup, destination, hrService)
     } else {
-      hrService.removeElement(currentGroup, currentGroup.nextSibling, this.svgElem_)
       while (currentGroup.firstChild) {
         const child = currentGroup.firstChild
         const oldNextSibling = child.nextSibling

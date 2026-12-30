@@ -104,8 +104,12 @@ for (const lower of [false, true]) {
     await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">
       ${lower ? station + link : link + station}
     </svg>`)
+    const destination = lower ? 'Station' : 'Map'
+    await page.locator('div#sidepanel_handle').first().click()
     const check = async count => {
       await expect(page.locator('#svgcontent g.layer')).toHaveCount(count)
+      // Redo must not turn the destination into a duplicate such as "Station (2)".
+      if (count === 1) await expect(page.locator('#layerlist td.layername')).toHaveText([destination])
       const id = await page.locator('#jump').evaluate(el => decodeURIComponent(el.getAttribute('href').slice(1)))
       const target = page.locator('#svgcontent #' + id)
       expect(await target.locator('#tile').count()).toBe(1)
