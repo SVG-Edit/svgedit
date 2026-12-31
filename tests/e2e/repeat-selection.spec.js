@@ -58,4 +58,8 @@ test('repeated groups keep paint supplied by a rule outside the group', async ({
     await expect(label).toHaveCSS('fill', 'rgb(255, 0, 0)')
     await expect(label).toHaveCSS('stroke', 'rgb(0, 0, 255)')
   }
+  await labels.last().click()
+  await page.evaluate(() => window.svgEditor.svgCanvas.setColor('fill', '#008800'))
+  await expect(labels.last()).toHaveCSS('fill', 'rgb(0, 136, 0)')
+  await expect(labels.first()).toHaveCSS('fill', 'rgb(255, 0, 0)')
 })

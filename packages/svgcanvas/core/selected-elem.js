@@ -337,19 +337,43 @@ const finishMove = (canvas, selectedElements, batchCmd, undoable) => {
   return undefined
 }
 
-const preservePaint = (original, copy, ids) => {
+const preservePaint = (original, copy) => {
   const before = getComputedStyle(original)
   const after = getComputedStyle(copy)
   for (const prop of ['color', 'fill', 'stroke', 'fill-opacity', 'stroke-opacity', 'stroke-width']) {
-    const value = before.getPropertyValue(prop)
-    const paint = ids && value.includes('url(') ? remapUrlReferences(value, ids) : value
-    if (paint && paint !== after.getPropertyValue(prop)) copy.style.setProperty(prop, paint)
+    if (before[prop] !== after[prop]) copy.style.setProperty(prop, before[prop])
   }
+}
+
+const paintProperties = ['color', 'fill', 'fill-opacity', 'stroke', 'stroke-opacity', 'stroke-width',
+  'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit']
+const gridPaint = [...paintProperties, 'opacity', 'fill-rule', 'paint-order', 'stop-color', 'stop-opacity']
+
+const applyLostPaint = (target, lost, isStyled) => {
+  const old = {}
+  for (const [name, value] of lost) {
+    old[name] = target.getAttribute(name)
+    target.setAttribute(name, value)
+  }
+  // Prefer editable presentation attributes. A surviving class selector
+  // can still outrank them, in which case only override that property.
+  const style = getComputedStyle(target)
+  const overrides = lost.filter(([name, value]) =>
+    (!isStyled || target.style.getPropertyValue(name) || isStyled(target, name)) &&
+    style.getPropertyValue(name) !== value)
+  if (overrides.length) {
+    old.style = target.getAttribute('style')
+    for (const [name, value] of overrides) target.style.setProperty(name, value)
+    for (const [name, value] of overrides) {
+      if (getComputedStyle(target).getPropertyValue(name) !== value) target.style.setProperty(name, value, 'important')
+    }
+  }
+  return old
 }
 
 // A rule outside the selection can depend on the old ID of a group or
 // shape. Restore its paint while keeping gradients local to each cell.
-const preserveGridPaint = (root, originals, copies) => {
+const preserveGridPaint = (root, originals, copies, isStyled) => {
   if (!root.querySelector('style')) return
   const tree = element => [element, ...element.querySelectorAll('*')]
   const sources = originals.flatMap(tree)
@@ -361,7 +385,16 @@ const preserveGridPaint = (root, originals, copies) => {
         if (source.id) ids.set(source.id, cell[i].id)
       })
       sources.forEach((source, i) => {
-        if (source.namespaceURI === NS.SVG) preservePaint(source, cell[i], ids)
+        if (source.namespaceURI !== NS.SVG) return
+        const before = getComputedStyle(source)
+        const after = getComputedStyle(cell[i])
+        const lost = []
+        for (const name of gridPaint) {
+          const value = before.getPropertyValue(name)
+          const paint = value.includes('url(') ? remapUrlReferences(value, ids) : value
+          if (paint && paint !== after.getPropertyValue(name)) lost.push([name, paint])
+        }
+        if (lost.length) applyLostPaint(cell[i], lost, isStyled)
       })
     }
   })
@@ -497,13 +530,17 @@ const repeatSelection = (canvas, options) => {
         offsetNodes.add(copy)
       })
     }
-    copies.forEach((copy, i) => appendClone(parent, originals[i % originals.length], copy, batch))
-    preserveGridPaint(root, originals, copies)
+    for (const copy of copies) {
+      parent.append(copy)
+      batch.addSubCommand(new InsertElementCommand(copy))
+    }
     // Fresh IDs and a new sibling position can change which CSS rules apply.
-    if ([...offsetNodes].some(hasCssTransform(styleSheetMatcher(root)))) {
+    const isStyled = styleSheetMatcher(root)
+    if ([...offsetNodes].some(hasCssTransform(isStyled))) {
       copies.forEach(copy => copy.remove())
       return 0
     }
+    preserveGridPaint(root, originals, copies, isStyled)
     selecting = true
     canvas.selectOnly(copies, true)
   } catch (err) {
@@ -1335,12 +1372,10 @@ const withDrawingPaint = (content, read) => {
 // Read the paint before pushing attributes down, while those rules still apply.
 const readGroupPaint = group => {
   const paint = new Map()
-  const properties = ['color', 'fill', 'fill-opacity', 'stroke', 'stroke-opacity', 'stroke-width',
-    'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit']
   for (const child of group.children) {
     if (isNotDrawn(child) || isDefinition(child) || child.localName === 'style') continue
     const style = getComputedStyle(child)
-    paint.set(child, properties.map(name => [name, style.getPropertyValue(name)]))
+    paint.set(child, paintProperties.map(name => [name, style.getPropertyValue(name)]))
   }
   return paint
 }
@@ -1364,22 +1399,7 @@ const restoreGroupPaint = (svgCanvas, paint, batchCmd) => {
     // A use inherits from its own ancestors. Keep the old group's paint
     // outside the shared shape so each instance still supplies its color.
     const target = referenced.has(child.id) ? wrapChild(svgCanvas, child, batchCmd) : child
-    const old = {}
-    for (const [name, value] of lost) {
-      old[name] = target.getAttribute(name)
-      target.setAttribute(name, value)
-    }
-    // Prefer editable presentation attributes. A surviving class selector
-    // can still outrank them, in which case only override that property.
-    const style = getComputedStyle(target)
-    const overrides = lost.filter(([name, value]) => style.getPropertyValue(name) !== value)
-    if (overrides.length) {
-      old.style = target.getAttribute('style')
-      for (const [name, value] of overrides) target.style.setProperty(name, value)
-      for (const [name, value] of overrides) {
-        if (style.getPropertyValue(name) !== value) target.style.setProperty(name, value, 'important')
-      }
-    }
+    const old = applyLostPaint(target, lost)
     batchCmd.addSubCommand(new ChangeElementCommand(target, old))
   }
 }

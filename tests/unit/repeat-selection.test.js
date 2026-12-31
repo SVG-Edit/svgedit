@@ -210,32 +210,59 @@ describe('repeat selection', () => {
     expect(canvas.undoMgr.getUndoStackSize()).toBe(0)
   })
 
-  it('preserves ID-based paint on a group and its descendants with cell-local gradients', () => {
-    const layer = load('<g id="label"><defs><linearGradient id="ink"><stop stop-color="red"/></linearGradient></defs><rect width="20" height="10"/></g>')
-    const group = canvas.getElement('label')
-    // Use a document stylesheet for the CSS cascade that jsdom lacks on SVG style elements.
+  // Use a document stylesheet for the CSS cascade that jsdom lacks on SVG style elements.
+  const withDrawingStyle = (text, check) => {
     const css = document.createElement('style')
-    css.textContent = '#label { stroke: blue } #label > rect { fill: url(#ink) }'
+    css.textContent = text
     document.head.append(css)
-    const sheet = document.createElementNS(group.namespaceURI, 'style')
-    sheet.textContent = css.textContent
-    canvas.getSvgContent().prepend(sheet)
+    const root = canvas.getSvgContent()
+    const sheet = document.createElementNS(root.namespaceURI, 'style')
+    sheet.textContent = text
+    root.prepend(sheet)
     vi.stubGlobal('CSSStyleSheet', class {
       replaceSync () { this.cssRules = css.sheet.cssRules }
     })
     try {
+      check()
+    } finally {
+      vi.unstubAllGlobals()
+      css.remove()
+      sheet.remove()
+    }
+  }
+
+  it('preserves ID-based paint on a group and its descendants with cell-local gradients', () => {
+    const layer = load('<g id="label"><defs><linearGradient id="ink"><stop stop-color="red"/></linearGradient></defs><rect width="20" height="10"/></g>')
+    const group = canvas.getElement('label')
+    withDrawingStyle('#label { stroke: blue; opacity:.5; stroke-dasharray: 5 2 } #label > rect { fill: url(#ink) }', () => {
       canvas.selectOnly([group])
       expect(canvas.repeatSelection({ columns: 2, rows: 1, stepX: 30, stepY: 0 })).toBe(1)
       const copy = layer.lastElementChild
       const gradient = copy.querySelector('linearGradient')
       expect(gradient.id).not.toBe('ink')
-      expect(copy.style.stroke).toBe(getComputedStyle(group).stroke)
-      expect(copy.querySelector('rect').style.fill).toContain('#' + gradient.id)
+      expect(copy.getAttribute('stroke')).toBe(getComputedStyle(group).stroke)
+      expect(copy.getAttribute('stroke-dasharray')).toBe('5 2')
+      expect(copy.getAttribute('opacity')).toBe('0.5')
+      const rect = copy.querySelector('rect')
+      expect(rect.getAttribute('fill')).toContain('#' + gradient.id)
+      canvas.selectOnly([rect], true)
+      canvas.setColor('fill', '#008800')
+      expect(rect.getAttribute('fill')).toBe('#008800')
+      expect(rect.style.fill).toBe('')
       expect(group.style.stroke).toBe('')
-    } finally {
-      vi.unstubAllGlobals()
-      css.remove()
-    }
+    })
+  })
+
+  it('retains the winning ID color when a class also sets an important fill', () => {
+    const layer = load('<rect class="tag" id="label" width="20" height="10"/>')
+    withDrawingStyle('.tag { fill: blue !important } #label { fill: red !important }', () => {
+      const original = canvas.getElement('label')
+      canvas.selectOnly([original])
+      expect(canvas.repeatSelection(grid)).toBe(5)
+      const copy = layer.lastElementChild
+      expect(getComputedStyle(copy).fill).toBe(getComputedStyle(original).fill)
+      expect(getComputedStyle(copy).fill).toBe('rgb(255, 0, 0)')
+    })
   })
 
   it('leaves mixed text and its independently selected curve untouched', () => {
