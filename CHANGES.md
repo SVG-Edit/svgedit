@@ -6,6 +6,7 @@
 - Fix: opening and saving an SVG keeps paths drawn with the inline CSS `d` property.
 - Fix: opening and saving an SVG keeps paths hidden by inline `d: none` without losing their geometry.
 - Fix: saving a drawing keeps styles applied through class names beginning with `se_`.
+- Fix: stepping a fractional value up and back with the arrow keys preserves the original value, including rotation angles.
 - Fix: opening or importing an older drawing removes invalid `NaN` opacity from shapes and style sheets while keeping valid opacity values.
 - Fix: adding an underline, overline or strikethrough works on labels with an explicit text-decoration of none.
 - Fix: when applying a gradient through the canvas API, an empty `href` takes precedence over `xlink:href`. Legacy links still work with any XLink prefix.
