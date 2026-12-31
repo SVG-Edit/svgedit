@@ -242,6 +242,7 @@
 - Fix: keep styled parts, and lines made in another program, when their text is edited.
 - Fix: Find and Replace keeps text on a path and inside links separate from the surrounding label.
 - Fix: keep the first letters when typing right after adding a text.
+- Fix: opening and saving a diagram keeps lines and colors set by style rules that use the ID of the outer SVG.
 - Fix: undo and redo adding a sub-path without changing the rest of the drawing.
 - Fix: undo and redo text edits, one step for each time a text is edited.
 - Fix: warn about unsaved changes after a text was edited.

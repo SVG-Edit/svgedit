@@ -4,7 +4,7 @@
  * @license MIT
  * @copyright 2011 Jeff Schiller
  */
-import { remapStyleSelectors } from './clipboard.js'
+import { escapeCssChar, escapeCssId, remapStyleSelectors } from './clipboard.js'
 import * as draw from './draw.js'
 import * as hstry from './history.js'
 import { NS } from './namespaces.js'
@@ -160,8 +160,6 @@ export const ffClone = (elem, svgCanvas = activeCanvas) => {
   return clone
 }
 
-const escapeCssChar = c => '\\' + c.codePointAt(0).toString(16) + ' '
-
 // Local links, uses, text paths and styles must follow their target in one history step.
 const renameElement = (svgCanvas, elem, newId, recordHistory) => {
   const oldId = elem.id
@@ -222,7 +220,7 @@ const renameElement = (svgCanvas, elem, newId, recordHistory) => {
       }
     }
     // ID selectors use the literal ID, while href selectors match the encoded fragment.
-    const ids = new Map([[oldId, elem.id.replace(/^[\d-]|[^\w-]/gu, escapeCssChar)]])
+    const ids = new Map([[oldId, escapeCssId(elem.id)]])
     for (const style of content.querySelectorAll('style')) {
       const css = style.textContent
       const updated = remapStyleSelectors(css, ids, hrefs)
