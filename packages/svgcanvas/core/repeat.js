@@ -1,3 +1,20 @@
+// Titles and descriptions are children of a link, but not extra shapes.
+export const singleShape = link => {
+  const shapes = Array.from(link.children).filter(child => !child.matches('title, desc, metadata'))
+  return shapes.length === 1 ? shapes[0] : null
+}
+
+// A selected shape inside a link can paint above a selected sibling of the link.
+export const cloneOriginals = (selection, currentGroup) => selection.map(element => {
+  const parent = element.parentNode
+  return parent?.localName === 'a' && parent !== currentGroup && singleShape(parent) === element
+    ? parent
+    : element
+}).sort((a, b) => {
+  if (a === b) return 0
+  return a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1
+})
+
 /**
  * Count new cells for a repeat grid, returning zero for invalid or empty grids.
  * The first cell is the original selection.

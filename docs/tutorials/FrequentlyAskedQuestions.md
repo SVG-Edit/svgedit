@@ -19,6 +19,8 @@ a gap of 5, set the horizontal step to 85. A negative step places copies
 to the left or above the original. The grid can contain up to 100 cells.
 For complex artwork, try fewer copies. Keep the selection in one unlocked
 layer or group, and avoid CSS transforms that override the grid positions.
+If a label mixes straight text with text on a curve, group the label and
+its path before repeating them so each copy has its own curve.
 
 **How can I replace repeated labels?**
 

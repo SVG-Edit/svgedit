@@ -37,9 +37,9 @@ import {
 import { determinant, keepsLengths, withGradientsInPlace, withStartTransform } from './recalculate.js'
 import { copySelectionStyle } from './selection.js'
 import { copyNodes } from './copy-elem.js'
-import { repeatCount } from './repeat.js'
+import { cloneOriginals, repeatCount, singleShape } from './repeat.js'
 import { styleSheetMatcher } from './sanitize.js'
-import { createClipboardPayload } from './clipboard.js'
+import { createClipboardPayload, remapUrlReferences } from './clipboard.js'
 import { getAutoSizes } from './coords.js'
 
 const {
@@ -337,30 +337,35 @@ const finishMove = (canvas, selectedElements, batchCmd, undoable) => {
   return undefined
 }
 
-// Titles and descriptions are children of a link, but not extra shapes.
-const singleShape = link => {
-  const shapes = Array.from(link.children).filter(child => !child.matches('title, desc, metadata'))
-  return shapes.length === 1 ? shapes[0] : null
-}
-
-const preservePaint = (original, copy) => {
+const preservePaint = (original, copy, ids) => {
   const before = getComputedStyle(original)
   const after = getComputedStyle(copy)
   for (const prop of ['color', 'fill', 'stroke', 'fill-opacity', 'stroke-opacity', 'stroke-width']) {
-    if (before[prop] !== after[prop]) copy.style.setProperty(prop, before[prop])
+    const value = before.getPropertyValue(prop)
+    const paint = ids && value.includes('url(') ? remapUrlReferences(value, ids) : value
+    if (paint && paint !== after.getPropertyValue(prop)) copy.style.setProperty(prop, paint)
   }
 }
 
-// A selected shape inside a link can paint above a selected sibling of the link.
-const cloneOriginals = (selection, currentGroup) => selection.map(element => {
-  const parent = element.parentNode
-  return parent?.localName === 'a' && parent !== currentGroup && singleShape(parent) === element
-    ? parent
-    : element
-}).sort((a, b) => {
-  if (a === b) return 0
-  return a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1
-})
+// A rule outside the selection can depend on the old ID of a group or
+// shape. Restore its paint while keeping gradients local to each cell.
+const preserveGridPaint = (root, originals, copies) => {
+  if (!root.querySelector('style')) return
+  const tree = element => [element, ...element.querySelectorAll('*')]
+  const sources = originals.flatMap(tree)
+  withDrawingPaint(root, () => {
+    for (let start = 0; start < copies.length; start += originals.length) {
+      const cell = copies.slice(start, start + originals.length).flatMap(tree)
+      const ids = new Map()
+      sources.forEach((source, i) => {
+        if (source.id) ids.set(source.id, cell[i].id)
+      })
+      sources.forEach((source, i) => {
+        if (source.namespaceURI === NS.SVG) preservePaint(source, cell[i], ids)
+      })
+    }
+  })
+}
 
 const cloneCopies = (canvas, drawing, originals, onMovingTarget) =>
   copyNodes(originals, () => drawing.getNextId(), canvas.getSvgContent(), onMovingTarget)
@@ -423,12 +428,18 @@ const hasCssTransform = isStyled => elem =>
 
 const MAX_REPEAT_NODES = 5000
 
-const canRepeatNodes = (originals, count, hasOverride) => {
+const canRepeatNodes = (originals, count, hasOverride, root) => {
+  const movingIds = new Set(originals.map(elem => elem.id).filter(Boolean))
   let remaining = Math.floor(MAX_REPEAT_NODES / count)
   for (const original of originals) {
     const walker = original.ownerDocument.createTreeWalker(original)
     for (let node = original; node; node = walker.nextNode()) {
       if (--remaining < 0) return false
+      // Moving a mixed label as a whole cannot compensate just its curved run.
+      if (node.localName === 'textPath' && !node.hasAttribute('path') && node.parentNode.childNodes.length > 1) {
+        const href = getHref(node)
+        if (href?.startsWith('#') && movingIds.has(resolveHrefId(href, root))) return false
+      }
       // Independently moved references can get their own compensating transform.
       if ((node === original || ['use', 'text'].includes(node.localName)) && hasOverride(node)) return false
     }
@@ -463,7 +474,7 @@ const repeatSelection = (canvas, options) => {
   // A shared parent gives all shapes the same local drawing units and paint order.
   if (!root.contains(parent) || drawing.isInLockedLayer(parent) ||
     originals.some(elem => elem.parentNode !== parent || !elem.transform?.baseVal)) return 0
-  if (!canRepeatNodes(originals, count, hasCssTransform(styleSheetMatcher(root)))) return 0
+  if (!canRepeatNodes(originals, count, hasCssTransform(styleSheetMatcher(root)), root)) return 0
 
   const { columns, stepX, stepY } = options
   const copies = []
@@ -487,6 +498,7 @@ const repeatSelection = (canvas, options) => {
       })
     }
     copies.forEach((copy, i) => appendClone(parent, originals[i % originals.length], copy, batch))
+    preserveGridPaint(root, originals, copies)
     // Fresh IDs and a new sibling position can change which CSS rules apply.
     if ([...offsetNodes].some(hasCssTransform(styleSheetMatcher(root)))) {
       copies.forEach(copy => copy.remove())

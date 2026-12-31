@@ -1,4 +1,4 @@
-import { repeatCount } from '@svgedit/svgcanvas/core/repeat.js'
+import { cloneOriginals, repeatCount } from '@svgedit/svgcanvas/core/repeat.js'
 import template from './repeatSelection.html'
 
 // Preview only the selection bounds. A preview must never insert artwork,
@@ -39,7 +39,7 @@ export const showRepeatSelection = async editor => {
   for (const el of root.querySelectorAll('[data-key]')) el.textContent = t(el.dataset.key)
 
   const selection = canvas.getSelectedElements().filter(Boolean)
-  const bounds = canvas.getStrokedBBox(selection)
+  const bounds = canvas.getStrokedBBox(cloneOriginals(selection, canvas.getCurrentGroup()))
   const size = { width: bounds?.width || 1, height: bounds?.height || 1 }
   stepX.value = Math.ceil(size.width) + 10
   stepY.value = Math.ceil(size.height) + 10

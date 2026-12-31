@@ -106,6 +106,21 @@ describe('Repeat Selection dialog', () => {
     expect(ids.size).toBe(6)
   })
 
+  it('measures a linked shape in the same coordinate system as its copies', async () => {
+    const rect = selectRect()
+    const link = document.createElementNS(rect.namespaceURI, 'a')
+    link.setAttribute('transform', 'scale(2)')
+    link.setAttribute('stroke', 'none')
+    link.getBBox = () => ({ x: 0, y: 0, width: 30, height: 20 })
+    rect.replaceWith(link)
+    link.append(rect)
+    const root = await open()
+    const { width } = canvas.getStrokedBBox([link])
+    expect(width).toBeGreaterThanOrEqual(60)
+    expect(root.querySelector('form').elements.stepX.valueAsNumber).toBe(Math.ceil(width) + 10)
+    expect(root.querySelector('svg rect').getAttribute('width')).toBe(String(width))
+  })
+
   it('cannot apply an old preview to a different selection', async () => {
     selectRect()
     const root = await open()

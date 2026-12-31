@@ -36,3 +36,26 @@ test('repeat previews a grid, preserves the original and undoes the grid togethe
   await expect(shapes).toHaveCount(6)
   expect(await positions()).toEqual(expected)
 })
+
+test('repeated groups keep paint supplied by a rule outside the group', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="240">
+    <style>#tag > rect { fill: red; stroke: blue }</style>
+    <g class="layer"><title>Labels</title>
+      <g id="tag"><rect x="20" y="20" width="50" height="30"/></g>
+    </g>
+  </svg>`)
+  const saved = await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    canvas.selectOnly([canvas.getElement('tag')], true)
+    canvas.repeatSelection({ columns: 3, rows: 1, stepX: 65, stepY: 0 })
+    return canvas.getSvgString()
+  })
+  await setSvgSource(page, saved)
+  const labels = page.locator('#svgcontent .layer > g > rect')
+  await expect(labels).toHaveCount(3)
+  for (const label of await labels.all()) {
+    await expect(label).toHaveCSS('fill', 'rgb(255, 0, 0)')
+    await expect(label).toHaveCSS('stroke', 'rgb(0, 0, 255)')
+  }
+})

@@ -210,6 +210,50 @@ describe('repeat selection', () => {
     expect(canvas.undoMgr.getUndoStackSize()).toBe(0)
   })
 
+  it('preserves ID-based paint on a group and its descendants with cell-local gradients', () => {
+    const layer = load('<g id="label"><defs><linearGradient id="ink"><stop stop-color="red"/></linearGradient></defs><rect width="20" height="10"/></g>')
+    const group = canvas.getElement('label')
+    // Use a document stylesheet for the CSS cascade that jsdom lacks on SVG style elements.
+    const css = document.createElement('style')
+    css.textContent = '#label { stroke: blue } #label > rect { fill: url(#ink) }'
+    document.head.append(css)
+    const sheet = document.createElementNS(group.namespaceURI, 'style')
+    sheet.textContent = css.textContent
+    canvas.getSvgContent().prepend(sheet)
+    vi.stubGlobal('CSSStyleSheet', class {
+      replaceSync () { this.cssRules = css.sheet.cssRules }
+    })
+    try {
+      canvas.selectOnly([group])
+      expect(canvas.repeatSelection({ columns: 2, rows: 1, stepX: 30, stepY: 0 })).toBe(1)
+      const copy = layer.lastElementChild
+      const gradient = copy.querySelector('linearGradient')
+      expect(gradient.id).not.toBe('ink')
+      expect(copy.style.stroke).toBe(getComputedStyle(group).stroke)
+      expect(copy.querySelector('rect').style.fill).toContain('#' + gradient.id)
+      expect(group.style.stroke).toBe('')
+    } finally {
+      vi.unstubAllGlobals()
+      css.remove()
+    }
+  })
+
+  it('leaves mixed text and its independently selected curve untouched', () => {
+    const layer = load('<path id="curve" d="M0 0L50 0"/><text id="label">Prefix <textPath href="#curve">Label</textPath></text>')
+    canvas.selectOnly([canvas.getElement('curve'), canvas.getElement('label')])
+    const before = layer.innerHTML
+    expect(canvas.repeatSelection(grid)).toBe(0)
+    expect(layer.innerHTML).toBe(before)
+    expect(canvas.undoMgr.getUndoStackSize()).toBe(0)
+    const group = document.createElementNS(layer.namespaceURI, 'g')
+    group.append(canvas.getElement('curve'), canvas.getElement('label'))
+    layer.append(group)
+    canvas.selectOnly([group])
+    expect(canvas.repeatSelection(grid)).toBe(5)
+    const copy = layer.lastElementChild
+    expect(canvas.getHref(copy.querySelector('textPath'))).toBe('#' + copy.querySelector('path').id)
+  })
+
   it('rolls back all copies when a later insertion fails', () => {
     const layer = load('<rect id="box" width="30" height="10"/>')
     const box = canvas.getElement('box')
