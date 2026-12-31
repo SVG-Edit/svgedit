@@ -924,6 +924,12 @@ export class Drawing {
     const layer = this.layer_map[layerName]
     if (layer) {
       layer.setOpacity(opacity)
+      // Group editing temporarily dims sibling layers. Restore the new value
+      // on exit (and export), rather than the one captured on entry.
+      const group = layer.getGroup()
+      if (disabledByCanvas.get(this.canvas)?.includes(group)) {
+        dimForContext(group, this.canvas.getDataStorage())
+      }
     }
   }
 
@@ -1425,6 +1431,20 @@ export const leaveContext = (canvas = svgCanvas) => {
   }
 }
 
+const dimForContext = (elem, dataStorage) => {
+  // An inline declaration takes precedence over a presentation attribute.
+  const { style } = elem
+  if (style.opacity) {
+    const priority = style.getPropertyPriority('opacity')
+    dataStorage.put(elem, 'orig_opac', { value: style.opacity, priority })
+    style.setProperty('opacity', String(parseOpacity(getComputedStyle(elem).opacity) * 0.33), priority)
+  } else {
+    const original = elem.getAttribute('opacity')
+    dataStorage.put(elem, 'orig_opac', original)
+    elem.setAttribute('opacity', parseOpacity(original) * 0.33)
+  }
+}
+
 /**
  * Set the current context (for in-group editing).
  * @function module:draw.setContext
@@ -1485,17 +1505,7 @@ export const setContext = (elem, canvas = svgCanvas) => {
   })
 
   siblings.forEach(function (curthis) {
-    // An inline declaration takes precedence over a presentation attribute.
-    const { style } = curthis
-    if (style.opacity) {
-      const priority = style.getPropertyPriority('opacity')
-      dataStorage.put(curthis, 'orig_opac', { value: style.opacity, priority })
-      style.setProperty('opacity', String(parseOpacity(getComputedStyle(curthis).opacity) * 0.33), priority)
-    } else {
-      const original = curthis.getAttribute('opacity')
-      dataStorage.put(curthis, 'orig_opac', original)
-      curthis.setAttribute('opacity', parseOpacity(original) * 0.33)
-    }
+    dimForContext(curthis, dataStorage)
     curthis.style.setProperty('pointer-events', 'none')
   })
   disabledByCanvas.set(canvas, siblings)
