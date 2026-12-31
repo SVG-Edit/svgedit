@@ -177,6 +177,7 @@ export default class SvgCanvas {
   getId(): string
   getNextId(): string
   getSvgString(): string
+  getSvgFragment(elements: Element[]): string
   rasterExport(
     imgType?: RasterFormat,
     quality?: number,
@@ -201,6 +202,8 @@ export default class SvgCanvas {
   clearSelection(noCall?: boolean): void
   selectOnly(elements: Element[], showGrips?: boolean): void
   getVisibleElements(parent?: Element): Element[]
+  /** Measure a single nested target in another SVG element's coordinates. */
+  getStrokedBBox(elements: [Element], reference: SVGGraphicsElement): BBox | false | null
   /** Defaults to visible elements. Returns false for an empty list and null if no bounds could be measured. */
   getStrokedBBox(elements?: Element[]): BBox | false | null
   getPageOrigin(): { x: number, y: number }
@@ -249,6 +252,7 @@ export default class SvgCanvas {
     linkControlPoints: (linkPoints: boolean) => void
     clonePathNode: () => void
     deletePathNode: () => void
+    moveSelectedNodes: (dx: number, dy: number) => void
     smoothPolylineIntoPath: () => void
     setSegType: (type: number) => void
     moveNode: (attr: string, newValue: number) => void

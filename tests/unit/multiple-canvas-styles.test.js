@@ -252,34 +252,69 @@ describe('styles, zoom, links and blur on one of several canvases', () => {
     expect(pathA.pathSegList.getItem(1).pathSegType).toBe(6)
   })
 
-  it('creates a private blur filter when another canvas in the same document references url(#soft)', () => {
+  // b was created last, so it owns the editing tools and saves its live drawing.
+  for (const [name, reference] of [
+    ['a plain', 'url(#rect-b_blur)'],
+    ['a percent-encoded', 'url(#rect-b%5Fblur)']
+  ]) {
+    it(`keeps a blur filter that another canvas uses through ${name} reference`, () => {
+      a.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100">
+        <g class="layer"><title>Layer 1</title><rect id="rect-a" width="40" height="20" filter="${reference}"/></g>
+      </svg>`)
+      b.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100">
+        <defs><filter id="rect-b_blur"><feGaussianBlur stdDeviation="2"/></filter></defs>
+        <g class="layer"><title>Layer 1</title><rect id="rect-b" width="40" height="20" filter="url(#rect-b_blur)"/></g>
+      </svg>`)
+      a.undoMgr.resetUndoStack()
+      b.undoMgr.resetUndoStack()
+
+      const rectA = a.getSvgContent().querySelector('#rect-a')
+      const rectB = b.getSvgContent().querySelector('#rect-b')
+      const shared = b.getSvgContent().querySelector('#rect-b_blur')
+      const sharedDeviation = () => shared.querySelector('feGaussianBlur').getAttribute('stdDeviation')
+
+      b.selectOnly([rectB], true)
+      b.setBlur(4, false)
+      expect(sharedDeviation()).toBe('2')
+      b.setBlurNoUndo(7)
+      expect(sharedDeviation()).toBe('2')
+      b.setBlur(7, true)
+
+      expect(rectB.getAttribute('filter')).toBe('url(#rect-b_blur_1)')
+      expect(b.getBlur(rectB)).toBe('7')
+      expect(rectA.getAttribute('filter')).toBe(reference)
+      expect(sharedDeviation()).toBe('2')
+      expect(shared.hasAttribute('x')).toBe(false)
+      expect(a.undoMgr.getUndoStackSize()).toBe(0)
+
+      // Saving b must not take the filter a still uses out of the live document.
+      const saved = b.getSvgString()
+      expect(shared.isConnected).toBe(true)
+      expect(document.getElementById('rect-b_blur')).toBe(shared)
+      expect(sharedDeviation()).toBe('2')
+      expect(saved).toContain('id="rect-b_blur_1"')
+
+      b.undoMgr.undo()
+      expect(rectB.getAttribute('filter')).toBe('url(#rect-b_blur)')
+      expect(b.getBlur(rectB)).toBe('2')
+      expect(rectA.getAttribute('filter')).toBe(reference)
+      b.undoMgr.redo()
+      expect(b.getBlur(rectB)).toBe('7')
+      expect(sharedDeviation()).toBe('2')
+      expect(a.undoMgr.getUndoStackSize()).toBe(0)
+    })
+  }
+
+  it('still removes a definition on save once no canvas uses it', () => {
     a.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100">
-      <defs><filter id="soft"><feGaussianBlur stdDeviation="2"/></filter></defs>
-      <g class="layer"><title>Layer 1</title><rect id="rect-a" width="40" height="20" filter="url(#soft)"/></g>
+      <g class="layer"><title>Layer 1</title><rect id="rect-a" width="40" height="20" filter="url(#other)"/></g>
     </svg>`)
     b.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100">
-      <g class="layer"><title>Layer 1</title><rect id="rect-b" width="40" height="20" filter="url(#soft)"/></g>
+      <defs><filter id="unused_blur"><feGaussianBlur stdDeviation="2"/></filter></defs>
+      <g class="layer"><title>Layer 1</title><rect id="rect-b" width="40" height="20"/></g>
     </svg>`)
-    a.undoMgr.resetUndoStack()
-    b.undoMgr.resetUndoStack()
 
-    const rectA = a.getSvgContent().querySelector('#rect-a')
-    const rectB = b.getSvgContent().querySelector('#rect-b')
-    const soft = a.getSvgContent().querySelector('#soft')
-
-    a.selectOnly([rectA], true)
-    a.setBlur(5, true)
-
-    expect(rectA.getAttribute('filter')).toBe('url(#rect-a_blur)')
-    expect(a.getBlur(rectA)).toBe('5')
-    expect(rectB.getAttribute('filter')).toBe('url(#soft)')
-    expect(soft.querySelector('feGaussianBlur').getAttribute('stdDeviation')).toBe('2')
-    expect(soft.hasAttribute('x')).toBe(false)
-    expect(b.undoMgr.getUndoStackSize()).toBe(0)
-
-    a.undoMgr.undo()
-    expect(rectA.getAttribute('filter')).toBe('url(#soft)')
-    expect(a.getBlur(rectA)).toBe('2')
-    expect(rectB.getAttribute('filter')).toBe('url(#soft)')
+    expect(b.getSvgString()).not.toContain('unused_blur')
+    expect(document.getElementById('unused_blur')).toBeNull()
   })
 })

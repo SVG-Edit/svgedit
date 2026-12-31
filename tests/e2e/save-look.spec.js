@@ -57,6 +57,9 @@ for (const [name, content] of Object.entries({
     <foreignObject id="shape" x="60" y="60" width="90" height="60" clip-path="url(#clip)"><div xmlns="http://www.w3.org/1999/xhtml">A few words of text on three lines</div></foreignObject>`,
   'with default values in a group with other ones': `<g stroke-width="12" stroke-dasharray="20" stroke-linecap="round"
     stroke-linejoin="round" stroke-opacity="0.3" fill-opacity="0.3">${defaults}</g>`,
+  'with filter interpolation inherited from defs': `<defs color-interpolation-filters="sRGB">
+    <filter id="blur"><feGaussianBlur stdDeviation="8"/></filter></defs>
+    <g id="shape" filter="url(#blur)"><rect width="80" height="80"/><rect x="80" width="80" height="80" fill="white"/></g>`,
   'in a clipped reused symbol': `<defs><clipPath id="cut"><circle cx="100" cy="90" r="20"/></clipPath>
     <symbol id="icon" clip-path="url(#cut)">${plain}</symbol></defs><use href="#icon"/>`,
   'in a masked reused symbol': `<defs><mask id="fade"><rect width="100" height="150" fill="white"/></mask>
@@ -91,6 +94,8 @@ for (const [name, content] of Object.entries({
   'that is text on the other side of a path': `<defs><path id="curve" d="M20 100Q150 20 280 100"/></defs>
     <text id="shape" font-size="20"><textPath href="#curve" side="right">hello you</textPath></text>`,
   'that is text on a path of its own': '<text id="shape" font-size="20"><textPath path="M20 100Q150 20 280 100">hello you</textPath></text>',
+  'that uses small capitals from a group': '<g style="font-variant-caps:small-caps"><text id="shape" x="20" y="60" font-size="32">New York</text></g>',
+  'that disables ligatures': '<text id="shape" x="20" y="60" font-family="serif" font-size="32" style="font-variant-ligatures:none">office</text>',
   'that is text in capitals': '<g style="text-transform:uppercase"><text id="shape" x="20" y="60" font-size="24">hello <tspan style="text-transform:none">you</tspan></text></g>',
   'that is linked text in capitals': '<a href="https://example.org" style="text-transform:uppercase"><text id="shape" x="20" y="60" font-size="24">hello</text></a>',
   'that is a copy of text in definitions with a shadow': '<defs style="text-shadow:4px 4px red"><text id="word" font-size="24">hello</text></defs><use id="shape" href="#word" x="20" y="60"/>',

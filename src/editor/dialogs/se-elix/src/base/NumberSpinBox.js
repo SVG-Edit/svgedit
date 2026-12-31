@@ -1,250 +1,86 @@
-import {
-  defaultState,
-  setState,
-  state,
-  stateEffects
-} from 'elix/src/base/internal.js'
-import {
-  SpinBox
-} from 'elix/src/base/SpinBox.js'
+// Text-based spin box: SVG fields may contain units that type=number rejects.
+// Preserve the legacy host value, step and shadow-part contract.
+class NumberSpinBox extends HTMLElement {
+  constructor () {
+    super()
+    this.attachShadow({ mode: 'open' }).innerHTML = `
+      <style>
+        :host { display: inline-flex; vertical-align: middle; box-sizing: border-box; align-items: stretch; }
+        input { font: inherit; min-width: 0; width: 3em; flex: 1; padding: 0 2px;
+          border: 1px solid #777; border-radius: 3px 0 0 3px; background: inherit; color: inherit; }
+        .buttons { display: flex; flex-direction: column; }
+        button { flex: 1; min-height: 0; line-height: 1; font-size: 8px; padding: 0 2px;
+          border: 1px solid #777; background: #ddd; color: #333; cursor: pointer; }
+      </style>
+      <input id="input" part="input" type="text" inputmode="decimal" aria-label="Value"/>
+      <div class="buttons">
+        <button type="button" id="upButton" part="spin-button" tabindex="-1" aria-label="Increase">▲</button>
+        <button type="button" id="downButton" part="spin-button" tabindex="-1" aria-label="Decrease">▼</button>
+      </div>`
+    for (const [id, direction] of [['upButton', 1], ['downButton', -1]]) {
+      const button = this.shadowRoot.getElementById(id)
+      button.addEventListener('mousedown', event => event.preventDefault())
+      button.addEventListener('click', () => this.changeBy(direction))
+    }
+    this.shadowRoot.addEventListener('keydown', event => {
+      if (event.target.id !== 'input' || !['ArrowUp', 'ArrowDown'].includes(event.key)) return
+      event.preventDefault()
+      event.stopPropagation()
+      this.changeBy(event.key === 'ArrowUp' ? 1 : -1)
+    })
+    // A native change stays inside the shadow root; the outer field decides
+    // when a typed value is committed.
+  }
 
-/**
- * @class NumberSpinBox
- */
-class NumberSpinBox extends SpinBox {
-  /**
-   * @function attributeChangedCallback
-   * @param {string} name
-   * @param {string} oldValue
-   * @param {string} newValue
-   * @returns {void}
-   */
+  static get observedAttributes () { return ['value'] }
+
   attributeChangedCallback (name, oldValue, newValue) {
-    if (name === 'max') {
-      this.max = parseFloat(newValue)
-    } else if (name === 'min') {
-      this.min = parseFloat(newValue)
-    } else if (name === 'step') {
-      this.step = parseFloat(newValue)
+    if (name === 'value' && oldValue !== newValue) this.value = newValue ?? ''
+  }
+
+  get value () { return this.shadowRoot.getElementById('input').value }
+  set value (value) { this.shadowRoot.getElementById('input').value = value ?? '' }
+
+  get min () { return this.hasAttribute('min') ? Number(this.getAttribute('min')) : null }
+
+  set min (value) {
+    if (value === null) this.removeAttribute('min')
+    else this.setAttribute('min', value)
+  }
+
+  get max () { return this.hasAttribute('max') ? Number(this.getAttribute('max')) : null }
+
+  set max (value) {
+    if (value === null) this.removeAttribute('max')
+    else this.setAttribute('max', value)
+  }
+
+  get step () { return Number(this.getAttribute('step')) || 1 }
+  set step (value) { this.setAttribute('step', value) }
+
+  stepUp () { this.changeBy(1) }
+  stepDown () { this.changeBy(-1) }
+
+  changeBy (direction) {
+    const previous = this.value
+    const numeric = parseFloat(previous)
+    const step = this.step
+    const precision = Math.max(0, (String(step).split('.')[1] || '').length)
+    let next = Number(((Number.isFinite(numeric) ? numeric : 0) + direction * step).toFixed(Math.min(precision, 12)))
+    // Match the previous stepping contract: reject a step beyond the bound
+    // in the direction of travel, instead of snapping to that bound.
+    // The outer input can still commit a valid manually typed value on blur.
+    if (direction > 0) {
+      if (this.min !== null) next = Math.max(this.min, next)
+      if (this.max !== null && next > this.max) return
     } else {
-      super.attributeChangedCallback(name, oldValue, newValue)
+      if (this.max !== null) next = Math.min(this.max, next)
+      if (this.min !== null && next < this.min) return
     }
-  }
-
-  /**
-   * @function observedAttributes
-   * @returns {any} observed
-   */
-  get [defaultState] () {
-    return Object.assign(super[defaultState], {
-      max: null,
-      min: null,
-      step: 1
-    })
-  }
-
-  /**
-   * @function formatValue
-   * Format the numeric value as a string.
-   *
-   * This is used after incrementing/decrementing the value to reformat the
-   * value as a string.
-   *
-   * @param {number} value
-   * @param {number} precision
-   * @returns {number}
-   */
-  formatValue (value, precision) {
-    return Number(value).toFixed(precision)
-  }
-
-  /**
-   * The maximum allowable value of the `value` property.
-   *
-   * @type {number|null}
-   * @default 1
-   */
-  get max () {
-    return this[state].max
-  }
-
-  /**
-   * The maximum allowable value of the `value` property.
-   *
-   * @type {number|null}
-   * @default 1
-   */
-  set max (max) {
-    this[setState]({
-      max
-    })
-  }
-
-  /**
-   * The minimum allowable value of the `value` property.
-   *
-   * @type {number|null}
-   * @default 1
-   */
-  get min () {
-    return this[state].min
-  }
-
-  /**
-   * @function set
-   * @returns {void}
-   */
-  set min (min) {
-    this[setState]({
-      min
-    })
-  }
-
-  /**
-   * @function parseValue
-   * @param {number} value
-   * @param {number} precision
-   * @returns {int}
-   */
-  parseValue (value, precision) {
-    const parsed = precision === 0 ? parseInt(value) : parseFloat(value)
-    return isNaN(parsed) ? 0 : parsed
-  }
-
-  /**
-   * @function stateEffects
-   * @param {any} state
-   * @param {any} changed
-   * @returns {any}
-   */
-  [stateEffects] (state, changed) {
-    const effects = super[stateEffects]
-    // If step changed, calculate its precision (number of digits after
-    // the decimal).
-    if (changed.step) {
-      const {
-        step
-      } = state
-      const decimalRegex = /\.(\d)+$/
-      const match = decimalRegex.exec(String(step))
-      const precision = match && match[1] ? match[1].length : 0
-      Object.assign(effects, {
-        precision
-      })
-    }
-
-    if (changed.max || changed.min || changed.value) {
-      // The value is valid if it falls between the min and max.
-      // TODO: We need a way to let other classes/mixins on the prototype chain
-      // contribute to validity -- if someone else thinks the value is invalid,
-      // we should respect that, even if the value falls within the min/max
-      // bounds.
-      const {
-        max,
-        min,
-        precision,
-        value
-      } = state
-      const parsed = parseInt(value, precision)
-      if (value !== '' && isNaN(parsed)) {
-        Object.assign(effects, {
-          valid: false,
-          validationMessage: 'Value must be a number'
-        })
-      } else if (!(max === null || parsed <= max)) {
-        Object.assign(effects, {
-          valid: false,
-          validationMessage: `Value must be less than or equal to ${max}.`
-        })
-      } else if (!(min === null || parsed >= min)) {
-        Object.assign(effects, {
-          valid: false,
-          validationMessage: `Value must be greater than or equal to ${min}.`
-        })
-      } else {
-        Object.assign(effects, {
-          valid: true,
-          validationMessage: ''
-        })
-      }
-      // We can only go up if we're below max.
-      Object.assign(effects, {
-        canGoUp: isNaN(parsed) || state.max === null || parsed <= state.max
-      })
-
-      // We can only go down if we're above min.
-      Object.assign(effects, {
-        canGoDown: isNaN(parsed) || state.min === null || parsed >= state.min
-      })
-    }
-
-    return effects
-  }
-
-  /**
-   * @function get
-   * @returns {any}
-   */
-  get step () {
-    return this[state].step
-  }
-
-  /**
-   * @function set
-   * @returns {void}
-   */
-  set step (step) {
-    if (!isNaN(step)) {
-      this[setState]({
-        step
-      })
-    }
-  }
-
-  /**
-   * @function stepDown
-   * @returns {void}
-   */
-  stepDown () {
-    super.stepDown()
-    const {
-      max,
-      precision,
-      value
-    } = this[state]
-    let result = this.parseValue(value, precision) - this.step
-    if (max !== null) {
-      result = Math.min(result, max)
-    }
-    const {
-      min
-    } = this[state]
-    if (min === null || result >= min) {
-      this.value = this.formatValue(result, precision)
-    }
-  }
-
-  /**
-   * @function stepUp
-   * @returns {void}
-   */
-  stepUp () {
-    super.stepUp()
-    const {
-      min,
-      precision,
-      value
-    } = this[state]
-    let result = this.parseValue(value, precision) + this.step
-    if (min !== null) {
-      result = Math.max(result, min)
-    }
-    const {
-      max
-    } = this[state]
-    if (max === null || result <= max) {
-      this.value = this.formatValue(result, precision)
-    }
+    const value = String(next)
+    if (value === previous) return
+    this.value = value
+    this.dispatchEvent(new CustomEvent('change', { bubbles: true }))
   }
 }
 

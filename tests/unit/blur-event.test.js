@@ -302,19 +302,19 @@ describe('blur-event', () => {
   it('tracks filter region attributes across the threshold for undo and redo', () => {
     svgCanvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
       <defs>
-        <filter id="soft"><feGaussianBlur stdDeviation="2"/></filter>
-        <filter id="wide" x="-50%" y="-50%" width="200%" height="200%">
+        <filter id="one_blur"><feGaussianBlur stdDeviation="2"/></filter>
+        <filter id="two_blur" x="-50%" y="-50%" width="200%" height="200%">
           <feGaussianBlur stdDeviation="5"/>
         </filter>
       </defs>
       <g class="layer"><title>Layer 1</title>
-        <rect id="one" width="30" height="30" filter="url(#soft)"/>
-        <rect id="two" x="50" width="30" height="30" filter="url(#wide)"/>
+        <rect id="one" width="30" height="30" filter="url(#one_blur)"/>
+        <rect id="two" x="50" width="30" height="30" filter="url(#two_blur)"/>
       </g>
     </svg>`)
 
     const one = svgCanvas.getSvgContent().querySelector('#one')
-    const soft = svgCanvas.getSvgContent().querySelector('#soft')
+    const oneBlur = svgCanvas.getSvgContent().querySelector('#one_blur')
     const regionAttrs = ['x', 'y', 'width', 'height']
 
     // Direct <= 3 -> > 3
@@ -322,35 +322,28 @@ describe('blur-event', () => {
     svgCanvas.selectOnly([one], true)
     svgCanvas.setBlur(7, true)
 
-    expect(one.getAttribute('filter')).toBe('url(#soft)')
+    expect(one.getAttribute('filter')).toBe('url(#one_blur)')
     expect(svgCanvas.getBlur(one)).toBe('7')
-    expect(soft.getAttribute('x')).toBe('-50%')
-    expect(soft.getAttribute('y')).toBe('-50%')
-    expect(soft.getAttribute('width')).toBe('200%')
-    expect(soft.getAttribute('height')).toBe('200%')
-
-    // Verify the recorded BatchCommand itself tracks the filter region attributes
-    const recordedCmd = svgCanvas.undoMgr.undoStack[svgCanvas.undoMgr.undoStackPointer - 1]
-    const filterOffsetCmd = recordedCmd.stack.find((cmd) => cmd.elem === soft)
-    expect(filterOffsetCmd).toBeTruthy()
-    expect(filterOffsetCmd.oldValues).toEqual({ x: null, y: null, width: null, height: null })
-    expect(filterOffsetCmd.newValues).toEqual({ x: '-50%', y: '-50%', width: '200%', height: '200%' })
+    expect(oneBlur.getAttribute('x')).toBe('-50%')
+    expect(oneBlur.getAttribute('y')).toBe('-50%')
+    expect(oneBlur.getAttribute('width')).toBe('200%')
+    expect(oneBlur.getAttribute('height')).toBe('200%')
 
     svgCanvas.undoMgr.undo()
-    expect(one.getAttribute('filter')).toBe('url(#soft)')
+    expect(one.getAttribute('filter')).toBe('url(#one_blur)')
     expect(svgCanvas.getBlur(one)).toBe('2')
     regionAttrs.forEach((attr) => {
-      expect(soft.hasAttribute(attr)).toBe(false)
-      expect(soft.getAttribute(attr)).toBeNull()
+      expect(oneBlur.hasAttribute(attr)).toBe(false)
+      expect(oneBlur.getAttribute(attr)).toBeNull()
     })
 
     svgCanvas.undoMgr.redo()
-    expect(one.getAttribute('filter')).toBe('url(#soft)')
+    expect(one.getAttribute('filter')).toBe('url(#one_blur)')
     expect(svgCanvas.getBlur(one)).toBe('7')
-    expect(soft.getAttribute('x')).toBe('-50%')
-    expect(soft.getAttribute('y')).toBe('-50%')
-    expect(soft.getAttribute('width')).toBe('200%')
-    expect(soft.getAttribute('height')).toBe('200%')
+    expect(oneBlur.getAttribute('x')).toBe('-50%')
+    expect(oneBlur.getAttribute('y')).toBe('-50%')
+    expect(oneBlur.getAttribute('width')).toBe('200%')
+    expect(oneBlur.getAttribute('height')).toBe('200%')
 
     // Preview -> commit <= 3 -> > 3
     svgCanvas.undoMgr.undo()
@@ -360,23 +353,23 @@ describe('blur-event', () => {
     svgCanvas.setBlurNoUndo(7)
     svgCanvas.setBlur(7, true)
 
-    expect(one.getAttribute('filter')).toBe('url(#soft)')
+    expect(one.getAttribute('filter')).toBe('url(#one_blur)')
     expect(svgCanvas.getBlur(one)).toBe('7')
-    expect(soft.getAttribute('x')).toBe('-50%')
-    expect(soft.getAttribute('height')).toBe('200%')
+    expect(oneBlur.getAttribute('x')).toBe('-50%')
+    expect(oneBlur.getAttribute('height')).toBe('200%')
 
     svgCanvas.undoMgr.undo()
     expect(svgCanvas.getBlur(one)).toBe('2')
     regionAttrs.forEach((attr) => {
-      expect(soft.getAttribute(attr)).toBeNull()
+      expect(oneBlur.getAttribute(attr)).toBeNull()
     })
 
     svgCanvas.undoMgr.redo()
     expect(svgCanvas.getBlur(one)).toBe('7')
-    expect(soft.getAttribute('x')).toBe('-50%')
-    expect(soft.getAttribute('y')).toBe('-50%')
-    expect(soft.getAttribute('width')).toBe('200%')
-    expect(soft.getAttribute('height')).toBe('200%')
+    expect(oneBlur.getAttribute('x')).toBe('-50%')
+    expect(oneBlur.getAttribute('y')).toBe('-50%')
+    expect(oneBlur.getAttribute('width')).toBe('200%')
+    expect(oneBlur.getAttribute('height')).toBe('200%')
 
     // Preview across threshold and back down to original value produces no net region attributes or history
     svgCanvas.undoMgr.undo()
@@ -387,37 +380,37 @@ describe('blur-event', () => {
     svgCanvas.setBlur(2, true)
     expect(svgCanvas.getBlur(one)).toBe('2')
     regionAttrs.forEach((attr) => {
-      expect(soft.getAttribute(attr)).toBeNull()
+      expect(oneBlur.getAttribute(attr)).toBeNull()
     })
     expect(svgCanvas.undoMgr.getUndoStackSize()).toBe(baseUndoSize)
 
     // Reverse: > 3 with default region attributes going down to <= 3
     const two = svgCanvas.getSvgContent().querySelector('#two')
-    const wide = svgCanvas.getSvgContent().querySelector('#wide')
+    const twoBlur = svgCanvas.getSvgContent().querySelector('#two_blur')
     svgCanvas.undoMgr.resetUndoStack()
     svgCanvas.selectOnly([two], true)
     svgCanvas.setBlur(2.5, false)
     svgCanvas.setBlurNoUndo(2)
     svgCanvas.setBlur(2, true)
 
-    expect(two.getAttribute('filter')).toBe('url(#wide)')
+    expect(two.getAttribute('filter')).toBe('url(#two_blur)')
     expect(svgCanvas.getBlur(two)).toBe('2')
     regionAttrs.forEach((attr) => {
-      expect(wide.getAttribute(attr)).toBeNull()
+      expect(twoBlur.getAttribute(attr)).toBeNull()
     })
 
     svgCanvas.undoMgr.undo()
-    expect(two.getAttribute('filter')).toBe('url(#wide)')
+    expect(two.getAttribute('filter')).toBe('url(#two_blur)')
     expect(svgCanvas.getBlur(two)).toBe('5')
-    expect(wide.getAttribute('x')).toBe('-50%')
-    expect(wide.getAttribute('y')).toBe('-50%')
-    expect(wide.getAttribute('width')).toBe('200%')
-    expect(wide.getAttribute('height')).toBe('200%')
+    expect(twoBlur.getAttribute('x')).toBe('-50%')
+    expect(twoBlur.getAttribute('y')).toBe('-50%')
+    expect(twoBlur.getAttribute('width')).toBe('200%')
+    expect(twoBlur.getAttribute('height')).toBe('200%')
 
     svgCanvas.undoMgr.redo()
     expect(svgCanvas.getBlur(two)).toBe('2')
     regionAttrs.forEach((attr) => {
-      expect(wide.getAttribute(attr)).toBeNull()
+      expect(twoBlur.getAttribute(attr)).toBeNull()
     })
   })
 

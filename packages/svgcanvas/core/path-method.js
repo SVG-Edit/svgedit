@@ -1224,12 +1224,24 @@ export class Path {
       const { elem } = this
       // Grips live outside the edited group, so include its transforms too.
       let matrix = getMatrix(elem)
-      let parent = elem.parentNode
-      while (parent && parent !== elem.ownerSVGElement && parent.nodeType === 1) {
-        if (parent.transform?.baseVal.numberOfItems) {
-          matrix = matrixMultiply(getMatrix(parent), matrix)
+      const drawing = svgCanvas.getSvgContent?.()
+      const nested = drawing && elem.ownerSVGElement !== drawing
+      // Measure against the overlay where the grips are drawn. Firefox omits
+      // the outer SVG's offset from the drawing's own screen matrix.
+      const viewport = nested && svgCanvas.selectorManager.selectorParentGroup.getScreenCTM()?.scale(svgCanvas.getZoom())
+      const screen = viewport && elem.getScreenCTM?.()
+      if (screen && viewport.a * viewport.d !== viewport.b * viewport.c) {
+        // A nested SVG's viewBox is not in its transform list. Express its
+        // full mapping in drawing coordinates, before the grips apply zoom.
+        matrix = viewport.inverse().multiply(screen)
+      } else {
+        let parent = elem.parentNode
+        while (parent && parent !== elem.ownerSVGElement && parent.nodeType === 1) {
+          if (parent.transform?.baseVal.numberOfItems) {
+            matrix = matrixMultiply(getMatrix(parent), matrix)
+          }
+          parent = parent.parentNode
         }
-        parent = parent.parentNode
       }
 
       const determinant = matrix.a * matrix.d - matrix.b * matrix.c

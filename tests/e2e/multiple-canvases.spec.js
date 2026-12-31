@@ -257,6 +257,26 @@ test('fit to content is undoable even if only the position changes', async ({ pa
   expect(result.redone).toEqual(result.fitted)
 })
 
+test('another page can use symbols from both saved sprites', async ({ page }) => {
+  const sprites = await page.evaluate(() => {
+    const make = (id, width) => {
+      const canvas = window.makeCanvas(id, [100, 100])
+      canvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg">
+        <defs><symbol id="bar"><rect width="${width}" height="10"/></symbol></defs>
+      </svg>`)
+      return canvas
+    }
+    const a = make('a', 20)
+    const b = make('b', 40)
+    a.removeUnusedDefElems()
+    return [a.getSvgString(), b.getSvgString()]
+  })
+  await page.route('**/a.svg', route => route.fulfill({ contentType: 'image/svg+xml', body: sprites[0] }))
+  await page.route('**/b.svg', route => route.fulfill({ contentType: 'image/svg+xml', body: sprites[1] }))
+  await page.setContent('<svg><use href="/a.svg#bar"/><use href="/b.svg#bar"/></svg>')
+  await expect.poll(() => page.locator('use').evaluateAll(uses => uses.map(use => use.getBBox().width))).toEqual([20, 40])
+})
+
 test('saving one canvas uses its drawing and precision without ending a path edit on the other', async ({ page }) => {
   const result = await page.evaluate(() => {
     const make = (id, width, digits, unit) => {
@@ -313,6 +333,8 @@ test('saving an earlier canvas omits an unfinished path and temporary group dimm
     </svg>`)
     const root = a.getSvgContent()
     const group = root.querySelector('#group')
+    const circle = root.querySelector('circle')
+    circle.style.setProperty('opacity', '0.6', 'important')
     a.setContext(group)
     a.setCurrentMode('path')
     a.pathActions.mouseDown({ target: group }, group, 10, 10)
@@ -324,13 +346,15 @@ test('saving an earlier canvas omits an unfinished path and temporary group dimm
     return {
       opacity: saved.querySelector('#neighbor')?.getAttribute('opacity'),
       circleOpacity: saved.querySelector('circle')?.getAttribute('opacity'),
+      savedStyle: saved.querySelector('circle').style.opacity,
+      liveOpacity: Number(getComputedStyle(circle).opacity),
       pointerEvents: saved.querySelector('#neighbor').style.pointerEvents,
       paths: saved.querySelectorAll('path').length,
       editing: a.getCurrentGroup() === group && root.contains(draft) && a.getDrawnPath() === draft,
       dimmed: Number(dimmed) < 0.8 && neighbor.getAttribute('opacity') === dimmed
     }
   })
-  expect(result).toEqual({ opacity: '0.8', circleOpacity: null, pointerEvents: '', paths: 0, editing: true, dimmed: true })
+  expect(result).toEqual({ opacity: '0.8', circleOpacity: null, savedStyle: '0.6', liveOpacity: 0.198, pointerEvents: '', paths: 0, editing: true, dimmed: true })
 })
 
 test('saving a newer canvas keeps the selected path point on the first one', async ({ page }) => {

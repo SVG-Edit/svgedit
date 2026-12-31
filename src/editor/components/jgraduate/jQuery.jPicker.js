@@ -113,7 +113,7 @@ export const jPicker = /** @lends external:jQuery.jPicker */ {
      */
     function val (name, value, context) {
       // Kind of ugly
-      const set = Boolean(value)
+      const set = Boolean(value) || value === 0
       if (set && value.ahex === '') value.ahex = '00000000'
       if (!set) {
         let ret

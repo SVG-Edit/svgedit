@@ -78,7 +78,8 @@ export class SESpinInput extends HTMLElement {
     const normalized = String(value).trim()
     if (normalized === '') return false
 
-    const number = Number(normalized)
+    const length = !this.hasAttribute('unitless') && !this.hasAttribute('percentage') && normalized.match(/^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[-+]?\d+)?(?:px|cm|mm|in|pt|pc|em|ex|%)$/i)
+    const number = length ? parseFloat(normalized) : Number(normalized)
     if (!Number.isFinite(number)) return false
 
     const min = this.getAttribute('min')
@@ -127,13 +128,7 @@ export class SESpinInput extends HTMLElement {
     const markManualEdit = (e) => {
       if (e.target?.id === 'input') this.manualEdit = true
     }
-    // Capture edits before Elix emits change for a partial value, like the 1 of 12.
-    // Not in every field: that change is what lets a field take a pasted 5cm.
-    // The attributes can be set after the control is connected.
     const defersInput = () => this.hasAttribute('percentage') || this.hasAttribute('unitless')
-    inputRoot.addEventListener('input', (e) => {
-      if (defersInput()) markManualEdit(e)
-    }, true)
     inputRoot.addEventListener('input', markManualEdit)
     inputRoot.addEventListener('keydown', (e) => {
       const input = e.target
@@ -147,7 +142,7 @@ export class SESpinInput extends HTMLElement {
       } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
         this.manualEdit = false
       }
-    })
+    }, true)
     inputRoot.addEventListener('blur', (e) => {
       const input = e.target
       if (input?.id !== 'input') return
@@ -322,7 +317,6 @@ export class SESpinInput extends HTMLElement {
    * @returns {void}
    */
   connectedCallback () {
-    // Descendant connected callbacks render the Elix shadow root synchronously.
     // Wait until the current custom-element reaction stack has completed.
     queueMicrotask(() => this.#connectInputEvents())
   }

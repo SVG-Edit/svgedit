@@ -24,92 +24,67 @@ export const init = (canvas) => {
  */
 const getFeGaussianBlurElem = (filterElem) => {
   if (!filterElem || filterElem.nodeType !== 1) return null
-  const { children } = filterElem
-  return children.length === 1 && children[0].localName === 'feGaussianBlur'
-    ? children[0]
-    : null
+  return filterElem.querySelector('feGaussianBlur') || filterElem.firstElementChild
 }
 
-const FILTER_OFFSET_ATTRS = ['x', 'y', 'width', 'height']
+const expandedRegion = { x: '-50%', y: '-50%', width: '200%', height: '200%' }
+const blurRegion = deviation => Number(deviation) > 3 ? expandedRegion : null
 
-const pendingBlurChanges = new WeakMap()
-
-const getFilterOffsets = (filter) => Object.fromEntries(
-  FILTER_OFFSET_ATTRS.map(attr => [attr, filter.getAttribute(attr)])
-)
-
-const hasMatchingBlurOffsets = (filter) => {
-  const blurElem = getFeGaussianBlurElem(filter)
-  if (!blurElem) return false
-  const stdDev = Number(blurElem.getAttribute('stdDeviation')) || 0
-  if (stdDev > 3) {
-    return (
-      filter.getAttribute('x') === '-50%' &&
-      filter.getAttribute('y') === '-50%' &&
-      filter.getAttribute('width') === '200%' &&
-      filter.getAttribute('height') === '200%'
-    )
-  }
-  return (
-    !filter.hasAttribute('x') &&
-    !filter.hasAttribute('y') &&
-    !filter.hasAttribute('width') &&
-    !filter.hasAttribute('height')
-  )
+// Other canvases in the same document or shadow tree resolve url(#id)
+// against the same IDs, so look for references across that whole tree.
+const getReferenceRoot = (canvas) => {
+  const content = canvas.getSvgContent()
+  return content.getRootNode?.() ?? content
 }
 
-const isUnsharedBlurFilter = (canvas, elem, filter) => {
-  if (!filter || !hasMatchingBlurOffsets(filter) || !filter.id) return false
-  const content = canvas.getSvgContent?.()
-  const root = elem?.isConnected
-    ? (elem.getRootNode?.() || elem.ownerDocument)
-    : (content?.isConnected ? (content.getRootNode?.() || content.ownerDocument) : null)
-  if (!root && !content) return true
-  const nodes = root
-    ? root.querySelectorAll('[filter], [style], style')
-    : [content, ...content.querySelectorAll('[filter], [style], style')]
+const referenceSelector = '[filter], [style*="url" i], style'
+
+const getReferenceNodes = (canvas) => {
+  const root = getReferenceRoot(canvas)
+  const nodes = root.querySelectorAll(referenceSelector)
+  return root.nodeType === 1 ? [root, ...nodes] : nodes
+}
+
+// A name derived from a shape ID may already belong to an imported
+// definition. Only edit a simple blur used exclusively by this shape.
+const editableBlur = (elem, canvas) => {
+  const filter = canvas.getRefElem(elem.getAttribute('filter'))
+  if (filter?.localName !== 'filter' || filter.childElementCount !== 1 ||
+    filter.firstElementChild.localName !== 'feGaussianBlur') return null
+
+  const base = `${elem.id}_blur`
+  if (filter.id !== base && !filter.id.startsWith(`${base}_`)) return null
+
+  // Undo recomputes the region from the old deviation. Keep an imported
+  // region intact if that would not restore all four attributes.
+  const region = blurRegion(filter.firstElementChild.getAttribute('stdDeviation'))
+  if (Object.keys(expandedRegion).some(name => filter.getAttribute(name) !== (region?.[name] ?? null))) return null
+
   const refs = new Map()
-  for (const node of nodes) {
-    if (node !== elem) {
-      addUrlReferences(node.getAttribute('filter'), refs)
-    }
-    addUrlReferences(node.getAttribute('style'), refs)
-    if (node.localName === 'style') {
-      addUrlReferences(node.textContent, refs)
-    }
-    if (refs.has(filter.id)) return false
+  for (const other of getReferenceNodes(canvas)) {
+    if (other === elem) continue
+    addUrlReferences(other.getAttribute('filter'), refs)
+    addUrlReferences(other.getAttribute('style'), refs)
+    if (other.localName === 'style') addUrlReferences(other.textContent, refs)
+    if (refs.has(filter.id)) return null
   }
-  return true
+  return filter
 }
 
-const findElementBlurFilter = (canvas, elem) => {
-  const filterAttr = elem.getAttribute('filter')
-  if (filterAttr) {
-    const refFilter = canvas.getRefElem?.(filterAttr)
-    return isUnsharedBlurFilter(canvas, elem, refFilter) ? refFilter : null
-  }
-  const fallback = elem.id ? canvas.getElement?.(`${elem.id}_blur`) : null
-  return isUnsharedBlurFilter(canvas, elem, fallback) ? fallback : null
+const freeBlurId = (elem, canvas) => {
+  const base = `${elem.id}_blur`
+  const root = getReferenceRoot(canvas)
+  // A detached tree has no getElementById of its own.
+  const taken = id => canvas.getElement(id) || (root.getElementById
+    ? root.getElementById(id)
+    : [...root.querySelectorAll('[id]')].some(el => el.id === id))
+  let id = base
+  let n = 1
+  while (taken(id)) id = `${base}_${n++}`
+  return id
 }
 
-const getUniqueBlurFilterId = (canvas, elemId) => {
-  const baseId = `${elemId}_blur`
-  const content = canvas.getSvgContent?.()
-  const root = content?.isConnected ? (content.getRootNode?.() || content.ownerDocument) : null
-  const doc = canvas.getDOMDocument?.()
-  let candidate = baseId
-  let suffix = 1
-  while (
-    root?.getElementById?.(candidate) ||
-    doc?.getElementById?.(candidate) ||
-    canvas.getElement?.(candidate)
-  ) {
-    candidate = `${baseId}_${suffix++}`
-  }
-  return candidate
-}
-
-const createBlurFilter = (canvas, elem, val) => {
+const createBlurFilter = (elem, val, canvas) => {
   const blurElem = canvas.addSVGElementsFromJson({
     element: 'feGaussianBlur',
     attr: {
@@ -120,7 +95,7 @@ const createBlurFilter = (canvas, elem, val) => {
   const filter = canvas.addSVGElementsFromJson({
     element: 'filter',
     attr: {
-      id: getUniqueBlurFilterId(canvas, elem.id)
+      id: freeBlurId(elem, canvas)
     }
   })
   filter.append(blurElem)
@@ -135,6 +110,7 @@ const createBlurFilter = (canvas, elem, val) => {
 * Sets the `stdDeviation` blur value on the selected element without being undoable.
 * @function module:svgcanvas.SvgCanvas#setBlurNoUndo
 * @param {Float} val - The new `stdDeviation` value
+* @param {module:svgcanvas.SvgCanvas} [canvas]
 * @returns {void}
 */
 export const setBlurNoUndo = (val, canvas = svgCanvas) => {
@@ -144,7 +120,7 @@ export const setBlurNoUndo = (val, canvas = svgCanvas) => {
 
   let filter = canvas.getFilter()
   if (!filter) {
-    filter = findElementBlurFilter(canvas, elem)
+    filter = editableBlur(elem, canvas)
   }
 
   if (val === 0) {
@@ -155,10 +131,10 @@ export const setBlurNoUndo = (val, canvas = svgCanvas) => {
   } else {
     if (!filter) {
       // Create the filter if missing, but don't add history.
-      filter = createBlurFilter(canvas, elem, val)
+      filter = createBlurFilter(elem, val, canvas)
     }
 
-    if (canvas.getFilterHidden() || canvas.getRefElem?.(elem.getAttribute('filter')) !== filter) {
+    if (canvas.getFilterHidden() || elem.getAttribute('filter') !== `url(#${filter.id})`) {
       canvas.changeSelectedAttributeNoUndo('filter', `url(#${filter.id})`)
       canvas.setFilterHidden(false)
     }
@@ -185,33 +161,7 @@ const finishChange = (canvas = svgCanvas) => {
     canvas.setFilterHidden(false)
     return
   }
-  const pending = pendingBlurChanges.get(curCommand)
-  pendingBlurChanges.delete(curCommand)
   const bCmd = canvas.undoMgr.finishUndoableChange()
-  if (pending) {
-    const { ChangeElementCommand } = canvas.history
-    const { elem, oldElemFilter, filter, oldOffsets } = pending
-    if (canvas.getFilterHidden() && filter) {
-      const blurElem = getFeGaussianBlurElem(filter)
-      if (blurElem) {
-        canvas.setBlurOffsets(filter, blurElem.getAttribute('stdDeviation'))
-      }
-    }
-    if (elem.getAttribute('filter') !== oldElemFilter) {
-      curCommand.addSubCommand(new ChangeElementCommand(elem, { filter: oldElemFilter }))
-    }
-    if (oldOffsets && filter) {
-      const changedOffsets = {}
-      for (const attr of FILTER_OFFSET_ATTRS) {
-        if (filter.getAttribute(attr) !== oldOffsets[attr]) {
-          changedOffsets[attr] = oldOffsets[attr]
-        }
-      }
-      if (Object.keys(changedOffsets).length) {
-        curCommand.addSubCommand(new ChangeElementCommand(filter, changedOffsets))
-      }
-    }
-  }
   if (!bCmd.isEmpty()) {
     curCommand.addSubCommand(bCmd)
   }
@@ -237,21 +187,11 @@ export const setBlurOffsets = (filterElem, stdDev, canvas = svgCanvas) => {
     return
   }
 
-  stdDev = Number(stdDev) || 0
-
-  if (stdDev > 3) {
-    // TODO: Create algorithm here where size is based on expected blur
-    canvas.assignAttributes(filterElem, {
-      x: '-50%',
-      y: '-50%',
-      width: '200%',
-      height: '200%'
-    }, 100)
+  const region = blurRegion(stdDev)
+  if (region) {
+    canvas.assignAttributes(filterElem, region, 100)
   } else {
-    filterElem.removeAttribute('x')
-    filterElem.removeAttribute('y')
-    filterElem.removeAttribute('width')
-    filterElem.removeAttribute('height')
+    for (const name of Object.keys(expandedRegion)) filterElem.removeAttribute(name)
   }
 }
 
@@ -279,7 +219,7 @@ export const setBlur = (val, complete, canvas = svgCanvas) => {
   if (!elem) {
     return
   }
-  let filter = findElementBlurFilter(canvas, elem)
+  let filter = editableBlur(elem, canvas)
   canvas.setFilter(filter)
 
   val = Number(val) || 0
@@ -300,23 +240,20 @@ export const setBlur = (val, complete, canvas = svgCanvas) => {
     return
   }
 
-  const oldElemFilter = elem.getAttribute('filter')
-  const isNewFilter = !filter
-
   // Ensure blur filter exists.
-  if (isNewFilter) {
-    filter = createBlurFilter(canvas, elem, val)
+  if (!filter) {
+    filter = createBlurFilter(elem, val, canvas)
     canvas.setFilter(filter)
     batchCmd.addSubCommand(new InsertElementCommand(filter))
   }
 
-  const oldOffsets = isNewFilter ? null : getFilterOffsets(filter)
-  const nextFilter = `url(#${filter.id})`
-  if (oldElemFilter !== nextFilter) {
-    canvas.changeSelectedAttributeNoUndo('filter', nextFilter)
+  const oldFilter = elem.getAttribute('filter')
+  const newFilter = `url(#${filter.id})`
+  if (oldFilter !== newFilter) {
+    canvas.changeSelectedAttributeNoUndo('filter', newFilter)
+    batchCmd.addSubCommand(new ChangeElementCommand(elem, { filter: oldFilter }))
   }
   canvas.setBlurOffsets(filter, val)
-  pendingBlurChanges.set(batchCmd, { elem, oldElemFilter, filter, oldOffsets })
   canvas.setCurCommand(batchCmd)
 
   const blurElem = getFeGaussianBlurElem(filter)
