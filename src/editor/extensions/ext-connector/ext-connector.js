@@ -106,17 +106,17 @@ export default {
      * @param {Float} x
      * @param {Float} y
      * @param {module:utilities.BBoxObject} bb
-     * @param {Float} offset
+     * @param {{x: number, y: number}|null} offset
      * @returns {module:math.XYObject}
      */
     const getBBintersect = (x, y, bb, offset) => {
       // Adjust bounding box if offset is provided
       if (offset) {
         bb = { ...bb } // Create a shallow copy
-        bb.width += offset
-        bb.height += offset
-        bb.x -= offset / 2
-        bb.y -= offset / 2
+        bb.width += offset.x
+        bb.height += offset.y
+        bb.x -= offset.x / 2
+        bb.y -= offset.y / 2
       }
 
       // Calculate center of bounding box
@@ -149,14 +149,24 @@ export default {
      * getOffset
      * @param {"start"|"end"} side - The side of the line ("start" or "end") where the marker may be present.
      * @param {Element} line - The line element to check for a marker.
-     * @returns {Float} - Returns the calculated offset if a marker is present, otherwise returns 0.
+     * @returns {{x: number, y: number}|null} Marker clearance along each axis.
      */
     const getOffset = (side, line) => withoutWireframe(line, () => {
       const style = getComputedStyle(line)
       const marker = style.getPropertyValue('marker-' + side)
-      if (!marker || marker === 'none') return 0
-      // Keep the existing allowance of five stroke widths for the marker.
-      return strokeLength(line, style.strokeWidth) * 5
+      if (!marker || marker === 'none') return null
+      // TODO: Measure the marker geometry and reference point instead of assuming five stroke widths.
+      const size = strokeLength(line, style.strokeWidth) * 5
+      if (!Number.isFinite(size) || !size) return null
+      if (style.vectorEffect === 'non-scaling-stroke') {
+        const inverse = line.getScreenCTM()?.inverse()
+        if (inverse) {
+          const x = size * Math.hypot(inverse.a, inverse.c)
+          const y = size * Math.hypot(inverse.b, inverse.d)
+          if (Number.isFinite(x) && Number.isFinite(y)) return { x, y }
+        }
+      }
+      return { x: size, y: size }
     })
 
     /**
