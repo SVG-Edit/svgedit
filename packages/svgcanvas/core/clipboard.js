@@ -138,7 +138,23 @@ export const addUrlReferences = (value, references, kind = 'visual') => {
   let match
   while ((match = localUrlReference.exec(value))) {
     const id = match[1] ?? match[2] ?? match[3]
-    if (id) addReference(references, decodeUrlId(id), kind)
+    if (!id) continue
+    const fragment = decodeUrlId(id)
+    addReference(references, fragment, kind)
+    if (!fragment.includes('%')) continue
+
+    // Browsers differ on UTF-8 escapes. Track both possible targets without
+    // rewriting the URL or decoding a percent escape twice.
+    let decoded = getLocalHrefId('#' + fragment)
+    if (decoded === null) {
+      try {
+        decoded = decodeURIComponent(fragment)
+      } catch {
+        // Malformed escapes can still refer to the literal ID above.
+        continue
+      }
+    }
+    addReference(references, decoded, kind)
   }
 }
 

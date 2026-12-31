@@ -27,7 +27,7 @@ import {
   assignAttributes,
   getFeGaussianBlur
 } from './utilities.js'
-import { convertToNum } from './units.js'
+import { convertToNum, parseOpacity } from './units.js'
 import {
   matrixMultiply,
   transformListToTransform,
@@ -1061,12 +1061,7 @@ const getPresentation = (elem, name) => elem.style?.getPropertyValue(name) || el
  * @param {Element} elem
  * @returns {Float} The element's own opacity, 1 if it has none
  */
-const getOpacityValue = elem => {
-  const value = getPresentation(elem, 'opacity')
-  const number = Number.parseFloat(value)
-  if (!Number.isFinite(number)) return 1
-  return Math.min(Math.max(value.endsWith('%') ? number / 100 : number, 0), 1)
-}
+const getOpacityValue = elem => parseOpacity(getPresentation(elem, 'opacity'))
 
 /**
  * @param {Element|null} filter
@@ -1114,7 +1109,7 @@ const pushOpacityAndFilter = (svgCanvas, g, batchCmd) => {
     if (isNotDrawn(elem) || isDefinition(elem)) continue
 
     if (opacity !== 1) {
-      setPresentation(elem, 'opacity', Math.round(getOpacityValue(elem) * opacity * 100) / 100)
+      setPresentation(elem, 'opacity', getOpacityValue(elem) * opacity)
     }
 
     if (groupFilter) {

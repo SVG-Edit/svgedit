@@ -236,6 +236,7 @@ export default {
 
     const updateLine = (diffX, diffY) => {
       const dataStorage = svgCanvas.getDataStorage()
+      const parent = svgCanvas.getCurrentGroup?.() || svgCanvas.getCurrentDrawing().getCurrentLayer()
 
       for (const conn of connections) {
         const {
@@ -248,10 +249,12 @@ export default {
         const pre = isStart ? 'start' : 'end'
         const altPre = isStart ? 'end' : 'start'
 
-        // Update bbox for this element
-        const bb = { ...dataStorage.get(line, `${pre}_bb`) }
-        bb.x = startX + diffX
-        bb.y = startY + diffY
+        // The drag delta is local to the active group or layer. A connector
+        // in a different container needs the moved shape in its own coordinates.
+        const bb = line.parentElement === parent
+          ? { ...dataStorage.get(line, `${pre}_bb`), x: startX + diffX, y: startY + diffY }
+          : svgCanvas.getStrokedBBox([conn.elem], line.parentElement)
+        if (!bb) continue
 
         dataStorage.put(line, `${pre}_bb`, bb)
 
@@ -273,7 +276,6 @@ export default {
 
       // Loop through each connector
       for (const connector of connectors) {
-        let addThis = false // Flag to indicate whether to add this connector
         const parts = [] // To hold the starting and ending elements connected by the connector
 
         // The names in the drawing can change on rename, undo or redo.
@@ -284,7 +286,7 @@ export default {
           const part = id && getElement(id)
           if (part && dataStorage.get(connector, `c_${pos}`) !== id) {
             dataStorage.put(connector, `c_${pos}`, id)
-            dataStorage.put(connector, `${pos}_bb`, svgCanvas.getStrokedBBox([part]))
+            dataStorage.put(connector, `${pos}_bb`, svgCanvas.getStrokedBBox([part], connector.parentElement))
           }
           parts.push(part)
         }
@@ -297,17 +299,9 @@ export default {
           const cElem = parts[i]
           const parents = svgCanvas.getParents(cElem.parentNode)
 
-          // Check if the element is part of a selected group
-          for (const el of parents) {
-            if (elems.includes(el)) {
-              addThis = true
-              break
-            }
-          }
-
-          // If element is in the selection or part of a selected group
-          if (elems.includes(cElem) || addThis) {
-            const bb = svgCanvas.getStrokedBBox([cElem])
+          // Test each end independently. Moving the start's group need not move the end.
+          if (elems.includes(cElem) || parents?.some(el => elems.includes(el))) {
+            const bb = svgCanvas.getStrokedBBox([cElem], connector.parentElement)
 
             // Add connection information to the connections array
             connections.push({
@@ -348,7 +342,7 @@ export default {
           const pre = isStart ? 'start' : 'end'
 
           // Update the bounding box for this element
-          const bb = svgCanvas.getStrokedBBox([elem])
+          const bb = svgCanvas.getStrokedBBox([elem], line.parentElement)
           bb.x = startX
           bb.y = startY
           dataStorage.put(line, `${pre}_bb`, bb)
@@ -390,8 +384,8 @@ export default {
         if (connData) {
           const [start, end] = connData.map(id => getElement(id))
           // A shape can be missing, for example after its layer was deleted
-          const sbb = start && svgCanvas.getStrokedBBox([start])
-          const ebb = end && svgCanvas.getStrokedBBox([end])
+          const sbb = start && svgCanvas.getStrokedBBox([start], element.parentElement)
+          const ebb = end && svgCanvas.getStrokedBBox([end], element.parentElement)
           dataStorage.put(element, 'c_start', connData[0])
           dataStorage.put(element, 'c_end', connData[1])
           dataStorage.put(element, 'start_bb', sbb)
@@ -443,7 +437,8 @@ export default {
             startElem = fo || mouseTarget
 
             // Retrieve the bounding box and calculate the center of the start element
-            const bb = svgCanvas.getStrokedBBox([startElem])
+            const parent = svgCanvas.getCurrentGroup?.() || svgCanvas.getCurrentDrawing().getCurrentLayer()
+            const bb = svgCanvas.getStrokedBBox([startElem], parent)
             const x = bb.x + bb.width / 2
             const y = bb.y + bb.height / 2
 
@@ -574,7 +569,7 @@ export default {
         }
 
         // Snap both ends to the shapes, even when no preview move was delivered.
-        const bb = svgCanvas.getStrokedBBox([endElem])
+        const bb = svgCanvas.getStrokedBBox([endElem], curLine.parentElement)
         updatePoints(curLine, { is_start: true }, dataStorage.get(curLine, 'start_bb'), bb, 'start', 'end')
 
         // Save metadata to the connector

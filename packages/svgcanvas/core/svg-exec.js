@@ -59,6 +59,10 @@ const filterParameters = new Set([
 const nameAttributes = new Set(['id', 'class', 'href', 'target', 'viewTarget', 'in', 'in2', 'result'])
 const opacityAttributes = new Set(['opacity', 'fill-opacity', 'stroke-opacity', 'stop-opacity', 'flood-opacity'])
 
+// A sprite can be referenced entirely from other documents. Track source nodes
+// so temporary symbols created by Import can still be removed.
+const sourceSymbols = new WeakSet()
+
 let svgCanvas = null
 
 /**
@@ -101,11 +105,11 @@ const copyWithoutDimming = canvas => {
   const copy = content.cloneNode(true)
   if (canvas.getCurrentGroup()) {
     const storage = canvas.getDataStorage()
-    const copies = copy.querySelectorAll('[opacity]')
-    content.querySelectorAll('[opacity]').forEach((elem, i) => {
+    const selector = '[opacity], [style]'
+    const copies = copy.querySelectorAll(selector)
+    content.querySelectorAll(selector).forEach((elem, i) => {
       const original = storage.get(elem, 'orig_opac')
-      if (original === null) copies[i].removeAttribute('opacity')
-      else if (original !== undefined) copies[i].setAttribute('opacity', original)
+      if (original !== undefined) draw.restoreOpacity(copies[i], original)
     })
   }
   // Render committed artwork without ending an active path or changing
@@ -287,7 +291,9 @@ const createSvgCanvasToString = canvas => () => {
   syncFormControlState(canvas.getSvgContent())
   const ownsTools = canvas === svgCanvas
   const content = ownsTools ? canvas.getSvgContent() : copyWithoutDimming(canvas)
-  while (removeUnusedDefElems(canvas, content) > 0) {} // eslint-disable-line no-empty
+  // Read the live nodes even when saving a copy for an inactive canvas.
+  const symbols = canvas.getSvgContent().getElementsByTagNameNS(NS.SVG, 'symbol')
+  while (removeUnusedDefElems(canvas, content, symbols) > 0) {} // eslint-disable-line no-empty
 
   if (ownsTools) canvas.pathActions.clear(true)
 
@@ -863,6 +869,7 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
     // References to a duplicate resolve to the first element in document order.
     const ids = new Set()
     for (const elem of content.querySelectorAll('[id]')) {
+      if (elem.localName === 'symbol') sourceSymbols.add(elem)
       if (ids.has(elem.id)) elem.id = canvas.getNextId()
       ids.add(elem.id)
     }
@@ -1746,13 +1753,16 @@ const createSetUseData = canvas => parent => {
  * @function module:svgcanvas.SvgCanvas#removeUnusedDefElems
  * @returns {Integer} The number of elements that were removed
  */
-const removeUnusedDefElems = (canvas, svgContent) => {
+const removeUnusedDefElems = (canvas, svgContent, symbols = canvas.getSvgContent().getElementsByTagNameNS(NS.SVG, 'symbol')) => {
   const defs = svgContent.getElementsByTagNameNS(NS.SVG, 'defs')
   if (!defs || !defs.length) {
     return 0
   }
 
   const references = new Map()
+  for (const symbol of symbols) {
+    if (symbol.id && sourceSymbols.has(symbol)) references.set(symbol.id, 'visual')
+  }
   const attrs = [...canvas.getrefAttrs(), 'style']
   const elements = [svgContent, ...svgContent.querySelectorAll('*')]
   const ids = new Set()

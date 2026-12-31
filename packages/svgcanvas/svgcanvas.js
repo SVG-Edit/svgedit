@@ -61,6 +61,7 @@ import {
   init as utilsInit,
   getBBox as utilsGetBBox,
   getStrokedBBoxDefaultVisible,
+  getStrokedBBoxIn,
   blankPageObjectURL,
   $id,
   $qa,
@@ -1378,7 +1379,13 @@ class SvgCanvas {
     this.addSVGElementsFromJson = data => createElementFromJson(this, data)
     this.clearSvgContentElement = () => clearSvgContentElementInit(this)
     this.textActions = textActionsInit(this)
-    this.getStrokedBBox = elems => getStrokedBBoxDefaultVisible(elems, this)
+    this.getStrokedBBox = (elems, reference) => {
+      if (reference && elems?.length === 1 && elems[0].parentElement !== reference) {
+        const bounds = getStrokedBBoxIn(elems[0], reference)
+        if (bounds) return bounds
+      }
+      return getStrokedBBoxDefaultVisible(elems, this)
+    }
     this.getVisibleElements = parent => getVisibleElements(parent, this)
     this.stringToHTML = stringToHTML
     this.insertChildAtIndex = insertChildAtIndex
