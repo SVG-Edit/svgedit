@@ -6,6 +6,7 @@
 - Fix: the zoom arrows keep fractional percentages and stop zooming out at 0.1%.
 - Fix: importing an SVG keeps gradients referenced by percent-encoded URLs in attributes and style sheets.
 - Fix: opening and saving a drawing keeps the clip path and mask on a reused symbol.
+- Fix: rounding coordinates on save keeps the lengths and positions of dashes measured relative to pathLength.
 - Fix: closing the editor warns about a text edit while the cursor is still in the label, even after cancelling an earlier close.
 - Fix: the rotation angle shown in the top bar adds up every rotation of a shape, such as `rotate(30) rotate(20)`, as the drawing does.
 - Fix: Undo works after ungrouping or importing shapes that include XML comments.
