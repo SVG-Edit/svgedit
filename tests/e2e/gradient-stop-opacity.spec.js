@@ -114,3 +114,27 @@ test('the picker preserves a styled wide-gamut stop until its RGB changes', asyn
   await picker.locator('input.Ok').click()
   await expect(handle).toHaveCSS('fill', 'rgb(0, 0, 0)')
 })
+
+test('accepting a fully transparent gradient keeps the fill invisible', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">
+    <defs><linearGradient id="fade">
+      <stop stop-color="red"/><stop offset="1" stop-color="blue"/>
+    </linearGradient></defs>
+    <rect id="sample" x="20" y="20" width="160" height="60" fill="url(#fade)" fill-opacity="0" stroke="black"/>
+  </svg>`)
+  const shape = page.locator('#sample')
+  await shape.click()
+  await page.locator('#fill_color #picker').click()
+  const opacity = page.locator('#fill_color input[id$="_jGraduate_OpacInput"]')
+  await expect(opacity).toBeVisible()
+  expect(await opacity.inputValue()).toBe('0')
+  const x = page.locator('#fill_color input[id$="_jGraduate_x1"]')
+  await x.fill('0.25')
+  await x.press('Tab')
+  await page.locator('#fill_color input[id$="_jGraduate_Ok"]').click()
+  await expect(opacity).toBeHidden()
+  const applied = await shape.evaluate(el => document.getElementById(el.getAttribute('fill').slice(5, -1)).getAttribute('x1'))
+  expect(applied).toBe('0.25')
+  await expect(shape).toHaveCSS('fill-opacity', '0')
+})
