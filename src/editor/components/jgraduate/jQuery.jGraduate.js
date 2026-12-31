@@ -630,9 +630,12 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
         color: { active: colr, alphaSupport: true }
       }, function (clr) {
         const color = clr.val('hex') ? ('#' + clr.val('hex')) : 'none'
-        colorhandle.setAttribute('fill', color)
-        stop.setAttribute('stop-color', color)
-        if (stop.style.stopColor) stop.style.setProperty('stop-color', color, stop.style.getPropertyPriority('stop-color'))
+        // The six-digit picker color omits any alpha in stop-color itself.
+        if (color.toLowerCase() !== '#' + hex) {
+          colorhandle.setAttribute('fill', color)
+          stop.setAttribute('stop-color', color)
+          if (stop.style.stopColor) stop.style.setProperty('stop-color', color, stop.style.getPropertyPriority('stop-color'))
+        }
         // Preserve the original precision when only the color was edited.
         const newAlpha = clr.val('a') ?? 255
         if (newAlpha !== alpha) {

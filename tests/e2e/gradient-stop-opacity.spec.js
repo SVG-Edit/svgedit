@@ -47,3 +47,31 @@ test('gradient stop colors keep their opacity until the alpha value changes', as
   await apply()
   expect(await drawnStops()).toEqual([[green, '1'], [green, '0']])
 })
+
+test('accepting a gradient stop keeps the alpha in its color through save and reopen', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">
+    <defs><linearGradient id="fade">
+      <stop offset="0" stop-color="rgba(255, 0, 0, .25)" stop-opacity=".5"/>
+      <stop offset="1" stop-color="blue"/>
+    </linearGradient></defs>
+    <rect id="sample" x="20" y="20" width="160" height="60" fill="url(#fade)"/>
+  </svg>`)
+  const firstStop = () => page.locator('#sample').evaluate(shape => {
+    const gradient = document.getElementById(shape.getAttribute('fill').slice(5, -1))
+    const { stopColor, stopOpacity } = getComputedStyle(gradient.querySelector('stop'))
+    return [stopColor, stopOpacity]
+  })
+  const original = await firstStop()
+  expect(original).toEqual(['rgba(255, 0, 0, 0.25)', '0.5'])
+  await page.locator('#sample').click()
+  await page.locator('#fill_color #picker').click()
+  await page.locator('#fill_color .jGraduate_StopSlider g path[stroke]').first().dblclick()
+  const picker = page.locator('#fill_color .jGraduate_stopPicker')
+  await expect(picker.locator('input.Hex')).toHaveValue(/^ff0000$/i)
+  await picker.locator('input.Ok').click()
+  await page.locator('#fill_color input[id$="_jGraduate_Ok"]').click()
+  const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+  await setSvgSource(page, saved)
+  expect(await firstStop()).toEqual(original)
+})
