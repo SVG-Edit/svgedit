@@ -86,14 +86,14 @@
   },
   "dependencies": {
     "@svgedit/svgcanvas": "7.5.0",
-    "browser-fs-access": "0.39.0",
+    "browser-fs-access": "0.40.0",
     "elix": "15.0.1",
     "fflate": "0.8.4",
-    "i18next": "27.2.16",
+    "i18next": "27.2.17",
     "jspdf": "4.2.1",
     "pathseg": "1.2.1",
-    "svg2pdf.js": "2.9.0",
-    "svgpath": "2.7.0"
+    "svg2pdf.js": "2.10.0",
+    "svgpath": "2.8.0"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
@@ -107,10 +107,10 @@
     "open-cli": "9.0.0",
     "remark-cli": "12.0.1",
     "remark-lint-ordered-list-marker-value": "4.0.1",
-    "rimraf": "6.1.6",
+    "rimraf": "6.1.7",
     "standard": "17.1.2",
-    "typescript": "5.9.3",
-    "vite": "^8.4.5",
+    "typescript": "7.1.2",
+    "vite": "^8.4.6",
     "vite-plugin-istanbul": "^9.0.1",
     "vite-plugin-string": "^1.2.3",
     "vitest": "^5.1.2"

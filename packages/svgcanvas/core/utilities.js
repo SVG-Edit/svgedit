@@ -228,20 +228,6 @@ export const createObjectURL = (blob) => {
 }
 
 /**
- * @property {string} blankPageObjectURL
- */
-export const blankPageObjectURL = (() => {
-  if (typeof Blob === 'undefined') {
-    return ''
-  }
-  const blob = new Blob(
-    ['<html><head><title>SVG-edit</title></head><body>&nbsp;</body></html>'],
-    { type: 'text/html' }
-  )
-  return createObjectURL(blob)
-})()
-
-/**
  * Converts a string to use XML references (for non-ASCII).
  * @function module:utilities.convertToXMLReferences
  * @param {string} input

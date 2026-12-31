@@ -371,6 +371,13 @@ export const remapElement = (selected, changes, m, svgCanvas = defaultCanvas) =>
     }
     case 'polyline':
     case 'polygon': {
+      if (Number.isFinite(changes.cx) && Number.isFinite(changes.cy)) {
+        const center = remap(changes.cx, changes.cy)
+        changes.cx = center.x
+        changes.cy = center.y
+        selected.setAttribute('cx', center.x)
+        selected.setAttribute('cy', center.y)
+      }
       changes.points.forEach(pt => {
         const { x, y } = remap(pt.x, pt.y)
         pt.x = x

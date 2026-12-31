@@ -59,6 +59,9 @@ const filterParameters = new Set([
 const nameAttributes = new Set(['id', 'class', 'href', 'target', 'viewTarget', 'in', 'in2', 'result'])
 const opacityAttributes = new Set(['opacity', 'fill-opacity', 'stroke-opacity', 'stop-opacity', 'flood-opacity'])
 
+// Dashes can be inherited and measured in fractions of a descendant's pathLength.
+const dashAttributes = new Set(['pathLength', 'stroke-dasharray', 'stroke-dashoffset'])
+
 // A sprite can be referenced entirely from other documents. Track source nodes
 // so temporary symbols created by Import can still be removed.
 const sourceSymbols = new WeakSet()
@@ -125,26 +128,46 @@ const copyWithoutDimming = canvas => {
 // and serialize in stylesheet order only after following all references.
 const fragmentStyles = styles => {
   const unmatched = new Set()
+  const candidates = new Map()
+  const strokeKeys = ['stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit']
   const references = new Map()
   const collect = rules => {
     for (const rule of rules) {
-      if (rule.selectorText) unmatched.add(rule)
-      else if (rule.cssRules) collect(rule.cssRules)
+      if (rule.selectorText) {
+        unmatched.add(rule)
+        candidates.set(rule, null)
+        if (/[+~]|:has\(|:(?:first|last|only|nth)-/i.test(rule.selectorText)) {
+          const keys = strokeKeys.filter(key => rule.style.getPropertyValue(key))
+          if (keys.length) candidates.set(rule, keys)
+        }
+      } else if (rule.cssRules) collect(rule.cssRules)
       else addUrlReferences(rule.cssText, references)
     }
   }
   for (const style of styles) {
     if (style.sheet) collect(style.sheet.cssRules)
   }
-  const include = el => {
-    for (const rule of unmatched) {
+  const include = (el, copy) => {
+    for (const [rule, keys] of candidates) {
+      let matches = false
       try {
-        if (!el.matches(rule.selectorText)) continue
+        matches = el.matches(rule.selectorText)
+        if (!matches) continue
       } catch {
         // Preserve selectors with namespace prefixes matches() cannot resolve.
       }
-      unmatched.delete(rule)
-      addUrlReferences(rule.cssText, references)
+      if (unmatched.delete(rule)) addUrlReferences(rule.cssText, references)
+      if (!matches || !keys) {
+        candidates.delete(rule)
+        continue
+      }
+      // Match every affected node, including the root. Leave unspecified
+      // strokes to <use> inheritance and normal declarations below animations.
+      const style = getComputedStyle(el)
+      for (const key of keys) {
+        const priority = copy.style.getPropertyPriority(key) || rule.style.getPropertyPriority(key)
+        copy.style.setProperty(key, style.getPropertyValue(key), priority)
+      }
     }
   }
   const serializeRule = rule => {
@@ -192,7 +215,7 @@ const getSvgFragment = (canvas, elements) => {
   const clone = (el, deep) => {
     const node = el.cloneNode(false)
     copied.set(el, node)
-    cssRules.include(el)
+    cssRules.include(el, node)
     // Keep stylesheet text out of the unfiltered subtree reference scan.
     if (el.localName === 'style' && el.sheet) return node
     if (storage && el.hasAttribute('opacity')) {
@@ -515,7 +538,7 @@ const createSvgToString = canvas => (elem, indent) => {
           // Coordinate rounding can make a shape transparent or collapse adjacent gradient stops.
           const preserveValue = isDataAttr || elem.namespaceURI === NS.HTML ||
             nameAttributes.has(attr.localName) || attr.localName.startsWith('aria-') ||
-            opacityAttributes.has(attr.localName) ||
+            opacityAttributes.has(attr.localName) || dashAttributes.has(attr.localName) ||
             (elem.localName.startsWith('fe') && filterParameters.has(attr.localName)) ||
             (elem.localName === 'stop' && attr.localName === 'offset')
           if (!preserveValue && !isNaN(attrVal) && !isNaN(parseFloat(attrVal))) {

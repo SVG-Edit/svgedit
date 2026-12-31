@@ -288,7 +288,9 @@ class Editor extends EditorStartup {
       {
         key: ['delete/backspace', true],
         fn: () => {
-          if (this.selectedElement || this.multiselected) {
+          if (this.svgCanvas.getMode() === 'pathedit') {
+            this.svgCanvas.pathActions.deletePathNode()
+          } else if (this.selectedElement || this.multiselected) {
             this.svgCanvas.deleteSelectedElements()
           }
         }
@@ -360,6 +362,7 @@ class Editor extends EditorStartup {
   loadSvgString (str, { noAlert, resetDocument } = {}) {
     const success = this.svgCanvas.setSvgString(str, { resetDocument }) !== false
     if (success) {
+      this.$svgEditor?.querySelector('se-zoom')?.syncFromCanvas(this.svgCanvas.getZoom())
       this.updateCanvas()
       return
     }
@@ -1064,7 +1067,11 @@ class Editor extends EditorStartup {
           dy *= multi
         }
       }
-      this.svgCanvas.moveSelectedElements(dx, dy)
+      if (this.svgCanvas.getMode() === 'pathedit') {
+        this.svgCanvas.pathActions.moveSelectedNodes(dx, dy)
+      } else {
+        this.svgCanvas.moveSelectedElements(dx, dy)
+      }
     }
   }
 

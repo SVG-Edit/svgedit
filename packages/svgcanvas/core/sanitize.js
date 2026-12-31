@@ -11,6 +11,10 @@ import { getHref, getRefElem, setHref, getUrlFromAttr } from './utilities.js'
 import { normalizeOpacity } from './units.js'
 import { warn } from '../common/logger.js'
 
+// Older SVG-Edit drawings can carry opacity="NaN". Browsers ignore it,
+// but Inkscape renders the affected shape fully transparent (issue #1107).
+const hasNaNOpacity = (name, value) => name === 'opacity' && value.trim() === 'NaN'
+
 const REVERSE_NS = getReverseNS()
 const FONT_ATTRIBUTES = ['font-family', 'font-size', 'font-stretch', 'font-style', 'font-variant', 'font-weight']
 // How text is laid out. Like the font, text inherits most of these from the elements around it.
@@ -291,6 +295,57 @@ const splitDeclarations = (style) => {
   return parts
 }
 
+// Keep the original rules and cascade. Rebuilding the sheet from CSSOM could
+// also drop declarations and at-rules the editor's browser doesn't support.
+const stripLegacyStylesheetOpacity = (css) => {
+  if (!css.includes('NaN')) return css
+  const comments = /\/\*[\s\S]*?\*\//g
+  const tokens = /\/\*[\s\S]*?(?:\*\/|$)|"(?:\\[\s\S]|[^"\\])*"?|'(?:\\[\s\S]|[^'\\])*'?|\\[\s\S]|[()[\]{};]/g
+  const closingTokens = []
+  let rules = 0
+  let statementStart = 0
+  let keepFrom = 0
+  let repaired = ''
+  for (const { 0: token, index } of css.matchAll(tokens)) {
+    if (token === '(' || token === '[') {
+      closingTokens.push(token === '(' ? ')' : ']')
+    } else if (token === '{') {
+      if (closingTokens.length) {
+        closingTokens.push('}')
+        continue
+      }
+      // Braces can also be part of a custom property's value.
+      const beforeBrace = css.slice(statementStart, index).replace(comments, ' ').trimStart()
+      if (rules && /^--(?:\\.|[^\\:\s])+\s*:/.test(beforeBrace)) {
+        closingTokens.push('}')
+      } else {
+        rules++
+        statementStart = index + 1
+      }
+    } else if (closingTokens.length) {
+      if (closingTokens.at(-1) === token) closingTokens.pop()
+    } else if (token === ';' || token === '}') {
+      if (rules) {
+        const raw = css.slice(statementStart, index)
+        const declaration = raw.replace(comments, ' ')
+        const colon = declaration.indexOf(':')
+        if (colon !== -1) {
+          const name = declaration.slice(0, colon).trim().toLowerCase()
+          const value = declaration.slice(colon + 1).trim().replace(/\s*!\s*important$/i, '')
+          if (hasNaNOpacity(name, value)) {
+            const leadingTrivia = raw.match(/^(?:\s+|\/\*[\s\S]*?\*\/)*/)[0]
+            repaired += css.slice(keepFrom, statementStart + leadingTrivia.length)
+            keepFrom = index + (token === ';' ? 1 : 0)
+          }
+        }
+        if (token === '}') rules--
+      }
+      statementStart = index + 1
+    }
+  }
+  return repaired + css.slice(keepFrom)
+}
+
 /**
  * SVG has no `font` attribute, so the shorthand is split into the attributes that exist.
  * @param {string} value
@@ -349,7 +404,7 @@ const parseStyleDeclarations = (style) => {
     const name = declaration.slice(0, colon).trim().toLowerCase()
     const rawValue = declaration.slice(colon + 1).trim()
     const value = rawValue.replace(/\s*!\s*important$/i, '')
-    if (!name || !value) return
+    if (!name || !value || hasNaNOpacity(name, value)) return
 
     const longhands = Object.hasOwn(SHORTHANDS, name) ? SHORTHANDS[name](value) : [[name, value]]
     // The font shorthand also resets font-size-adjust, which has no SVG attribute.
@@ -543,6 +598,18 @@ const sanitizeNode = (node, context) => {
   const allowedAttrsNS = svgWhiteListNS_[elementName]
   // if this element is supported, sanitize it
   if (typeof allowedAttrs !== 'undefined') {
+    // Remove invalid presentation opacity before inline style can replace it.
+    const opacity = node.getAttribute('opacity')
+    if (opacity !== null && hasNaNOpacity('opacity', opacity)) node.removeAttribute('opacity')
+    if (node.namespaceURI === NS.SVG && elementName === 'style') {
+      const type = node.getAttribute('type')?.trim().toLowerCase()
+      if (!type || type === 'text/css') {
+        const css = node.textContent
+        const repaired = stripLegacyStylesheetOpacity(css)
+        if (repaired !== css) node.textContent = repaired
+      }
+    }
+
     const seAttrs = []
     // The color of the page is a style, there is no attribute for it
     const pageColor = node === context.root && node.nodeName === 'svg' ? node.style.backgroundColor : ''

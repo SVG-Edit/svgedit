@@ -38,6 +38,19 @@ describe('path nodes', function () {
     return () => Array.from({ length: path.pathSegList.numberOfItems }, (_, i) => path.pathSegList.getItem(i).x)
   }
 
+  it('nudges only the selected node of an imported relative path', function () {
+    const getX = editPath('m10 20 l20 0 l0 20 l-20 0 z', [1])
+    const before = getX()
+    svgCanvas.pathActions.moveSelectedNodes(1, 0)
+    const after = before.slice()
+    after[1] += 1
+    expect(getX()).toEqual(after)
+    svgCanvas.undoMgr.undo()
+    expect(getX()).toEqual(before)
+    svgCanvas.undoMgr.redo()
+    expect(getX()).toEqual(after)
+  })
+
   const dot = 'M -50.5 50 z'
   const closedDot = 'M 50 50 L 50 50 z'
   const loop = 'M 60 60 C 5 5 115 5 60 60 z'
