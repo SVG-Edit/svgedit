@@ -33,7 +33,8 @@ export default {
     const hcanvas = document.createElement('canvas')
     const canvBG = $id('canvasBackground')
     const units = svgCanvas.getTypeMap() // Assumes prior `init()` call on `units.js` module
-    const intervals = [0.01, 0.1, 1, 10, 100, 1000]
+    // At 0.1% zoom a 100px grid tile spans 100,000 drawing units.
+    const intervals = [0.01, 0.1, 1, 10, 100, 1000, 10000, 100000]
     let showGrid = svgEditor.configObj.curConfig.showGrid || false
 
     hcanvas.style.display = 'none'
