@@ -579,12 +579,20 @@ describe('sanitize', function () {
     }
   })
 
-  it('resets font-size-adjust with a later shorthand unless the longhand is important', () => {
+  it.each([
+    ['font-size-adjust', '0.8'],
+    ['font-kerning', 'none'],
+    ['font-feature-settings', '"kern" 0'],
+    ['font-variation-settings', '"wght" 900']
+  ])('resolves %s against the font shorthand in declaration and priority order', (prop, value) => {
     for (const priority of ['', ' !important']) {
       const text = svg.appendChild(createSvgElement('text'))
-      text.setAttribute('style', `font-size-adjust:0.8${priority};font:40px serif`)
+      text.setAttribute('style', `${prop}:${value}${priority};font:40px serif`)
       sanitize.sanitizeSvg(text)
-      assert.equal(text.style.getPropertyValue('font-size-adjust'), priority ? '0.8' : '')
+      assert.equal(text.style.getPropertyValue(prop), priority ? value : '')
+      text.setAttribute('style', `font:40px serif !important;${prop}:${value}${priority}`)
+      sanitize.sanitizeSvg(text)
+      assert.equal(text.style.getPropertyValue(prop), priority ? value : '')
     }
   })
 

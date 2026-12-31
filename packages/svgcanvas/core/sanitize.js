@@ -322,9 +322,12 @@ const SHORTHANDS = { font: splitFontShorthand, marker: splitMarkerShorthand }
  */
 const parseStyleDeclarations = (style) => {
   const isValid = (name, value) => globalThis.CSS?.supports?.(name, value) ?? true
+  const fontResets = ['font-size-adjust', 'font-kerning', 'font-feature-settings', 'font-variation-settings']
+  let importantFont = false
   const variants = ['font-variant-caps', 'font-variant-ligatures', 'font-variant-numeric']
   const declarations = new Map()
   const declare = (name, value, important) => {
+    if (importantFont && !important && fontResets.includes(name)) return
     const valid = isValid(name, value)
     // A later shorthand resets earlier inline variants before it becomes an attribute.
     if (name === 'font-variant' && valid) {
@@ -352,9 +355,13 @@ const parseStyleDeclarations = (style) => {
     if (!name || !value) return
 
     const longhands = Object.hasOwn(SHORTHANDS, name) ? SHORTHANDS[name](value) : [[name, value]]
-    // The font shorthand also resets font-size-adjust, which has no SVG attribute.
-    if (name === 'font' && longhands.length && (value !== rawValue || !declarations.get('font-size-adjust')?.important)) {
-      declarations.delete('font-size-adjust')
+    // These properties are reset by font but have no corresponding SVG attribute.
+    if (name === 'font' && longhands.length) {
+      const important = value !== rawValue
+      importantFont ||= important
+      for (const prop of fontResets) {
+        if (important || !declarations.get(prop)?.important) declarations.delete(prop)
+      }
     }
     longhands.forEach(([longhand, longhandValue]) => declare(longhand, longhandValue, value !== rawValue))
   })
