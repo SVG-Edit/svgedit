@@ -129,3 +129,22 @@ test('temporary group dimming overrides animated opacity and stays out of part e
   await page.evaluate(() => window.svgEditor.svgCanvas.leaveContext())
   await expect(layer).toHaveCSS('opacity', '0.5')
 })
+
+test('group editing works with imported opacity in a live SVG style sheet', async ({ page }) => {
+  await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    const style = document.createElementNS('http://www.w3.org/2000/svg', 'style')
+    const rules = encodeURIComponent('#back { opacity: 0.5 !important }')
+    style.textContent = `@import url("data:text/css,${rules}");`
+    canvas.getSvgContent().prepend(style)
+    const group = document.createElementNS(style.namespaceURI, 'g')
+    group.id = 'editing'
+    document.getElementById('front').append(group)
+  })
+  const layer = page.locator('#back')
+  await expect(layer).toHaveCSS('opacity', '0.5')
+  await page.evaluate(() => window.svgEditor.svgCanvas.setContext('editing'))
+  await expect(layer).toHaveCSS('opacity', '0.165')
+  await page.evaluate(() => window.svgEditor.svgCanvas.leaveContext())
+  await expect(layer).toHaveCSS('opacity', '0.5')
+})
