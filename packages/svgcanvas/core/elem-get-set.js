@@ -4,6 +4,7 @@
  * @copyright 2011 Jeff Schiller
  */
 
+import { cssEscape, decodeEscape } from './css-escapes.js'
 import Paint from './paint.js'
 import { removeLabelReferences } from './label-references.js'
 import { remapStyleSelectors } from './clipboard.js'
@@ -891,14 +892,19 @@ const createSetBold = canvas => (b) => {
   applyTextStyle(canvas, 'font-weight', b ? 'bold' : 'normal')
 }
 
-// Match line keywords only at the top level. A color variable, comment or
-// function argument can also contain a word like 'underline' or 'none'.
+// Consume even unterminated comments and strings in one pass. Quoted
+// parentheses must not change the nesting depth of function arguments.
+const literal = /\/\*[\s\S]*?(?:\*\/|$)|"(?:\\[\s\S]|[^"\\])*(?:"|$)|'(?:\\[\s\S]|[^'\\])*(?:'|$)/
+const word = '(?:[\\w-]|[^\\0-\\x7f]|' + cssEscape.source + ')+'
+const decorationTokens = new RegExp([literal.source, '[()]', '(' + word + ')\\s*'].join('|'), 'gi')
+
 const withoutDecoration = (decoration, value) => {
   let depth = 0
-  return decoration.replace(/\/\*[\s\S]*?\*\/|[()]|[\w-]+\s*/g, token => {
+  return decoration.replace(decorationTokens, (token, name) => {
     if (token === '(') depth++
     if (token === ')') depth--
-    return depth === 0 && token.trimEnd().toLowerCase() === value.toLowerCase() ? '' : token
+    if (depth || !name) return token
+    return name.replace(cssEscape, decodeEscape).toLowerCase() === value.toLowerCase() ? '' : token
   })
 }
 

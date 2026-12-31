@@ -462,3 +462,24 @@ test('the underline button toggles a mixed-case line without editing its color v
   await expect(label).toHaveCSS('text-decoration-line', 'underline overline')
   await expect(label).toHaveCSS('text-decoration-color', 'rgb(255, 0, 0)')
 })
+
+test('underline ignores quoted parentheses and recognizes escaped keywords', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, '<svg width="400" height="200" xmlns="http://www.w3.org/2000/svg"><text id="label" x="80" y="100" font-size="32">Label</text></svg>')
+  const label = page.locator('#svgcontent #label')
+  const color = 'var(--color, ")" underline)'
+  await label.evaluate((el, color) => el.setAttribute('text-decoration', color + ' \\75 nderline'), color)
+  await label.click()
+  await page.locator('#tool_text_decoration_underline').click()
+  await expect(label).toHaveAttribute('text-decoration', color)
+})
+
+test('a line keyword inside an unfinished comment is ignored', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, '<svg width="400" height="200" xmlns="http://www.w3.org/2000/svg"><text id="label" x="80" y="100" font-size="32">Label</text></svg>')
+  const label = page.locator('#svgcontent #label')
+  await label.evaluate(el => el.setAttribute('text-decoration', 'overline ' + '/* '.repeat(10000) + 'underline'))
+  await label.click()
+  expect(await page.evaluate(() => window.svgEditor.svgCanvas.hasTextDecoration('underline'))).toBe(false)
+  expect(await page.evaluate(() => window.svgEditor.svgCanvas.hasTextDecoration('overline'))).toBe(true)
+})
