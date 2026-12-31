@@ -60,6 +60,8 @@ export default class SePlainAlertDialog extends HTMLElement {
     this.result = new Promise(resolve => { this.resolveChoice = resolve })
     if (!this.isConnected) document.body.append(this)
     this.$nativeDialog.showModal()
+    // Do not let a held Enter key activate the first choice of a confirmation.
+    if (this.choices.length > 1) this.$choices.focus()
   }
 
   close (choice) {
