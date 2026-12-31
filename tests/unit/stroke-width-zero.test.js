@@ -28,12 +28,29 @@ const written = () => new Promise(resolve => setTimeout(resolve))
 describe('zero stroke width guard for lines and paths', () => {
   let container
   let canvas
+  let fillSpy
 
   beforeEach(() => {
     ;({ container, canvas } = makeCanvas())
+    // jsdom does not run the SVG fill cascade, so report the fill a browser
+    // would compute from style, attribute, then the nearest filled ancestor.
+    // The real cascade is covered by the browser tests.
+    const computed = window.getComputedStyle.bind(window)
+    fillSpy = vi.spyOn(window, 'getComputedStyle').mockImplementation((element, ...args) => {
+      const style = computed(element, ...args)
+      let fill = element.style?.fill || element.getAttribute?.('fill')
+      let ancestor = element.parentElement
+      while (!fill && ancestor) {
+        fill = ancestor.style?.fill || ancestor.getAttribute?.('fill')
+        ancestor = ancestor.parentElement
+      }
+      Object.defineProperty(style, 'fill', { value: fill || 'black', configurable: true })
+      return style
+    })
   })
 
   afterEach(() => {
+    fillSpy?.mockRestore()
     container?.remove()
   })
 
@@ -273,24 +290,85 @@ describe('zero stroke width guard for lines and paths', () => {
     ].map(attr => canvas.addSVGElementsFromJson({ element: 'path', attr: { ...attr, stroke: '#000', 'stroke-width': 5 } }))
     canvas.selectOnly(shapes)
     const steps = canvas.undoMgr.getUndoStackSize()
-    // jsdom reports fill:none as transparent black; browsers preserve "none".
-    const computed = window.getComputedStyle.bind(window)
-    const spy = vi.spyOn(window, 'getComputedStyle').mockImplementation((element, ...args) => {
-      const style = computed(element, ...args)
-      if (shapes.includes(element) && element.style.fill === 'none') {
-        Object.defineProperty(style, 'fill', { value: 'none', configurable: true })
-      }
-      return style
-    })
-    try {
-      canvas.setStrokeWidth('0')
-    } finally {
-      spy.mockRestore()
-    }
+    canvas.setStrokeWidth('0')
     expect(widths(shapes)).toEqual(['1', '0', '0'])
     expect(canvas.undoMgr.getUndoStackSize()).toBe(steps + 1)
     canvas.undoMgr.undo()
     expect(widths(shapes)).toEqual(['5', '5', '5'])
+  })
+
+  it('keeps zero on a filled polyline and widens an unfilled one', () => {
+    const shapes = [
+      { id: 'filled_polyline', points: '10,10 70,10 70,50', fill: 'red', stroke: 'blue' },
+      { id: 'unfilled_polyline', points: '10,70 70,70 70,110', fill: 'none', stroke: 'blue' }
+    ].map(attr => canvas.addSVGElementsFromJson({
+      element: 'polyline', attr: { ...attr, 'stroke-width': 5 }
+    }))
+    canvas.selectOnly(shapes)
+    const steps = canvas.undoMgr.getUndoStackSize()
+
+    canvas.setStrokeWidth('0')
+
+    expect(widths(shapes)).toEqual(['0', '1'])
+    expect(canvas.undoMgr.getUndoStackSize()).toBe(steps + 1)
+    canvas.undoMgr.undo()
+    expect(widths(shapes)).toEqual(['5', '5'])
+  })
+
+  it('keeps zero on a polyline filled by its parent group', () => {
+    const polyline = canvas.addSVGElementsFromJson({
+      element: 'polyline',
+      attr: { id: 'group_polyline', points: '10,10 70,10 70,50', stroke: 'blue', 'stroke-width': 5 }
+    })
+    const group = canvas.addSVGElementsFromJson({
+      element: 'g', attr: { id: 'filled_group', fill: 'red' }
+    })
+    group.append(polyline)
+    canvas.selectOnly([group])
+
+    canvas.setStrokeWidth('0')
+
+    expect(polyline.getAttribute('stroke-width')).toBe('0')
+  })
+
+  it('keeps zero on a filled polyline selected with a filled open path', () => {
+    const polyline = canvas.addSVGElementsFromJson({
+      element: 'polyline',
+      attr: {
+        id: 'pair_polyline',
+        points: '10,10 70,10 70,50',
+        fill: 'red',
+        stroke: 'blue',
+        'stroke-width': 5
+      }
+    })
+    const path = canvas.addSVGElementsFromJson({
+      element: 'path',
+      attr: {
+        id: 'pair_path',
+        d: 'M90 10H150V50',
+        fill: 'red',
+        stroke: 'blue',
+        'stroke-width': 5
+      }
+    })
+    canvas.selectOnly([polyline, path])
+
+    canvas.setStrokeWidth('0')
+
+    expect(widths([polyline, path])).toEqual(['0', '0'])
+  })
+
+  it('does not widen a zero typed over a text into the text style', () => {
+    const text = canvas.addSVGElementsFromJson({
+      element: 'text', attr: { id: 'styled_text', x: 10, y: 10 }
+    })
+    canvas.selectOnly([text])
+    canvas.setMode('line')
+
+    canvas.setStrokeWidth('0')
+
+    expect(Number(canvas.curText.stroke_width)).toBe(0)
   })
 
   it('updates the drawing width getter when text properties were active', () => {

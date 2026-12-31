@@ -764,7 +764,8 @@ const setPaintMethod = (type, paint) => {
 
 /**
 * Sets the stroke width for the current selected elements.
-* A zero width is changed to 1 for lines, polylines and open unfilled paths.
+* A zero width is changed to 1 for lines, and for polylines and open paths
+* without a fill, which it would hide.
 * Other selected shapes keep it.
 * @function module:elem-get-set.SvgCanvas#setStrokeWidth
 * @param {Float} val - A Float indicating the new stroke width value
@@ -797,11 +798,24 @@ const setStrokeWidthMethod = (val) => {
   }
 
   const isZero = isZeroStrokeWidth(val)
+  // The fill can come from the attribute, the style, a style sheet, an
+  // ancestor, or the SVG default. Only the computed style covers all of
+  // them. The wireframe view forces fill none on every shape, so lift its
+  // class while reading, as the drawn style helpers do.
+  const computedFill = (e) => {
+    const wireframe = e.closest?.('#workarea.wireframe')
+    wireframe?.classList.remove('wireframe')
+    try {
+      return window.getComputedStyle(e).fill || e.getAttribute('fill') || 'black'
+    } finally {
+      wireframe?.classList.add('wireframe')
+    }
+  }
   const isStrokeOnly = e => {
-    if (['line', 'polyline'].includes(e.nodeName)) return true
+    if (e.nodeName === 'line') return true
+    if (e.nodeName === 'polyline') return computedFill(e) === 'none'
     if (e.nodeName !== 'path') return false
-    const fill = window.getComputedStyle(e).fill || e.getAttribute('fill') || 'black'
-    if (fill !== 'none') return false
+    if (computedFill(e) !== 'none') return false
     let open = false
     for (const command of (e.getAttribute('d') || '').match(/[mMzZ]/g) || []) {
       if (command.toLowerCase() === 'm') {
@@ -820,7 +834,12 @@ const setStrokeWidthMethod = (val) => {
   const onlyLines = lines.length > 0 &&
     others.every(e => ['title', 'desc', 'metadata'].includes(e.nodeName))
   const lineTool = ['line', 'path', 'fhpath', 'connector'].includes(svgCanvas.getMode())
-  svgCanvas.setCurProperties('stroke_width', isZero && (lineTool || onlyLines) ? 1 : val)
+  // With a text selected, the current properties are the text style, and a
+  // widened zero stored there would outline the next text. The shape style
+  // is widened when drawing starts instead.
+  const textStyleCurrent = svgCanvas.curProperties === svgCanvas.curText
+  svgCanvas.setCurProperties('stroke_width',
+    isZero && (lineTool || onlyLines) && !textStyleCurrent ? 1 : val)
 
   if (!elems.length) return
   if (!lines.length) {
