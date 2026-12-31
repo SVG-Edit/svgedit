@@ -1484,13 +1484,15 @@ export const setContext = (elem, canvas = svgCanvas) => {
     })
   })
 
+  const isStyled = svgContent && styleSheetMatcher(svgContent)
   siblings.forEach(function (curthis) {
-    // An inline declaration takes precedence over a presentation attribute.
+    // A style sheet can override the opacity attribute, even during group editing.
     const { style } = curthis
-    if (style.opacity) {
+    const styled = isStyled?.(curthis, 'opacity')
+    if (styled || style.opacity) {
       const priority = style.getPropertyPriority('opacity')
       dataStorage.put(curthis, 'orig_opac', { value: style.opacity, priority })
-      style.setProperty('opacity', String(parseOpacity(getComputedStyle(curthis).opacity) * 0.33), priority)
+      style.setProperty('opacity', String(parseOpacity(getComputedStyle(curthis).opacity) * 0.33), styled ? 'important' : priority)
     } else {
       const original = curthis.getAttribute('opacity')
       dataStorage.put(curthis, 'orig_opac', original)

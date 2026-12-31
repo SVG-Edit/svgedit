@@ -88,3 +88,24 @@ test('group editing respects inline layer opacity and its priority', async ({ pa
   })
   expect(result).toEqual([0.25, 0.0825, 0.25, 0.7, 'important', '0.4'])
 })
+
+test('editing a group dims siblings styled by a style sheet without saving the fade', async ({ page }) => {
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">
+    <style>#reference { opacity: 25% !important }</style>
+    <g class="layer" id="reference" opacity="0.6"><title>Reference</title><circle r="10"/></g>
+    <g class="layer"><title>Art</title><g id="group"><rect width="20" height="20"/></g></g>
+  </svg>`)
+  const values = await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    const layer = document.getElementById('reference')
+    const opacity = () => Number(getComputedStyle(layer).opacity)
+    const before = opacity()
+    canvas.setContext('group')
+    const faded = opacity()
+    const saved = new DOMParser().parseFromString(canvas.getSvgString(), 'image/svg+xml')
+    const copy = saved.getElementById('reference')
+    canvas.leaveContext()
+    return [before, faded, copy.getAttribute('opacity'), copy.style.opacity, opacity(), layer.style.opacity]
+  })
+  expect(values).toEqual([0.25, 0.0825, '0.6', '', 0.25, ''])
+})
