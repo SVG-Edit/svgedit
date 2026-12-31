@@ -90,6 +90,7 @@ export default {
         currentStyle.strokeOpacity = getDrawnStyle(elem, 'stroke-opacity')
         currentStyle.strokeWidth = getDrawnStyle(elem, 'stroke-width')
         currentStyle.strokeDashArray = getDrawnStyle(elem, 'stroke-dasharray')
+        currentStyle.strokeDashOffset = getDrawnStyle(elem, 'stroke-dashoffset')
         currentStyle.strokeLinecap = getDrawnStyle(elem, 'stroke-linecap')
         currentStyle.strokeLinejoin = getDrawnStyle(elem, 'stroke-linejoin')
         currentStyle.opacity = getDrawnStyle(elem, 'opacity')
@@ -176,6 +177,9 @@ export default {
 
               if (currentStyle.strokeDashArray && currentStyle.strokeDashArray !== 'none') {
                 change(target, 'stroke-dasharray', currentStyle.strokeDashArray)
+                if (currentStyle.strokeDashOffset !== getDrawnStyle(target, 'stroke-dashoffset')) {
+                  change(target, 'stroke-dashoffset', currentStyle.strokeDashOffset)
+                }
               } else {
                 if (target.hasAttribute('stroke-dasharray')) {
                   changes['stroke-dasharray'] = target.getAttribute('stroke-dasharray')

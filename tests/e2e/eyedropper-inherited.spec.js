@@ -98,3 +98,20 @@ test('the eyedropper colors the arrowhead of a line and can be undone right away
   await expect(page.locator('#line')).toHaveAttribute('stroke', '#ff0000')
   await expect(arrow).toHaveAttribute('fill', '#ff0000')
 })
+
+for (const offset of ['-5', '0']) {
+  test(`the eyedropper applies a dash offset of ${offset} and restores the old position on undo`, async ({ page }) => {
+    const sample = `<g stroke="black" stroke-dasharray="12 8" stroke-dashoffset="${offset}">${source}</g>`
+    await setSvgSource(page, wrap(sample).replace(target, target.replace('<rect', '<rect stroke-dashoffset="7"')))
+    await page.evaluate(() => window.svgEditor.svgCanvas.selectOnly([document.getElementById('sample')], true))
+    const painted = page.locator('#painted')
+    await page.locator('#tool_eyedropper').click()
+    await painted.click()
+    const position = () => painted.evaluate(el => getComputedStyle(el).strokeDashoffset)
+    expect(await position()).toBe(offset + 'px')
+    await page.locator('#tool_undo').click()
+    await expect(painted).toHaveAttribute('stroke-dashoffset', '7')
+    await page.locator('#tool_redo').click()
+    expect(await position()).toBe(offset + 'px')
+  })
+}
