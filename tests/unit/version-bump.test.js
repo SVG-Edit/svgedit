@@ -68,3 +68,43 @@ it('keeps the original manifests and lockfile if npm fails mid-refresh', () => {
     rmSync(cwd, { recursive: true, force: true })
   }
 })
+
+it.each([false, true])('installs the staged release only if originals stay unchanged (concurrent edit: %s)', (concurrentEdit) => {
+  const cwd = mkdtempSync(join(tmpdir(), 'svgedit-release-'))
+  const root = join(cwd, 'package.json')
+  const workspace = join(cwd, 'editor', 'package.json')
+  const lock = join(cwd, 'package-lock.json')
+  const originalRoot = JSON.stringify({ name: 'example', version: '7.5.0', workspaces: ['editor'], dependencies: { editor: '7.5.0' } })
+  const originalWorkspace = JSON.stringify({ name: 'editor', version: '7.5.0' })
+  try {
+    mkdirSync(join(cwd, 'editor'))
+    writeFileSync(root, originalRoot)
+    writeFileSync(workspace, originalWorkspace)
+    writeFileSync(lock, '{}\n')
+    const windows = process.platform === 'win32'
+    const stub = windows
+      ? '@echo off\r\necho staged>package-lock.json\r\n' + (concurrentEdit ? 'echo intervening>"%ORIGINAL_FILE%"\r\n' : '') + 'exit /b 0\r\n'
+      : '#!/bin/sh\necho staged > package-lock.json\n' + (concurrentEdit ? 'echo intervening > "$ORIGINAL_FILE"\n' : '') + 'exit 0\n'
+    writeFileSync(join(cwd, windows ? 'npm.cmd' : 'npm'), stub, { mode: 0o755 })
+    const result = spawnSync(process.execPath, [script], {
+      cwd,
+      input: 'p\n',
+      encoding: 'utf8',
+      env: { ...process.env, PATH: cwd, ORIGINAL_FILE: root, npm_config_offline: 'true', npm_config_ignore_scripts: 'true' }
+    })
+    if (concurrentEdit) {
+      expect(result.status).toBe(1)
+      expect(result.stderr).toContain('File changed during release:')
+      expect(readFileSync(root, 'utf8').trim()).toBe('intervening')
+      expect(readFileSync(workspace, 'utf8')).toBe(originalWorkspace)
+      expect(readFileSync(lock, 'utf8')).toBe('{}\n')
+    } else {
+      expect(result.status).toBe(0)
+      expect(JSON.parse(readFileSync(root, 'utf8'))).toMatchObject({ version: '7.5.1', dependencies: { editor: '7.5.1' } })
+      expect(JSON.parse(readFileSync(workspace, 'utf8')).version).toBe('7.5.1')
+      expect(readFileSync(lock, 'utf8').trim()).toBe('staged')
+    }
+  } finally {
+    rmSync(cwd, { recursive: true, force: true })
+  }
+})
