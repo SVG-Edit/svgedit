@@ -341,6 +341,7 @@
 - Fix: keep accessible names and descriptions connected when the ID of a label changes.
 - Fix: restore the original dash pattern when undoing a solid stroke applied with the Eyedropper.
 - Fix: reopening SVG Source discards cancelled edits. Dynamic sizing waits until edits are applied or undone.
+- Fix: cancelling the discard prompt in SVG Source copy mode keeps the draft open.
 - Fix: save the visible drawing and page size after undoing or redoing an SVG source edit.
 - Fix: Fit to all content includes artwork across visible layers and skips unused definitions.
 - Fix: fitting the page keeps artwork visible when a style sheet scales a group or layer.
