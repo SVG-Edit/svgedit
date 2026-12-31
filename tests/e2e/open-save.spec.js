@@ -59,6 +59,30 @@ const openOriginal = async page => {
   return { title, savedFiles, shortcut }
 }
 
+test('the first zoom step after Open starts at the new drawing’s zoom', async ({ page }) => {
+  const { title } = await openOriginal(page)
+  const field = page.locator('#zoom input')
+  const zoom = () => page.evaluate(() => window.svgEditor.svgCanvas.getZoom())
+  await field.fill('10.5')
+  await field.press('Enter')
+  await expect.poll(zoom).toBeCloseTo(0.105)
+  await page.evaluate(() => {
+    window.showOpenFilePicker = async () => [window.newFile]
+    window.zoomRequests = 0
+    document.getElementById('zoom').addEventListener('change', () => { window.zoomRequests++ })
+  })
+
+  await openMainMenu(page)
+  await page.locator('#tool_open').click()
+  await respond(page, 'Ok')
+  await expect(title).toHaveText('new.svg')
+  expect(await zoom()).toBe(1)
+  expect(await page.evaluate(() => window.zoomRequests)).toBe(0)
+  await expect(field).toHaveValue('100.0')
+  await page.locator('#zoom #arrow-up').click()
+  expect(await zoom()).toBeCloseTo(1.1)
+})
+
 for (const errorName of ['QuotaExceededError', 'AbortError']) {
   test(`Save As warns on ${errorName} during close and keeps the original save target`, async ({ page }) => {
     const { title, savedFiles, shortcut } = await openOriginal(page)
@@ -358,6 +382,8 @@ test('opening a malformed SVG keeps the drawing, history and save target', async
     <rect id="drawing" x="40" y="40" width="100" height="100"/>
   </svg>`)
   await expect(page.locator('#drawing')).toHaveCount(1)
+  await page.locator('#zoom #arrow-up').click()
+  await expect(page.locator('#zoom input')).toHaveValue('110.0')
   const undoCount = () => page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.getUndoStackSize())
   const before = await undoCount()
   expect(before).toBeGreaterThan(0)
@@ -375,6 +401,8 @@ test('opening a malformed SVG keeps the drawing, history and save target', async
   await expect(page.locator('se-elix-alert-dialog')).toContainText('Unable to load SVG')
   await respond(page, 'Ok')
   await expect(title).toHaveText('original.svg')
+  await expect(page.locator('#zoom input')).toHaveValue('110.0')
+  expect(await page.evaluate(() => window.svgEditor.svgCanvas.getZoom())).toBeCloseTo(1.1)
   expect.soft(await page.locator('#drawing').count()).toBe(1)
   expect.soft(await undoCount()).toBe(before)
   await shortcut('s')
