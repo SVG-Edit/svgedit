@@ -55,6 +55,14 @@ test.describe('opening and accepting the fill picker', () => {
     await page.locator('#fill_color input[id$="_jGraduate_Ok"]').click()
   }
 
+  test('applies a spread change without switching gradient types', async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, drawing(`<linearGradient id="paint" spreadMethod="reflect">${stops}</linearGradient>`))
+    await accept(page, () => page.locator('#fill_color select.jGraduate_spreadMethod').selectOption('repeat'))
+    const spread = await page.locator('#shape').evaluate(el => document.getElementById(el.getAttribute('fill').slice(5, -1)).getAttribute('spreadMethod'))
+    expect(spread).toBe('repeat')
+  })
+
   test('shows the saved spread and applies a new choice across gradient tabs', async ({ page }) => {
     await visitAndApproveStorage(page)
     await setSvgSource(page, drawing(`<linearGradient id="paint" spreadMethod="reflect">${stops}</linearGradient>`))
