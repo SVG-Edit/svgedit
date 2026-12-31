@@ -304,6 +304,7 @@ class EditorStartup {
     let lastX = null; let lastY = null
     let panning = false; let keypan = false
     let previousMode = 'select'
+    let spaceMode = null
 
     $id('svgcanvas').addEventListener('mouseup', (evt) => {
       if (panning === false) { return true }
@@ -339,7 +340,7 @@ class EditorStartup {
         // prDefault to avoid firing of browser's panning on mousewheel
         evt.preventDefault()
         panning = true
-        previousMode = this.svgCanvas.getMode()
+        if (evt.button === 1) previousMode = spaceMode ?? this.svgCanvas.getMode()
         this.svgCanvas.setMode('ext-panning')
         this.workarea.style.cursor = 'grab'
         lastX = evt.clientX
@@ -374,6 +375,8 @@ class EditorStartup {
     document.addEventListener('keydown', (e) => {
       if (e.target.nodeName !== 'BODY') return
       if (e.code.toLowerCase() === 'space') {
+        // Remember the tool once, even across key repeats and multiple drags.
+        spaceMode ??= this.svgCanvas.getMode()
         this.svgCanvas.spaceKey = keypan = true
         e.preventDefault()
       } else if ((e.key.toLowerCase() === 'shift') && (this.svgCanvas.getMode() === 'zoom')) {
@@ -394,12 +397,13 @@ class EditorStartup {
     })
 
     document.addEventListener('keyup', (e) => {
-      if (e.target.nodeName !== 'BODY') return
-      if (e.code.toLowerCase() === 'space') {
+      // Focus can move to an input while Space is held.
+      if (e.code.toLowerCase() === 'space' && spaceMode !== null) {
         this.svgCanvas.spaceKey = keypan = false
-        this.svgCanvas.setMode(previousMode === 'ext-panning' ? 'select' : previousMode ?? 'select')
+        if (this.svgCanvas.getMode() === 'ext-panning') this.svgCanvas.setMode(spaceMode)
+        spaceMode = null
         e.preventDefault()
-      } else if ((e.key.toLowerCase() === 'shift') && (this.svgCanvas.getMode() === 'zoom')) {
+      } else if (e.target.nodeName === 'BODY' && e.key.toLowerCase() === 'shift' && this.svgCanvas.getMode() === 'zoom') {
         this.workarea.style.cursor = zoomInIcon
         e.preventDefault()
       }

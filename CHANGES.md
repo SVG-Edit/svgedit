@@ -1,16 +1,25 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
+- Fix: opening and saving an SVG keeps paths drawn with the inline CSS `d` property.
+- Fix: saving a drawing keeps styles applied through class names beginning with `se_`.
 - Fix: opening or importing an older drawing removes invalid `NaN` opacity from shapes and style sheets while keeping valid opacity values.
+- Fix: adding an underline, overline or strikethrough works on labels with an explicit text-decoration of none.
 - Fix: when applying a gradient through the canvas API, an empty `href` takes precedence over `xlink:href`. Legacy links still work with any XLink prefix.
+- Fix: percentage gradient stops appear in the right place and can be dragged even without IDs.
 - Fix: the zoom arrows keep fractional percentages and stop zooming out at 0.1%.
 - Fix: the disabled rectangle and ellipse tools stay inactive when clicked or chosen with R or E.
 - Fix: after opening a drawing, the zoom field and arrows start at the new drawing's zoom level.
 - Fix: importing an SVG keeps gradients referenced by percent-encoded URLs in attributes and style sheets.
+- Fix: opening SVG text respects the font shorthand when it resets kerning, font features and variable font settings.
 - Fix: opening and saving a drawing keeps the clip path and mask on a reused symbol.
+- Fix: accepting a gradient stop without changing its color keeps the transparency in an RGBA color.
 - Fix: rounding coordinates on save keeps the lengths and positions of dashes measured relative to pathLength.
+- Fix: path nodes follow the pointer on scaled layers, and their handles line up inside nested SVGs in Firefox.
 - Fix: closing the editor warns about a text edit while the cursor is still in the label, even after cancelling an earlier close.
+- Fix: editing gradient stops keeps transparent and partially transparent colors at their original opacity.
 - Fix: the rotation angle shown in the top bar adds up every rotation of a shape, such as `rotate(30) rotate(20)`, as the drawing does.
+- Fix: saving preserves tabs and line breaks in SVG attributes, including custom data used by style sheets.
 - Fix: Undo works after ungrouping or importing shapes that include XML comments.
 - Fix: fitting the page keeps text on a path in place when the same label also has separately positioned words.
 - Fix: changing a star's points keeps it in place, even on a rotated star or a copy reduced to one tip.
@@ -20,6 +29,7 @@
 - Fix: changing one arrowhead takes one Undo step and leaves shared arrowheads at the other end intact.
 - Compatibility fix: images with automatic width or height are visible and editable again in Chromium 158.
 - Fix: clicking a right-to-left letter places the cursor on the side you clicked.
+- Fix: releasing Space keeps the drawing tool after a tap or multiple pan drags, even if focus moved to a field.
 - Fix: a setting turned off in the URL, such as `?showRulers=false`, stays off instead of being turned on.
 - Fix: a file that finishes opening late no longer replaces a newer drawing or its save destination.
 - Fix: opening a drawing keeps the inner circle (`fr`) and the color space (`color-interpolation`) of gradients.

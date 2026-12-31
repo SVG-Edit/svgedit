@@ -59,6 +59,15 @@ const filterParameters = new Set([
 const nameAttributes = new Set(['id', 'class', 'href', 'target', 'viewTarget', 'in', 'in2', 'result'])
 const opacityAttributes = new Set(['opacity', 'fill-opacity', 'stroke-opacity', 'stop-opacity', 'flood-opacity'])
 
+// A matching stylesheet can force the editor to retain an inline d override.
+// Path tools and undo edit the attribute, so mirror it before the next paint.
+const syncPathStyle = path => {
+  const data = path.getAttribute('d')
+  if (data && path.style.getPropertyValue('d').startsWith('path(')) {
+    path.style.setProperty('d', 'path(' + JSON.stringify(data) + ')', path.style.getPropertyPriority('d'))
+  }
+}
+
 // Dashes can be inherited and measured in fractions of a descendant's pathLength.
 const dashAttributes = new Set(['pathLength', 'stroke-dasharray', 'stroke-dashoffset'])
 
@@ -365,6 +374,11 @@ const createSvgCanvasToString = canvas => () => {
   return output
 }
 
+// XML normalizes literal tabs and line breaks in attributes to spaces on read.
+const preserveAttributeWhitespace = value => typeof value === 'string'
+  ? value.replace(/[\t\n\r]/g, char => '&#' + char.charCodeAt(0) + ';')
+  : value
+
 /**
  * Sub function ran on each SVG element to convert it to a string as desired.
  * @function module:svgcanvas.SvgCanvas#svgToString
@@ -411,7 +425,7 @@ const createSvgToString = canvas => (elem, indent) => {
         if (!vb) {
           vb = [0, 0, res.w, res.h].join(' ')
         }
-        out.push(` viewBox="${vb}" xmlns="${NS.SVG}"`)
+        out.push(` viewBox="${preserveAttributeWhitespace(vb)}" xmlns="${NS.SVG}"`)
       } else {
         // Without its origin, artwork outside 0,0 to width,height would be cut off.
         const { x, y } = canvas.getPageOrigin()
@@ -485,7 +499,7 @@ const createSvgToString = canvas => (elem, indent) => {
           out.push(' ')
           out.push(attr.nodeName)
           out.push('="')
-          out.push(attrVal)
+          out.push(preserveAttributeWhitespace(attrVal))
           out.push('"')
         }
       }
@@ -495,6 +509,8 @@ const createSvgToString = canvas => (elem, indent) => {
         return ''
       }
 
+      // Saving can run synchronously before the mutation observer.
+      if (elem.localName === 'path' && elem.hasAttribute('style')) syncPathStyle(elem)
       const elemDigits = getElementDigits(elem, digits)
       const mozAttrs = ['-moz-math-font-style', '_moz-math-font-style']
       // Do not iterate attributes in reverse order!
@@ -528,9 +544,6 @@ const createSvgToString = canvas => (elem, indent) => {
 
         // An empty language tag explicitly stops inheritance from the parent.
         if (attrVal !== '' || attr.localName === 'lang') {
-          if (attr.localName === 'class' && attrVal.startsWith('se_')) {
-            continue
-          }
           out.push(' ')
           if (attr.localName === 'd') {
             attrVal = canvas.pathActions.convertPath(elem, true, elemDigits)
@@ -570,7 +583,7 @@ const createSvgToString = canvas => (elem, indent) => {
           ) {
             out.push(attr.nodeName)
             out.push('="')
-            out.push(attrVal)
+            out.push(preserveAttributeWhitespace(attrVal))
             out.push('"')
           }
         } else {
@@ -845,6 +858,12 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
 
     canvas.getSvgRoot().append(canvas.getSvgContent())
     const content = canvas.getSvgContent()
+
+    for (const path of content.querySelectorAll('path[style][d]')) {
+      if (!path.style.getPropertyValue('d').startsWith('path(')) continue
+      const observer = new MutationObserver(() => syncPathStyle(path))
+      observer.observe(path, { attributeFilter: ['d'] })
+    }
 
     // Resolve variables on the original container before Firefox moves the
     // gradient or the picker copies it. New fills must not inherit the fallback.
