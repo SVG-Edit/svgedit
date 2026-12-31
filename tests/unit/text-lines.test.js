@@ -113,15 +113,21 @@ describe('text lines', () => {
 
   it('makes lines of the line breaks that the style keeps', () => {
     const elem = text('Hello\n world')
-    elem.style.whiteSpace = 'pre'
-    expect(getTextValue(elem)).toBe('Hello\n world')
-    const state = getTextState(elem)
-    setTextValue(elem, 'Hello\n world!')
-    expect(elem.innerHTML).toBe('<tspan x="40">Hello</tspan><tspan x="40" dy="1.2em"> world!</tspan>')
-    setTextState(elem, state)
-    expect(elem.innerHTML).toBe('Hello\n world')
-    elem.setAttributeNS(NS.XML, 'xml:space', 'preserve')
-    expect(getTextValue(elem)).toBe('Hello  world')
+    const drawing = elem.ownerSVGElement
+    document.body.append(drawing)
+    try {
+      elem.style.whiteSpace = 'pre'
+      expect(getTextValue(elem)).toBe('Hello\n world')
+      const state = getTextState(elem)
+      setTextValue(elem, 'Hello\n world!')
+      expect(elem.innerHTML).toBe('<tspan x="40">Hello</tspan><tspan x="40" dy="1.2em"> world!</tspan>')
+      setTextState(elem, state)
+      expect(elem.innerHTML).toBe('Hello\n world')
+      elem.setAttributeNS(NS.XML, 'xml:space', 'preserve')
+      expect(getTextValue(elem)).toBe('Hello  world')
+    } finally {
+      drawing.remove()
+    }
   })
 
   it('moves the lines along with the text', () => {

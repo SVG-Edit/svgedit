@@ -1,4 +1,4 @@
-import 'elix/define/Dialog.js'
+import './seNativeDialog.js'
 import './imagePropertiesDialog.js'
 import './editorPreferencesDialog.js'
 import './svgSourceDialog.js'
