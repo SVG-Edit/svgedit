@@ -730,7 +730,8 @@ const sanitizeNode = (node, context) => {
               const { style } = document.createElement('span')
               style.setProperty('d', value)
               const data = /^path\(["'](.+)["']\)$/.exec(style.getPropertyValue('d'))
-              if (data) value = data[1]
+              if (!data) return
+              value = decodeCssEscapes(data[1])
             }
             node.setAttribute(name, value)
           }

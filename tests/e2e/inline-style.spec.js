@@ -167,3 +167,18 @@ test('inline CSS path data stays editable after opening and saving', async ({ pa
   await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
   await check()
 })
+
+test('a path edit overrides a competing stylesheet before and after saving', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="100">
+    <style>#locked { d: path("M40 20H80") }</style>
+    <path id="locked" style="d: path('M40 20H230') !important; stroke: black"/>
+  </svg>`)
+  const path = page.locator('#svgcontent #locked')
+  const length = () => path.evaluate(node => node.getTotalLength())
+  expect(await length()).toBeCloseTo(190)
+  await path.evaluate(node => node.setAttribute('d', 'M40 20H254'))
+  await expect.poll(length).toBeCloseTo(214)
+  await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+  expect(await length()).toBeCloseTo(214)
+})
