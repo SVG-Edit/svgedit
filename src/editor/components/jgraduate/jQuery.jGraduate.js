@@ -444,9 +444,17 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
   // Showing the settings must not write them back: the fields round and clamp the values.
   let isOpening = true
   let scaleX = 1; let scaleY = 1; let angle = 0
+  const inUserSpace = () => curGradient.getAttribute('gradientUnits') === 'userSpaceOnUse'
+  // The preview SVG has a MAX by MAX viewport. User-space percentages
+  // must stay percentages in the drawing, even after a field edit.
+  const coordinate = value => {
+    const number = Number.parseFloat(value)
+    if (value.trim().endsWith('%')) return number / 100 * (inUserSpace() ? MAX : 1)
+    return number
+  }
   const read = (attr, fallback) => {
     const value = curGradient.getAttribute(attr) ?? ''
-    const number = Number.parseFloat(value) / (value.trim().endsWith('%') ? 100 : 1)
+    const number = coordinate(value)
     return Number.isFinite(number) ? number : fallback
   }
   if (curType === 'radialGradient') importRadialTransform()
@@ -500,13 +508,9 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
   let showFocus
   const onAttrChangeHandler = (e, attr, isRadial) => {
     const input = e.target.value.trim()
-    if (input.endsWith('%')) e.target.value = Number.parseFloat(input) / 100
-    // TODO: Support values < 0 and > 1 (zoomable preview?)
-    if (isNaN(Number.parseFloat(e.target.value)) || e.target.value < 0) {
-      e.target.value = 0.0
-    } else if (e.target.value > 1) {
-      e.target.value = 1.0
-    }
+    const number = coordinate(input)
+    const position = Number.isFinite(number) ? number : 0
+    if (!inUserSpace() || !Number.isFinite(number)) e.target.value = position
 
     if (!isOpening &&
       !(attr[0] === 'f' &&
@@ -515,8 +519,8 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
       curGradient.setAttribute(attr, e.target.value)
       if (attr[0] === 'c') {
         // The ellipse and angle stay centered on the center
-        cX = Number.parseFloat(attrInput.cx.value)
-        cY = Number.parseFloat(attrInput.cy.value)
+        cX = coordinate(attrInput.cx.value)
+        cY = coordinate(attrInput.cy.value)
         xform()
       }
     }
@@ -526,7 +530,7 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
       : attr[1] === '1' ? beginCoord : endCoord
 
     const axis = attr.includes('x') ? 'left' : 'top'
-    $elem.style[axis] = e.target.value * MAX + 'px'
+    $elem.style[axis] = (inUserSpace() ? position : position * MAX) + 'px'
   }
   const coordinates = {
     x1: read('x1', 0),
@@ -541,7 +545,11 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
   for (const [attr, attrval] of Object.entries(coordinates)) {
     const isRadial = isNaN(attr[1])
     attrInput[attr] = $this.querySelector('#' + id + '_jGraduate_' + attr)
-    attrInput[attr].value = attrval
+    const center = attr.replace('f', 'c')
+    const defaultValue = attr === 'x2' ? '100%' : isRadial ? '50%' : '0'
+    attrInput[attr].value = inUserSpace()
+      ? curGradient.getAttribute(attr) ?? curGradient.getAttribute(center) ?? defaultValue
+      : attrval
     attrInput[attr].addEventListener('change', (evt) => onAttrChangeHandler(evt, attr, isRadial))
     attrInput[attr].dispatchEvent(new Event('change'))
   }
@@ -884,8 +892,8 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
     draggingCoord.style.top = y + 'px'
 
     // calculate stop offset
-    const fracx = x / SIZEX
-    const fracy = y / SIZEY
+    const fracx = inUserSpace() ? x : x / SIZEX
+    const fracy = inUserSpace() ? y : y / SIZEY
 
     const type = draggingCoord.dataset.coord
     const grd = curGradient

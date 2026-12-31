@@ -55,6 +55,38 @@ test.describe('opening and accepting the fill picker', () => {
     await page.locator('#fill_color input[id$="_jGraduate_Ok"]').click()
   }
 
+  test('keeps user-space percentages separate from absolute lengths', async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, drawing(`<linearGradient id="paint">${stops}</linearGradient>`))
+    // Set units on the live gradient to bypass import-time conversion.
+    await page.locator('#svgcontent #paint').evaluate(el => {
+      el.setAttribute('gradientUnits', 'userSpaceOnUse')
+      el.setAttribute('x1', '25%')
+      el.setAttribute('y1', '32')
+    })
+    await accept(page, async () => {
+      const x = page.locator('#fill_color input[id$="_jGraduate_x1"]')
+      const start = page.locator('#fill_color [data-coord="start"]')
+      await expect(x).toHaveValue('25%')
+      await expect(start).toHaveCSS('left', '64px')
+      await expect(start).toHaveCSS('top', '32px')
+      await x.fill('50%')
+      await x.press('Tab')
+      await expect(start).toHaveCSS('left', '128px')
+    })
+    const applied = await page.locator('#shape').evaluate(el => document.getElementById(el.getAttribute('fill').slice(5, -1)).getAttribute('x1'))
+    expect(applied).toBe('50%')
+  })
+
+  test('shows endpoints outside the gradient preview without clamping them', async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, drawing(`<linearGradient id="paint" x1="-25%" x2="1.5">${stops}</linearGradient>`))
+    await accept(page, async () => {
+      await expect(page.locator('#fill_color [data-coord="start"]')).toHaveCSS('left', '-64px')
+      await expect(page.locator('#fill_color [data-coord="end"]')).toHaveCSS('left', '384px')
+    })
+  })
+
   // The colors that the shape shows, without its edges
   const pixels = page => page.evaluate(async () => {
     const { svgCanvas } = window.svgEditor
