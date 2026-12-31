@@ -60,11 +60,8 @@ jobs:
           COVERAGE=true npm run build
       - name: Chromium tests
         run: npx --no-install playwright test --browser=chromium --shard=${{ matrix.shard }}/4 --workers=4
-      - name: Merge coverage from this shard
-        run: |
-          mkdir -p coverage-input
-          test -n "$(find .nyc_output -type f -name '*.json' -print -quit)"
-          npx --no-install nyc merge .nyc_output coverage-input/chromium-${{ matrix.shard }}.json
+      - name: Merge raw coverage from this shard (without source-map remapping)
+        run: node scripts/merge-e2e-coverage.mjs .nyc_output coverage-input/chromium-${{ matrix.shard }}.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-chromium-${{ matrix.shard }}
