@@ -317,6 +317,10 @@ export class SESpinInput extends HTMLElement {
    * @returns {void}
    */
   connectedCallback () {
+    // Coordinates can cross the page origin. Keep explicit bounds and size limits.
+    if (!this.hasAttribute('min') && ['x', 'y', 'cx', 'cy', 'x1', 'y1', 'x2', 'y2'].includes(this.dataset.attr)) {
+      this.$input.removeAttribute('min')
+    }
     // Wait until the current custom-element reaction stack has completed.
     queueMicrotask(() => this.#connectInputEvents())
   }

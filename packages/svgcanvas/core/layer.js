@@ -123,8 +123,8 @@ class Layer {
    */
   getOpacity () {
     const group = this.group_
-    if (group.style.opacity) return parseOpacity(getComputedStyle(group).opacity || group.style.opacity)
-    return parseOpacity(group.getAttribute('opacity'))
+    const computed = group.isConnected && getComputedStyle(group).opacity
+    return parseOpacity(computed || group.style.opacity || group.getAttribute('opacity'))
   }
 
   /**
@@ -138,6 +138,11 @@ class Layer {
       const { style } = this.group_
       if (style.opacity) style.setProperty('opacity', String(opacity), style.getPropertyPriority('opacity'))
       else this.group_.setAttribute('opacity', opacity)
+      // A style sheet can override the attribute or an ordinary inline declaration.
+      if (this.group_.isConnected && Math.abs(this.getOpacity() - opacity) > 1e-6) {
+        style.opacity = String(opacity)
+        if (Math.abs(this.getOpacity() - opacity) > 1e-6) style.setProperty('opacity', String(opacity), 'important')
+      }
     }
   }
 

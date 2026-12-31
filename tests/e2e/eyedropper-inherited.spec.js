@@ -166,3 +166,23 @@ test('undo restores an explicitly empty style after overriding a stylesheet dash
   await expect(painted).toHaveAttribute('style', '')
   await expect(painted).toHaveCSS('stroke-dasharray', '2px, 4px')
 })
+
+test('the eyedropper copies the miter limit that keeps sharp joins pointed', async ({ page }) => {
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">
+    <g fill="none" stroke="black" stroke-width="6" stroke-linejoin="miter">
+      <g stroke-miterlimit="10"><path id="sample" d="M60 150L80 50L100 150"/></g>
+      <path id="painted" fill="blue" d="M220 150L240 50L260 150" stroke-miterlimit="2"/>
+    </g>
+  </svg>`)
+  const painted = page.locator('#painted')
+  await expect(page.locator('#sample')).toHaveCSS('stroke-miterlimit', '10')
+  await expect(painted).toHaveCSS('stroke-miterlimit', '2')
+  await page.evaluate(() => window.svgEditor.svgCanvas.selectOnly([document.getElementById('sample')], true))
+  await page.locator('#tool_eyedropper').click()
+  await painted.click()
+  await expect(painted).toHaveCSS('stroke-miterlimit', '10')
+  await page.locator('#tool_undo').click()
+  await expect(painted).toHaveAttribute('stroke-miterlimit', '2')
+  await page.locator('#tool_redo').click()
+  await expect(painted).toHaveCSS('stroke-miterlimit', '10')
+})

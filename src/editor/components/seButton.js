@@ -231,6 +231,10 @@ export class ToolButton extends HTMLElement {
         // only track keyboard shortcuts for the body containing the SVG-Editor
         if (e.target.nodeName !== 'BODY') return
         if (normalizeShortcut(t(shortcut)) !== getPressedShortcut(e)) return
+        if (e.repeat && this.hasAttribute('no-repeat')) {
+          e.preventDefault()
+          return
+        }
         // launch the click event
         this.click()
         e.preventDefault()

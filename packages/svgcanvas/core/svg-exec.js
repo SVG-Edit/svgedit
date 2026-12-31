@@ -503,7 +503,7 @@ const createSvgToString = canvas => (elem, indent) => {
 
         // only serialize attributes we don't use internally
         if (
-          (attrVal !== '' || attr.localName === 'lang') &&
+          (attrVal !== '' || attr.localName === 'lang' || /^data-/i.test(attr.localName)) &&
           !attrNames.includes(attr.localName) &&
           (!attr.namespaceURI || nsMap[attr.namespaceURI])
         ) {

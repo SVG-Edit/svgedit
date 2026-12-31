@@ -96,6 +96,7 @@ export default {
         currentStyle.strokeDashOffset = dashStyle(elem, 'stroke-dashoffset')
         currentStyle.strokeLinecap = getDrawnStyle(elem, 'stroke-linecap')
         currentStyle.strokeLinejoin = getDrawnStyle(elem, 'stroke-linejoin')
+        currentStyle.miterLimit = getDrawnStyle(elem, 'stroke-miterlimit')
         currentStyle.opacity = getDrawnStyle(elem, 'opacity')
       }
     }
@@ -201,6 +202,17 @@ export default {
                 }
                 if (dashStyle(target, 'stroke-dasharray') !== 'none') {
                   applyDash('stroke-dasharray', 'none')
+                }
+              }
+
+              const limit = currentStyle.miterLimit
+              const miterLimit = () => getDrawnStyle(target, 'stroke-miterlimit')
+              if (limit && limit !== miterLimit()) {
+                change(target, 'stroke-miterlimit', limit)
+                if (miterLimit() !== limit) {
+                  // A dash override may already have saved the original style.
+                  if (!('style' in changes)) changes.style = target.getAttribute('style')
+                  target.style.setProperty('stroke-miterlimit', limit, 'important')
                 }
               }
 
