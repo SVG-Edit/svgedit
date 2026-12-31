@@ -47,12 +47,14 @@ class NumberSpinBox extends HTMLElement {
     if (value === null) this.removeAttribute('min')
     else this.setAttribute('min', value)
   }
+
   get max () { return this.hasAttribute('max') ? Number(this.getAttribute('max')) : null }
 
   set max (value) {
     if (value === null) this.removeAttribute('max')
     else this.setAttribute('max', value)
   }
+
   get step () { return Number(this.getAttribute('step')) || 1 }
   set step (value) { this.setAttribute('step', value) }
 
