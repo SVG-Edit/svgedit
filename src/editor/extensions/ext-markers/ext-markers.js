@@ -52,6 +52,7 @@ export default {
     const { $id, addSVGElementsFromJson: addElem } = svgCanvas
     const mtypes = ['start', 'mid', 'end']
     const markerElems = ['line', 'path', 'polyline', 'polygon']
+    let settingMarker = false
 
     // note - to add additional marker types add them below with a unique id
     // and add the associated icon(s) to marker-icons.svg
@@ -206,11 +207,11 @@ export default {
       // it is needed because midpoint markers don't work with line elements
       if (elem.tagName !== 'line') { return elem }
 
-      // Convert to polyline to accept mid-arrow
-      const x1 = Number(elem.getAttribute('x1'))
-      const x2 = Number(elem.getAttribute('x2'))
-      const y1 = Number(elem.getAttribute('y1'))
-      const y2 = Number(elem.getAttribute('y2'))
+      // Polyline points need numbers in user units, even for 1in or 50%.
+      const x1 = elem.x1.baseVal.value
+      const x2 = elem.x2.baseVal.value
+      const y1 = elem.y1.baseVal.value
+      const y2 = elem.y2.baseVal.value
       const { id } = elem
 
       const midPt = (' ' + ((x1 + x2) / 2) + ',' + ((y1 + y2) / 2) + ' ')
@@ -225,6 +226,11 @@ export default {
         if (!['id', 'x1', 'y1', 'x2', 'y2'].includes(name)) {
           pline.setAttributeNS(namespaceURI, name, value)
         }
+      }
+      // Keep the title and description with the replacement. Undo needs
+      // the originals to stay on the line.
+      for (const child of elem.children) {
+        pline.append(child.cloneNode(true))
       }
       // A line has no inside to fill, but a polyline does
       pline.setAttribute('fill', 'none')
@@ -275,7 +281,13 @@ export default {
       if (el.tagName === 'line' && pos === 'mid' && el.hasAttribute(markerName)) {
         convertline(el)
       }
-      svgCanvas.call('changed', selElems)
+      // A marker edit already updated its position. Leave the other markers alone.
+      settingMarker = true
+      try {
+        svgCanvas.call('changed', selElems)
+      } finally {
+        settingMarker = false
+      }
     }
 
     /**
@@ -368,6 +380,7 @@ export default {
         })
       },
       elementChanged (opts) {
+        if (settingMarker) return
         const elem = opts.elems[0]
         if (elem && (
           elem.getAttribute('marker-start') ||

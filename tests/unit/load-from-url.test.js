@@ -88,12 +88,92 @@ describe('Editor.loadFromURL', () => {
       fetchMock.mockResolvedValue(response)
       await expect(editor.loadFromURL('/drawing.svg', { cache })).resolves.toBe(svg)
       expect(response.bodyUsed).toBe(true)
-      expect(fetchMock).toHaveBeenCalledExactlyOnceWith('/drawing.svg', { cache: cache ? 'force-cache' : 'no-cache' })
+      expect(fetchMock).toHaveBeenCalledExactlyOnceWith('/drawing.svg', {
+        cache: cache ? 'force-cache' : 'no-cache',
+        signal: expect.any(AbortSignal)
+      })
+      expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(false)
       expect(editor.svgCanvas.getElement('original')).toBeNull()
       expect(editor.svgCanvas.getElement('loaded')).not.toBeNull()
       expect(alert).not.toHaveBeenCalled()
     })
   }
+
+  it('ignores a superseded body even when the second request is still pending', async () => {
+    let finish
+    const body = new Promise(resolve => { finish = resolve })
+    let respond
+    fetchMock.mockResolvedValueOnce({ ok: true, text: () => body })
+      .mockReturnValueOnce(new Promise(resolve => { respond = resolve }))
+    const slow = editor.loadFromURL('/slow.svg')
+    await Promise.resolve()
+    const latest = editor.loadFromURL('/latest.svg')
+    expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(true)
+    finish(drawing('stale'))
+    await expect(slow).resolves.toBeUndefined()
+    expect(load).not.toHaveBeenCalled()
+    expect(fetchMock.mock.calls[1][1].signal.aborted).toBe(false)
+    respond(new Response(drawing('latest')))
+    await latest
+    expect(editor.svgCanvas.getElement('latest')).not.toBeNull()
+  })
+
+  it('does not revive an old response body when Undo restores its drawing', async () => {
+    let finish
+    const body = new Promise(resolve => { finish = resolve })
+    const text = vi.fn(() => body)
+    fetchMock.mockResolvedValue({ ok: true, text })
+    const slow = editor.loadFromURL('/slow.svg', { noAlert: true })
+    await Promise.resolve()
+    expect(text).toHaveBeenCalledOnce()
+    await editor.loadFromString(drawing('later'))
+    const { undoMgr } = editor.svgCanvas
+    expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(true)
+    undoMgr.undo()
+    expect(editor.svgCanvas.getElement('original')).toBeTruthy()
+    finish(drawing('stale'))
+    await expect(slow).resolves.toBeUndefined()
+    expect(editor.svgCanvas.getElement('original')).toBeTruthy()
+    undoMgr.redo()
+    expect(editor.svgCanvas.getElement('later')).toBeTruthy()
+  })
+
+  it('does not cancel a requested URL when the replacement fails to parse', async () => {
+    let finish
+    fetchMock.mockReturnValue(new Promise(resolve => { finish = resolve }))
+    const slow = editor.loadFromURL('/slow.svg')
+    await expect(editor.loadFromString('<svg>', { noAlert: true })).rejects.toThrow('Error loading SVG')
+    expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(false)
+    finish(new Response(drawing('requested')))
+    await expect(slow).resolves.toBe(drawing('requested'))
+    expect(editor.svgCanvas.getElement('requested')).toBeTruthy()
+    expect(alert).not.toHaveBeenCalled()
+  })
+
+  it('ignores a failed request for an old document', async () => {
+    let fail
+    fetchMock.mockReturnValue(new Promise((resolve, reject) => { fail = reject }))
+    const slow = editor.loadFromURL('/slow.svg')
+    editor.svgCanvas.clear()
+    fail(new TypeError('network failure'))
+    await expect(slow).resolves.toBeUndefined()
+    expect(alert).not.toHaveBeenCalled()
+  })
+
+  it('reports a malformed SVG once without a second network error', async () => {
+    fetchMock.mockResolvedValue(new Response('<svg>'))
+    await expect(editor.loadFromURL('/broken.svg')).resolves.toBeUndefined()
+    expect(alert).toHaveBeenCalledExactlyOnceWith('notification.errorLoadingSVG')
+    expect(editor.svgCanvas.getElement('original')).not.toBeNull()
+  })
+
+  it('rejects malformed SVG with noAlert and keeps the parse error', async () => {
+    fetchMock.mockResolvedValue(new Response('<svg>'))
+    await expect(editor.loadFromURL('/broken.svg', { noAlert: true })).rejects.toMatchObject({
+      message: 'URLLoadFail', cause: { message: 'Error loading SVG' }
+    })
+    expect(alert).not.toHaveBeenCalled()
+  })
 
   it('rejects failed network requests with noAlert', async () => {
     fetchMock.mockRejectedValue(new TypeError('network failure'))

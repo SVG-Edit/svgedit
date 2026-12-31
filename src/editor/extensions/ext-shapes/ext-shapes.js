@@ -78,6 +78,10 @@ export default {
           }
         })
 
+        // Node editing needs absolute coordinates and an explicit closing line.
+        // Keep the library's six decimal places before scaling to the drawing.
+        curShape.setAttribute('d', canv.pathActions.convertPath(curShape, false, 6))
+        canv.pathActions.fixEnd(curShape)
         curShape.setAttribute('transform', 'translate(' + x + ',' + y + ') scale(0.005) translate(' + -x + ',' + -y + ')')
 
         canv.recalculateDimensions(curShape)

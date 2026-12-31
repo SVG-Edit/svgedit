@@ -12,6 +12,39 @@ describe('ConfigObj', () => {
     loadFromURL: () => { stubEditor.loaded = 'url' }
   })
 
+  it('keeps defaults when preference cookies are missing or malformed', () => {
+    const cfg = new ConfigObj({ ...stubEditor(), storage: null })
+    cfg.curConfig.forceStorage = true
+    document.cookie = 'svg-edit-bkgd_color=%23abc'
+    try {
+      cfg.loadContentAndPrefs()
+      expect(cfg.defaultPrefs.lang).toBe('en')
+      expect(cfg.defaultPrefs.bkgd_color).toBe('#abc')
+
+      document.cookie = 'svg-edit-lang=%E0%A4'
+      document.cookie = 'svg-edit-bkgd_color=%23def'
+      cfg.loadContentAndPrefs()
+      expect(cfg.defaultPrefs.lang).toBe('en')
+      expect(cfg.defaultPrefs.bkgd_color).toBe('#def')
+    } finally {
+      document.cookie = 'svg-edit-lang=; Max-Age=0'
+      document.cookie = 'svg-edit-bkgd_color=; Max-Age=0'
+    }
+  })
+
+  it('restores an explicitly cleared background from an empty cookie', () => {
+    const cfg = new ConfigObj({ ...stubEditor(), storage: null })
+    cfg.curConfig.forceStorage = true
+    cfg.defaultPrefs.bkgd_url = 'tracing.png'
+    document.cookie = 'svg-edit-bkgd_url='
+    try {
+      cfg.loadContentAndPrefs()
+      expect(cfg.defaultPrefs.bkgd_url).toBe('')
+    } finally {
+      document.cookie = 'svg-edit-bkgd_url=; Max-Age=0'
+    }
+  })
+
   it('escapes regex characters', () => {
     expect(regexEscape('a+b?')).toBe('a\\+b\\?')
   })
@@ -28,6 +61,18 @@ describe('ConfigObj', () => {
 
     cfg.setConfig({ lang: 'fr' }, { allowInitialUserOverride: true })
     expect(cfg.defaultPrefs.lang).toBe('fr')
+  })
+
+  it('retains unspecified paint and text defaults across partial configuration updates', () => {
+    const cfg = new ConfigObj(stubEditor())
+    cfg.setConfig({ initStroke: { color: '123456' }, initFill: { opacity: 0 }, text: { font_size: 18 } })
+    cfg.setConfig({ initStroke: { opacity: 0.5 } })
+    cfg.setupCurConfig()
+
+    expect(cfg.curConfig.initStroke).toEqual({ color: '123456', opacity: 0.5, width: 5 })
+    expect(cfg.curConfig.initFill).toEqual({ color: 'FF0000', opacity: 0 })
+    expect(cfg.curConfig.text).toEqual({ font_size: 18, font_family: 'Serif', stroke_width: 0 })
+    expect(cfg.defaultConfig.initStroke.color).toBe('000000')
   })
 
   it('keeps explicit extensions after defaults without loading duplicates', () => {

@@ -139,7 +139,8 @@ class MainMenu {
       return
     }
     const imgType = e?.detail?.imgType
-    const quality = e?.detail?.quality ? e?.detail?.quality / 100 : 1
+    const percent = Number(String(e.detail.quality ?? '').trim() || 100)
+    const quality = percent >= 0 && percent <= 100 ? percent / 100 : 1
 
     /**
      *

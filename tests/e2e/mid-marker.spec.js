@@ -115,3 +115,33 @@ test('the marker lists are in English when the editor does not have the language
   expect(await markerNames(page)).toEqual(englishNames)
   expect(errors).toEqual([])
 })
+
+test('adding a middle marker preserves physical and percentage lengths and the line label', async ({ page }) => {
+  const shape = page.locator('#svgcontent #shape')
+  await shape.evaluate(line => {
+    line.removeAttribute('transform')
+    line.setAttribute('x1', '1in')
+    line.setAttribute('x2', '50%')
+    line.setAttribute('y1', '24pt')
+    line.setAttribute('y2', '25%')
+    line.setAttribute('aria-labelledby', 'street')
+    line.innerHTML = '<title id="street">Main Street</title><desc>Eastbound</desc>'
+  })
+  await addMidMarker(page)
+  const check = async () => {
+    await expect(page.locator('#svgcontent polyline#shape')).toHaveCount(1)
+    expect(await shape.evaluate(el => Array.from(el.points, p => [Math.round(p.x), Math.round(p.y)])))
+      .toEqual([[96, 32], [208, 76], [320, 120]])
+    await expect(shape.locator('title#street')).toHaveText('Main Street')
+    await expect(shape.locator('desc')).toHaveText('Eastbound')
+    await expect(shape).toHaveAttribute('aria-labelledby', 'street')
+  }
+  await check()
+  await page.locator('#tool_undo').click()
+  await expect(page.locator('line#shape > title#street')).toHaveText('Main Street')
+  await expect(shape).toHaveAttribute('x2', '50%')
+  await page.locator('#tool_redo').click()
+  await check()
+  await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+  await check()
+})

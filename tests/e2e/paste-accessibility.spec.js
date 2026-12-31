@@ -96,3 +96,44 @@ test('a duplicated layer keeps sibling labels and descriptions after reopening',
   await expect(icon).toHaveAccessibleName('Bus stop')
   await expect(icon).toHaveAccessibleDescription('Route 7')
 })
+
+for (const action of ['delete', 'cut', 'delete layer']) {
+  test(`${action} removes references to deleted labels and Undo restores them`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="500" height="300" aria-labelledby="map key">
+      <title id="map">Transit map</title>
+      <g class="layer"><title>Icons</title>
+        <rect id="sign" role="img" aria-labelledby="key" aria-describedby="detail detail2" width="40" height="40"/>
+        <text id="detail2" x="80" y="60">Stop 3</text>
+      </g>
+      <g class="layer"><title>Labels</title>
+        <g id="legend"><text id="key" x="80" y="120">Station</text></g>
+        <text id="detail" x="80" y="180">South</text>
+      </g>
+    </svg>`)
+    const read = () => page.evaluate(() => {
+      const svg = window.svgEditor.svgCanvas.getSvgContent()
+      const sign = svg.querySelector('#sign')
+      return [svg.getAttribute('aria-labelledby'), sign.getAttribute('aria-labelledby'), sign.getAttribute('aria-describedby')]
+    })
+    const before = ['map key', 'key', 'detail detail2']
+    const after = ['map', null, 'detail2']
+    expect(await read()).toEqual(before)
+    await page.evaluate(action => {
+      const canvas = window.svgEditor.svgCanvas
+      canvas.setCurrentLayer('Labels')
+      if (action === 'delete layer') return canvas.deleteCurrentLayer()
+      canvas.selectOnly(['legend', 'detail'].map(id => document.getElementById(id)))
+      if (action === 'cut') canvas.cutSelectedElements()
+      else canvas.deleteSelectedElements()
+    }, action)
+    await expect(page.locator('#key, #detail')).toHaveCount(0)
+    expect(await read()).toEqual(after)
+    await page.locator('#tool_undo').click()
+    await expect(page.locator('#key, #detail')).toHaveCount(2)
+    expect(await read()).toEqual(before)
+    await page.locator('#tool_redo').click()
+    await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+    expect(await read()).toEqual(after)
+  })
+}

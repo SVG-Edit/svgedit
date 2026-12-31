@@ -26,8 +26,17 @@ test.describe('Text with several lines', () => {
     </svg>`)
   })
 
+  // Playwright can miss a tspan in Firefox. Aim before the midpoint of the
+  // first character so a drag includes it, even when the text is rotated.
+  const firstLetter = page => page.locator('#words').evaluate(el => {
+    const { x, y, width, height } = el.getExtentOfChar(0)
+    const point = new DOMPoint(x + width / 4, y + height / 2).matrixTransform(el.getScreenCTM())
+    return { x: point.x, y: point.y }
+  })
   const edit = async (page) => {
-    await page.locator('#words tspan').or(page.locator('#words:not(:has(tspan))')).first().dblclick()
+    const { x, y } = await firstLetter(page)
+    await page.mouse.dblclick(x, y)
+    await expect(page.locator('#text')).toBeFocused()
     // At the end of the last line
     await page.locator('#text').evaluate(el => el.setSelectionRange(el.value.length, el.value.length))
   }
@@ -83,7 +92,8 @@ test.describe('Text with several lines', () => {
     await type(page, '\nworld')
     await edit(page)
     const text = await box(page, '#words')
-    await page.locator('#words tspan').first().hover({ position: { x: 1, y: 15 } })
+    const { x, y } = await firstLetter(page)
+    await page.mouse.move(x, y)
     await page.mouse.down()
     await page.mouse.move(text.x + text.width / 2, text.y + text.height / 2)
     await page.mouse.move(text.x + text.width + 5, text.y + text.height * 0.75)
@@ -291,4 +301,29 @@ test.describe('Text with several lines', () => {
     await expect(page.locator('#svgcontent text')).toHaveCount(2)
     await expect(page.locator('#svgcontent text').last().locator('tspan')).toHaveText(['Hello', 'world'])
   })
+})
+
+test('editing a labelled text keeps line breaks, the accessible name and description', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="300">
+    <text x="40" y="70" font-size="24" id="words" aria-labelledby="station"><title id="station">Platform</title><desc>Northbound</desc><tspan x="40">Next</tspan><tspan x="40" dy="1.2em">Train</tspan></text>
+  </svg>`)
+  await page.locator('#words tspan').first().dblclick()
+  await expect(page.locator('#text')).toHaveValue('Next\nTrain')
+  await page.locator('#text').evaluate(el => el.setSelectionRange(el.value.length, el.value.length))
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('Today')
+  await page.evaluate(() => window.svgEditor.svgCanvas.textActions.toSelectMode(true))
+  const check = async expected => {
+    await expect(page.locator('#words > tspan')).toHaveText(expected)
+    await expect(page.locator('#words > title#station')).toHaveText('Platform')
+    await expect(page.locator('#words > desc')).toHaveText('Northbound')
+    await expect(page.locator('#words')).toHaveAttribute('aria-labelledby', 'station')
+  }
+  await check(['Next', 'Train', 'Today'])
+  await page.locator('#tool_undo').click()
+  await check(['Next', 'Train'])
+  await page.locator('#tool_redo').click()
+  await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+  await check(['Next', 'Train', 'Today'])
 })

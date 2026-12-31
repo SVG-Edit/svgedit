@@ -620,6 +620,56 @@ describe('draw.Drawing', function () {
     cleanupSVG(svg)
   })
 
+  it('keeps a layer referenced by the drawing description while merging unrelated layers directly', function () {
+    const drawing = new draw.Drawing(svg)
+    const [bottom, middle, top] = setupSVGWith3Layers(svg)
+    middle.id = 'legend'
+    top.id = 'legend-extra'
+    svg.setAttribute('aria-describedby', 'intro legend')
+    drawing.identifyLayers()
+    drawing.mergeAllLayers({
+      startBatchCommand: vi.fn(),
+      endBatchCommand: vi.fn(),
+      insertElement: vi.fn(),
+      moveElement: vi.fn(),
+      removeElement: vi.fn(),
+      changeElement: vi.fn()
+    })
+    assert.equal(drawing.getNumLayers(), 1)
+    assert.equal(middle.parentNode, bottom)
+    assert.equal(middle.querySelector('title').textContent, LAYER2)
+    assert.equal(top.parentNode, null)
+    cleanupSVG(svg)
+  })
+
+  it.each([
+    ['a', '%350%', '50%'],
+    ['a', 'caf%C3%A9%', 'café%'],
+    ['use', 'station ', 'station']
+  ])('keeps both literal and resolved targets of <%s href="#%s">', (tag, fragment, decoded) => {
+    const drawing = new draw.Drawing(svg)
+    const [bottom, middle, top] = setupSVGWith3Layers(svg)
+    middle.id = decoded
+    top.id = fragment
+    const link = document.createElementNS(NS.SVG, tag)
+    link.setAttribute('href', '#' + fragment)
+    bottom.append(link)
+    drawing.identifyLayers()
+    drawing.mergeAllLayers({
+      startBatchCommand: vi.fn(),
+      endBatchCommand: vi.fn(),
+      insertElement: vi.fn(),
+      moveElement: vi.fn(),
+      removeElement: vi.fn(),
+      changeElement: vi.fn()
+    })
+    assert.equal(drawing.getNumLayers(), 1)
+    assert.equal(middle.parentNode, bottom)
+    assert.equal(top.parentNode, bottom)
+    assert.equal(link.getAttribute('href'), '#' + fragment)
+    cleanupSVG(svg)
+  })
+
   it('Test mergeAllLayers()', function () {
     const mockHrService = {
       startBatchCommand () { /* empty fn */ },

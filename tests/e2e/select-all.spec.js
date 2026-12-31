@@ -46,3 +46,27 @@ test('select all reports only the new selection', async ({ page }) => {
   })
   expect(reported).toEqual([2])
 })
+
+test('Select All and the object list follow the visibility of artwork inside groups', async ({ page }) => {
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">
+    <g class="layer"><title>Art</title>
+      <g id="hidden"><g><rect width="25" height="25" visibility="hidden"/></g></g>
+      <g id="omitted" display="none"><rect width="25" height="25" visibility="visible"/></g>
+      <g id="shown" visibility="hidden"><circle cx="50" cy="50" r="15" visibility="visible"/></g>
+      <rect id="box" x="110" y="20" width="35" height="30"/>
+    </g>
+  </svg>`)
+  await page.evaluate(() => window.svgEditor.layersPanel.toggleSidePanel(true))
+  const rows = await page.locator('#objectlist option').evaluateAll(items => items.map(item => item.value))
+  const selection = await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    canvas.selectAllInCurrentLayer()
+    const ids = canvas.getSelectedElements().filter(Boolean).map(el => el.id).sort()
+    canvas.deleteSelectedElements()
+    return ids
+  })
+  expect({ rows, selection }).toEqual({ rows: ['box', 'shown'], selection: ['box', 'shown'] })
+  await expect(page.locator('#svgcontent #hidden rect, #svgcontent #omitted rect')).toHaveCount(2)
+  await page.locator('#tool_undo').click()
+  await expect(page.locator('#shown circle')).toBeVisible()
+})

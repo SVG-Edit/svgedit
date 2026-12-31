@@ -125,6 +125,31 @@ describe('export precision through the canvas serializer', () => {
     expect(canvas.getElement('part').getAttribute('width')).toBe('0.125')
   })
 
+  it('keeps the geometry and transforms of SVG fragments at their usual precision', () => {
+    const input = `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="100">
+      <rect id="part" x="10.123456" width="0.125" height="10"/>
+    </svg>`
+    expect(canvas.setSvgString(input, { resetDocument: true })).toBe(true)
+    const part = canvas.getElement('part')
+    part.setAttribute('transform', 'translate(5.123456 7.765432)')
+    canvas.setSvgOption('round_digits', 6)
+    const before = canvas.getSvgFragment([part])
+
+    canvas.setSvgOption('geometry_precision', 0)
+    canvas.setSvgOption('transform_precision', 0)
+    canvas.setSvgOption('apply', true)
+    const parsePart = svg => new DOMParser().parseFromString(svg, 'image/svg+xml').getElementById('part')
+    const saved = parsePart(canvas.svgCanvasToString(true))
+    expect(saved.getAttribute('width')).toBe('0')
+    expect(saved.getAttribute('transform')).toBe('translate(5 8)')
+
+    const fragment = canvas.getSvgFragment([part])
+    expect(fragment).toBe(before)
+    const exported = parsePart(fragment)
+    expect(exported.getAttribute('width')).toBe('0.125')
+    expect(exported.getAttribute('transform')).toBe('translate(5.123456 7.765432)')
+  })
+
   it.each([
     ['M10 30 H10.4 H10.8 H11.2 H11.6 H12', 'm10,30l0,0l1,0l0,0l1,0l0,0'],
     ['M0.4 0.4 v0.4 c0.4 0.4 0.8 0.8 1.2 1.2 a2.4 3.6 12.4 0 1 0.8 0.8 z m0.8 0.8 L3 3',

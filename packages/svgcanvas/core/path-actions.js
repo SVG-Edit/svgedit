@@ -914,6 +914,19 @@ class PathActions {
   }
 
   /**
+   * @param {module:svgcanvas.SvgCanvas} canvas Owner of the layer
+   * @param {SVGGElement|null} group Layer being left
+   * @returns {void}
+   */
+  leaveLayer (canvas, group) {
+    if (canvas !== svgCanvas || !group) return
+    const editing = this.#subpath || canvas.getCurrentMode() === 'pathedit'
+    if (group.contains(canvas.getDrawnPath()) || (editing && group.contains(path?.elem))) {
+      this.clear()
+    }
+  }
+
+  /**
     * Goes back from adding a sub-path to the chosen tool, or to the select tool.
     * @param {module:svgcanvas.SvgCanvas} canvas The path tool is shared, so other canvases don't end it
     * @returns {void}
@@ -936,10 +949,9 @@ class PathActions {
     const drawnPath = svgCanvas.getDrawnPath()
     this.#currentPath = null
     if (drawnPath) {
-      const elem = getElement(svgCanvas.getId())
-      const psl = getElement('path_stretch_line')
-      psl.parentNode.removeChild(psl)
-      elem.parentNode.removeChild(elem)
+      // Another tool may have allocated an ID after this path was started.
+      getElement('path_stretch_line')?.remove()
+      drawnPath.remove()
       const pathpointgripContainer = getElement('pathpointgrip_container')
       const elements = pathpointgripContainer.querySelectorAll('*')
       for (const el of elements) {
@@ -1053,10 +1065,23 @@ class PathActions {
     * @returns {void}
     */
   clonePathNode () {
+    // A move starts a sub-path and has no incoming segment to split.
+    const selPts = path.selected_pts.filter(i => [4, 6, 8, 10, 16, 18].includes(path.segs[i]?.type))
+    if (!selPts.length) return
     path.storeD()
 
-    const selPts = path.selected_pts
-    // const {segs} = path;
+    // Splitting changes the last control point. Resolve the smooth segment
+    // and its successor first, including earlier controls they depend on.
+    const smooth = i => [16, 18].includes(path.segs[i]?.type)
+    let expanded = 0
+    for (const index of selPts) {
+      if (!smooth(index) && !smooth(index + 1)) continue
+      let start = index
+      while (start > expanded && smooth(start - 1)) start--
+      const end = Math.min(path.segs.length, index + 2)
+      expandSmoothCurves(Math.max(start, expanded), end)
+      expanded = end
+    }
 
     let i = selPts.length
     const nums = []
@@ -1160,6 +1185,14 @@ class PathActions {
     // the other nodes of its sub-path.
     const starts = path.segs.map(({ mate, index }) => mate ? mate.index : index)
     const selPts = [...path.selected_pts].sort((a, b) => starts[b] - starts[a])
+
+    // Deleting nodes shifts indices, and getItem can return a fresh object.
+    // The Z commands stay in order until cleanup removes a closed sub-path.
+    const keepLoop = path.segs.filter(seg => seg.type === 1).map(close => {
+      const node = path.segs[close.index - 1]
+      return node.prev === node && !selPts.includes(node.index)
+    })
+
     for (const pt of selPts) {
       const seg = path.segs[pt - selPts.filter(other => other > starts[pt] && other < pt).length]
       // The cleanup removes a sub-path that has no other nodes
@@ -1180,12 +1213,16 @@ class PathActions {
 
       if (len <= 1) { return true }
 
+      let closeIndex = keepLoop.length
       while (len--) {
         const item = segList.getItem(len)
         if (item.pathSegType === 1) {
+          closeIndex--
+          if (keepLoop[closeIndex]) continue
           // A point (M ... Z) has no selectable node, so it wasn't deleted.
           if (segList.getItem(len - 1).pathSegType === 2) continue
           if (segList.getItem(len - 2).pathSegType === 2) {
+            keepLoop.splice(closeIndex, 1)
             remItems(len - 2, 3)
             cleanup()
             break

@@ -40,6 +40,17 @@ describe('units', function () {
     )
   })
 
+  it('reads opacity as a fraction without rounding or accepting unrelated units', () => {
+    for (const [value, expected] of [
+      [' 25% ', 0.25], ['.8%', 0.008], ['5e-3', 0.005], ['0', 0],
+      ['0.', 0], ['1.e-1', 0.1], ['1e-1', 0.1], ['0.0', 0],
+      ['+25.%', 0.25], ['.e1', 1], ['.', 1], ['1.e-', 1], ['0..5', 1],
+      ['-2%', 0], ['150%', 1], ['0.5px', 1], ['inherit', 1], [null, 1]
+    ]) {
+      expect(units.parseOpacity(value)).toBe(expected)
+    }
+  })
+
   it('Test svgedit.units package', function () {
     assert.ok(units)
     assert.equal(typeof units, typeof {})
@@ -62,18 +73,18 @@ describe('units', function () {
     assert.equal(typeof units.isValidUnit, typeof function () { /* empty fn */ })
 
     const { isValidUnit } = units
-    assert.ok(isValidUnit('0'))
-    assert.ok(isValidUnit('1'))
-    assert.ok(isValidUnit('1.1'))
-    assert.ok(isValidUnit('-1.1'))
-    assert.ok(isValidUnit('.6mm'))
-    assert.ok(isValidUnit('-.6cm'))
-    assert.ok(isValidUnit('6000in'))
-    assert.ok(isValidUnit('6px'))
-    assert.ok(isValidUnit('6.3pc'))
-    assert.ok(isValidUnit('-0.4em'))
-    assert.ok(isValidUnit('-0.ex'))
-    assert.ok(isValidUnit('40.123%'))
+    assert.ok(isValidUnit('width', '0'))
+    assert.ok(isValidUnit('width', '1'))
+    assert.ok(isValidUnit('width', '1.1'))
+    assert.ok(isValidUnit('width', '-1.1'))
+    assert.ok(isValidUnit('width', '.6mm'))
+    assert.ok(isValidUnit('width', '-.6cm'))
+    assert.ok(isValidUnit('width', '6000in'))
+    assert.ok(isValidUnit('width', '6px'))
+    assert.ok(isValidUnit('width', '6.3pc'))
+    assert.ok(isValidUnit('width', '-0.4em'))
+    assert.ok(isValidUnit('width', '-0.ex'))
+    assert.ok(isValidUnit('width', '40.123%'))
 
     assert.equal(isValidUnit('id', 'uniqueId', document.getElementById('uniqueId')), true)
     assert.equal(isValidUnit('id', 'newId', document.getElementById('uniqueId')), true)
@@ -116,6 +127,32 @@ describe('units', function () {
     // x2 is a horizontal attribute (width 800), y2 vertical (height 600)
     assert.equal(units.convertToNum('x2', '50%'), 400)
     assert.equal(units.convertToNum('y2', '50%'), 300)
+  })
+
+  it('requires decimal notation for unitless SVG lengths', function () {
+    for (const value of ['0x480', '0b11', '0o10', '', '   ', null, false]) {
+      assert.equal(units.isValidUnit('width', value), false, String(value))
+    }
+    for (const value of [0, '0', ' 42 ', '-.25', '+1.5e2', '2E-3']) {
+      assert.equal(units.isValidUnit('width', value), true, String(value))
+    }
+  })
+
+  it('rejects overflowing lengths with and without a unit', function () {
+    for (const value of ['1e999', '1e999px', '-1e999mm', '1E999%', Infinity, NaN]) {
+      assert.equal(units.isValidUnit('x', value), false, String(value))
+    }
+    assert.equal(units.isValidUnit('x', '-1.5e2MM'), true)
+    assert.equal(units.isValidUnit('x', 0), true)
+  })
+
+  it('checks the scaled length and stroke width for overflow', function () {
+    assert.equal(units.isValidUnit('width', '1e308in'), false)
+    assert.equal(units.isValidUnit('height', '1e308%'), false)
+    assert.equal(units.isValidUnit('stroke-width', '1e999px'), false)
+    assert.equal(units.isValidUnit('stroke-width', '1e308cm'), false)
+    assert.equal(units.isValidUnit('stroke-width', '2.5pt'), true)
+    assert.equal(units.isValidUnit('width', '1e308px'), true)
   })
 
   it('Test svgedit.units.isValidUnit() rejects malformed numbers', function () {

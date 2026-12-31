@@ -127,19 +127,22 @@ test('clearing a whole line keeps later labels in place through undo and reopeni
   expect(await y()).toBeCloseTo(before)
 })
 
-for (const [name, lines, next = '24'] of [
+for (const [name, lines, next = '24', following = 'South'] of [
+  ['a word split by inline formatting', '<tspan x="20" dy="24">B<tspan fill="red">us</tspan></tspan>'],
+  ['formatting on the following line', '<tspan x="20" dy="24">Bus</tspan>', '18', '<tspan font-weight="bold">South</tspan>'],
   ['a smaller font on the removed line', '<tspan x="20" font-size="12" dy="1.5em">Bus</tspan>'],
   ['a percentage offset on the next line', '<tspan x="20" dy="24">Bus</tspan>', '10%'],
   ['styled em spacing', '<tspan x="20" dy="1.2em" fill="blue">Bus</tspan>', '1.2em'],
+  ['hidden nested text', '<tspan x="20" dy="24"><tspan display="none">Bus</tspan></tspan>'],
   ['numeric spacing', '<tspan x="20" dy="24">Bus</tspan>'],
   ['two styled lines', '<tspan x="20" dy="12px" fill="red">Bus</tspan><tspan x="20" dy="18">Bus</tspan>']
 ]) {
   test(`clearing imported text with ${name} preserves the next baseline`, async ({ page }) => {
     await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">
-      <text id="routes" x="20" y="30" font-size="20"><tspan x="20">North</tspan>${lines}<tspan x="20" dy="${next}">South</tspan></text>
+      <text id="routes" x="20" y="30" font-size="20"><tspan x="20">North</tspan>${lines}<tspan x="20" dy="${next}">${following}</tspan></text>
     </svg>`)
     const routes = page.locator('#routes')
-    const south = routes.locator('tspan').last()
+    const south = routes.locator(':scope > tspan').last()
     const y = () => south.evaluate(el => el.getStartPositionOfChar(0).y)
     const before = await y()
     const original = await routes.textContent()
@@ -163,6 +166,20 @@ for (const [name, lines, next = '24'] of [
   })
 }
 
+test('clearing separate lines accounts for earlier shifts only once', async ({ page }) => {
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">
+    <text id="routes" x="20" y="30"><tspan x="20">North</tspan><tspan x="20" dy="12">Bus</tspan><tspan x="20" dy="10">West</tspan><tspan x="20" dy="18"><tspan display="none">Bus</tspan></tspan><tspan x="20" dy="24">South</tspan></text>
+  </svg>`)
+  const positions = () => page.locator('#routes > tspan').evaluateAll(lines =>
+    [lines[2], lines[4]].map(line => line.getStartPositionOfChar(0).y))
+  const before = await positions()
+  const dialog = await open(page)
+  await dialog.getByLabel('Find', { exact: true }).fill('Bus')
+  await dialog.getByRole('button', { name: 'Replace checked' }).click()
+  await expect(page.locator('#routes')).toHaveText('NorthWestSouth')
+  expect(await positions()).toEqual(before)
+})
+
 test('empty imported spans add no spacing and absolute baselines reset it', async ({ page }) => {
   await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">
     <text id="routes" x="20" y="30"><tspan x="20">North</tspan><tspan x="20" dy="24">Bus</tspan><tspan x="20" dy="17"></tspan><tspan x="20" dy="8">West</tspan><tspan x="20" dy="24">Bus</tspan><tspan x="20" y="100">East</tspan><tspan x="20" dy="12">South</tspan></text>
@@ -175,4 +192,116 @@ test('empty imported spans add no spacing and absolute baselines reset it', asyn
   await dialog.getByRole('button', { name: 'Replace checked' }).click()
   await expect(page.locator('#routes')).toHaveText('NorthWestEastSouth')
   expect(await positions()).toEqual(before)
+})
+
+for (const element of ['a', 'textPath']) {
+  test(`a replacement stays within <${element}> even when the word has inline styling`, async ({ page }) => {
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+      <defs><path id="route" d="M10 80 H300"/></defs>
+      <text x="20" y="50">See <${element} id="label" href="#route">Bu<tspan fill="red">s</tspan></${element}> stop</text>
+    </svg>`)
+    const dialog = await open(page)
+    const find = dialog.getByLabel('Find', { exact: true })
+    await dialog.getByLabel('Replace with').fill('Train')
+    const replace = dialog.getByRole('button', { name: 'Replace checked' })
+    for (const phrase of ['See Bus', 'Bus stop']) {
+      await find.fill(phrase)
+      await expect(dialog.locator('output')).toHaveText(/0$/)
+      await expect(replace).toBeDisabled()
+    }
+    await find.fill('Bus')
+    await replace.click()
+    const label = page.locator('#svgcontent #label')
+    await expect(label).toHaveText('Train')
+    await expect(label.locator('..')).toHaveText('See Train stop')
+    await page.locator('#tool_undo').click()
+    await expect(label).toHaveText('Bus')
+    await page.locator('#tool_redo').click()
+    await expect(label).toHaveText('Train')
+  })
+}
+
+test('whole words keep partial matches out of the preview and the edit', async ({ page }) => {
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="500" height="200">
+    <text id="labels" y="30">Business, Bu<tspan fill="red">s</tspan>, Minibus / BUS</text>
+    <text id="partial" y="70">Busway</text>
+    <text id="link" y="110">Mini<a href="#labels">Bus</a></text>
+  </svg>`)
+  const size = await undoSize(page)
+  const dialog = await open(page)
+  await dialog.getByLabel('Find', { exact: true }).fill('Bus')
+  await dialog.getByLabel('Replace with').fill('Train')
+  const previews = dialog.locator('ins')
+  await expect(previews).toHaveText(['Traininess, Train, MiniTrain / Train', 'Trainway', 'Train'])
+  const words = dialog.getByLabel('Whole words only')
+  await words.check()
+  await expect(previews).toHaveText(['Business, Train, Minibus / Train'])
+  await dialog.getByLabel('Match case').check()
+  await expect(previews).toHaveText(['Business, Train, Minibus / BUS'])
+  await dialog.getByRole('button', { name: 'Replace checked' }).click()
+  await expect(page.locator('#labels')).toHaveText('Business, Train, Minibus / BUS')
+  await expect(page.locator('#partial')).toHaveText('Busway')
+  await expect(page.locator('#link a')).toHaveText('Bus')
+  expect(await undoSize(page)).toBe(size + 1)
+  await page.locator('#tool_undo').click()
+  await expect(page.locator('#labels tspan')).toHaveText('s')
+  await page.locator('#tool_redo').click()
+  await expect(page.locator('#labels')).toHaveText('Business, Train, Minibus / BUS')
+})
+
+test('whole words recognize script boundaries and overlapping phrases', async ({ page }) => {
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="500" height="200">
+    <text y="30">घर घराना घर।</text>
+    <text y="70">cafe cafe\u0301</text>
+    <text y="110">minibus bus bus</text>
+  </svg>`)
+  const dialog = await open(page)
+  await dialog.getByLabel('Whole words only').check()
+  await dialog.getByLabel('Replace with').fill('X')
+  const find = dialog.getByLabel('Find', { exact: true })
+  for (const [query, preview] of [['घर', 'X घराना X।'], ['cafe', 'X cafe\u0301'], ['bus bus', 'minibus X']]) {
+    await find.fill(query)
+    await expect(dialog.locator('ins')).toHaveText([preview])
+  }
+})
+
+test('literal search still works without browser word segmentation', async ({ page }) => {
+  await page.evaluate(() => { Intl.Segmenter = undefined })
+  const dialog = await open(page)
+  await expect(dialog.getByLabel('Whole words only')).toHaveCount(0)
+  await dialog.getByLabel('Find', { exact: true }).fill('Bu')
+  await dialog.getByLabel('Replace with').fill('Tram')
+  await dialog.getByLabel('Match case').check()
+  await dialog.getByRole('button', { name: 'Replace checked' }).click()
+  await expect(page.locator('#fare')).toHaveText('BUS $1.50 Trams $1.50')
+})
+
+test('only whole matches count toward the replacement limit', async ({ page }) => {
+  await page.evaluate(() => { document.getElementById('other').textContent = 'Minibus '.repeat(3000) + 'Bus' })
+  const dialog = await open(page)
+  await dialog.getByLabel('Find', { exact: true }).fill('Bus')
+  await dialog.getByLabel('Replace with').fill('Train')
+  await expect(dialog.locator('output')).toContainText('Preview too large')
+  await dialog.getByLabel('Whole words only').check()
+  await expect(dialog.locator('ins').last()).toHaveText(/Minibus Train$/)
+  await dialog.getByRole('button', { name: 'Replace checked' }).click()
+  await expect(page.locator('#other')).toHaveText('Minibus '.repeat(3000) + 'Train')
+})
+
+test('whole words recheck the text next to a link before applying the preview', async ({ page }) => {
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">
+    <text id="title" y="30">Bus</text>
+    <text id="stop" y="60">Next <a href="#title">Bus</a></text>
+  </svg>`)
+  const size = await undoSize(page)
+  const dialog = await open(page)
+  await dialog.getByLabel('Whole words only').check()
+  await dialog.getByLabel('Find', { exact: true }).fill('Bus')
+  await dialog.getByLabel('Replace with').fill('Train')
+  await expect(dialog.locator('ins')).toHaveText(['Train', 'Train'])
+  await page.evaluate(() => { document.getElementById('stop').firstChild.data = 'Mini' })
+  await dialog.getByRole('button', { name: 'Replace checked' }).click()
+  await expect(page.locator('#stop')).toHaveText('MiniBus')
+  await expect(page.locator('#title')).toHaveText('Bus')
+  expect(await undoSize(page)).toBe(size)
 })

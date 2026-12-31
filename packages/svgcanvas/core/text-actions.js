@@ -14,7 +14,7 @@ import {
 } from './utilities.js'
 import { supportsGoodTextCharPos } from '../common/browser.js'
 import { ChangeElementCommand } from './history.js'
-import { getCharacters } from './text-content.js'
+import { getCharacters, getGraphemeBounds } from './text-content.js'
 import { LINE_HEIGHT, getTextLines, getTextState, getTextValue, isTextState, setTextState } from './text-lines.js'
 
 /**
@@ -43,6 +43,7 @@ class TextActions {
   #cursor = null
   #selblock = null
   #blinker = null
+  #graphemeBounds = null
   #chardata = []
   #drawnChars = [] // The index in chardata of each character that the browser draws
   #lines = [] // First and last index of each line in chardata
@@ -117,6 +118,7 @@ class TextActions {
       this.#cursor = document.createElementNS(NS.SVG, 'line')
       assignAttributes(this.#cursor, {
         id: 'text_cursor',
+        'pointer-events': 'none',
         stroke: '#333',
         'stroke-width': 1
       })
@@ -206,7 +208,25 @@ class TextActions {
    * @private
    */
   #getIndexFromPoint = (mouseX, mouseY) => {
-    // Position cursor here
+    const index = this.#getCodeUnitFromPoint(mouseX, mouseY)
+    if (!index) return index
+    this.#graphemeBounds ??= getGraphemeBounds(this.#textinput.value)
+    const { start, end } = this.#graphemeBounds(index)
+    if (start === end) return index
+
+    // A hit inside one visible character belongs at its nearer edge.
+    const first = this.#chardata[start]
+    const last = this.#chardata[end - 1]
+    return Math.abs(mouseX - first.x) <= Math.abs(mouseX - (last.x + last.width)) ? start : end
+  }
+
+  /**
+   * @param {Float} mouseX
+   * @param {Float} mouseY
+   * @returns {Integer}
+   * @private
+   */
+  #getCodeUnitFromPoint = (mouseX, mouseY) => {
     const pt = this.canvas.getSvgRoot().createSVGPoint()
     pt.x = mouseX
     pt.y = mouseY
@@ -231,7 +251,8 @@ class TextActions {
     }
     const charbb = this.#chardata[charpos]
     const mid = charbb.x + charbb.width / 2
-    if (mouseX > mid) {
+    // Right-to-left characters end to the left of their start.
+    if (charbb.width < 0 ? mouseX < mid : mouseX > mid) {
       charpos++
     }
     return charpos
@@ -419,12 +440,12 @@ class TextActions {
     const mouseY = ept.y * zoom
     const pt = this.#screenToPt(mouseX, mouseY)
 
-    const index = this.#getIndexFromPoint(pt.x, pt.y)
+    // The nearest caret can already be in the next word when there is no space.
+    const index = this.#drawnChars[this.#curtext.getCharNumAtPosition(pt)] ?? this.#getIndexFromPoint(pt.x, pt.y)
     const str = getTextValue(this.#curtext)
-    const first = str.slice(0, index).replace(/[a-z\d]+$/i, '').length
-    const m = str.slice(index).match(/^[a-z\d]+/i)
-    const last = (m ? m[0].length : 0) + index
-    this.#setSelection(first, last)
+    const word = new Intl.Segmenter(undefined, { granularity: 'word' }).segment(str).containing(index)
+    // Firefox can report isWordLike=false for Chinese and combining marks.
+    if (word && /[\p{L}\p{N}]/u.test(word.segment)) this.#setSelection(word.index, word.index + word.segment.length)
 
     // Set tripleclick
     this.canvas.$click(evt.target, this.#selectAll)
@@ -461,6 +482,13 @@ class TextActions {
    * @private
    */
   #isEdited = () => this.#oldText !== null && !isTextState(this.#curtext, this.#oldText)
+
+  /**
+   * @returns {boolean} Whether typing has changed the text since editing began.
+   */
+  hasPendingEdit () {
+    return this.isEditing() && this.#isEdited()
+  }
 
   /**
    * Adds everything typed in this edit to the undo history, as one step.
@@ -691,6 +719,7 @@ class TextActions {
     // when editing text inside a group with transforms
     this.#matrix = this.#getAccumulatedMatrix(this.#curtext)
 
+    this.#graphemeBounds = null
     this.#chardata = []
     this.#drawnChars = []
     this.#lines = []
