@@ -39,6 +39,7 @@ const plain = '<rect id="shape" x="60" y="60" width="90" height="60" fill="teal"
 const defaults = `<polyline id="shape" points="60,60 150,60 150,150" fill="gold" stroke="red" stroke-width="1"
   stroke-dasharray="none" stroke-linecap="butt" stroke-linejoin="miter" stroke-opacity="1" fill-opacity="1"/>`
 for (const [name, content] of Object.entries({
+  'styled by a class list starting with se_': '<style>.se_region.active { fill: teal }</style><rect id="shape" class="se_region active" width="90" height="60"/>',
   'without an outline in a group with one': `<g stroke="blue" stroke-width="12">${plain}</g>`,
   'without an outline in a group with one from a style sheet': `<style>.lined { stroke: blue; stroke-width: 12px }</style><g class="lined">${plain}</g>`,
   'without an outline in a symbol with an outlined use': `<defs><symbol id="art">${plain}</symbol></defs><use href="#art" stroke="blue" stroke-width="12"/>`,
