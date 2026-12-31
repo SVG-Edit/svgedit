@@ -8,19 +8,32 @@ test('changing two selected paths from no stroke to blue saves both arrowheads i
     <path id="one" d="M100 100H200V200Z" fill="red" stroke="none"/>
     <path id="two" d="M300 100H400V200Z" fill="red" stroke="none"/>
   </g></svg>`)
-  for (const id of ['one', 'two']) {
-    await page.evaluate(id => window.svgEditor.svgCanvas.selectOnly([document.getElementById(id)], true), id)
-    await page.locator('#end_marker_list_opts').click()
-    await page.locator('#mkr_end_rightarrow').click()
+  const ids = ['one', 'two']
+  // Create real extension markers without opening the dropdown, which can
+  // stay open between programmatic selections. The palette click is the action under test.
+  for (const id of ids) {
+    await page.evaluate(id => {
+      window.svgEditor.svgCanvas.selectOnly([document.getElementById(id)], true)
+      document.getElementById('end_marker_list_opts').dispatchEvent(new CustomEvent('change', { detail: { value: 'rightarrow' } }))
+    }, id)
   }
-  await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
-  await page.evaluate(() => window.svgEditor.svgCanvas.selectOnly(['one', 'two'].map(id => document.getElementById(id)), true))
+  const reopen = async () => setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+  const checkColor = async (color, cssStroke) => {
+    for (const id of ids) {
+      const shape = page.locator('#' + id)
+      await expect(shape).toHaveCSS('stroke', cssStroke)
+      await expect(shape).toHaveAttribute('marker-end', `url(#mkr_end_${id})`)
+      const head = page.locator('#mkr_end_' + id + ' path')
+      await expect(head).toHaveAttribute('fill', color)
+      await expect(head).toHaveAttribute('stroke', color)
+    }
+  }
+  await reopen()
+  await checkColor('none', 'none')
+  await page.evaluate(ids => window.svgEditor.svgCanvas.selectOnly(ids.map(id => document.getElementById(id)), true), ids)
+  expect(await page.evaluate(() => window.svgEditor.svgCanvas.getSelectedElements().filter(Boolean).map(elem => elem.id).sort())).toEqual(ids)
   await page.locator('#palette #js-se-palette [data-rgb="#0000ff"]').click({ modifiers: ['Shift'] })
-  await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
-  for (const id of ['one', 'two']) {
-    await expect(page.locator('#' + id)).toHaveCSS('stroke', 'rgb(0, 0, 255)')
-    const head = page.locator('#mkr_end_' + id + ' path')
-    await expect(head).toHaveAttribute('fill', '#0000ff')
-    await expect(head).toHaveAttribute('stroke', '#0000ff')
-  }
+  await checkColor('#0000ff', 'rgb(0, 0, 255)')
+  await reopen()
+  await checkColor('#0000ff', 'rgb(0, 0, 255)')
 })
