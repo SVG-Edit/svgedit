@@ -981,10 +981,9 @@ const needsScale = (svgCanvas, elem) => {
  * @param {Element} elem
  * @param {string|null} oldTransform
  * @param {BatchCommand} batchCmd
- * @param {boolean} undoable
  * @returns {void}
  */
-const normalizePushedGroupChild = (svgCanvas, elem, oldTransform, batchCmd, undoable) => {
+const normalizePushedGroupChild = (svgCanvas, elem, oldTransform, batchCmd) => {
   const oldTransformValue = oldTransform || ''
   // Starting from the current transform makes this a change that keeps the scale
   const keepScale = needsScale(svgCanvas, elem)
@@ -998,7 +997,7 @@ const normalizePushedGroupChild = (svgCanvas, elem, oldTransform, batchCmd, undo
     cmd = new ChangeElementCommand(elem, { transform: oldTransformValue })
   }
 
-  if (undoable && cmd) {
+  if (cmd) {
     batchCmd.addSubCommand(cmd)
   }
 }
@@ -1367,15 +1366,15 @@ const keepInstancesInPlace = (svgCanvas, targets, matrix, batchCmd) => {
 
 /**
  * Pushes the transform of a group down to its children, then removes it from
- * the group. For an undoable change, when the group itself is about to be
- * removed, its opacity and filter are pushed as well.
+ * the group. When the group itself is about to be removed, its opacity and
+ * filter are pushed as well.
  * @function module:selected-elem.SvgCanvas#pushGroupProperty
  * @param {module:svgcanvas.SvgCanvas} svgCanvas
  * @param {SVGAElement|SVGGElement} g
- * @param {boolean} undoable
- * @returns {BatchCommand|void}
+ * @param {boolean} [ungrouping] - Whether the group is about to be removed
+ * @returns {BatchCommand|void} The change to add to the history, if there was one
  */
-const pushGroupProperty = (svgCanvas, g, undoable) => {
+const pushGroupProperty = (svgCanvas, g, ungrouping) => {
   const children = g.childNodes
   const len = children.length
   const xform = g.getAttribute('transform')
@@ -1387,7 +1386,7 @@ const pushGroupProperty = (svgCanvas, g, undoable) => {
   const moved = []
 
   // A group that is only being entered stays in place and keeps its own opacity, filter and clip
-  if (undoable) {
+  if (ungrouping) {
     pushOpacityAndFilter(svgCanvas, g, batchCmd)
     pushClip(svgCanvas, g, 'mask', batchCmd)
     pushClip(svgCanvas, g, 'clip-path', batchCmd)
@@ -1415,18 +1414,18 @@ const pushGroupProperty = (svgCanvas, g, undoable) => {
           // separate if there is no inverse or the SVG has a pivot of its own.
           if (matrix.b || matrix.c || !determinant(matrix) || transform ||
             transformOrigin !== '0px 0px' || transformBox !== 'view-box') {
-            if (!undoable && g.childElementCount === 1) return
+            if (!ungrouping && g.childElementCount === 1) return
             wrapChild(svgCanvas, elem, batchCmd).setAttribute('transform', xform)
             continue
           }
           // Inside a use the viewport can otherwise scale about its center.
           const origin = elem.getAttribute('transform-origin')
           elem.setAttribute('transform-origin', '0 0')
-          if (undoable) batchCmd.addSubCommand(new ChangeElementCommand(elem, { 'transform-origin': origin }))
+          batchCmd.addSubCommand(new ChangeElementCommand(elem, { 'transform-origin': origin }))
         }
       }
       elem.setAttribute('transform', transform ? xform + ' ' + transform : xform)
-      if (undoable) batchCmd.addSubCommand(new ChangeElementCommand(elem, { transform }))
+      batchCmd.addSubCommand(new ChangeElementCommand(elem, { transform }))
       moved.push(elem)
       continue
     }
@@ -1452,7 +1451,7 @@ const pushGroupProperty = (svgCanvas, g, undoable) => {
       if (xform && glist.numberOfItems === 1 && !chtlist.numberOfItems &&
         glist.getItem(0).type === SVGTransform.SVG_TRANSFORM_ROTATE && glist.getItem(0).angle !== 0) {
         elem.setAttribute('transform', xform)
-        if (undoable) batchCmd.addSubCommand(new ChangeElementCommand(elem, { transform: oldxform }))
+        batchCmd.addSubCommand(new ChangeElementCommand(elem, { transform: oldxform }))
         moved.push(elem)
         continue
       }
@@ -1462,7 +1461,7 @@ const pushGroupProperty = (svgCanvas, g, undoable) => {
       for (let j = glist.numberOfItems - 1; j >= 0; j--) {
         chtlist.insertItemBefore(clonePushedGroupTransform(svgCanvas, glist.getItem(j)), 0)
       }
-      normalizePushedGroupChild(svgCanvas, elem, oldxform, batchCmd, undoable)
+      normalizePushedGroupChild(svgCanvas, elem, oldxform, batchCmd)
       moved.push(elem)
     }
   }
@@ -1477,7 +1476,7 @@ const pushGroupProperty = (svgCanvas, g, undoable) => {
     batchCmd.addSubCommand(new ChangeElementCommand(g, changes))
   }
 
-  if (undoable && !batchCmd.isEmpty()) {
+  if (!batchCmd.isEmpty()) {
     return batchCmd
   }
   return undefined

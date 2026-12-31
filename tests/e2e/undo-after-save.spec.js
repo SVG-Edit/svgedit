@@ -38,3 +38,32 @@ test('undo brings back a deleted shape with its gradient and blur after a save',
   expect(source).toContain('filter id="blur"')
   expect(errors).toEqual([])
 })
+
+test('undo after saving restores an escaped paint without changing the other gradient', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">
+    <defs>
+      <linearGradient id="paint_a"><stop stop-color="red"/></linearGradient>
+      <linearGradient id="paint%5Fa"><stop stop-color="blue"/></linearGradient>
+    </defs>
+    <rect id="shape" x="10" y="10" width="40" height="40" fill="url(#paint%5Fa) lime"/>
+    <rect x="80" y="10" width="40" height="40" fill="url(#paint%255Fa) lime"/>
+  </svg>`)
+  await page.locator('#shape').click()
+  await page.keyboard.press('Delete')
+  const deleted = await viewSource(page)
+  expect(deleted).not.toContain('id="paint_a"')
+  expect(deleted).toContain('id="paint%5Fa"')
+
+  await page.locator('#tool_undo').click()
+  const saved = await viewSource(page)
+  const pixels = await page.evaluate(async svg => {
+    const image = new Image()
+    image.src = 'data:image/svg+xml,' + encodeURIComponent(svg)
+    await image.decode()
+    const ctx = document.createElement('canvas').getContext('2d')
+    ctx.drawImage(image, 0, 0)
+    return [30, 100].map(x => [...ctx.getImageData(x, 30, 1, 1).data])
+  }, saved)
+  expect(pixels).toEqual([[255, 0, 0, 255], [0, 0, 255, 255]])
+})

@@ -113,6 +113,41 @@ describe('undo and redo after a save', function () {
     expect(save()).toContain('<linearGradient id="1:a.b">')
   })
 
+  it('restores both filters in a list after deleting and saving a shape', function () {
+    const filters = '<filter id="soft_a"><feGaussianBlur stdDeviation="2"/></filter>' +
+      '<filter id="soft_b"><feGaussianBlur stdDeviation="3"/></filter>'
+    open(filters, 'filter="url(#soft_a) url(#soft%5Fb)"')
+    svgCanvas.deleteSelectedElements()
+    expect(save()).not.toContain('<filter')
+
+    undo()
+    expect(save().match(/<filter /g)).toHaveLength(2)
+  })
+
+  it('follows an encoded link to the gradient that supplies the stops', function () {
+    open(gradient.replace('"gradient"', '"base_color"') + '<linearGradient id="derived" href="#base%5Fcolor"/>',
+      'fill="url(#derived)"')
+    svgCanvas.deleteSelectedElements()
+    expect(save()).not.toContain('linearGradient')
+
+    undo()
+    expect(save()).toContain('id="base_color"')
+  })
+
+  it.each([
+    ['paint%255Fa', 'paint%5Fa', 'paint_a'],
+    ['%CF%80', '%CF%80', 'π']
+  ])('restores the same gradient that saving chose for href="#%s"', function (href, target, other) {
+    const defs = gradient.replace('"gradient"', `"${target}"`) + gradient.replace('"gradient"', `"${other}"`)
+    open(`${defs}<linearGradient id="derived" href="#${href}"/>`, 'fill="url(#derived)"')
+    svgCanvas.deleteSelectedElements()
+    expect(save()).not.toContain('linearGradient')
+
+    undo()
+    expect(svgCanvas.getSvgContent().getElementById(target)).not.toBeNull()
+    expect(svgCanvas.getSvgContent().getElementById(other)).toBeNull()
+  })
+
   it('does not mix up two drawings that use the same id', function () {
     open(gradient, 'fill="#0f0"')
     save()
