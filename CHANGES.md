@@ -7,6 +7,7 @@
 - Fix: the zoom arrows keep fractional percentages and stop zooming out at 0.1%.
 - Fix: after opening a drawing, the zoom field and arrows start at the new drawing's zoom level.
 - Fix: importing an SVG keeps gradients referenced by percent-encoded URLs in attributes and style sheets.
+- Fix: opening SVG text respects the font shorthand when it resets kerning, font features and variable font settings.
 - Fix: opening and saving a drawing keeps the clip path and mask on a reused symbol.
 - Fix: rounding coordinates on save keeps the lengths and positions of dashes measured relative to pathLength.
 - Fix: path nodes follow the pointer on scaled layers, and their handles line up inside nested SVGs in Firefox.
