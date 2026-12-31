@@ -2,8 +2,10 @@
 
 ## Unreleased
 - Fix: the eyedropper copies the miter limit so sharp stroke joins keep their shape.
+- Fix: a stroke width of 0 no longer hides lines, two point polylines, single straight segment paths, or polylines and open paths without a fill, including those in a group or a multiple selection; filled shapes with an area and closed paths still take 0.
 - Fix: moving, aligning or pasting a shape together with a `use` of it, or a path together with its text, no longer moves the `use` or the text twice.
 - Fix: opening and saving an SVG keeps paths drawn with the inline CSS `d` property.
+- Fix: opening and saving an SVG keeps paths hidden by inline `d: none` without losing their geometry.
 - Fix: saving a drawing keeps styles applied through class names beginning with `se_`.
 - Fix: opening or importing an older drawing removes invalid `NaN` opacity from shapes and style sheets while keeping valid opacity values.
 - Fix: adding an underline, overline or strikethrough works on labels with an explicit text-decoration of none.
@@ -29,6 +31,7 @@
 - Fix: opening a drawing preserves small capitals, ligatures and number styles set with CSS font variant properties.
 - Fix: double-clicking a word while editing text selects the whole word, including accented letters and non-Latin scripts.
 - Fix: typing and replacing styled text keep emoji and accented letters intact when saving and reopening the drawing.
+- Fix: rounding coordinates on save keeps sharp stroke corners from turning into bevels.
 - Fix: changing one arrowhead takes one Undo step and leaves shared arrowheads at the other end intact.
 - Compatibility fix: images with automatic width or height are visible and editable again in Chromium 158.
 - Fix: clicking a right-to-left letter places the cursor on the side you clicked.
