@@ -1,3 +1,5 @@
+import { vi } from 'vitest'
+import * as drawnStyle from '../../src/editor/drawnStyle.js'
 import SvgCanvas from '../../packages/svgcanvas/svgcanvas.js'
 import extMarkers from '../../src/editor/extensions/ext-markers/ext-markers.js'
 
@@ -14,7 +16,8 @@ let canvas, extension
 const select = (...ids) => canvas.selectOnly(ids.map(id => canvas.getElement(id)), true)
 const marker = (pos, value) => document.getElementById(`${pos}_marker_list_opts`).dispatchEvent(new CustomEvent('change', { detail: { value } }))
 const attr = (id, name) => canvas.getElement(id).getAttribute(name)
-const fill = id => canvas.getElement(id).firstElementChild.getAttribute('fill')
+const paint = (id, channel) => canvas.getElement(id).firstElementChild.getAttribute(channel)
+const fill = id => paint(id, 'fill')
 const undo = () => canvas.undoMgr.undo()
 const redo = () => canvas.undoMgr.redo()
 const reset = src => canvas.setSvgString(src)
@@ -33,6 +36,10 @@ beforeEach(async () => {
 
 it.each([
   ['', 'fill="red" stroke="none"', 'red', 'none'],
+  ['se_type="rightarrow"', 'fill="red" stroke="none"', '#ff0000', 'none'],
+  ['se_type="rightarrow"', 'fill="none" stroke="red"', 'none', '#ff0000'],
+  ['se_type="rightarrow_o"', 'fill="red"', '#ff0000', null],
+  ['se_type="rightarrow"', 'fill="none" stroke="none"', 'none', 'none'],
   ['se_type="custom"', 'fill="none" stroke="red"', 'none', '#ff0000'],
   ['se_type="custom_o"', 'fill="blue"', '#ff0000', null]
 ])('keeps imported marker paint behavior with metadata %s', (type, paint, expectedFill, expectedStroke) => {
@@ -44,15 +51,44 @@ it.each([
   expect(child.getAttribute('stroke')).toBe(expectedStroke)
 })
 
+it.each(['rightarrow', 'rightarrow_o'])('remembers the first stroke of a new %s across saving and undo', type => {
+  // jsdom reports transparent black for stroke="none"; browsers report "none".
+  const getStyle = drawnStyle.getDrawnStyle
+  const spy = vi.spyOn(drawnStyle, 'getDrawnStyle').mockImplementation((el, prop) =>
+    prop === 'stroke' && el.getAttribute(prop) === 'none' ? 'none' : getStyle(el, prop))
+  try {
+    reset(svgSource(line('shape', 'none')))
+    select('shape')
+    marker('end', type)
+    const check = color => {
+      expect(paint('mkr_end_shape', 'stroke')).toBe(color)
+      expect(fill('mkr_end_shape')).toBe(type === 'rightarrow_o' ? 'none' : color)
+    }
+    check('none')
+    reset(canvas.getSvgString())
+    select('shape')
+    canvas.setColor('stroke', '#ff0000')
+    check('#ff0000')
+    undo()
+    check('none')
+    redo()
+    check('#ff0000')
+  } finally {
+    spy.mockRestore()
+  }
+})
+
 it('undo keeps the color of a shared marker whose id starts with the other line’s number', () => {
   reset(svgSource(line('shape', '#00f', 'marker-end="url(#mkr_end_2_shape)"') + line('2_shape', '#ff0000', 'marker-end="url(#mkr_end_2_shape)"'), defs('mkr_end_2_shape')))
   expect(attr('2_shape', 'marker-end')).toBe('url(#mkr_end_2_shape)')
   expect(fill('mkr_end_2_shape')).toBe('#ff0000')
+  expect(paint('mkr_end_2_shape', 'stroke')).toBe('#ff0000')
   select('shape')
   marker('end', 'nomarker')
   undo()
   expect(attr('shape', 'marker-end')).toBe('url(#mkr_end_2_shape)')
   expect(fill('mkr_end_2_shape')).toBe('#ff0000')
+  expect(paint('mkr_end_2_shape', 'stroke')).toBe('#ff0000')
 })
 
 it('adds a start marker in one undo step and retains the shared end marker', () => {

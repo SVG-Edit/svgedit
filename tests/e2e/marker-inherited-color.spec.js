@@ -70,8 +70,10 @@ test('an arrowhead takes the color its line gets from a group', async ({ page })
   // A color of its own still goes to the arrowhead, also after undo
   await page.evaluate(() => window.svgEditor.svgCanvas.setColor('stroke', '#0000ff'))
   await expect(arrow).toHaveAttribute('fill', '#0000ff')
+  await expect(arrow).toHaveAttribute('stroke', '#0000ff')
   await page.locator('#tool_undo').click()
   await expect(arrow).toHaveAttribute('fill', '#ff0000')
+  await expect(arrow).toHaveAttribute('stroke', '#ff0000')
 })
 
 for (const type of ['rightarrow', 'rightarrow_o']) {
@@ -86,7 +88,12 @@ for (const type of ['rightarrow', 'rightarrow_o']) {
       await expect(arrow).toHaveAttribute('fill', type === 'rightarrow' ? color : 'none')
     }
     await check('none')
-    await page.evaluate(() => window.svgEditor.svgCanvas.setColor('stroke', '#0000ff'))
+    await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+    await page.evaluate(() => {
+      const { svgCanvas } = window.svgEditor
+      svgCanvas.selectOnly([document.getElementById('shape')], true)
+      svgCanvas.setColor('stroke', '#0000ff')
+    })
     await check('#0000ff')
     await page.locator('#tool_undo').click()
     await check('none')
@@ -115,4 +122,28 @@ test('changing a line stroke preserves imported marker paint choices', async ({ 
   const custom = page.locator('#mkr_end_shape path')
   await expect(custom).toHaveAttribute('fill', '#0000ff')
   expect(await custom.getAttribute('stroke')).toBeNull()
+})
+
+test('a recognized imported arrowhead keeps its intentionally absent outline', async ({ page }) => {
+  await open(page, `<defs><marker id="mkr_end_shape" se_type="rightarrow">
+    <path d="M0 0L3 5Z" fill="red" stroke="none"/>
+  </marker></defs>
+  <line id="shape" stroke="red" x1="100" y1="100" x2="200" y2="100" marker-end="url(#mkr_end_shape)"/>`)
+  await page.evaluate(() => {
+    const { svgCanvas } = window.svgEditor
+    svgCanvas.selectOnly([document.getElementById('shape')], true)
+    svgCanvas.setColor('stroke', '#0000ff')
+  })
+  const arrow = page.locator('#mkr_end_shape path')
+  await expect(arrow).toHaveAttribute('fill', '#0000ff')
+  await expect(arrow).toHaveAttribute('stroke', 'none')
+  await page.evaluate(() => window.svgEditor.svgCanvas.setColor('stroke', 'none'))
+  await expect(arrow).toHaveAttribute('fill', 'none')
+  await expect(arrow).toHaveAttribute('stroke', 'none')
+  await page.locator('#tool_undo').click()
+  await expect(arrow).toHaveAttribute('fill', '#0000ff')
+  await expect(arrow).toHaveAttribute('stroke', 'none')
+  await page.locator('#tool_undo').click()
+  await expect(arrow).toHaveAttribute('fill', '#ff0000')
+  await expect(arrow).toHaveAttribute('stroke', 'none')
 })

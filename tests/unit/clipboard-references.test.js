@@ -35,6 +35,16 @@ describe('local clipboard references', () => {
     expect(root.attr.style).toBe(style)
   })
 
+  it('decodes a pasted URL once without changing a literal ID or a shared reference', () => {
+    const attr = { fill: 'url(#ink%5Ffill)', 'aria-labelledby': 'ink%5Ffill' }
+    const sheet = { element: 'style', children: ['rect { clip-path: url("#cut%255Fout"); stroke: url(#shared%255Fpaint) }'] }
+    const ids = new Map([['ink_fill', 'paint'], ['ink%5Ffill', 'label'], ['cut_out', 'wrong'], ['cut%5Fout', 'clip'], ['shared%5Fpaint', 'shared%5Fpaint']])
+    remapJsonReferences([{ element: 'rect', attr }, sheet], ids)
+    expect(attr.fill).toBe('url(#paint)')
+    expect(attr['aria-labelledby']).toBe('label')
+    expect(sheet.children[0]).toBe('rect { clip-path: url("#clip"); stroke: url(#shared%255Fpaint) }')
+  })
+
   it('leaves URL-shaped labels, CSS strings and comments alone', () => {
     const label = 'url("#paint(1)")'
     const css = `content: '${label}'; /* stroke: ${label} */ fill: url(#ink)`

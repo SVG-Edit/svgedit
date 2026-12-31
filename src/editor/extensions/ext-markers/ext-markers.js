@@ -54,6 +54,8 @@ export default {
     const mtypes = ['start', 'mid', 'end']
     const markerElems = ['line', 'path', 'polyline', 'polygon']
     let settingMarker = false
+    // Keep track of channels switched off by the editor, including across save/reopen.
+    const pendingPaints = 'data-se-marker-pending-paints'
 
     // note - to add additional marker types add them below with a unique id
     // and add the associated icon(s) to marker-icons.svg
@@ -179,6 +181,9 @@ export default {
       mel.setAttribute('fill', fillcolor)
       mel.setAttribute('stroke', color)
       mel.setAttribute('stroke-width', strokeWidth)
+      if (color === 'none') {
+        mel.setAttribute(pendingPaints, seType.endsWith('_o') ? 'stroke' : 'fill stroke')
+      }
       marker.append(mel)
 
       marker.setAttribute('viewBox', viewBox)
@@ -310,16 +315,16 @@ export default {
         if (!isOwnMarker(marker, pos, elem)) { return } // made for another shape
         const ch = marker.lastElementChild
         if (!ch) { return }
-        if (Object.hasOwn(markerTypes, type) && type !== 'nomarker') {
-          // Before the first stroke, even a filled marker has fill="none".
-          ch.setAttribute('fill', type.endsWith('_o') ? 'none' : color)
-          ch.setAttribute('stroke', color)
-        } else {
-          // For an unfamiliar marker, only recolor paints the drawing already sets.
-          for (const attr of ['fill', 'stroke']) {
-            const paint = ch.getAttribute(attr)
-            if (paint && paint !== 'none') ch.setAttribute(attr, color)
-          }
+        const known = Object.hasOwn(markerTypes, type) && type !== 'nomarker'
+        const waiting = known && ch.getAttribute(pendingPaints)?.split(' ')
+        const channels = ['fill', 'stroke'].filter(attr => {
+          const paint = ch.getAttribute(attr)
+          return (paint && paint !== 'none') || (waiting && waiting.includes(attr))
+        })
+        for (const attr of channels) ch.setAttribute(attr, color)
+        if (known) {
+          if (color === 'none' && channels.length) ch.setAttribute(pendingPaints, channels.join(' '))
+          else ch.removeAttribute(pendingPaints)
         }
       })
     }
