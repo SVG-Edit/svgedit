@@ -145,3 +145,18 @@ test('adding a middle marker preserves physical and percentage lengths and the l
   await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
   await check()
 })
+
+test('adding a middle marker preserves the stroke against important polyline rules', async ({ page }) => {
+  await page.addStyleTag({ content: '#svgcontent polyline { stroke: blue !important; fill: green !important }' })
+  const shape = page.locator('#svgcontent #shape')
+  await expect(shape).toHaveCSS('stroke', 'rgb(255, 0, 0)')
+  await addMidMarker(page)
+  await expect(shape).toHaveAttribute('marker-mid', 'url(#mkr_mid_shape)')
+  const paint = () => shape.evaluate(el => [getComputedStyle(el).stroke, getComputedStyle(el).fill])
+  expect(await paint()).toEqual(['rgb(255, 0, 0)', 'none'])
+  await page.locator('#tool_undo').click()
+  await expect(page.locator('line#shape')).toHaveCSS('stroke', 'rgb(255, 0, 0)')
+  await page.locator('#tool_redo').click()
+  await expect(page.locator('polyline#shape')).toHaveCount(1)
+  expect(await paint()).toEqual(['rgb(255, 0, 0)', 'none'])
+})
