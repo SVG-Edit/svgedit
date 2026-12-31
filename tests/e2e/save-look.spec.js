@@ -25,21 +25,48 @@ test.beforeEach(async ({ page }) => {
   await visitAndApproveStorage(page)
 })
 
+test('the canvas clipping setting takes precedence over inline overflow on the root', async ({ page }) => {
+  await page.evaluate(() => window.svgEditor.svgCanvas.setConfig({ show_outside_canvas: false }))
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" style="overflow:visible">
+    <style>svg { overflow: hidden }</style>
+    <rect width="500" height="100"/>
+  </svg>`)
+  await expect(page.locator('#svgcontent')).toHaveCSS('overflow', 'hidden')
+})
+
 const pixels = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFUlEQVR4nGP4z8DwHwgZGP4zMPwHAB/uBP3mZ0mGAAAAAElFTkSuQmCC'
 const plain = '<rect id="shape" x="60" y="60" width="90" height="60" fill="teal" stroke="none"/>'
 const defaults = `<polyline id="shape" points="60,60 150,60 150,150" fill="gold" stroke="red" stroke-width="1"
   stroke-dasharray="none" stroke-linecap="butt" stroke-linejoin="miter" stroke-opacity="1" fill-opacity="1"/>`
 for (const [name, content] of Object.entries({
+  'styled by a class list starting with se_': '<style>.se_region.active { fill: teal }</style><rect id="shape" class="se_region active" width="90" height="60"/>',
   'without an outline in a group with one': `<g stroke="blue" stroke-width="12">${plain}</g>`,
   'without an outline in a group with one from a style sheet': `<style>.lined { stroke: blue; stroke-width: 12px }</style><g class="lined">${plain}</g>`,
   'without an outline in a symbol with an outlined use': `<defs><symbol id="art">${plain}</symbol></defs><use href="#art" stroke="blue" stroke-width="12"/>`,
+  'inside a nested SVG with visible overflow': '<svg x="60" y="60" width="50" height="50" overflow="visible"><circle id="shape" r="40" fill="teal"/></svg>',
+  'inside a nested SVG with overflow set by a style': '<svg x="60" y="60" width="50" height="50" style="overflow:visible"><circle id="shape" r="40" fill="teal"/></svg>',
+  'styled by an attribute containing a tab': '<style>[data-key="a\\9 b"] { fill: teal }</style><rect id="shape" data-key="a&#9;b" width="90" height="60"/>',
   'in a use that is partly transparent': `<defs><symbol id="art">${plain}</symbol></defs><use href="#art" opacity="0.3"/>`,
   'that is a picture with sharp pixels': `<image id="shape" x="60" y="60" width="90" height="60" style="image-rendering:pixelated" href="${pixels}"/>`,
+  'that is text explicitly inheriting a baseline shift': '<g baseline-shift="20"><text id="shape" x="60" y="90" font-size="24" baseline-shift="inherit">Label</text><text x="180" y="90">Sibling</text></g>',
+  'with a miter limit just above the cutoff for a right angle': '<polyline id="shape" points="50,50 150,50 150,150" fill="none" stroke="teal" stroke-width="40" stroke-miterlimit="1.4144"/>',
+  'that is text with a shifted baseline': '<text id="shape" x="60" y="90" font-size="24" baseline-shift="20">Label</text>',
+  'that is text raised above a path': `<path id="track" d="M20 100H280" stroke="teal"/>
+    <text id="shape" font-size="24"><textPath href="#track" style="baseline-shift:12px">Station</textPath></text>`,
+  'that is text aligned to the middle of a path': `<path id="track" d="M20 100H280" stroke="teal"/>
+    <text id="shape" font-size="24"><textPath href="#track" alignment-baseline="middle">Station</textPath></text>`,
   'that is text in a group with a baseline': '<g dominant-baseline="hanging"><text id="shape" x="60" y="60" font-size="40">Text</text></g>',
   'that is embedded HTML with a clip path': `<clipPath id="clip"><circle cx="100" cy="90" r="25"/></clipPath>
     <foreignObject id="shape" x="60" y="60" width="90" height="60" clip-path="url(#clip)"><div xmlns="http://www.w3.org/1999/xhtml">A few words of text on three lines</div></foreignObject>`,
   'with default values in a group with other ones': `<g stroke-width="12" stroke-dasharray="20" stroke-linecap="round"
     stroke-linejoin="round" stroke-opacity="0.3" fill-opacity="0.3">${defaults}</g>`,
+  'with filter interpolation inherited from defs': `<defs color-interpolation-filters="sRGB">
+    <filter id="blur"><feGaussianBlur stdDeviation="8"/></filter></defs>
+    <g id="shape" filter="url(#blur)"><rect width="80" height="80"/><rect x="80" width="80" height="80" fill="white"/></g>`,
+  'in a clipped reused symbol': `<defs><clipPath id="cut"><circle cx="100" cy="90" r="20"/></clipPath>
+    <symbol id="icon" clip-path="url(#cut)">${plain}</symbol></defs><use href="#icon"/>`,
+  'in a masked reused symbol': `<defs><mask id="fade"><rect width="100" height="150" fill="white"/></mask>
+    <symbol id="icon" mask="url(#fade)">${plain}</symbol></defs><use href="#icon"/>`,
   'in an alpha mask': `<defs><mask id="alpha" style="mask-type:alpha"><circle cx="105" cy="90" r="25" fill="black"/></mask></defs>
     <g mask="url(#alpha)">${plain}</g>`,
   'in a mask with a fill': `<mask id="mask" fill="white"><path d="M70 70h70v40h-70z"/></mask><g mask="url(#mask)">${plain}</g>`,
@@ -70,10 +97,15 @@ for (const [name, content] of Object.entries({
   'that is text on the other side of a path': `<defs><path id="curve" d="M20 100Q150 20 280 100"/></defs>
     <text id="shape" font-size="20"><textPath href="#curve" side="right">hello you</textPath></text>`,
   'that is text on a path of its own': '<text id="shape" font-size="20"><textPath path="M20 100Q150 20 280 100">hello you</textPath></text>',
+  'that uses small capitals from a group': '<g style="font-variant-caps:small-caps"><text id="shape" x="20" y="60" font-size="32">New York</text></g>',
+  'that disables ligatures': '<text id="shape" x="20" y="60" font-family="serif" font-size="32" style="font-variant-ligatures:none">office</text>',
   'that is text in capitals': '<g style="text-transform:uppercase"><text id="shape" x="20" y="60" font-size="24">hello <tspan style="text-transform:none">you</tspan></text></g>',
   'that is linked text in capitals': '<a href="https://example.org" style="text-transform:uppercase"><text id="shape" x="20" y="60" font-size="24">hello</text></a>',
   'that is a copy of text in definitions with a shadow': '<defs style="text-shadow:4px 4px red"><text id="word" font-size="24">hello</text></defs><use id="shape" href="#word" x="20" y="60"/>',
   'that is text with a shadow': '<text id="shape" x="20" y="60" font-size="24" style="text-shadow:4px 4px red">hello</text>',
+  'with a font adjusted by x-height': '<text id="shape" x="20" y="90" font-size="32" style="font-size-adjust:0.8">Station</text>',
+  'with an underline set entirely by CSS': '<text id="shape" x="30" y="80" font-size="32" style="text-decoration-line:underline;text-decoration-color:red">Station</text>',
+  'with a styled underline': '<text id="shape" x="30" y="80" font-size="32" text-decoration="underline" style="text-decoration-color:red;text-decoration-style:wavy;text-decoration-thickness:3px;text-underline-offset:6px">Station</text>',
   'that is text without kerning': '<text id="shape" x="20" y="60" font-size="40" style="font-kerning:none">AVAVAV To</text>',
   'that is text with a font feature': '<text id="shape" x="20" y="60" font-size="40" style="font-feature-settings:&quot;kern&quot; 0">AVAVAV To</text>',
   'that is upright vertical text': '<text id="shape" x="60" y="20" font-size="20" style="writing-mode:vertical-rl;text-orientation:upright">Hello</text>',

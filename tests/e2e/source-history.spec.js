@@ -88,3 +88,47 @@ test('the dynamic size toggle cannot overwrite an edited source draft', async ({
   await toggle.click()
   await expect(source).not.toHaveValue(original)
 })
+
+test('reverting a rejected SVG fragment keeps the drawing and its redo history', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  const source = id => `<svg xmlns="http://www.w3.org/2000/svg" width="220" height="120">
+    <rect id="${id}" width="40" height="40" fill="red"/>
+  </svg>`
+  await setSvgSource(page, source('original'))
+  await setSvgSource(page, source('later'))
+  await page.locator('#tool_undo').click()
+  await expect(page.locator('#original')).toBeVisible()
+
+  await setSvgSource(page, '<g xmlns="http://www.w3.org/2000/svg"><circle id="fragment" r="20"/></g>')
+  const dialog = page.locator('se-elix-alert-dialog')
+  await expect(dialog).toContainText('Revert back to original SVG source?')
+  await dialog.getByRole('button', { name: 'Ok' }).click()
+  await expect(page.locator('#svg_source_textarea')).toBeHidden()
+  await expect(page.locator('#fragment')).toHaveCount(0)
+  await expect(page.locator('#original')).toBeVisible()
+  await page.locator('#tool_source').click()
+  await expect(page.locator('#svg_source_textarea')).toHaveValue(/id="original"/)
+  await page.locator('#tool_source_cancel').click()
+
+  await page.locator('#tool_redo').click()
+  await expect(page.locator('#later')).toBeVisible()
+  await page.locator('#tool_undo').click()
+  await expect(page.locator('#original')).toBeVisible()
+})
+
+test('cancelling the discard prompt keeps the source draft in copy mode', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await page.evaluate(() => window.svgEditor.topPanel.showSourceEditor(null, true))
+  const source = page.locator('#svg_source_textarea')
+  const draft = (await source.inputValue()).replace('</svg>', '<circle r="20"/></svg>')
+  await source.fill(draft)
+  const done = page.locator('#copy_save_done')
+  await done.click()
+  const prompt = page.locator('se-elix-alert-dialog')
+  await prompt.getByRole('button', { name: 'Cancel' }).click()
+  await expect(source).toBeVisible()
+  await expect(source).toHaveValue(draft)
+  await done.click()
+  await prompt.getByRole('button', { name: 'Ok', exact: true }).click()
+  await expect(source).toBeHidden()
+})

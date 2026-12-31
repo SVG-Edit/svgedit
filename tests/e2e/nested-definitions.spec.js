@@ -57,3 +57,16 @@ test('saving keeps nested SVGs referenced by accessible names and descriptions',
   await setSvgSource(page, saved)
   await check()
 })
+
+test('saving retains a nested SVG containing reusable source symbols', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="160">
+    <defs><svg id="icons" width="100" height="80"><symbol id="icon"><rect width="26" height="20"/></symbol></svg></defs>
+  </svg>`)
+  await page.evaluate(() => window.svgEditor.svgCanvas.removeUnusedDefElems())
+  const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+  expect(saved).toContain('id="icons"')
+  expect(saved).toContain('id="icon"')
+  await setSvgSource(page, saved)
+  await expect(page.locator('#svgcontent #icons #icon')).toHaveCount(1)
+})

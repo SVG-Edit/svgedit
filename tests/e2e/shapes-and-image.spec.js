@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { test, expect } from './fixtures.js'
 import { openMainMenu, setSvgSource, visitAndApproveStorage } from './helpers.js'
 
@@ -166,3 +167,100 @@ for (const [name, metadata, padding = ''] of [
     expect(result).toEqual({ opened: true, reopened: true, width: 2, preserved: true })
   })
 }
+
+test('Save As embeds the right image for each URL with a query string', async ({ page }) => {
+  await page.addInitScript(() => {
+    delete window.showOpenFilePicker
+    delete window.showSaveFilePicker
+  })
+  await visitAndApproveStorage(page)
+  await page.route('**/tile.svg?*', route => {
+    const color = new URL(route.request().url()).searchParams.has('blue') ? 'blue' : 'red'
+    return route.fulfill({
+      contentType: 'image/svg+xml',
+      body: `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20" fill="${color}"/></svg>`
+    })
+  })
+  // The second URL contains the literal text "amp;" after the separator.
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="40" height="20">
+    <image width="20" height="20" href="tile.svg?v=1&amp;blue=1"/>
+    <image x="20" width="20" height="20" xlink:href="tile.svg?v=1&amp;amp;blue=1"/>
+  </svg>`)
+  await page.waitForFunction(() => {
+    const canvas = window.svgEditor.svgCanvas
+    const images = Array.from(canvas.getSvgContent().querySelectorAll('image'))
+    return images.length === 2 && images.every(image => canvas.getEncodableImages(canvas.getHref(image)))
+  })
+  await openMainMenu(page)
+  const download = page.waitForEvent('download')
+  await page.locator('#tool_save_as').click()
+  const file = await download
+  const saved = await readFile(await file.path(), 'utf8')
+  // A standalone image cannot load external links. Both tiles must be embedded.
+  const pixels = await page.evaluate(async svg => {
+    const image = new Image()
+    image.src = 'data:image/svg+xml,' + encodeURIComponent(svg)
+    await image.decode()
+    const context = new OffscreenCanvas(40, 20).getContext('2d')
+    context.drawImage(image, 0, 0)
+    return [10, 30].map(x => Array.from(context.getImageData(x, 10, 1, 1).data))
+  }, saved)
+  expect(pixels).toEqual([[0, 0, 255, 255], [255, 0, 0, 255]])
+})
+
+test('a late image belongs to the drawing that requested it, including after Undo', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  let release
+  const delayed = new Promise(resolve => { release = resolve })
+  await page.route('**/tile.svg', async route => {
+    const first = new URL(route.request().url()).pathname === '/first/tile.svg'
+    if (first) await delayed
+    await route.fulfill({
+      contentType: 'image/svg+xml',
+      body: `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20" fill="${first ? 'red' : 'blue'}"/></svg>`
+    })
+  })
+  // An embedded editor can switch projects without reloading the page.
+  const open = folder => page.evaluateHandle(folder => {
+    history.pushState(null, '', '/' + folder + '/')
+    const canvas = window.svgEditor.svgCanvas
+    const embed = canvas.embedImage
+    const load = {}
+    canvas.embedImage = url => {
+      load.pending = embed(url)
+      return load.pending
+    }
+    canvas.setSvgString('<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><image width="20" height="20" href="tile.svg"/></svg>')
+    canvas.embedImage = embed
+    return load
+  }, folder)
+  const request = page.waitForRequest('**/first/tile.svg')
+  const first = await open('first')
+  try {
+    await request
+    const second = await open('second')
+    await second.evaluate(load => load.pending)
+  } finally {
+    release()
+  }
+  await first.evaluate(load => load.pending)
+  const colors = await page.evaluate(async () => {
+    const canvas = window.svgEditor.svgCanvas
+    const pixel = async () => {
+      canvas.setSvgOption('images', 'embed')
+      canvas.setSvgOption('apply', true)
+      const image = new Image()
+      image.src = 'data:image/svg+xml,' + encodeURIComponent(canvas.svgCanvasToString())
+      await image.decode()
+      const ctx = new OffscreenCanvas(20, 20).getContext('2d')
+      ctx.drawImage(image, 0, 0)
+      return Array.from(ctx.getImageData(10, 10, 1, 1).data)
+    }
+    const before = await pixel()
+    canvas.undoMgr.undo()
+    const undone = await pixel()
+    canvas.undoMgr.redo()
+    return [before, undone, await pixel()]
+  })
+  expect(colors).toEqual([[0, 0, 255, 255], [255, 0, 0, 255], [0, 0, 255, 255]])
+})

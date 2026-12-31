@@ -69,12 +69,7 @@ export default {
         drawing.setLayerVisibility(name, show)
       }
       if (!on) hiddenByView.clear()
-      $id('layerlist').querySelectorAll('tr.layer').forEach(
-        function (el) {
-          const name = el.querySelector('.layername, .lockedname').textContent
-          el.querySelector('td.layervis').classList.toggle('layerinvis', !drawing.getLayerVisibility(name))
-        }
-      )
+      svgEditor.layersPanel.syncLayerVisibility()
     }
 
     return {
@@ -107,7 +102,7 @@ export default {
         const title = `${name}:buttons.0.title`
         const key = `${name}:buttons.0.key`
         buttonTemplate.innerHTML = `
-      <se-button id="tool_layerView" title="${title}" shortcut="${key}" src="layer_view.svg"></se-button>`
+      <se-button id="tool_layerView" title="${title}" shortcut="${key}" no-repeat src="layer_view.svg"></se-button>`
         $id('editor_panel').append(buttonTemplate.content.cloneNode(true))
         $click($id('tool_layerView'), clickLayerView.bind(this))
       }

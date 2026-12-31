@@ -178,3 +178,25 @@ test('a polygon keeps at least three sides', async ({ page }) => {
     await expect(polygon).toHaveAttribute('points', before)
   }
 })
+
+test('undoing a side count change puts a rotated polygon back in place', async ({ page }) => {
+  const polygon = page.locator('#shape')
+  await page.evaluate(() => window.svgEditor.svgCanvas.setRotationAngle(45))
+  const corners = () => polygon.evaluate(el => {
+    const matrix = el.getCTM()
+    return Array.from(el.points, vertex => {
+      const { x, y } = vertex.matrixTransform(matrix)
+      return [x, y]
+    })
+  })
+  const before = await corners()
+  const sides = page.locator('#polySides input')
+  await sides.fill('3')
+  await sides.press('Enter')
+  await expect(polygon).toHaveAttribute('sides', '3')
+  const after = await corners()
+  await page.locator('#tool_undo').click()
+  expect(await corners()).toEqual(before)
+  await page.locator('#tool_redo').click()
+  expect(await corners()).toEqual(after)
+})
