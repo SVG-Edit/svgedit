@@ -535,6 +535,100 @@ describe('selected-elem', () => {
     expect(svgCanvas.getSvgContent().querySelector('#use-no-href')).toBeTruthy()
   })
 
+  it('moves comments back on undo without reporting them as changed shapes', () => {
+    const group = svgCanvas.addSVGElementsFromJson({ element: 'g', attr: { id: 'art' } })
+    const parent = group.parentNode
+    const note = document.createComment('Drawing credit')
+    const rect = document.createElementNS(NS.SVG, 'rect')
+    group.append(note, rect)
+    svgCanvas.selectOnly([group], true)
+    svgCanvas.ungroupSelectedElement()
+
+    const changed = []
+    svgCanvas.bind('changed', (_, elems) => changed.push(...elems))
+    svgCanvas.undoMgr.undo()
+    expect(group.parentNode).toBe(parent)
+    expect(group.firstChild).toBe(note)
+    expect(note.nextSibling).toBe(rect)
+    svgCanvas.undoMgr.redo()
+    expect(note.parentNode).toBe(parent)
+    expect(note.nextSibling).toBe(rect)
+    expect(changed).toContain(rect)
+    expect(changed).not.toContain(note)
+  })
+
+  it('respects child rules and inline priorities when ungrouping a styled group', () => {
+    const sheet = document.createElement('style')
+    sheet.textContent = '#variants { font-variant-caps: small-caps } .local { font-variant-caps: normal }'
+    document.head.append(sheet)
+    try {
+      const group = svgCanvas.addSVGElementsFromJson({ element: 'g', attr: { id: 'variants' } })
+      const add = () => group.appendChild(document.createElementNS(NS.SVG, 'text'))
+      const child = add()
+      child.classList.add('local')
+      const inherited = add()
+      const explicit = add()
+      explicit.style.setProperty('font-variant-caps', 'inherit', 'important')
+      svgCanvas.selectOnly([group], true)
+      svgCanvas.ungroupSelectedElement()
+      expect(child.style.fontVariantCaps).toBe('')
+      expect(inherited.style.fontVariantCaps).toBe('small-caps')
+      expect(explicit.style.getPropertyPriority('font-variant-caps')).toBe('important')
+      svgCanvas.undoMgr.undo()
+      expect(inherited.style.fontVariantCaps).toBe('')
+    } finally {
+      sheet.remove()
+    }
+  })
+
+  it('keeps a symbol shorthand reset ahead of the use longhand', () => {
+    const root = svgCanvas.getSvgContent()
+    const symbol = root.appendChild(document.createElementNS(NS.SVG, 'symbol'))
+    symbol.id = 'reset'
+    symbol.setAttribute('font-variant', 'normal')
+    symbol.appendChild(document.createElementNS(NS.SVG, 'text'))
+    const use = svgCanvas.addSVGElementsFromJson({
+      element: 'use',
+      attr: { id: 'instance', href: '#reset' }
+    })
+    use.style.fontVariantCaps = 'small-caps'
+    svgCanvas.setUseData(use)
+    svgCanvas.selectOnly([use], true)
+    svgCanvas.ungroupSelectedElement()
+    expect(root.querySelector('g > text').style.fontVariantCaps).toBe('normal')
+  })
+
+  it('keeps inherited font variants inline when ungrouping text', () => {
+    const group = svgCanvas.addSVGElementsFromJson({ element: 'g', attr: { id: 'variants' } })
+    group.style.fontVariantNumeric = 'tabular-nums'
+    const text = group.appendChild(document.createElementNS(NS.SVG, 'text'))
+    svgCanvas.selectOnly([group], true)
+    svgCanvas.ungroupSelectedElement()
+    expect(text.style.fontVariantNumeric).toBe('tabular-nums')
+    svgCanvas.undoMgr.undo()
+    expect(text.style.fontVariantNumeric).toBe('')
+  })
+
+  it('keeps the symbol mask inside the clip on its use when unlinking', () => {
+    const root = svgCanvas.getSvgContent()
+    const symbol = root.appendChild(document.createElementNS(NS.SVG, 'symbol'))
+    symbol.id = 'masked'
+    symbol.style.maskImage = 'url(#shade)'
+    symbol.setAttribute('mask', 'url(#shade)')
+    symbol.appendChild(document.createElementNS(NS.SVG, 'rect'))
+    const use = svgCanvas.addSVGElementsFromJson({
+      element: 'use',
+      attr: { id: 'instance', href: '#masked', 'clip-path': 'url(#window)' }
+    })
+    use.style.clipPath = 'url(#window)'
+    svgCanvas.setUseData(use)
+    svgCanvas.selectOnly([use], true)
+    svgCanvas.ungroupSelectedElement()
+    expect(root.querySelector('g[clip-path] > g[mask]')?.getAttribute('mask')).toContain('#shade')
+    svgCanvas.undoMgr.undo()
+    expect(root.querySelector('#instance')).toBe(use)
+  })
+
   it('gives children the style they inherited from the group during ungroup', () => {
     const group = svgCanvas.addSVGElementsFromJson({
       element: 'g',

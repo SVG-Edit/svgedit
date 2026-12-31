@@ -71,3 +71,15 @@ test('selecting a link shows its position when the unit is not px', async ({ pag
   await select(page)
   expect((await fields(page)).map(Number)).toEqual([1, 0.5])
 })
+
+test('position arrows step through zero and back from negative coordinates', async ({ page }) => {
+  await open(page, '<rect id="shape" x="1" y="-10" width="50" height="50"/>')
+  await select(page)
+  const x = page.locator('#selected_x input')
+  await x.press('ArrowDown')
+  await expect(x).toHaveValue('0')
+  await x.press('ArrowDown')
+  await expect(page.locator('#shape')).toHaveAttribute('x', '-1')
+  await page.locator('#selected_y #upButton').click()
+  await expect(page.locator('#shape')).toHaveAttribute('y', '-9')
+})

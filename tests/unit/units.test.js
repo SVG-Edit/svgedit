@@ -40,6 +40,17 @@ describe('units', function () {
     )
   })
 
+  it('reads opacity as a fraction without rounding or accepting unrelated units', () => {
+    for (const [value, expected] of [
+      [' 25% ', 0.25], ['.8%', 0.008], ['5e-3', 0.005], ['0', 0],
+      ['0.', 0], ['1.e-1', 0.1], ['1e-1', 0.1], ['0.0', 0],
+      ['+25.%', 0.25], ['.e1', 1], ['.', 1], ['1.e-', 1], ['0..5', 1],
+      ['-2%', 0], ['150%', 1], ['0.5px', 1], ['inherit', 1], [null, 1]
+    ]) {
+      expect(units.parseOpacity(value)).toBe(expected)
+    }
+  })
+
   it('Test svgedit.units package', function () {
     assert.ok(units)
     assert.equal(typeof units, typeof {})
@@ -116,6 +127,15 @@ describe('units', function () {
     // x2 is a horizontal attribute (width 800), y2 vertical (height 600)
     assert.equal(units.convertToNum('x2', '50%'), 400)
     assert.equal(units.convertToNum('y2', '50%'), 300)
+  })
+
+  it('requires decimal notation for unitless SVG lengths', function () {
+    for (const value of ['0x480', '0b11', '0o10', '', '   ', null, false]) {
+      assert.equal(units.isValidUnit('width', value), false, String(value))
+    }
+    for (const value of [0, '0', ' 42 ', '-.25', '+1.5e2', '2E-3']) {
+      assert.equal(units.isValidUnit('width', value), true, String(value))
+    }
   })
 
   it('rejects overflowing lengths with and without a unit', function () {

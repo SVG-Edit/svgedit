@@ -6,6 +6,21 @@ test.describe('Tool selection', () => {
     await visitAndApproveStorage(page)
   })
 
+  test('stepping a fractional angle up and back keeps the path rotation', async ({ page }) => {
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+      <path id="triangle" d="M50 50H150L100 130Z" transform="rotate(12.5 100 90)"/>
+    </svg>`)
+    const path = page.locator('#triangle')
+    await path.click()
+    const angle = page.locator('#angle input')
+    await expect(angle).toHaveValue('12.5')
+    const rotation = () => path.evaluate(el => el.transform.baseVal.getItem(0).angle)
+    await angle.press('ArrowUp')
+    expect(await rotation()).toBe(17.5)
+    await angle.press('ArrowDown')
+    expect(await rotation()).toBe(12.5)
+  })
+
   test('canvas drags draw without handing panning to the browser', async ({ page }) => {
     await page.locator('#tools_rect').click()
     const canvas = page.locator('#svgroot')
@@ -82,6 +97,35 @@ test.describe('Tool selection', () => {
     await input.press('Enter')
     await expect(rect).toHaveAttribute('opacity', '0')
   })
+
+  for (const [value, key, finish, expected] of [
+    ['0', 'ArrowDown', 'Tab', '0'],
+    ['100', 'ArrowUp', 'click', '1'],
+    ['97%', 'ArrowUp', 'Tab', '0.97']
+  ]) {
+    test(`opacity keeps ${value} when ${key} cannot step further`, async ({ page }) => {
+      await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="500" height="265">
+        <rect id="first" x="55" y="90" width="110" height="90" fill="blue" opacity="0.8"/>
+        <rect id="second" x="270" y="90" width="110" height="90" fill="green" opacity="0.6"/>
+      </svg>`)
+      const first = page.locator('#first')
+      const second = page.locator('#second')
+      const input = page.locator('#opacity input')
+      await first.click()
+      await input.click()
+      await input.pressSequentially(value)
+      await input.press(key)
+      if (finish === 'click') await second.click()
+      else await input.press('Tab')
+
+      expect(await first.getAttribute('opacity')).toBe(expected)
+      await expect(second).toHaveAttribute('opacity', '0.6')
+      await page.locator('#tool_undo').click()
+      await expect(first).toHaveAttribute('opacity', '0.8')
+      await page.locator('#tool_redo').click()
+      await expect(first).toHaveAttribute('opacity', expected)
+    })
+  }
 
   test('rectangle tool toggles pressed state', async ({ page }) => {
     const rectTool = page.locator('#tools_rect')
@@ -209,3 +253,76 @@ for (const hasTouch of [true, false]) {
     })
   })
 }
+
+for (const drags of [0, 2]) {
+  test(`Space restores the drawing tool after ${drags} pan drags`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await page.locator('#tools_rect').click()
+    const mode = () => page.evaluate(() => window.svgEditor.svgCanvas.getMode())
+    expect(await mode()).toBe('rect')
+    const box = await page.locator('#canvasBackground > rect').boundingBox()
+    await page.keyboard.down('Space')
+    for (let i = 0; i < drags; i++) {
+      await page.mouse.move(box.x + 100, box.y + 100)
+      await page.mouse.down()
+      await page.mouse.move(box.x + 125, box.y + 125)
+      await page.mouse.up()
+    }
+    await page.keyboard.up('Space')
+    expect(await page.evaluate(() => window.svgEditor.svgCanvas.spaceKey)).toBe(false)
+    await expect(page.locator('#svgcontent g rect')).toHaveCount(0)
+    expect(await mode()).toBe('rect')
+  })
+}
+
+test('releasing Space in a field ends keyboard panning', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await page.locator('#tools_rect').click()
+  await page.keyboard.down('Space')
+  await page.locator('#zoom input').focus()
+  await page.keyboard.up('Space')
+  expect(await page.evaluate(() => window.svgEditor.svgCanvas.spaceKey)).toBe(false)
+})
+
+test('releasing Space during a middle-button pan restores the drawing tool', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await page.locator('#tools_rect').click()
+  const box = await page.locator('#canvasBackground > rect').boundingBox()
+  await page.mouse.move(box.x + 100, box.y + 100)
+  await page.keyboard.down('Space')
+  await page.mouse.down()
+  await page.mouse.move(box.x + 125, box.y + 125)
+  await page.mouse.up()
+  await page.mouse.down({ button: 'middle' })
+  await page.mouse.move(box.x + 150, box.y + 150)
+  await page.keyboard.up('Space')
+  await page.mouse.up({ button: 'middle' })
+  expect(await page.evaluate(() => window.svgEditor.svgCanvas.getMode())).toBe('rect')
+})
+
+test('rectangle and ellipse tools cannot draw invisible shapes without fill or stroke', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  const palette = page.locator('#palette #js-se-palette')
+  const none = palette.locator('[data-rgb="none"]')
+  const mode = () => page.evaluate(() => window.svgEditor.svgCanvas.getMode())
+  await none.click({ modifiers: ['Shift'] })
+  await page.locator('#tools_rect').click()
+  expect(await mode()).toBe('rect')
+  await none.click()
+  expect.soft(await mode()).toBe('select')
+  for (const [button, key] of [['rect', 'r'], ['ellipse', 'e']]) {
+    const group = page.locator('#tools_' + button)
+    await expect(group).toHaveAttribute('disabled', 'true')
+    const other = page.locator(button === 'rect' ? '#tools_ellipse' : '#tools_rect')
+    await other.evaluate(tool => { tool.opened = true })
+    await group.click()
+    await expect(other).not.toHaveAttribute('opened')
+    expect.soft(await mode()).toBe('select')
+    await page.locator('body').press(key)
+    expect.soft(await mode()).toBe('select')
+    await expect(group).not.toHaveAttribute('pressed')
+  }
+  await palette.locator('[data-rgb="#ff0000"]').click()
+  await page.locator('body').press('e')
+  expect(await mode()).toBe('ellipse')
+})

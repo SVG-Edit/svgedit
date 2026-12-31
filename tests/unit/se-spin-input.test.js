@@ -105,7 +105,7 @@ describe('se-spin-input', () => {
     input.dispatchEvent(new InputEvent('input', { bubbles: true }))
 
     // Let the wrapper observe the button press, but keep this unit test
-    // independent from Elix's internal stepping implementation.
+    // independent from the internal stepping implementation.
     elixInput.shadowRoot.addEventListener('mousedown', (e) => {
       e.stopImmediatePropagation()
     }, { capture: true, once: true })
@@ -117,7 +117,7 @@ describe('se-spin-input', () => {
     expect(spin.value).toBe('17')
   })
 
-  it('keeps manual edit handlers when Elix replaces its internal input', async () => {
+  it('keeps manual edit handlers when the spin box replaces its internal input', async () => {
     const spin = await createSpinInput({ value: '10', min: '0', max: '100' })
     const input = getTextInput(spin)
     const replacement = input.cloneNode()
@@ -132,5 +132,81 @@ describe('se-spin-input', () => {
 
     expect(changes).toEqual(['25'])
     expect(spin.value).toBe('25')
+  })
+  it.each([
+    ['12.5', '5', '17.5'],
+    ['0.15', '0.1', '0.25'],
+    ['0.2', '0.1', '0.3'],
+    ['1e-3', '1', '1.001']
+  ])('preserves the fractional part of %s when stepping by %s', async (value, step, expected) => {
+    const spin = await createSpinInput({ value, step, min: '0' })
+    const box = spin.shadowRoot.querySelector('elix-number-spin-box')
+    box.stepUp()
+    expect(spin.value).toBe(expected)
+    box.stepDown()
+    expect(Number(spin.value)).toBe(Number(value))
+  })
+
+  it('steps with native arrow keys and respects bounds', async () => {
+    const spin = await createSpinInput({ value: '9.5', min: '0', max: '10', step: '0.5' })
+    const input = getTextInput(spin)
+    const changes = []
+    spin.addEventListener('change', () => changes.push(spin.value))
+
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }))
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }))
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+
+    expect(changes).toEqual(['10', '9.5'])
+  })
+
+  it('rejects a full step past either bound without snapping to the bound', async () => {
+    const spin = await createSpinInput({ value: '97%', min: '0', max: '100', step: '5', percentage: '' })
+    const spinBox = spin.shadowRoot.querySelector('elix-number-spin-box')
+    const changes = []
+    spin.addEventListener('change', () => changes.push(spin.value))
+
+    // Test the stepping contract directly. The browser tests cover typing,
+    // ArrowUp and committing the pending percentage when focus leaves.
+    spinBox.stepUp()
+    expect(spinBox.value).toBe('97%')
+    expect(changes).toEqual([])
+
+    spin.value = '3'
+    spinBox.stepDown()
+    expect(spinBox.value).toBe('3')
+    expect(changes).toEqual([])
+
+    spin.value = '95'
+    spinBox.stepUp()
+    expect(spinBox.value).toBe('100')
+    expect(changes).toEqual(['100'])
+  })
+
+  it.each([
+    [{ 'data-attr': 'cx' }, '-1'],
+    [{ 'data-attr': 'x2' }, '-1'],
+    [{ 'data-attr': 'x', min: '0' }, '0'],
+    [{ 'data-attr': 'width', value: '1' }, '1']
+  ])('respects the lower bound for %o', async (attrs, expected) => {
+    const spin = await createSpinInput({ value: '0', ...attrs })
+    spin.shadowRoot.querySelector('elix-number-spin-box').stepDown()
+    expect(spin.value).toBe(expected)
+  })
+
+  it('accepts SVG length units on commit', async () => {
+    const spin = await createSpinInput({ value: '10', min: '0' })
+    const input = getTextInput(spin)
+    const changes = []
+    spin.addEventListener('change', () => changes.push(spin.value))
+
+    input.value = '5cm'
+    input.dispatchEvent(new InputEvent('input', { bubbles: true }))
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    input.value = '0rem'
+    input.dispatchEvent(new InputEvent('input', { bubbles: true }))
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+
+    expect(changes).toEqual(['5cm', '0rem'])
   })
 })

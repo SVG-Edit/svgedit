@@ -288,7 +288,9 @@ class Editor extends EditorStartup {
       {
         key: ['delete/backspace', true],
         fn: () => {
-          if (this.selectedElement || this.multiselected) {
+          if (this.svgCanvas.getMode() === 'pathedit') {
+            this.svgCanvas.pathActions.deletePathNode()
+          } else if (this.selectedElement || this.multiselected) {
             this.svgCanvas.deleteSelectedElements()
           }
         }
@@ -360,6 +362,7 @@ class Editor extends EditorStartup {
   loadSvgString (str, { noAlert, resetDocument } = {}) {
     const success = this.svgCanvas.setSvgString(str, { resetDocument }) !== false
     if (success) {
+      this.$svgEditor?.querySelector('se-zoom')?.syncFromCanvas(this.svgCanvas.getZoom())
       this.updateCanvas()
       return
     }
@@ -1064,7 +1067,11 @@ class Editor extends EditorStartup {
           dy *= multi
         }
       }
-      this.svgCanvas.moveSelectedElements(dx, dy)
+      if (this.svgCanvas.getMode() === 'pathedit') {
+        this.svgCanvas.pathActions.moveSelectedNodes(dx, dy)
+      } else {
+        this.svgCanvas.moveSelectedElements(dx, dy)
+      }
     }
   }
 
@@ -1140,9 +1147,9 @@ class Editor extends EditorStartup {
 
   /**
    * @param {Event} e
-   * @returns {void} Resolves to `undefined`
+   * @returns {Promise<void>} Resolves to `undefined`
    */
-  cancelOverlays (e) {
+  async cancelOverlays (e) {
     if ($id('dialog_box') != null) $id('dialog_box').style.display = 'none'
     const $editorDialog = $id('se-svg-editor-dialog')
     const editingsource = $editorDialog.getAttribute('dialog') === 'open'
@@ -1156,10 +1163,10 @@ class Editor extends EditorStartup {
     if (editingsource) {
       const origSource = this.svgCanvas.getSvgString()
       if (origSource !== e.detail.value) {
-        const ok = seConfirm(
+        const ok = await seConfirm(
           this.i18next.t('notification.QignoreSourceChanges')
         )
-        if (ok) {
+        if (ok === 'Ok') {
           this.hideSourceEditor()
         }
       } else {
@@ -1382,17 +1389,25 @@ class Editor extends EditorStartup {
    */
   loadFromURL (url, { cache, noAlert } = {}) {
     return this.ready(async () => {
-      // A later URL can still be downloading. Clear and successful document
-      // replacements also change the drawing without starting another fetch.
-      const request = Symbol('loadFromURL')
+      // Startup waits for this promise, even if the original server never responds.
+      const previous = this.latestURLRequest
+      const request = new AbortController()
       this.latestURLRequest = request
+      previous?.abort()
+
       const drawing = this.svgCanvas.getCurrentDrawing()
-      const superseded = () => this.latestURLRequest !== request ||
+      const root = this.svgCanvas.getSvgRoot()
+      const cancel = () => request.abort()
+      root.addEventListener('drawingreplaced', cancel, { once: true })
+      const superseded = () => request.signal.aborted ||
         this.svgCanvas.getCurrentDrawing() !== drawing
 
       let str
       try {
-        const response = await fetch(url, { cache: cache ? 'force-cache' : 'no-cache' })
+        const response = await fetch(url, {
+          cache: cache ? 'force-cache' : 'no-cache',
+          signal: request.signal
+        })
         if (superseded()) return
         if (response.ok) str = await response.text()
       } catch (error) {
@@ -1400,6 +1415,9 @@ class Editor extends EditorStartup {
         if (noAlert) throw new Error('URLLoadFail')
         seAlert(this.i18next.t('notification.URLLoadFail') + ': \n' + error)
         return
+      } finally {
+        root.removeEventListener('drawingreplaced', cancel)
+        if (this.latestURLRequest === request) this.latestURLRequest = null
       }
       if (superseded()) return
       if (str === undefined) {
