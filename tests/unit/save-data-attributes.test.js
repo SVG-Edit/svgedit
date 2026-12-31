@@ -25,6 +25,14 @@ describe('saving SVG attributes', function () {
     )
   })
 
+  it('keeps whitespace in the root viewBox with dynamic output', () => {
+    svgCanvas.setConfig({ dynamicOutput: true })
+    const viewBox = '0\t0\n640\r480'
+    svgCanvas.getSvgContent().setAttribute('viewBox', viewBox)
+    const saved = new DOMParser().parseFromString(svgCanvas.getSvgString(), 'image/svg+xml')
+    expect(saved.documentElement.getAttribute('viewBox')).toBe(viewBox)
+  })
+
   it('looks up the unescaped image URL only when embedding', function () {
     svgCanvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">
       <image width="10" height="10" href="photo.png?size=10&amp;scale=2"/>

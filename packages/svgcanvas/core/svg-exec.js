@@ -425,7 +425,7 @@ const createSvgToString = canvas => (elem, indent) => {
         if (!vb) {
           vb = [0, 0, res.w, res.h].join(' ')
         }
-        out.push(` viewBox="${vb}" xmlns="${NS.SVG}"`)
+        out.push(` viewBox="${preserveAttributeWhitespace(vb)}" xmlns="${NS.SVG}"`)
       } else {
         // Without its origin, artwork outside 0,0 to width,height would be cut off.
         const { x, y } = canvas.getPageOrigin()
