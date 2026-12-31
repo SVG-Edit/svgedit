@@ -18,6 +18,7 @@
 - Fix: rounding coordinates on save keeps the lengths and positions of dashes measured relative to pathLength.
 - Fix: path nodes follow the pointer on scaled layers, and their handles line up inside nested SVGs in Firefox.
 - Fix: moving a shape keeps its position relative to the pointer when its coordinates use CSS variables defined on the shape.
+- Fix: position arrows can move shapes through zero and step from negative coordinates without jumping to 1.
 - Fix: closing the editor warns about a text edit while the cursor is still in the label, even after cancelling an earlier close.
 - Fix: editing gradient stops keeps transparent and partially transparent colors at their original opacity.
 - Fix: the rotation angle shown in the top bar adds up every rotation of a shape, such as `rotate(30) rotate(20)`, as the drawing does.
