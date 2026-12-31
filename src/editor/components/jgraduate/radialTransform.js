@@ -15,12 +15,24 @@ const TOLERANCE = 1e-6
  */
 
 /**
+ * @typedef {object} CenteredRadialGeometry
+ * @property {number} cx
+ * @property {number} cy
+ * @property {number} fx
+ * @property {number} fy
+ * @property {number} r
+ * @property {number} angle Rotation in degrees
+ * @property {number} scaleX
+ * @property {number} scaleY
+ */
+
+/**
  * The picker describes an ellipse as a circle that is made narrower along one axis and then
  * rotated, both about its center. Any transform without skew can be described that way by moving
  * the center and focus and growing the radius, which leaves the gradient looking the same.
  * @param {RadialGeometry} geometry
  * @param {{a: number, b: number, c: number, d: number, e: number, f: number}} matrix
- * @returns {(RadialGeometry & {angle: number, scaleX: number, scaleY: number})|null}
+ * @returns {CenteredRadialGeometry|null}
  *   Null if the transform skews or collapses the gradient.
  */
 export function centerRadialTransform ({ cx, cy, fx, fy, r }, { a, b, c, d, e, f }) {

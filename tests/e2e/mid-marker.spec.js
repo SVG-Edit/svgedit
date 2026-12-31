@@ -7,6 +7,14 @@ const addMidMarker = (page) => page.evaluate(() => {
   )
 })
 
+const markerNames = (page) => page.evaluate(() => [...document.querySelectorAll('#mid_marker_list_opts se-list-item')]
+  .map((item) => item.shadowRoot.querySelector('img').title))
+
+const englishNames = [
+  'No Marker', 'Left Arrow', 'Right Arrow', 'Box', 'Circle',
+  'Open Left Arrow', 'Open Right Arrow', 'Open Box', 'Open Circle'
+]
+
 test.beforeEach(async ({ page }) => {
   await visitAndApproveStorage(page)
   await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
@@ -91,4 +99,49 @@ test('undo and redo a middle marker on a line', async ({ page }) => {
   expect(await tagName()).toBe('polyline')
   await expect(shape).toHaveAttribute('marker-mid', 'url(#mkr_mid_shape)')
   expect(errors).toEqual([])
+})
+
+test('the marker lists show the name of every marker', async ({ page }) => {
+  await expect(page.locator('#mid_marker_list_opts').getByTitle('Select mid marker type')).toBeVisible()
+  expect(await markerNames(page)).toEqual(englishNames)
+})
+
+test('the marker lists are in English when the editor does not have the language', async ({ page }) => {
+  const errors = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.goto('/index.html?lang=pt')
+  await expect(page.locator('#mid_marker_list_opts se-list-item')).toHaveCount(9)
+  expect(await page.evaluate(() => window.svgEditor.configObj.pref('lang'))).toBe('pt')
+  expect(await markerNames(page)).toEqual(englishNames)
+  expect(errors).toEqual([])
+})
+
+test('adding a middle marker preserves physical and percentage lengths and the line label', async ({ page }) => {
+  const shape = page.locator('#svgcontent #shape')
+  await shape.evaluate(line => {
+    line.removeAttribute('transform')
+    line.setAttribute('x1', '1in')
+    line.setAttribute('x2', '50%')
+    line.setAttribute('y1', '24pt')
+    line.setAttribute('y2', '25%')
+    line.setAttribute('aria-labelledby', 'street')
+    line.innerHTML = '<title id="street">Main Street</title><desc>Eastbound</desc>'
+  })
+  await addMidMarker(page)
+  const check = async () => {
+    await expect(page.locator('#svgcontent polyline#shape')).toHaveCount(1)
+    expect(await shape.evaluate(el => Array.from(el.points, p => [Math.round(p.x), Math.round(p.y)])))
+      .toEqual([[96, 32], [208, 76], [320, 120]])
+    await expect(shape.locator('title#street')).toHaveText('Main Street')
+    await expect(shape.locator('desc')).toHaveText('Eastbound')
+    await expect(shape).toHaveAttribute('aria-labelledby', 'street')
+  }
+  await check()
+  await page.locator('#tool_undo').click()
+  await expect(page.locator('line#shape > title#street')).toHaveText('Main Street')
+  await expect(shape).toHaveAttribute('x2', '50%')
+  await page.locator('#tool_redo').click()
+  await check()
+  await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+  await check()
 })

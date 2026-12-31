@@ -127,6 +127,7 @@ export default {
     connector_no_arrow: 'No arrow',
     fitToContent: 'Fit to Content',
     fit_to_all: 'Fit to all content',
+    fit_to_width: 'Fit to page width',
     fit_to_canvas: 'Fit to canvas',
     fit_to_layer_content: 'Fit to layer content',
     fit_to_sel: 'Fit to selection',
@@ -216,6 +217,7 @@ export default {
   },
   config: {
     image_props: 'Image Properties',
+    doc_description: 'Description',
     doc_title: 'Title',
     doc_dims: 'Canvas Dimensions',
     included_images: 'Included Images',

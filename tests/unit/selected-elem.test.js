@@ -54,6 +54,29 @@ describe('selected-elem', () => {
     localStorage.clear()
   })
 
+  it('renames ID selectors without changing colors or unrelated selectors', () => {
+    const shape = svgCanvas.addSVGElementsFromJson({ element: 'rect', attr: { id: 'fff', width: 40, height: 40 } })
+    const style = document.createElementNS(NS.SVG, 'style')
+    style.textContent = '#fff, [id="fff"], [id = fff ], [id^=fff], #fff2 { fill: #fff }'
+    shape.after(style)
+    svgCanvas.changeSelectedAttribute('id', 'panel.1', [shape])
+    svgCanvas.changeSelectedAttribute('id', 'label', [shape])
+    expect(style.textContent).toBe('#label, [id="label"], [id = label ], [id^=fff], #fff2 { fill: #fff }')
+  })
+
+  it('quotes a renamed local link inside both kinds of CSS strings', () => {
+    const shape = svgCanvas.addSVGElementsFromJson({ element: 'rect', attr: { id: 'stop', width: 40, height: 40 } })
+    const link = document.createElementNS(NS.SVG, 'a')
+    link.setAttribute('href', '#stop')
+    const style = document.createElementNS(NS.SVG, 'style')
+    style.textContent = 'a[href="#stop"], a[href=\'#stop\'] { fill: red }'
+    shape.parentNode.append(link, style)
+    svgCanvas.changeSelectedAttribute('id', 'a"\'\\b', [shape])
+    expect(style.textContent).toBe(String.raw`a[href="#a\22 \27 \5c b"], a[href='#a\22 \27 \5c b'] { fill: red }`)
+    svgCanvas.undoMgr.undo()
+    expect(style.textContent).toBe('a[href="#stop"], a[href=\'#stop\'] { fill: red }')
+  })
+
   it('only relinks effective local use references and restores an absent href on undo', () => {
     const shape = svgCanvas.addSVGElementsFromJson({ element: 'rect', attr: { id: 'original', width: 40, height: 40 } })
     const use = (href, legacy) => {
@@ -78,6 +101,37 @@ describe('selected-elem', () => {
     expect(legacy.getAttributeNS(NS.XLINK, 'href')).toBe('#original')
     svgCanvas.undoMgr.redo()
     expect(svgCanvas.getHref(legacy)).toBe('#renamed')
+  })
+
+  it('restores legacy text paths without rewriting unrelated links on rename', () => {
+    const path = svgCanvas.addSVGElementsFromJson({ element: 'path', attr: { id: 'track', d: 'M10 10 L90 20' } })
+    const text = document.createElementNS(NS.SVG, 'text')
+    path.after(text)
+    const legacy = document.createElementNS(NS.SVG, 'textPath')
+    legacy.setAttributeNS(NS.XLINK, 'xlink:href', '#%74rack')
+    const other = legacy.cloneNode()
+    other.setAttribute('href', '#different')
+    const both = legacy.cloneNode()
+    both.setAttribute('href', '#track')
+    const external = document.createElementNS(NS.SVG, 'textPath')
+    external.setAttribute('href', 'drawing.svg#track')
+    text.append(legacy, other, both, external)
+
+    svgCanvas.changeSelectedAttribute('id', 'route', [path])
+    expect(svgCanvas.getHref(legacy)).toBe('#route')
+    expect(legacy.getAttributeNS(NS.XLINK, 'href')).toBe('#route')
+    expect(both.getAttributeNS(NS.XLINK, 'href')).toBe('#route')
+    expect(svgCanvas.getHref(other)).toBe('#different')
+    expect(other.getAttributeNS(NS.XLINK, 'href')).toBe('#%74rack')
+    expect(svgCanvas.getHref(external)).toBe('drawing.svg#track')
+    svgCanvas.undoMgr.undo()
+    expect(legacy.hasAttribute('href')).toBe(false)
+    expect(svgCanvas.getHref(legacy)).toBe('#%74rack')
+    expect(both.getAttribute('href')).toBe('#track')
+    expect(both.getAttributeNS(NS.XLINK, 'href')).toBe('#%74rack')
+    svgCanvas.undoMgr.redo()
+    expect(svgCanvas.getHref(legacy)).toBe('#route')
+    expect(legacy.getAttributeNS(NS.XLINK, 'href')).toBe('#route')
   })
 
   it('publishes only a complete change when undoing and redoing a rename with uses', () => {
@@ -218,6 +272,35 @@ describe('selected-elem', () => {
     svgCanvas.undoMgr.undo()
     expect(svgCanvas.getHref(partlyEscaped)).toBe('#%61%QZ')
     expect(svgCanvas.getDataStorage().get(partlyEscaped, 'ref')).toBe(malformed)
+  })
+
+  it('keeps root and embedded labels intact on collisions and through undo', () => {
+    const content = svgCanvas.getSvgContent()
+    const label = svgCanvas.addSVGElementsFromJson({ element: 'text', attr: { id: 'label' } })
+    const panel = document.createElementNS(NS.SVG, 'foreignObject')
+    panel.id = 'taken'
+    const control = document.createElement('button')
+    control.setAttribute('aria-labelledby', 'label  label2')
+    control.setAttribute('aria-describedby', 'help label')
+    panel.append(control)
+    label.after(panel)
+    content.setAttribute('aria-labelledby', 'label')
+    const before = svgCanvas.undoMgr.getUndoStackSize()
+    const check = id => {
+      expect(label.id).toBe(id)
+      expect(content.getAttribute('aria-labelledby')).toBe(id)
+      expect(control.getAttribute('aria-labelledby')).toBe(`${id}  label2`)
+      expect(control.getAttribute('aria-describedby')).toBe(`help ${id}`)
+    }
+    svgCanvas.changeSelectedAttribute('id', 'taken', [label])
+    check('label')
+    expect(svgCanvas.undoMgr.getUndoStackSize()).toBe(before)
+    svgCanvas.changeSelectedAttribute('id', 'name', [label])
+    check('name')
+    svgCanvas.undoMgr.undo()
+    check('label')
+    svgCanvas.undoMgr.redo()
+    check('name')
   })
 
   it('does not redirect ambiguous references or record a no-undo rename', () => {
@@ -450,6 +533,78 @@ describe('selected-elem', () => {
       console.warn = originalWarn
     }
     expect(svgCanvas.getSvgContent().querySelector('#use-no-href')).toBeTruthy()
+  })
+
+  it('respects child rules and inline priorities when ungrouping a styled group', () => {
+    const sheet = document.createElement('style')
+    sheet.textContent = '#variants { font-variant-caps: small-caps } .local { font-variant-caps: normal }'
+    document.head.append(sheet)
+    try {
+      const group = svgCanvas.addSVGElementsFromJson({ element: 'g', attr: { id: 'variants' } })
+      const add = () => group.appendChild(document.createElementNS(NS.SVG, 'text'))
+      const child = add()
+      child.classList.add('local')
+      const inherited = add()
+      const explicit = add()
+      explicit.style.setProperty('font-variant-caps', 'inherit', 'important')
+      svgCanvas.selectOnly([group], true)
+      svgCanvas.ungroupSelectedElement()
+      expect(child.style.fontVariantCaps).toBe('')
+      expect(inherited.style.fontVariantCaps).toBe('small-caps')
+      expect(explicit.style.getPropertyPriority('font-variant-caps')).toBe('important')
+      svgCanvas.undoMgr.undo()
+      expect(inherited.style.fontVariantCaps).toBe('')
+    } finally {
+      sheet.remove()
+    }
+  })
+
+  it('keeps a symbol shorthand reset ahead of the use longhand', () => {
+    const root = svgCanvas.getSvgContent()
+    const symbol = root.appendChild(document.createElementNS(NS.SVG, 'symbol'))
+    symbol.id = 'reset'
+    symbol.setAttribute('font-variant', 'normal')
+    symbol.appendChild(document.createElementNS(NS.SVG, 'text'))
+    const use = svgCanvas.addSVGElementsFromJson({
+      element: 'use',
+      attr: { id: 'instance', href: '#reset' }
+    })
+    use.style.fontVariantCaps = 'small-caps'
+    svgCanvas.setUseData(use)
+    svgCanvas.selectOnly([use], true)
+    svgCanvas.ungroupSelectedElement()
+    expect(root.querySelector('g > text').style.fontVariantCaps).toBe('normal')
+  })
+
+  it('keeps inherited font variants inline when ungrouping text', () => {
+    const group = svgCanvas.addSVGElementsFromJson({ element: 'g', attr: { id: 'variants' } })
+    group.style.fontVariantNumeric = 'tabular-nums'
+    const text = group.appendChild(document.createElementNS(NS.SVG, 'text'))
+    svgCanvas.selectOnly([group], true)
+    svgCanvas.ungroupSelectedElement()
+    expect(text.style.fontVariantNumeric).toBe('tabular-nums')
+    svgCanvas.undoMgr.undo()
+    expect(text.style.fontVariantNumeric).toBe('')
+  })
+
+  it('keeps the symbol mask inside the clip on its use when unlinking', () => {
+    const root = svgCanvas.getSvgContent()
+    const symbol = root.appendChild(document.createElementNS(NS.SVG, 'symbol'))
+    symbol.id = 'masked'
+    symbol.style.maskImage = 'url(#shade)'
+    symbol.setAttribute('mask', 'url(#shade)')
+    symbol.appendChild(document.createElementNS(NS.SVG, 'rect'))
+    const use = svgCanvas.addSVGElementsFromJson({
+      element: 'use',
+      attr: { id: 'instance', href: '#masked', 'clip-path': 'url(#window)' }
+    })
+    use.style.clipPath = 'url(#window)'
+    svgCanvas.setUseData(use)
+    svgCanvas.selectOnly([use], true)
+    svgCanvas.ungroupSelectedElement()
+    expect(root.querySelector('g[clip-path] > g[mask]')?.getAttribute('mask')).toContain('#shade')
+    svgCanvas.undoMgr.undo()
+    expect(root.querySelector('#instance')).toBe(use)
   })
 
   it('gives children the style they inherited from the group during ungroup', () => {

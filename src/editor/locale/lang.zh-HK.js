@@ -127,6 +127,7 @@ export default {
     connector_no_arrow: 'No arrow',
     fitToContent: '适合内容',
     fit_to_all: '适合于所有的内容',
+    fit_to_width: '符合頁面寬度',
     fit_to_canvas: '适合画布',
     fit_to_layer_content: '适合层内容',
     fit_to_sel: '适合选择',
@@ -219,6 +220,7 @@ export default {
   },
   config: {
     image_props: 'Image Properties',
+    doc_description: '描述',
     doc_title: 'Title',
     doc_dims: 'Canvas Dimensions',
     included_images: 'Included Images',

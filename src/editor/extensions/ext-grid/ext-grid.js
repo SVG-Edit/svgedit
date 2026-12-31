@@ -11,7 +11,7 @@ const name = 'grid'
 
 const loadExtensionTranslation = async function (svgEditor) {
   let translationModule
-  const lang = svgEditor.configObj.pref('lang')
+  const lang = svgEditor.i18next.language
   try {
     translationModule = await import(`./locale/${lang}.js`)
   } catch (_error) {
@@ -166,7 +166,8 @@ export default {
         if (showGrid) { updateGrid(zoom) }
       },
       canvasUpdated () {
-        if (showGrid) { positionGrid(svgCanvas.getZoom()) }
+        // The color or the unit can be another one after changing the preferences
+        if (showGrid) { updateGrid(svgCanvas.getZoom()) }
       },
       callback () {
         // Add the button and its handler(s)

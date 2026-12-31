@@ -1,4 +1,4 @@
-import type { BBox, IssueCode, RasterExportResult } from '@svgedit/svgcanvas'
+import type { BBox, HistoryCommand, IssueCode, RasterExportResult } from '@svgedit/svgcanvas'
 import Editor, { type EditorConfig } from 'svgedit'
 
 const container = document.getElementById('container')
@@ -14,17 +14,41 @@ const config: EditorConfig = {
 editor.setConfig(config, { allowInitialUserOverride: true })
 const started: Promise<void> = editor.init()
 await started
+editor.addContextMenuItem({ id: 'inspect', label: 'Inspect', action () { editor.svgCanvas?.getSelectedElements() } })
 editor.setBackground('#fff', 'tracing.png')
 editor.svgCanvas?.setConfig({ show_outside_canvas: false, selectNew: false })
 await editor.loadFromString('<svg xmlns="http://www.w3.org/2000/svg"/>')
 const drawing: string | undefined = editor.svgCanvas?.getSvgString()
 void drawing
+const fragment: string | undefined = editor.svgCanvas?.getSvgFragment([])
+void fragment
 if (editor.svgCanvas) {
   type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends
     (<T>() => T extends B ? 1 : 2) ? true : false
   type Assert<T extends true> = T
   type CurrentIdIsString = Assert<Equal<ReturnType<typeof editor.svgCanvas.getId>, string>>
   type NextIdIsString = Assert<Equal<ReturnType<typeof editor.svgCanvas.getNextId>, string>>
+  const importedShapes: Element[] | null = editor.svgCanvas.importSvgAsShapes(drawing ?? '', { centerOnPage: true })
+  void importedShapes
+  const aligned = editor.svgCanvas.alignSelectedElements('c', 'page', false)
+  type AlignmentResult = Assert<Equal<typeof aligned, HistoryCommand | undefined>>
+  const label: string | undefined = aligned?.getText()
+  void label
+  editor.svgCanvas.alignSelectedElements('bottom', 'largest')
+  editor.svgCanvas.alignSelectedElements('dh', 'selected')
+  editor.svgCanvas.alignSelectedElements('distrib_verti', 'smallest')
+  editor.svgCanvas.flipSelectedElements(-1, 1)
+  editor.svgCanvas.flipSelectedElements(1, -1)
+  const moved = editor.svgCanvas.moveSelectedElements(10, 20)
+  type MoveResult = Assert<Equal<typeof moved, HistoryCommand | undefined>>
+  // @ts-expect-error Unknown alignment
+  editor.svgCanvas.alignSelectedElements('diagonal', 'page')
+  // @ts-expect-error Unknown reference
+  editor.svgCanvas.alignSelectedElements('l', 'window')
+  // @ts-expect-error Undo flag must be a boolean
+  editor.svgCanvas.alignSelectedElements('t', 'page', 'false')
+  // @ts-expect-error Flip factors must be numeric
+  editor.svgCanvas.flipSelectedElements('horizontal', 1)
   const visible = editor.svgCanvas.getVisibleElements(editor.svgCanvas.getSvgContent())
   editor.svgCanvas.selectAllInCurrentLayer()
   const selected = editor.svgCanvas.getSelectedElements()
@@ -53,12 +77,71 @@ if (editor.svgCanvas) {
   }
   editor.svgCanvas.getVisibleElements()
   editor.svgCanvas.getStrokedBBox()
+  const layer = editor.svgCanvas.getSvgContent()
+  editor.svgCanvas.getStrokedBBox([visible[0]], layer)
+  // @ts-expect-error A reference frame is supported for one target at a time.
+  editor.svgCanvas.getStrokedBBox([visible[0], visible[1]], layer)
   // @ts-expect-error Pass a list of elements, not a single element.
   editor.svgCanvas.getStrokedBBox(visible[0])
   editor.svgCanvas.getId()
   editor.svgCanvas.getNextId()
   // @ts-expect-error The drawing chooses the next ID.
   editor.svgCanvas.getNextId('prefix')
+
+  const canvas = editor.svgCanvas
+  canvas.setColor('fill', '#336699')
+  canvas.setColor('stroke', 'none', true)
+  canvas.setStrokeWidth(1.5)
+  canvas.setOpacity('0.75')
+  canvas.setOpacity(1)
+  canvas.setPaintOpacity('fill', 0.5)
+  canvas.setPaintOpacity('stroke', 1, false)
+  const fill = canvas.getColor('fill')
+  const width = canvas.getStrokeWidth()
+  type Color = Assert<Equal<typeof fill, string | null>>
+  type Width = Assert<Equal<typeof width, number | string | null>>
+  type Opacity = Assert<Equal<ReturnType<typeof canvas.getOpacity>, number | string>>
+  const alpha = canvas.getPaintOpacity('stroke')
+  type PaintOpacity = Assert<Equal<typeof alpha, number | string | null>>
+  type FillOpacity = Assert<Equal<ReturnType<typeof canvas.getFillOpacity>, typeof alpha>>
+  type StrokeOpacity = Assert<Equal<ReturnType<typeof canvas.getStrokeOpacity>, typeof alpha>>
+  // @ts-expect-error Only fill and stroke have paint colors.
+  canvas.setColor('background', 'red')
+  // @ts-expect-error Paint opacity takes a number.
+  canvas.setPaintOpacity('stroke', '50%')
+  // @ts-expect-error The undo flag must be boolean.
+  canvas.setColor('fill', 'red', 1)
+
+  canvas.setDocumentDescription(canvas.getDocumentDescription())
+  const textElement = canvas.addSVGElementsFromJson({
+    element: 'text',
+    attr: { x: 20, fill: 'blue' },
+    children: ['Hello ', { element: 'tspan', children: ['world'] }]
+  })
+  type TextElement = Assert<Equal<typeof textElement, Element>>
+  const snapshot = canvas.getJsonFromSvgElements(textElement)
+  type Snapshot = Assert<Equal<typeof snapshot, import('@svgedit/svgcanvas').SVGElementSnapshot>>
+  type Attribute = Assert<Equal<typeof snapshot.attr.x, string>>
+  const restored = canvas.addSVGElementsFromJson(snapshot)
+  type Restored = Assert<Equal<typeof restored, Element>>
+  const text = canvas.addSVGElementsFromJson('plain text')
+  type TextNode = Assert<Equal<typeof text, Text>>
+  const contents = canvas.getJsonFromSvgElements(text)
+  type Contents = Assert<Equal<typeof contents, string>>
+  const child = snapshot.children[0]
+  const mixed = canvas.addSVGElementsFromJson(child)
+  type Child = Assert<Equal<typeof mixed, Element | Text>>
+  const comment = canvas.getJsonFromSvgElements(document.createComment('note'))
+  type Ignored = Assert<Equal<typeof comment, null>>
+  const context: Pick<import('@svgedit/svgcanvas').EditorContext, 'addSVGElementsFromJson'> = canvas
+  const group = context.addSVGElementsFromJson({ element: 'g', attr: { opacity: 1 }, children: ['label'] })
+  const caption = context.addSVGElementsFromJson('text')
+  type Group = Assert<Equal<typeof group, Element>>
+  type Caption = Assert<Equal<typeof caption, Text>>
+  // @ts-expect-error Element descriptions need a tag name.
+  canvas.addSVGElementsFromJson({ attr: { x: 20 } })
+  // @ts-expect-error Nested children must be text or element descriptions.
+  canvas.addSVGElementsFromJson({ element: 'g', children: [42] })
 }
 editor.svgCanvas?.cloneSelectedElements(20, 20)
 // @ts-expect-error Clone offsets must be numbers.

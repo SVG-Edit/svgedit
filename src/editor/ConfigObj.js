@@ -300,6 +300,13 @@ export default class ConfigObj {
           }
         })
 
+      // Every URL value is a string, and the string 'false' would turn a setting on
+      Object.entries(this.urldata).forEach(([key, val]) => {
+        if (typeof this.defaultConfig[key] === 'boolean' && ['true', 'false'].includes(val)) {
+          this.urldata[key] = val === 'true'
+        }
+      })
+
       // Note: `source` and `url` (as with `storagePrompt` later) are not
       //  set on config but are used below
       this.setConfig(this.urldata, { overwrite: false })
@@ -373,9 +380,15 @@ export default class ConfigObj {
         const result = document.cookie.match(
           new RegExp('(?:^|;\\s*)' + regexEscape(
             encodeURIComponent(storeKey)
-          ) + '=([^;]+)')
+          ) + '=([^;]*)')
         )
-        this.defaultPrefs[key] = result ? decodeURIComponent(result[1]) : ''
+        if (!result) return
+        try {
+          this.defaultPrefs[key] = decodeURIComponent(result[1])
+        } catch (err) {
+          // Ignore one malformed cookie without skipping the remaining preferences.
+          if (!(err instanceof URIError)) throw err
+        }
       }
     })
   }
@@ -456,8 +469,7 @@ export default class ConfigObj {
         } else if (cfgCfg.allowInitialUserOverride === true) {
           extendOrAdd(this.defaultConfig, key, val)
         } else if (this.defaultConfig[key] && typeof this.defaultConfig[key] === 'object' && !Array.isArray(this.defaultConfig[key])) {
-          this.curConfig[key] = {}
-          this.curConfig[key] = mergeDeep(this.curConfig[key], val)
+          this.curConfig[key] = mergeDeep(this.defaultConfig[key], val)
         } else {
           this.curConfig[key] = val
         }

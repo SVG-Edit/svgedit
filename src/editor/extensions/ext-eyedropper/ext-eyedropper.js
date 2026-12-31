@@ -7,12 +7,13 @@
  * @copyright 2021 OptimistikSAS
  *
  */
+import { getDrawnStyle } from '../../drawnStyle.js'
 
 const name = 'eyedropper'
 
 const loadExtensionTranslation = async function (svgEditor) {
   let translationModule
-  const lang = svgEditor.configObj.pref('lang')
+  const lang = svgEditor.i18next.language
   try {
     translationModule = await import(`./locale/${lang}.js`)
   } catch (_error) {
@@ -71,23 +72,6 @@ export default {
       }
     }
 
-    // A shape can be painted by its own attributes, its group, its layer or a
-    // style sheet. Ask the browser what that comes to.
-    const paint = (elem, attr) => {
-      // Wireframe view repaints every shape, so look past it
-      const { classList } = svgEditor.workarea
-      const wireframe = classList.contains('wireframe')
-      classList.remove('wireframe')
-      const value = getComputedStyle(elem).getPropertyValue(attr)
-      classList.toggle('wireframe', wireframe)
-      // Leave the ID in a gradient or pattern reference alone
-      if (value.startsWith('url(')) return value.replace(/^url\("(.*?)"\)/, 'url($1)')
-      return value
-        .replace(/(\d)px\b/g, '$1')
-        .replace(/^rgb\((\d+), (\d+), (\d+)\)$/, (_, ...rgb) =>
-          '#' + rgb.slice(0, 3).map(n => Number(n).toString(16).padStart(2, '0')).join(''))
-    }
-
     /**
      *
      * @param {module:svgcanvas.SvgCanvas#event:ext_selectedChanged|module:svgcanvas.SvgCanvas#event:ext_elementChanged} opts
@@ -100,15 +84,15 @@ export default {
       ) {
         elem = opts.elems[0]
         // grab the current style
-        currentStyle.fillPaint = paint(elem, 'fill')
-        currentStyle.fillOpacity = paint(elem, 'fill-opacity')
-        currentStyle.strokePaint = paint(elem, 'stroke')
-        currentStyle.strokeOpacity = paint(elem, 'stroke-opacity')
-        currentStyle.strokeWidth = paint(elem, 'stroke-width')
-        currentStyle.strokeDashArray = paint(elem, 'stroke-dasharray')
-        currentStyle.strokeLinecap = paint(elem, 'stroke-linecap')
-        currentStyle.strokeLinejoin = paint(elem, 'stroke-linejoin')
-        currentStyle.opacity = paint(elem, 'opacity')
+        currentStyle.fillPaint = getDrawnStyle(elem, 'fill')
+        currentStyle.fillOpacity = getDrawnStyle(elem, 'fill-opacity')
+        currentStyle.strokePaint = getDrawnStyle(elem, 'stroke')
+        currentStyle.strokeOpacity = getDrawnStyle(elem, 'stroke-opacity')
+        currentStyle.strokeWidth = getDrawnStyle(elem, 'stroke-width')
+        currentStyle.strokeDashArray = getDrawnStyle(elem, 'stroke-dasharray')
+        currentStyle.strokeLinecap = getDrawnStyle(elem, 'stroke-linecap')
+        currentStyle.strokeLinejoin = getDrawnStyle(elem, 'stroke-linejoin')
+        currentStyle.opacity = getDrawnStyle(elem, 'opacity')
       }
     }
 
@@ -197,12 +181,17 @@ export default {
                   changes['stroke-dasharray'] = target.getAttribute('stroke-dasharray')
                   target.removeAttribute('stroke-dasharray')
                 }
-                if (paint(target, 'stroke-dasharray') !== 'none') {
+                if (getDrawnStyle(target, 'stroke-dasharray') !== 'none') {
                   change(target, 'stroke-dasharray', 'none')
                 }
               }
 
+              // The shape can have the picked style already
+              if (Object.keys(changes).every(name => target.getAttribute(name) === changes[name])) return
+
               addToHistory(new ChangeElementCommand(target, changes))
+              // Updates the Undo button and the color of arrowheads
+              svgCanvas.call('changed', [target])
             } else {
               getStyle({ elems: [target] })
             }

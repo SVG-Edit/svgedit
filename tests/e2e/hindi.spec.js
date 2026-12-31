@@ -47,12 +47,13 @@ test('shows the export format and quality prompts in Hindi', async ({ page }) =>
   await expect(page.locator('#se-quality #label')).toHaveText('गुणवत्ता:')
 })
 
-test('includes Hindi warnings in the PNG save notice', async ({ page }) => {
+test('localizes a warning supplied by an exporter in the PNG save notice', async ({ page }) => {
   await page.evaluate(async () => {
     const canvas = window.svgEditor.svgCanvas
-    canvas.setSvgString('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="60"><path d="M0 20H70" stroke="red" stroke-dasharray="4 2"/></svg>')
-    const { bloburl } = await canvas.rasterExport('PNG', 1)
-    URL.revokeObjectURL(bloburl)
+    const png = await canvas.rasterExport('PNG', 1, '', { avoidEvent: true })
+    // An external exporter can still report a code without a translation.
+    canvas.call('exported', { ...png, issues: [''], issueCodes: ['[stroke-dasharray]'] })
+    URL.revokeObjectURL(png.bloburl)
   })
   const notice = page.locator('se-elix-alert-dialog')
   await expect(notice).toContainText('छवि को PNG फ़ाइल के रूप में')

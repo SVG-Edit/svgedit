@@ -99,3 +99,39 @@ test('renaming percent-escaped uses keeps each undo and redo notification cohere
     affected: ['encoded', 'plain', 'renamed']
   }])
 })
+
+test('renaming a path keeps text on it through undo, redo and reopening', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">
+    <g class="layer"><title>Layer 1</title>
+      <path id="track" d="M20 60 L360 80" stroke="black" stroke-width="6"/>
+      <text id="trackLabel" font-size="18"><textPath href="#track">Station</textPath></text>
+      <use id="trackCopy" href="#track" y="40"/>
+      <path id="other" d="M20 150 H360"/>
+      <text id="below"><textPath href="#other">Other</textPath></text>
+    </g>
+  </svg>`)
+
+  const check = async (id) => {
+    await expect(page.locator('#trackLabel textPath')).toHaveAttribute('href', `#${id}`)
+    expect(await page.locator('#trackLabel').evaluate(text => text.getBBox().width)).toBeGreaterThan(0)
+    await expect(page.locator('#trackCopy')).toHaveAttribute('href', `#${id}`)
+    await expect(page.locator('#below textPath')).toHaveAttribute('href', '#other')
+  }
+  await check('track')
+  await page.locator('#track').click()
+  const input = page.locator('#elem_id input')
+  await input.fill('route')
+  await input.press('Enter')
+  await expect(page.locator('#route')).toHaveCount(1)
+  await check('route')
+  await page.locator('#tool_undo').click()
+  await check('track')
+  await page.locator('#tool_redo').click()
+  await check('route')
+
+  const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, saved)
+  await check('route')
+})

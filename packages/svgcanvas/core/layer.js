@@ -8,6 +8,7 @@
 
 import { NS } from './namespaces.js'
 import { walkTree } from './utilities.js'
+import { parseOpacity } from './units.js'
 
 /**
  * This class encapsulates the concept of a layer in the drawing. It can be constructed with
@@ -28,8 +29,10 @@ class Layer {
   *     If no group and svgElem, create a new group element and insert it in the DOM as the last layer.
   * @param {SVGGElement} [svgElem] - The SVG DOM element. If defined, use this to add
   *     a new layer to the document.
+  * @param {object} [options] - Layer creation options.
+  * @param {boolean} [options.preservePointerEvents=false] - Keep the artwork's pointer styles when duplicating a layer.
   */
-  constructor (name, group, svgElem) {
+  constructor (name, group, svgElem, { preservePointerEvents = false } = {}) {
     this.name_ = name
     this.group_ = svgElem ? null : group
 
@@ -45,9 +48,11 @@ class Layer {
     }
 
     addLayerClass(this.group_)
-    walkTree(this.group_, function (e) {
-      e.style.pointerEvents = 'inherit'
-    })
+    if (!preservePointerEvents) {
+      walkTree(this.group_, function (e) {
+        e.style.pointerEvents = 'inherit'
+      })
+    }
 
     this.group_.style.pointerEvents = svgElem ? 'all' : 'none'
   }
@@ -89,12 +94,17 @@ class Layer {
    * @param {boolean} visible - If true, make visible; otherwise, hide it.
    * @returns {void}
    */
-  setVisible (visible) {
-    const expected = (visible === undefined || visible) ? 'inline' : 'none'
-    const oldDisplay = this.group_.getAttribute('display')
-    if (oldDisplay !== expected) {
-      this.group_.setAttribute('display', expected)
-    }
+  setVisible (visible = true) {
+    const expected = visible ? 'inline' : 'none'
+    const group = this.group_
+    if (group.style.display && this.isVisible() === visible) return
+    if (group.getAttribute('display') !== expected) group.setAttribute('display', expected)
+    // A stylesheet can outrank the presentation attribute. Only override it
+    // where necessary, keeping the rule for other layers intact.
+    if (group.style.display) group.style.removeProperty('display')
+    if (this.isVisible() === visible) return
+    group.style.display = expected
+    if (this.isVisible() !== visible) group.style.setProperty('display', expected, 'important')
   }
 
   /**
@@ -102,7 +112,9 @@ class Layer {
    * @returns {boolean} True if visible.
    */
   isVisible () {
-    return this.group_.getAttribute('display') !== 'none'
+    const group = this.group_
+    const display = group.isConnected ? getComputedStyle(group).display : group.style.display
+    return (display || group.getAttribute('display')) !== 'none'
   }
 
   /**
@@ -110,8 +122,9 @@ class Layer {
    * @returns {Float} Opacity value.
    */
   getOpacity () {
-    const opacity = this.group_.getAttribute('opacity')
-    return opacity ? Number.parseFloat(opacity) : 1
+    const group = this.group_
+    if (group.style.opacity) return parseOpacity(getComputedStyle(group).opacity || group.style.opacity)
+    return parseOpacity(group.getAttribute('opacity'))
   }
 
   /**
@@ -122,7 +135,9 @@ class Layer {
    */
   setOpacity (opacity) {
     if (typeof opacity === 'number' && opacity >= 0.0 && opacity <= 1.0) {
-      this.group_.setAttribute('opacity', opacity)
+      const { style } = this.group_
+      if (style.opacity) style.setProperty('opacity', String(opacity), style.getPropertyPriority('opacity'))
+      else this.group_.setAttribute('opacity', opacity)
     }
   }
 
@@ -158,10 +173,12 @@ class Layer {
    * @returns {string|null} The new name if changed; otherwise, null.
    */
   setName (name, hrService) {
-    const previousName = this.name_
-    // now change the underlying title element contents
+    // Reject empty names before changing the title or the layer lookup.
+    if (!name || !name.trim()) return null
     const title = this.getTitleElement()
     if (title) {
+      // A duplicate layer's display name may differ from its saved title.
+      const previousName = title.textContent
       while (title.firstChild) { title.removeChild(title.firstChild) }
       title.textContent = name
       this.name_ = name
@@ -170,7 +187,12 @@ class Layer {
       }
       return this.name_
     }
-    return null
+    const created = this.group_.ownerDocument.createElementNS(NS.SVG, 'title')
+    created.textContent = name
+    this.group_.prepend(created)
+    this.name_ = name
+    if (hrService) hrService.insertElement(created)
+    return this.name_
   }
 
   /**

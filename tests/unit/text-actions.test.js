@@ -53,6 +53,7 @@ describe('TextActions', () => {
 
     // Mock selector manager
     mockSelectorManager = {
+      selectorParentGroup,
       requestSelector: vi.fn(() => ({
         showGrips: vi.fn()
       }))
@@ -174,6 +175,17 @@ describe('TextActions', () => {
   })
 
   describe('toEditMode', () => {
+    it('reports pending text changes without committing them', () => {
+      svgCanvas.getCurrentMode = () => 'textedit'
+      textActionsMethod.select(textElement, 100, 100)
+      expect(textActionsMethod.hasPendingEdit()).toBe(false)
+      textElement.textContent = ''
+      expect(textActionsMethod.hasPendingEdit()).toBe(true)
+      textElement.textContent = 'Test'
+      expect(textActionsMethod.hasPendingEdit()).toBe(false)
+      expect(svgCanvas.call).not.toHaveBeenCalled()
+    })
+
     it('should switch to text edit mode', () => {
       textActionsMethod.start(textElement)
 
@@ -254,6 +266,17 @@ describe('TextActions', () => {
   })
 
   describe('mouseDown', () => {
+    it('selects a whole joined emoji even when the browser hits an interior character', () => {
+      textElement.textContent = inputElement.value = 'A👩‍💻B'
+      svgCanvas.getOffset = () => ({ x: 0, y: 0 })
+      textElement.getCharNumAtPosition = () => 3
+      textActionsMethod.start(textElement)
+      textActionsMethod.mouseDown({}, textElement, 120, 100)
+      expect(inputElement.selectionStart).toBe(1)
+      textActionsMethod.mouseUp({ target: textElement }, 150, 100)
+      expect(inputElement.value.slice(inputElement.selectionStart, inputElement.selectionEnd)).toBe('👩‍💻')
+    })
+
     it('should handle mouse down event', () => {
       textActionsMethod.start(textElement)
 

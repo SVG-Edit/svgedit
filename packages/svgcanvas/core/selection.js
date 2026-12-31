@@ -23,11 +23,10 @@ import {
   normalizeRotationAngle,
   getRotationTransformSummary
 } from './math.js'
+import { withStartTransform } from './recalculate.js'
 import * as hstry from './history.js'
-import { getClosest } from '../common/util.js'
 
 const { BatchCommand, ChangeElementCommand } = hstry
-let svgCanvas = null
 const TRANSFORM_GEOMETRY_ATTRS = [
   'transform',
   'x', 'y', 'width', 'height',
@@ -56,16 +55,15 @@ const hasTransformGeometryChange = (elem, oldValues) => {
  * @returns {void}
  */
 export const init = (canvas) => {
-  svgCanvas = canvas
-  svgCanvas.getMouseTarget = getMouseTargetMethod
+  canvas.getMouseTarget = getMouseTargetMethod.bind(null, canvas)
   canvas.clearSelection = clearSelectionMethod.bind(null, canvas)
   canvas.addToSelection = addToSelectionMethod.bind(null, canvas)
-  svgCanvas.getIntersectionList = getIntersectionListMethod
+  canvas.getIntersectionList = getIntersectionListMethod.bind(null, canvas)
   canvas.runExtensions = createRunExtensions(canvas)
   canvas.groupSvgElem = createGroupSvgElem(canvas)
   canvas.prepareSvg = createPrepareSvg(canvas)
-  svgCanvas.recalculateAllSelectedDimensions = recalculateAllSelectedDimensions
-  svgCanvas.setRotationAngle = setRotationAngle
+  canvas.recalculateAllSelectedDimensions = createRecalculateAllSelectedDimensions(canvas)
+  canvas.setRotationAngle = createSetRotationAngle(canvas)
 }
 
 /**
@@ -76,6 +74,7 @@ export const init = (canvas) => {
  * @fires module:selection.SvgCanvas#event:selected
  */
 const clearSelectionMethod = (canvas, noCall) => {
+  canvas.scaledRectResize?.cancel()
   const selectedElements = canvas.getSelectedElements()
   selectedElements.forEach((elem) => {
     if (!elem) {
@@ -117,6 +116,10 @@ export const copySelectionStyle = (canvas, selected) => {
   return paintChanged
 }
 
+// A link around a single shape selects the shape, not the wrapper.
+export const getSelectionTarget = elem =>
+  elem?.tagName === 'a' && elem.childNodes.length === 1 ? elem.firstChild : elem
+
 /**
  * Adds a list of elements to the selection. The 'selected' handler is then called.
  * @name module:selection.SvgCanvas#addToSelection
@@ -128,21 +131,19 @@ const addToSelectionMethod = (canvas, elemsToAdd, showGrips) => {
   if (!elemsToAdd.length) {
     return
   }
-  const bboxes = new Map()
-  if (elemsToAdd.length > 1) {
-    for (let i = elemsToAdd.length - 1; i >= 0; i--) {
-      let elem = elemsToAdd[i]
-      if (!elem || !elem.getBBox) {
-        continue
-      }
-      if (elem.tagName === 'a' && elem.childNodes.length === 1) {
-        elem = elem.firstChild
-      }
-      if (!selectedElements.includes(elem) && !bboxes.has(elem)) {
-        bboxes.set(elem, getBBox(elem))
-      }
+  // Measure new shapes before drawing any outlines. The map also keeps
+  // duplicate entries (including a link and its child) out of the selection.
+  const selected = new Set(selectedElements)
+  const additions = new Map()
+  const drawing = canvas.getCurrentDrawing?.()
+  for (let i = elemsToAdd.length - 1; i >= 0; i--) {
+    const elem = getSelectionTarget(elemsToAdd[i])
+    if (!elem?.getBBox || drawing?.isInLockedLayer?.(elem)) continue
+    if (!selected.has(elem) && !additions.has(elem)) {
+      additions.set(elem, elemsToAdd.length > 1 ? getBBox(elem) : undefined)
     }
   }
+
   // find the first null in our selectedElements array
 
   let firstNull = 0
@@ -153,33 +154,15 @@ const addToSelectionMethod = (canvas, elemsToAdd, showGrips) => {
     ++firstNull
   }
 
-  // now add each element consecutively
-  let i = elemsToAdd.length
-  while (i--) {
-    let elem = elemsToAdd[i]
-    if (!elem || !elem.getBBox) {
-      continue
-    }
-
-    if (elem.tagName === 'a' && elem.childNodes.length === 1) {
-      // Make "a" element's child be the selected element
-      elem = elem.firstChild
-    }
-
-    // if it's not already there, add it
-    if (!selectedElements.includes(elem)) {
-      selectedElements[firstNull] = elem
-
-      // only the first selectedBBoxes element is ever used in the codebase these days
-      // if (j === 0) selectedBBoxes[0] = utilsGetBBox(elem);
-      firstNull++
-      const sel = canvas.selectorManager.requestSelector(elem, bboxes.get(elem))
-
-      if (selectedElements.length > 1) {
-        sel.showGrips(false)
-      }
+  const outlines = additions.size > 1 ? document.createDocumentFragment() : undefined
+  for (const [elem, bbox] of additions) {
+    selectedElements[firstNull++] = elem
+    const sel = canvas.selectorManager.requestSelector(elem, bbox, outlines)
+    if (selectedElements.length > 1) {
+      sel.showGrips(false)
     }
   }
+  if (outlines?.firstChild) canvas.selectorManager.selectorParentGroup.append(outlines)
   if (!selectedElements.length) {
     return
   }
@@ -213,7 +196,7 @@ const addToSelectionMethod = (canvas, elemsToAdd, showGrips) => {
  * @name module:svgcanvas.SvgCanvas#getMouseTarget
  * @type {module:path.EditorContext#getMouseTarget}
  */
-const getMouseTargetMethod = (evt) => {
+const getMouseTargetMethod = (canvas, evt) => {
   if (!evt) {
     return null
   }
@@ -222,7 +205,7 @@ const getMouseTargetMethod = (evt) => {
   // Committing a toolbar edit in Firefox can replace the text under the pointer.
   if (!mouseTarget.isConnected) {
     const text = mouseTarget.closest?.('text')
-    const clone = svgCanvas.getDataStorage().get(text, 'ffClone')
+    const clone = canvas.getDataStorage().get(text, 'ffClone')
     if (clone?.isConnected) mouseTarget = clone
   }
 
@@ -240,37 +223,33 @@ const getMouseTargetMethod = (evt) => {
     while (mouseTarget.nodeName !== 'foreignObject') {
       mouseTarget = mouseTarget.parentNode
       if (!mouseTarget) {
-        return svgCanvas.getSvgRoot()
+        return canvas.getSvgRoot()
       }
     }
   }
 
   // Get the desired mouseTarget with jQuery selector-fu
   // If it's root-like, select the root
-  const currentLayer = svgCanvas.getCurrentDrawing().getCurrentLayer()
-  const svgRoot = svgCanvas.getSvgRoot()
-  const container = svgCanvas.getDOMContainer()
-  const content = svgCanvas.getSvgContent()
+  const currentLayer = canvas.getCurrentDrawing().getCurrentLayer()
+  const svgRoot = canvas.getSvgRoot()
+  const container = canvas.getDOMContainer()
+  const content = canvas.getSvgContent()
   if ([svgRoot, container, content, currentLayer].includes(mouseTarget)) {
-    return svgCanvas.getSvgRoot()
+    return canvas.getSvgRoot()
   }
 
   // If it's a selection grip, return the grip parent
-  if (getClosest(mouseTarget.parentNode, '#selectorParentGroup')) {
-    // While we could instead have just returned mouseTarget,
-    // this makes it easier to indentify as being a selector grip
-    return svgCanvas.selectorManager.selectorParentGroup
-  }
+  const overlay = canvas.selectorManager.selectorParentGroup
+  if (overlay.contains(mouseTarget)) return overlay
 
-  while (
-    !mouseTarget?.parentNode?.isSameNode(
-      svgCanvas.getCurrentGroup() || currentLayer
-    )
-  ) {
+  const parent = canvas.getCurrentGroup() || currentLayer
+  while (mouseTarget.parentNode) {
+    if (mouseTarget.parentNode === parent) return mouseTarget
     mouseTarget = mouseTarget.parentNode
   }
 
-  return mouseTarget
+  // A shape outside the active layer or group can have its own pointer-events.
+  return svgRoot
 }
 /**
  * @typedef {module:svgcanvas.ExtensionMouseDownStatus|module:svgcanvas.ExtensionMouseUpStatus|module:svgcanvas.ExtensionIDsUpdatedStatus|module:locale.ExtensionLocaleData[]|void} module:svgcanvas.ExtensionStatus
@@ -331,10 +310,11 @@ const createRunExtensions = canvas => (
  * Note that 0-opacity, off-screen etc elements are still considered "visible"
  * for this function.
  * @function module:svgcanvas.SvgCanvas#getVisibleElementsAndBBoxes
+ * @param {module:svgcanvas.SvgCanvas} svgCanvas
  * @param {Element} parent - The parent DOM element to search within
  * @returns {ElementAndBBox[]} An array with objects that include:
  */
-const getVisibleElementsAndBBoxes = (parent) => {
+const getVisibleElementsAndBBoxes = (svgCanvas, parent) => {
   if (!parent) {
     const svgContent = svgCanvas.getSvgContent()
     parent = svgContent.children // Prevent layers from being included
@@ -343,7 +323,7 @@ const getVisibleElementsAndBBoxes = (parent) => {
   const elements = parent.children
   Array.from(elements).forEach((elem) => {
     if (elem.getBBox) {
-      contentElems.push({ elem, bbox: getStrokedBBoxDefaultVisible([elem]) })
+      contentElems.push({ elem, bbox: getStrokedBBoxDefaultVisible([elem], svgCanvas) })
     }
   })
   return contentElems.reverse()
@@ -358,12 +338,14 @@ const getVisibleElementsAndBBoxes = (parent) => {
  * Reference:
  * Firefox does not implement `getIntersectionList()`, see {@link https://bugzilla.mozilla.org/show_bug.cgi?id=501421}.
  * @function module:svgcanvas.SvgCanvas#getIntersectionList
+ * @param {module:svgcanvas.SvgCanvas} svgCanvas
  * @param {SVGRect} rect
+ * @param {Element} [anchor] - Keep the shape being stacked in the list even when it has zero area
  * @returns {Element[]|NodeList} Bbox elements
  */
-const getIntersectionListMethod = (rect) => {
+const getIntersectionListMethod = (svgCanvas, rect, anchor) => {
   const zoom = svgCanvas.getZoom()
-  if (!svgCanvas.getRubberBox()) {
+  if (!rect && !svgCanvas.getRubberBox()) {
     return null
   }
 
@@ -390,13 +372,13 @@ const getIntersectionListMethod = (rect) => {
     rubberBBox.height = rect.height
   }
 
-  if (!rubberBBox.width) return []
+  if (!rect && !rubberBBox.width) return []
 
   // Stacking commands pass a box in the parent's coordinates. Only cache
   // boxes for a drag, where the rubber band is in drawing coordinates.
-  let boxes = rect ? getVisibleElementsAndBBoxes(parent) : svgCanvas.getCurBBoxes()
+  let boxes = rect ? getVisibleElementsAndBBoxes(svgCanvas, parent) : svgCanvas.getCurBBoxes()
   if (!rect && !boxes.length) {
-    boxes = getVisibleElementsAndBBoxes(parent)
+    boxes = getVisibleElementsAndBBoxes(svgCanvas, parent)
     const groupCTM = svgCanvas.getCurrentGroup()?.getScreenCTM()
     const matrix = groupCTM && svgCanvas.getrootSctm().multiply(groupCTM)
     if (matrix && !isIdentity(matrix)) {
@@ -413,7 +395,8 @@ const getIntersectionListMethod = (rect) => {
   let i = boxes.length
   while (i--) {
     const { elem, bbox } = boxes[i]
-    if (bbox && rectsIntersect(rubberBBox, bbox)) {
+    // A line may intersect other shapes but has no area to intersect itself.
+    if (bbox && (elem === anchor || rectsIntersect(rubberBBox, bbox))) {
       resultList.push(elem)
     }
   }
@@ -449,10 +432,11 @@ const createGroupSvgElem = canvas => (elem) => {
  * Runs the SVG Document through the sanitizer and then updates its paths.
  * @function module:svgcanvas.SvgCanvas#prepareSvg
  * @param {XMLDocument} newDoc - The SVG DOM document
+ * @param {Set<Element>} [deferredSpaces] - Containers awaiting live color resolution
  * @returns {void}
  */
-const createPrepareSvg = canvas => (newDoc) => {
-  canvas.sanitizeSvg(newDoc.documentElement)
+const createPrepareSvg = canvas => (newDoc, deferredSpaces) => {
+  canvas.sanitizeSvg(newDoc.documentElement, deferredSpaces)
 
   // convert paths into absolute commands
   const paths = [...newDoc.getElementsByTagNameNS(NS.SVG, 'path')]
@@ -472,7 +456,7 @@ const createPrepareSvg = canvas => (newDoc) => {
  * @fires module:svgcanvas.SvgCanvas#event:changed
  * @returns {void}
  */
-const setRotationAngle = (val, preventUndo) => {
+const createSetRotationAngle = svgCanvas => (val, preventUndo) => {
   const selectedElements = svgCanvas.getSelectedElements()
   // ensure val is the proper type
   val = normalizeRotationAngle(val)
@@ -528,7 +512,7 @@ const setRotationAngle = (val, preventUndo) => {
     // Recalculation may bake transforms into geometry. Its returned command is
     // intentionally not added separately: the command below captures the
     // complete old-to-final geometry and transform state as one undo step.
-    svgCanvas.recalculateDimensions(elem)
+    withStartTransform(svgCanvas, oldValues.transform, () => svgCanvas.recalculateDimensions(elem))
     if (hasTransformGeometryChange(elem, oldValues)) {
       svgCanvas.addCommandToHistory(
         new ChangeElementCommand(elem, oldValues, 'transform')
@@ -544,7 +528,7 @@ const setRotationAngle = (val, preventUndo) => {
     selectedElements[0]
   )
   selector.resize()
-  svgCanvas.getSelector().updateGripCursors(val)
+  svgCanvas.getSelector().updateGripCursors(val, svgCanvas.selectorManager)
 }
 
 /**
@@ -554,7 +538,7 @@ const setRotationAngle = (val, preventUndo) => {
  * @fires module:svgcanvas.SvgCanvas#event:changed
  * @returns {void}
  */
-const recalculateAllSelectedDimensions = () => {
+const createRecalculateAllSelectedDimensions = svgCanvas => () => {
   const text =
     svgCanvas.getCurrentResizeMode() === 'none' ? 'position' : 'size'
   const batchCmd = new BatchCommand(text)

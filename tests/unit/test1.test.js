@@ -223,6 +223,48 @@ describe('Basic Module', function () {
       assert.equal(saved.querySelector('p').textContent, 'A B')
     })
 
+    it('declares the namespace of embedded HTML when the element that did so is removed', function () {
+      svgCanvas.setSvgString(`<svg xmlns="${svgns}" width="100" height="100">
+        <foreignObject width="100" height="100">
+          <body xmlns="http://www.w3.org/1999/xhtml"><p id="first">A</p>B <p id="second"><span id="nested">C</span></p></body>
+        </foreignObject>
+      </svg>`)
+      const text = svgCanvas.getSvgString()
+      const saved = new DOMParser().parseFromString(text, 'image/svg+xml')
+      for (const id of ['first', 'second', 'nested']) {
+        assert.equal(saved.getElementById(id).namespaceURI, 'http://www.w3.org/1999/xhtml')
+      }
+      assert.equal(saved.querySelector('body'), null)
+      assert.equal(text.match(/xmlns="http:\/\/www.w3.org\/1999\/xhtml"/g).length, 2)
+      assert.equal(saved.getElementsByTagName('foreignObject')[0].textContent.trim(), 'AB C')
+    })
+
+    it('declares the namespace of embedded HTML that has a prefix and another default namespace', function () {
+      for (const other of ['', 'urn:other', svgns]) {
+        svgCanvas.setSvgString(`<svg xmlns="${svgns}" width="100" height="100">
+          <foreignObject width="100" height="100">
+            <h:div xmlns:h="http://www.w3.org/1999/xhtml" xmlns="${other}" id="outer">A <h:b id="inner">B</h:b></h:div>
+          </foreignObject>
+        </svg>`)
+        const saved = new DOMParser().parseFromString(svgCanvas.getSvgString(), 'image/svg+xml')
+        for (const id of ['outer', 'inner']) {
+          assert.equal(saved.getElementById(id).namespaceURI, 'http://www.w3.org/1999/xhtml')
+        }
+      }
+    })
+
+    it('does not hide an SVG icon inside embedded HTML when saving', function () {
+      svgCanvas.setSvgString(`<svg xmlns="${svgns}" width="100" height="100">
+        <foreignObject width="100" height="100">
+          <div xmlns="http://www.w3.org/1999/xhtml"><svg xmlns="${svgns}" width="20" height="20"><rect width="20" height="20"/></svg></div>
+        </foreignObject>
+      </svg>`)
+      const saved = new DOMParser().parseFromString(svgCanvas.getSvgString(), 'image/svg+xml')
+      const icon = saved.getElementsByTagNameNS(svgns, 'rect')[0].closest('svg')
+      // Browsers draw an <svg> in HTML, but not one in an SVG <g> in HTML
+      assert.notEqual(icon.parentElement.namespaceURI, svgns)
+    })
+
     it('Test import math elements inside a foreignObject', function () {
       /* const set = */ svgCanvas.setSvgString(
         '<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg" xmlns:se="http://svg-edit.googlecode.com" xmlns:xlink="http://www.w3.org/1999/xlink">' +

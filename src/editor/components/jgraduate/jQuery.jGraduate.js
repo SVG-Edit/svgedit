@@ -231,13 +231,13 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
     $this.paint = new jGraduate.Paint({ solidColor: 'ffffff' })
   }
   $this.classList.add('jGraduate_Picker')
-  $this.innerHTML = `<ul class="jGraduate_tabs">
+  $this.innerHTML = `<ul class="jGraduate_tabs" role="tablist">
       <li class="jGraduate_tab_color jGraduate_tab_current" id="jGraduate_tab_color" data-type="col">${i18next.t('config.jgraduate_solid_color')}</li>
       <li class="jGraduate_tab_lingrad" id="jGraduate_tab_lingrad" data-type="lg">${i18next.t('config.jgraduate_linear_gradient')}</li>
       <li class="jGraduate_tab_radgrad" id="jGraduate_tab_radgrad" data-type="rg">${i18next.t('config.jgraduate_radial_gradient')}</li>
     </ul>
-    <div class="jGraduate_colPick" id="jGraduate_colPick"></div>
-    <div class="jGraduate_gradPick" id="jGraduate_gradPick"></div>
+    <div class="jGraduate_colPick" role="tabpanel" id="jGraduate_colPick"></div>
+    <div class="jGraduate_gradPick" role="tabpanel" id="jGraduate_gradPick"></div>
     <div class="jGraduate_LightBox" id="jGraduate_LightBox"></div>
     <div id="${id}_jGraduate_stopPicker" class="jGraduate_stopPicker"></div>`
   const colPicker = $this.querySelector('#jGraduate_colPick')
@@ -747,6 +747,9 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
         curGradient.setAttribute(attr, centered[attr])
       }
     }
+    // The circle that the gradient starts from grows with the radius
+    const fr = read('fr', 0)
+    if (fr && old.r) curGradient.setAttribute('fr', fr * centered.r / old.r)
     writeRadialTransform(centered.cx, centered.cy)
   }
 
@@ -1219,12 +1222,19 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
   )
 
   // JFH !!!!
-  const tabs = $this.querySelectorAll('.jGraduate_tabs li')
-  const onTabsClickHandler = (e) => {
+  const tabs = Array.from($this.querySelectorAll('.jGraduate_tabs li'))
+  const selectTab = active => {
     for (const tab of tabs) {
-      tab.classList.remove('jGraduate_tab_current')
+      const selected = tab === active
+      tab.classList.toggle('jGraduate_tab_current', selected)
+      tab.tabIndex = selected ? 0 : -1
+      tab.setAttribute('aria-selected', String(selected))
     }
-    e.target.classList.add('jGraduate_tab_current')
+    const panel = active.dataset.type === 'col' ? colPicker : gradPicker
+    panel.setAttribute('aria-labelledby', active.id)
+  }
+  const onTabsClickHandler = (e) => {
+    selectTab(e.target)
     const innerDivs = $this.querySelectorAll(idref + ' > div');
     [].forEach.call(innerDivs, function (innerDiv) {
       innerDiv.style.display = 'none'
@@ -1274,16 +1284,27 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
       colPicker.style.display = 'block'
     }
   }
-  for (const tab of tabs) {
+  for (const [index, tab] of tabs.entries()) {
+    tab.setAttribute('role', 'tab')
+    tab.setAttribute('aria-controls', tab.dataset.type === 'col' ? colPicker.id : gradPicker.id)
     svgEditor.$click(tab, onTabsClickHandler)
+    tab.addEventListener('keydown', event => {
+      const next = {
+        ArrowLeft: (index + tabs.length - 1) % tabs.length,
+        ArrowRight: (index + 1) % tabs.length,
+        Home: 0,
+        End: tabs.length - 1
+      }[event.key]
+      if (next === undefined) return
+      event.preventDefault()
+      tabs[next].focus()
+      tabs[next].click()
+    })
   }
   const innerDivs = $this.querySelectorAll(idref + ' > div');
   [].forEach.call(innerDivs, function (innerDiv) {
     innerDiv.style.display = 'none'
   })
-  for (const tab of tabs) {
-    tab.classList.remove('jGraduate_tab_current')
-  }
   let tab
   switch ($this.paint.type) {
     case 'linearGradient':
@@ -1296,11 +1317,11 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
       tab = $this.querySelector(idref + ' .jGraduate_tab_color')
       break
   }
+  selectTab(tab)
   $this.style.display = 'block'
 
   // jPicker will try to show after a 0ms timeout, so need to fire this after that
   setTimeout(() => {
-    tab.classList.add('jGraduate_tab_current')
-    tab.dispatchEvent(new Event('click'))
+    if (tab.tabIndex === 0 && tab.isConnected) tab.click()
   }, 10)
 }

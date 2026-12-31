@@ -1,5 +1,6 @@
 import { strict as assert } from 'node:assert'
 import 'pathseg'
+import { vi } from 'vitest'
 
 import { NS } from '../../packages/svgcanvas/core/namespaces.js'
 import * as utilities from '../../packages/svgcanvas/core/utilities.js'
@@ -99,8 +100,16 @@ describe('utilities bbox', function () {
   const EPSILON = 0.001
 
   let svgroot
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
   beforeEach(() => {
     document.body.textContent = ''
+    // jsdom leaves the presentation attributes out of the computed style
+    vi.spyOn(window, 'getComputedStyle').mockImplementation(elem => ({
+      getPropertyValue: name => elem.getAttribute(name) ?? { stroke: 'none', 'stroke-width': '1px' }[name]
+    }))
 
     // const svg = document.createElementNS(NS.SVG, 'svg');
     const sandbox = document.createElement('div')
@@ -371,13 +380,28 @@ describe('utilities bbox', function () {
     elem.remove()
   })
 
+  it('measures percentage strokes in the current viewport before applying the transform', function () {
+    const rect = mockCreateSVGElement({ element: 'rect', attr: { stroke: 'black', 'stroke-width': '10%' } })
+    const offset = () => utilities.getStrokeOffset(rect, { a: 2, b: 0, c: 0, d: 1 })
+    assert.deepEqual(offset(), { x: 0, y: 0 })
+    svgroot.append(rect)
+    // jsdom does not expose the SVG viewport dimensions as animated lengths.
+    Object.defineProperties(svgroot, {
+      width: { value: { baseVal: { value: 560 } } },
+      height: { value: { baseVal: { value: 80 } } }
+    })
+    assert.deepEqual(offset(), { x: 40, y: 20 })
+    svgroot.setAttribute('viewBox', '0 0 280 40')
+    assert.deepEqual(offset(), { x: 20, y: 10 })
+  })
+
   it('Test getStrokedBBox with stroke-width 10', function () {
     const { getStrokedBBox } = utilities
 
     const strokeWidth = 10
     let elem = mockCreateSVGElement({
       element: 'path',
-      attr: { id: 'path', d: 'M0,1 L2,3', 'stroke-width': strokeWidth }
+      attr: { id: 'path', d: 'M0,1 L2,3', stroke: 'black', 'stroke-width': strokeWidth }
     })
     svgroot.append(elem)
     let bbox = getStrokedBBox([elem], mockaddSVGElementsFromJson, mockPathActions)
@@ -386,7 +410,7 @@ describe('utilities bbox', function () {
 
     elem = mockCreateSVGElement({
       element: 'rect',
-      attr: { id: 'rect', x: '0', y: '1', width: '5', height: '10', 'stroke-width': strokeWidth }
+      attr: { id: 'rect', x: '0', y: '1', width: '5', height: '10', stroke: 'black', 'stroke-width': strokeWidth }
     })
     svgroot.append(elem)
     bbox = getStrokedBBox([elem], mockaddSVGElementsFromJson, mockPathActions)
@@ -395,7 +419,7 @@ describe('utilities bbox', function () {
 
     elem = mockCreateSVGElement({
       element: 'line',
-      attr: { id: 'line', x1: '0', y1: '1', x2: '5', y2: '6', 'stroke-width': strokeWidth }
+      attr: { id: 'line', x1: '0', y1: '1', x2: '5', y2: '6', stroke: 'black', 'stroke-width': strokeWidth }
     })
     svgroot.append(elem)
     bbox = getStrokedBBox([elem], mockaddSVGElementsFromJson, mockPathActions)
@@ -404,7 +428,7 @@ describe('utilities bbox', function () {
 
     elem = mockCreateSVGElement({
       element: 'rect',
-      attr: { id: 'rect', x: '0', y: '1', width: '5', height: '10', 'stroke-width': strokeWidth }
+      attr: { id: 'rect', x: '0', y: '1', width: '5', height: '10', stroke: 'black', 'stroke-width': strokeWidth }
     })
     const g = mockCreateSVGElement({
       element: 'g',

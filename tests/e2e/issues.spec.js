@@ -6,6 +6,34 @@ test.describe('Regression issues', () => {
     await visitAndApproveStorage(page)
   })
 
+  test('Enter on the unchanged angle preserves all corners when rotations cancel around different centers', async ({ page }) => {
+    await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
+      <rect id="shape" x="180" y="140" width="80" height="40"
+        transform="rotate(90 240 200) matrix(1 .25 .5 1 -40 -25) rotate(-90 180 140)" />
+    </svg>`)
+    const rect = page.locator('#shape')
+    await rect.click()
+    await expect(rect).toHaveAttribute('transform', /^rotate\(90[^)]*\)\s*matrix\([^)]+\)\s*rotate\(-90[^)]*\)$/)
+    const angle = page.locator('#angle input')
+    await expect(angle).toHaveValue('0')
+
+    const corners = () => rect.evaluate(el => {
+      const { x, y, width, height } = el.getBBox()
+      const matrix = el.getCTM()
+      return [[x, y], [x + width, y], [x + width, y + height], [x, y + height]].map(([cx, cy]) => {
+        const point = new DOMPoint(cx, cy).matrixTransform(matrix)
+        return [point.x, point.y]
+      })
+    })
+    const before = await corners()
+    await angle.press('Enter')
+    const after = await corners()
+    for (const [i, [x, y]] of before.entries()) {
+      expect(after[i][0]).toBeCloseTo(x, 5)
+      expect(after[i][1]).toBeCloseTo(y, 5)
+    }
+  })
+
   test('New Image leaves group editing before drawing on the new layer', async ({ page }) => {
     await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
       <g class="layer"><title>Paper</title>
@@ -143,7 +171,7 @@ test.describe('Regression issues', () => {
         }, { once: true })
       })
       await page.mouse.up()
-      await page.keyboard.press('Control+z')
+      await page.keyboard.press('ControlOrMeta+z')
       const release = await page.evaluate(() => window.onRelease)
       expect(release).toMatchObject({ undo: 1, mode: 'select', selected: 'rect' })
       expect(release.xml).not.toContain('<animate')
@@ -267,11 +295,12 @@ test.describe('Regression issues', () => {
     expect(Number(widthPx)).toBeGreaterThan(0)
   })
 
-  const checkGroupResize = async (page, { link = false, group = 'translate(30 20) scale(2 1.5)', css = '', preview = true } = {}) => {
+  const checkGroupResize = async (page, { link = false, group = 'translate(30 20) scale(2 1.5)', background = '', layer = '', css = '', preview = true } = {}) => {
     const rect = '<rect id="box" x="50" y="50" width="60" height="40" fill="blue"/>'
     await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
       ${css && `<style>#box { ${css} }</style>`}
-      <g class="layer"><title>Layer 1</title><g id="edited" transform="${group}">
+      ${background && `<g class="layer" transform="${background}"><title>Other</title><rect width="10" height="10"/></g>`}
+      <g class="layer" ${layer && `transform="${layer}"`}><title>Layer 1</title><g id="edited" transform="${group}">
         ${link ? `<a transform="scale(1.25 0.75)">${rect}</a>` : rect}
       </g></g>
     </svg>`)
@@ -312,6 +341,28 @@ test.describe('Regression issues', () => {
 
   test('issue 462: a resize inside a scaled group follows the grip at zoom', async ({ page }) => {
     await checkGroupResize(page)
+  })
+
+  for (const [name, group] of [
+    ['horizontal reflection', 'translate(300 20) scale(-2 1.5)'],
+    ['reflection on both axes', 'translate(300 200) scale(-2 -1.5)'],
+    ['skew and scale', 'matrix(1.5 0 0.5 1 30 20)'],
+    // Keep the rotation on the parent. An explicit rotate() can be
+    // flattened onto the child, in which case its grips turn with it.
+    ['clockwise quarter turn', 'matrix(0 1.5 -2 0 250 20)'],
+    ['counterclockwise quarter turn', 'matrix(0 -1.5 2 0 30 240)']
+  ]) {
+    test(`issue 462: the grip follows the pointer inside a group with a ${name}`, async ({ page }) => {
+      await checkGroupResize(page, { group })
+    })
+  }
+
+  test('issue 462: mirroring the background leaves the edited group’s resize handles alone', async ({ page }) => {
+    await checkGroupResize(page, { background: 'matrix(-1 0 0 1 350 0)', group: 'translate(300 20) scale(-2 1.5)' })
+  })
+
+  test('issue 462: the edited group inherits the quarter turn of its layer', async ({ page }) => {
+    await checkGroupResize(page, { layer: 'matrix(0 1 -1 0 250 0)' })
   })
 
   test('issue 462: resizing a linked child accounts for the link scale', async ({ page }) => {
@@ -533,6 +584,96 @@ test.describe('Regression issues', () => {
       expect((await rect.boundingBox()).width).toBeCloseTo(before.width)
     })
   }
+
+  test('issue 404: resizing a pre-scaled rectangle keeps the outline on both axes', async ({ page }) => {
+    const transform = 'matrix(1.2 0 0 1 -40 0)'
+    await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
+      <g class="layer"><title>Layer 1</title>
+        <rect id="box" x="200" y="180" width="100" height="100" transform="${transform}" fill="none" stroke="black" stroke-width="20"/>
+      </g>
+    </svg>`)
+    const rect = page.locator('#box')
+    const select = () => rect.evaluate(el => {
+      const editor = window.svgEditor
+      editor.svgCanvas.setZoom(1.5)
+      editor.updateCanvas(true)
+      editor.svgCanvas.selectOnly([el], true)
+    })
+    await select()
+    const read = () => rect.evaluate(el => {
+      const { x, y, width, height } = el.getBBox()
+      const point = (x, y) => new DOMPoint(x, y).matrixTransform(el.getScreenCTM())
+      const left = point(x, y + height / 4)
+      const top = point(x + width / 4, y)
+      return {
+        left: left.x,
+        right: point(x + width, y).x,
+        across: [17, 23].map(d => document.elementsFromPoint(left.x - d, left.y).includes(el)),
+        down: [13, 17].map(d => document.elementsFromPoint(top.x, top.y - d).includes(el))
+      }
+    })
+    const before = await read()
+    // The same 20-unit stroke extends 18 screen pixels to the left and 15 up.
+    expect(before.across).toEqual([true, false])
+    expect(before.down).toEqual([true, false])
+    const check = async dx => {
+      const state = await read()
+      expect(state.across).toEqual(before.across)
+      expect(state.down).toEqual(before.down)
+      expect(state.left).toBeCloseTo(before.left, 0)
+      expect(state.right).toBeCloseTo(before.right + dx, 0)
+    }
+    const grip = await page.locator('#selectorGrip_resize_e').boundingBox()
+    const x = grip.x + grip.width / 2
+    const y = grip.y + grip.height / 2
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + 90, y, { steps: 3 })
+    await check(90)
+    await page.mouse.up()
+    await check(90)
+    await expect(rect).toHaveAttribute('transform', transform)
+    await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.undo())
+    await check(0)
+    await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.redo())
+    await check(90)
+    await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+    await select()
+    await check(90)
+  })
+
+  test('issue 404: cancelling a north grip drag restores the original percentages', async ({ page }) => {
+    await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
+      <g class="layer"><title>Layer 1</title>
+        <rect id="box" x="31.25%" y="37.5%" width="15.625%" height="25%" transform="matrix(1.2 0 0 1 -40 0)" fill="none" stroke="black" stroke-width="20"/>
+      </g>
+    </svg>`)
+    const rect = page.locator('#box')
+    const history = await rect.evaluate(el => {
+      const editor = window.svgEditor
+      editor.svgCanvas.setZoom(1.5)
+      editor.updateCanvas(true)
+      editor.svgCanvas.selectOnly([el], true)
+      return editor.svgCanvas.undoMgr.getUndoStackSize()
+    })
+    const grip = await page.locator('#selectorGrip_resize_n').boundingBox()
+    const x = grip.x + grip.width / 2
+    const y = grip.y + grip.height / 2
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x, y - 45, { steps: 3 })
+    // 45 screen pixels at this zoom is 30 of 480 units, or 6.25%.
+    for (const name of ['y', 'height']) {
+      const value = await rect.getAttribute(name)
+      expect(value).toMatch(/%$/)
+      expect(parseFloat(value)).toBeCloseTo(31.25)
+    }
+    await page.evaluate(() => window.dispatchEvent(new Event('pointercancel')))
+    await page.mouse.up()
+    await expect(rect).toHaveAttribute('y', '37.5%')
+    await expect(rect).toHaveAttribute('height', '25%')
+    expect(await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.getUndoStackSize())).toBe(history)
+  })
 
   test('issue 404: scaled stroke preview tracks zoom and clears on cancellation', async ({ page }) => {
     await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">

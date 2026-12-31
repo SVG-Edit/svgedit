@@ -45,6 +45,9 @@ describe('MainMenu', () => {
     }
     const svgCanvas = {
       setDocumentTitle: vi.fn(),
+      setDocumentDescription: vi.fn(),
+      getDocumentDescription: vi.fn(() => 'Map of the park'),
+      convertToNum: (_attr, value) => Number(value),
       setResolution: vi.fn().mockReturnValue(true),
       getResolution: vi.fn(() => ({ w: 120, h: 80 })),
       getDocumentTitle: vi.fn(() => 'Doc'),
@@ -59,9 +62,10 @@ describe('MainMenu', () => {
       i18next: { t: (key) => key },
       $svgEditor: document.getElementById('app'),
       docprops: false,
-      rulers: { updateRulers: vi.fn() },
+      rulers: { display: vi.fn(), updateRulers: vi.fn() },
       setBackground: vi.fn(),
       updateCanvas: vi.fn(),
+      topPanel: { updateContextPanel: vi.fn() },
       customExportPDF: false,
       customExportImage: false
     }
@@ -76,16 +80,18 @@ describe('MainMenu', () => {
     expect(result).toBe(false)
     expect(globalThis.seAlert).toHaveBeenCalled()
     expect(editor.svgCanvas.setResolution).not.toHaveBeenCalled()
+    expect(editor.svgCanvas.setDocumentTitle).not.toHaveBeenCalled()
   })
 
   it('saves document properties and hides the dialog', () => {
     editor.docprops = true
     const result = menu.saveDocProperties({
-      detail: { title: 'Demo', w: '200', h: '100', save: 'layer' }
+      detail: { title: 'Demo', description: 'Trail map', w: '200', h: '100', save: 'layer' }
     })
 
     expect(result).toBe(true)
     expect(editor.svgCanvas.setDocumentTitle).toHaveBeenCalledWith('Demo')
+    expect(editor.svgCanvas.setDocumentDescription).toHaveBeenCalledWith('Trail map')
     expect(editor.svgCanvas.setResolution).toHaveBeenCalledWith('200', '100')
     expect(editor.updateCanvas).toHaveBeenCalled()
     expect(prefStore.img_save).toBe('layer')
@@ -115,6 +121,7 @@ describe('MainMenu', () => {
     expect(editor.configObj.curConfig.gridColor).toBe('#333')
     expect(editor.configObj.curConfig.showRulers).toBe(true)
     expect(editor.configObj.curConfig.baseUnit).toBe('cm')
+    expect(editor.rulers.display).toHaveBeenCalledWith(true)
     expect(editor.rulers.updateRulers).toHaveBeenCalled()
     expect(editor.svgCanvas.setConfig).toHaveBeenCalled()
     expect(editor.updateCanvas).toHaveBeenCalled()
@@ -132,6 +139,7 @@ describe('MainMenu', () => {
     expect(dialog.getAttribute('width')).toBe('120cm')
     expect(dialog.getAttribute('height')).toBe('80cm')
     expect(dialog.getAttribute('title')).toBe('Doc')
+    expect(dialog.getAttribute('description')).toBe('Map of the park')
 
     editor.svgCanvas.getResolution.mockClear()
     menu.showDocProperties()
@@ -175,6 +183,13 @@ describe('MainMenu', () => {
     editor.customExportPDF = true
     await menu.clickExport({ detail: { trigger: 'ok', imgType: 'PDF' } })
     expect(editor.svgCanvas.exportPDF).toHaveBeenLastCalledWith(undefined, undefined)
+  })
+
+  it('distinguishes zero export quality from missing or invalid quality', async () => {
+    for (const [quality, expected] of [[0, 0], ['0', 0], [undefined, 1], ['', 1], [-5, 1], [105, 1], ['bad', 1]]) {
+      await menu.clickExport({ detail: { trigger: 'ok', imgType: 'JPEG', quality } })
+      expect(editor.svgCanvas.rasterExport).toHaveBeenLastCalledWith('JPEG', expected, editor.exportWindowName)
+    }
   })
 
   it('creates menu entries and wires click handlers in init', () => {

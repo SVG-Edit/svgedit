@@ -7,7 +7,7 @@
  */
 
 import { NS } from './namespaces.js'
-import { alignTextLines, getTextState, setTextState } from './text-lines.js'
+import { alignTextLines, getTextState, isTextState, setTextState } from './text-lines.js'
 import { getHref, setHref, getBBox } from './utilities.js'
 import {
   getRotationCenterFromRotateTransform, getTransformList, transformListToTransform, transformPoint
@@ -406,8 +406,24 @@ export class RemoveElementCommand extends Command {
 * @typedef {"#text"|"#href"|string} module:history.CommandAttributeName
 */
 /**
-* @typedef {PlainObject<module:history.CommandAttributeName, string>} module:history.CommandAttributes
+* @typedef {PlainObject<module:history.CommandAttributeName, module:text-lines.TextState|null>} module:history.CommandAttributes
 */
+
+// Track only the inline display declaration. Restoring the entire style
+// would also reset pointer events after the user switched layers.
+const inlineDisplay = elem => [elem.style.display, elem.style.getPropertyPriority('display')]
+export const getLayerDisplay = elem => ({
+  display: elem.getAttribute('display'),
+  '#inlineDisplay': inlineDisplay(elem)
+})
+
+// These special keys represent content, not literal DOM attribute names.
+const getChangeValue = (elem, attr) => {
+  if (attr === '#inlineDisplay') return inlineDisplay(elem)
+  if (attr === '#text') return elem ? getTextState(elem) : ''
+  if (attr === '#href') return getHref(elem)
+  return elem.getAttribute(attr)
+}
 
 /**
 * History command to make a change to an element.
@@ -427,13 +443,7 @@ export class ChangeElementCommand extends Command {
     this.newValues = {}
     this.oldValues = attrs
     for (const attr in attrs) {
-      if (attr === '#text') {
-        this.newValues[attr] = (elem) ? getTextState(elem) : ''
-      } else if (attr === '#href') {
-        this.newValues[attr] = getHref(elem)
-      } else {
-        this.newValues[attr] = elem.getAttribute(attr)
-      }
+      this.newValues[attr] = getChangeValue(elem, attr)
     }
   }
 
@@ -451,6 +461,8 @@ export class ChangeElementCommand extends Command {
         const isNullishOrEmpty = value === null || value === undefined || value === ''
         if (attr === '#text') {
           setTextState(this.elem, value)
+        } else if (attr === '#inlineDisplay') {
+          this.elem.style.setProperty('display', ...value)
         } else if (attr === '#href') {
           if (isNullishOrEmpty) {
             this.elem.removeAttribute('href')
@@ -490,6 +502,8 @@ export class ChangeElementCommand extends Command {
         const isNullishOrEmpty = value === null || value === undefined || value === ''
         if (attr === '#text') {
           setTextState(this.elem, value)
+        } else if (attr === '#inlineDisplay') {
+          this.elem.style.setProperty('display', ...value)
         } else if (attr === '#href') {
           if (isNullishOrEmpty) {
             this.elem.removeAttribute('href')
@@ -711,6 +725,38 @@ export class UndoManager {
   }
 
   /**
+   * Reserve one undo step for a batch that will finish asynchronously.
+   * An empty reservation must not discard Redo if the request fails.
+   * @param {BatchCommand} batch
+   * @returns {Function} Supply the final change, or nothing on cancellation.
+   * Returns true only if the change should also be applied to the live drawing.
+   */
+  beginPendingBatch (batch) {
+    const next = this.undoStack[this.undoStackPointer]
+    if (batch.isEmpty()) {
+      this.undoStack.splice(this.undoStackPointer++, 0, batch)
+    } else {
+      this.addCommandToHistory(batch)
+    }
+    return (change) => {
+      const index = this.undoStack.indexOf(batch)
+      if (index < 0) return false
+      const applied = index < this.undoStackPointer
+      if (change) {
+        batch.addSubCommand(change)
+        // Only a successful edit replaces the pre-existing redo branch.
+        const redo = next ? this.undoStack.indexOf(next) : -1
+        if (redo >= this.undoStackPointer) this.undoStack.length = redo
+      }
+      if (!batch.isEmpty()) return applied
+
+      this.undoStack.splice(index, 1)
+      if (applied) this.undoStackPointer--
+      return false
+    }
+  }
+
+  /**
   * Lets the history follow an element that was replaced by a copy, and the
   * elements inside it: coloring a group also changes the lines of its texts.
   * @param {Element} oldElem
@@ -719,10 +765,14 @@ export class UndoManager {
   */
   replaceElement (oldElem, newElem) {
     const copies = new Map([[oldElem, newElem]])
-    const newChildren = newElem.querySelectorAll('*')
-    oldElem.querySelectorAll('*').forEach((child, i) => copies.set(child, newChildren[i]))
+    // A command's nextSibling may be a text or comment node.
+    const original = oldElem.ownerDocument.createTreeWalker(oldElem)
+    const clone = newElem.ownerDocument.createTreeWalker(newElem)
+    while (original.nextNode() && clone.nextNode()) {
+      copies.set(original.currentNode, clone.currentNode)
+    }
     const update = (cmd) => {
-      for (const key of ['elem', 'nextSibling', 'oldNextSibling', 'newNextSibling']) {
+      for (const key of ['elem', 'parent', 'oldParent', 'newParent', 'nextSibling', 'oldNextSibling', 'newNextSibling']) {
         if (copies.has(cmd[key])) cmd[key] = copies.get(cmd[key])
       }
       cmd.stack?.forEach(update)
@@ -753,7 +803,7 @@ export class UndoManager {
       const elem = elems[i]
       if (!elem) { continue }
       elements[i] = elem
-      oldValues[i] = elem.getAttribute(attrName)
+      oldValues[i] = getChangeValue(elem, attrName)
     }
     this.undoableChangeStack[p] = {
       attrName,
@@ -779,7 +829,10 @@ export class UndoManager {
       if (!elem) { continue }
       const changes = {}
       changes[attrName] = changeset.oldValues[i]
-      if (changes[attrName] !== elem.getAttribute(attrName)) {
+      const changed = attrName === '#text'
+        ? !isTextState(elem, changes[attrName])
+        : changes[attrName] !== getChangeValue(elem, attrName)
+      if (changed) {
         batchCmd.addSubCommand(new ChangeElementCommand(elem, changes, attrName))
       }
     }

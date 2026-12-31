@@ -1,3 +1,6 @@
+import { NS } from './namespaces.js'
+import { getHref } from './utilities.js'
+
 /**
  *
  */
@@ -16,7 +19,9 @@ export default class Paint {
     return str.startsWith('#') ? str.slice(1) : str
   }
 
-  static #extractHrefId (hrefAttr) {
+  static #getGradientReferenceId (gradient) {
+    // Also accept the unnamespaced spelling created by setAttribute('xlink:href', ...).
+    const hrefAttr = getHref(gradient) ?? gradient.getAttribute('xlink:href')
     if (!hrefAttr) return null
     const href = String(hrefAttr).trim()
     if (!href) return null
@@ -32,33 +37,33 @@ export default class Paint {
 
   static #resolveGradient (gradient) {
     if (!gradient?.cloneNode) return null
-    const doc = gradient.ownerDocument || document
+    // Linked gradients in separate drawings can share the same IDs. A missing
+    // stop template in one drawing must not resolve against another drawing.
+    const root = gradient.closest?.('svg#svgroot > svg#svgcontent') || gradient.ownerDocument || document
     const visited = new Set()
     const clone = gradient.cloneNode(true)
 
-    let refId = Paint.#extractHrefId(
-      clone.getAttribute('href') || clone.getAttribute('xlink:href')
-    )
+    let refId = Paint.#getGradientReferenceId(gradient)
 
     while (refId && !visited.has(refId)) {
       visited.add(refId)
 
-      const referenced = doc.getElementById(refId)
+      const referenced = root.getElementById(refId)
       if (!referenced?.getAttribute) break
 
       const cloneTag = String(clone.tagName || '').toLowerCase()
       const referencedTag = String(referenced.tagName || '').toLowerCase()
-      if (
-        !['lineargradient', 'radialgradient'].includes(referencedTag) ||
-        referencedTag !== cloneTag
-      ) {
-        break
-      }
+      if (!['lineargradient', 'radialgradient'].includes(referencedTag)) break
 
       // Copy missing attributes from referenced gradient (matches SVG href inheritance).
       for (const attr of referenced.attributes || []) {
         const name = attr.name
-        if (name === 'id' || name === 'href' || name === 'xlink:href') continue
+        // A gradient doesn't take `color-interpolation` from the one it links to.
+        if (['id', 'href', 'xlink:href', 'color-interpolation'].includes(name) ||
+          (attr.namespaceURI === NS.XLINK && attr.localName === 'href')) continue
+        // Linear and radial gradients can share stops and common attributes, not geometry.
+        if (referencedTag !== cloneTag &&
+          !['gradientUnits', 'gradientTransform', 'spreadMethod'].includes(name)) continue
         const current = clone.getAttribute(name)
         if (current === null || current === '') {
           clone.setAttribute(name, attr.value)
@@ -73,13 +78,12 @@ export default class Paint {
       }
 
       // Prepare to continue resolving deeper links if present.
-      refId = Paint.#extractHrefId(
-        referenced.getAttribute('href') || referenced.getAttribute('xlink:href')
-      )
+      refId = Paint.#getGradientReferenceId(referenced)
     }
 
     // The clone is now self-contained; remove any href.
     clone.removeAttribute('href')
+    clone.removeAttributeNS(NS.XLINK, 'href')
     clone.removeAttribute('xlink:href')
 
     return clone

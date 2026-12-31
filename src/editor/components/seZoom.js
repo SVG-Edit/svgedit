@@ -75,7 +75,9 @@ template.innerHTML = `
     margin-top: 2px;
   }
   #options-container {
-    position:fixed
+    position:fixed;
+    overflow-y:auto;
+    box-sizing:border-box;
     display:flex;
     flex-direction:column;
     background-color:var(--icon-bg-color);
@@ -83,6 +85,7 @@ template.innerHTML = `
     box-shadow:0 0px 10px rgb(0 0 0 / 50%);
   }
   ::slotted(*) {
+    flex-shrink:0;
     margin:2px;
     padding:3px;
     color:white;
@@ -264,8 +267,14 @@ class SeZoom extends HTMLElement {
    * @returns {void}
    */
   handleSelect (e) {
-    this.value = e.target.getAttribute('value')
-    this.title = e.target.getAttribute('text')
+    const value = e.currentTarget.getAttribute('value')
+    // Fit commands can have no result (e.g. an empty selection). Keep the
+    // current percentage until the editor supplies a new zoom level.
+    if (Number.isFinite(Number(value))) {
+      this.value = value
+    } else {
+      this.dispatchEvent(new CustomEvent('change', { detail: { value } }))
+    }
   }
 
   /**
@@ -275,6 +284,7 @@ class SeZoom extends HTMLElement {
    */
   initPopup () {
     const zoomPos = this.getBoundingClientRect()
+    this.optionsContainer.style.maxHeight = `${Math.max(0, zoomPos.top)}px`
     const popupPos = this.optionsContainer.getBoundingClientRect()
     const top = zoomPos.top - popupPos.height
     const left = zoomPos.left

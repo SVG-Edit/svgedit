@@ -366,6 +366,49 @@ describe('draw.Drawing', function () {
     cleanupSVG(svg)
   })
 
+  it('reserves named layers before labelling untitled ones without modifying the SVG', () => {
+    const drawing = new draw.Drawing(svg)
+    const [first, second, named] = setupSVGWith3Layers(svg)
+    first.firstChild.remove()
+    second.firstChild.remove()
+    named.firstChild.textContent = 'Layer 1'
+    drawing.identifyLayers()
+    assert.equal(drawing.getLayerByName('Layer 1'), named)
+    assert.equal(drawing.getLayerByName('Layer 2'), first)
+    assert.equal(drawing.getLayerByName('Layer 3'), second)
+    assert.equal(first.childElementCount, 0)
+    assert.equal(second.childElementCount, 0)
+    drawing.setCurrentLayer('Layer 2')
+    const insertElement = vi.fn()
+    assert.equal(drawing.setCurrentLayerName('Roads', { insertElement }), 'Roads')
+    assert.equal(first.firstChild.textContent, 'Roads')
+    assert.deepEqual(insertElement.mock.calls, [[first.firstChild]])
+  })
+
+  it('keeps repeated titles addressable and records the original title on rename', () => {
+    const drawing = new draw.Drawing(svg)
+    const groups = setupSVGWith3Layers(svg)
+    for (const group of groups) group.firstChild.textContent = '__proto__'
+    drawing.identifyLayers()
+    groups.forEach((group, i) => {
+      const name = drawing.getLayerName(i)
+      assert.equal(drawing.getLayerByName(name), group)
+      assert.equal(group.firstChild.textContent, '__proto__')
+    })
+    const names = groups.map((group, i) => drawing.getLayerName(i))
+    drawing.setCurrentLayerPosition(0)
+    drawing.identifyLayers()
+    groups.forEach((group, i) => assert.equal(drawing.getLayerByName(names[i]), group))
+    drawing.setCurrentLayer(names[2])
+    const changeElement = vi.fn()
+    drawing.setCurrentLayerName('Foreground', { changeElement })
+    assert.equal(groups[2].firstChild.textContent, 'Foreground')
+    assert.equal(drawing.getCurrentLayerName(), 'Foreground')
+    assert.equal(drawing.getLayerByName('Foreground'), groups[2])
+    expect(changeElement).toHaveBeenCalledWith(groups[2].firstChild, { '#text': '__proto__' })
+    cleanupSVG(svg)
+  })
+
   it('Test identifyLayers() with some layers and orphans', function () {
     setupSVGWith3Layers(svg)
 
@@ -577,6 +620,56 @@ describe('draw.Drawing', function () {
     cleanupSVG(svg)
   })
 
+  it('keeps a layer referenced by the drawing description while merging unrelated layers directly', function () {
+    const drawing = new draw.Drawing(svg)
+    const [bottom, middle, top] = setupSVGWith3Layers(svg)
+    middle.id = 'legend'
+    top.id = 'legend-extra'
+    svg.setAttribute('aria-describedby', 'intro legend')
+    drawing.identifyLayers()
+    drawing.mergeAllLayers({
+      startBatchCommand: vi.fn(),
+      endBatchCommand: vi.fn(),
+      insertElement: vi.fn(),
+      moveElement: vi.fn(),
+      removeElement: vi.fn(),
+      changeElement: vi.fn()
+    })
+    assert.equal(drawing.getNumLayers(), 1)
+    assert.equal(middle.parentNode, bottom)
+    assert.equal(middle.querySelector('title').textContent, LAYER2)
+    assert.equal(top.parentNode, null)
+    cleanupSVG(svg)
+  })
+
+  it.each([
+    ['a', '%350%', '50%'],
+    ['a', 'caf%C3%A9%', 'café%'],
+    ['use', 'station ', 'station']
+  ])('keeps both literal and resolved targets of <%s href="#%s">', (tag, fragment, decoded) => {
+    const drawing = new draw.Drawing(svg)
+    const [bottom, middle, top] = setupSVGWith3Layers(svg)
+    middle.id = decoded
+    top.id = fragment
+    const link = document.createElementNS(NS.SVG, tag)
+    link.setAttribute('href', '#' + fragment)
+    bottom.append(link)
+    drawing.identifyLayers()
+    drawing.mergeAllLayers({
+      startBatchCommand: vi.fn(),
+      endBatchCommand: vi.fn(),
+      insertElement: vi.fn(),
+      moveElement: vi.fn(),
+      removeElement: vi.fn(),
+      changeElement: vi.fn()
+    })
+    assert.equal(drawing.getNumLayers(), 1)
+    assert.equal(middle.parentNode, bottom)
+    assert.equal(top.parentNode, bottom)
+    assert.equal(link.getAttribute('href'), '#' + fragment)
+    cleanupSVG(svg)
+  })
+
   it('Test mergeAllLayers()', function () {
     const mockHrService = {
       startBatchCommand () { /* empty fn */ },
@@ -655,7 +748,9 @@ describe('draw.Drawing', function () {
     // check that path is cloned properly
     assert.equal(clone.childNodes.length, elementCount)
     const path = clone.childNodes[1]
-    assert.equal(path.id, 'svg_1')
+    assert.equal(clone.id, 'svg_1')
+    assert.equal(clone.firstElementChild.id, 'svg_2')
+    assert.equal(path.id, 'svg_3')
     assert.equal(path.getAttribute('d'), PATH_ATTR.d)
     assert.equal(path.getAttribute('transform'), PATH_ATTR.transform)
     assert.equal(path.getAttribute('fill'), PATH_ATTR.fill)
@@ -665,8 +760,86 @@ describe('draw.Drawing', function () {
     // check that g is cloned properly
     const g = clone.childNodes[4]
     assert.equal(g.childNodes.length, 1)
-    assert.equal(g.id, 'svg_4')
+    assert.equal(g.id, 'svg_6')
 
+    cleanupSVG(svg)
+  })
+
+  it('clones links between siblings in a layer but keeps links to other layers', function () {
+    const drawing = new draw.Drawing(svg)
+    const layers = setupSVGWith3Layers(svg)
+    const shape = document.createElementNS(NS.SVG, 'rect')
+    shape.id = 'outside'
+    layers[0].append(shape)
+    layers[2].innerHTML = `<title>Artwork</title><use href="#tile"/>
+      <g><rect id="tile"/></g><use href="#outside"/>`
+    drawing.identifyLayers()
+
+    const clone = drawing.cloneLayer('Copy')
+    layers[2].remove()
+    const [inside, outside] = clone.querySelectorAll('use')
+    assert.equal(inside.getAttribute('href'), '#' + clone.querySelector('rect').id)
+    assert.equal(outside.getAttribute('href'), '#outside')
+    assert.equal(clone.querySelector('title').textContent, 'Copy')
+    cleanupSVG(svg)
+  })
+
+  it('remaps paint and the accessible name on the layer itself', function () {
+    const drawing = new draw.Drawing(svg)
+    const original = setupSVGWith3Layers(svg)[2]
+    original.innerHTML = '<title id="caption">Art</title><defs><linearGradient id="ink"/></defs><rect/>'
+    original.setAttribute('fill', 'url(#ink)')
+    original.setAttribute('aria-labelledby', 'caption')
+    drawing.identifyLayers()
+
+    const clone = drawing.cloneLayer('Copy')
+    const ink = clone.querySelector('linearGradient').id
+    const caption = clone.querySelector('title').id
+    assert.ok(ink && ink !== 'ink')
+    assert.ok(caption && caption !== 'caption')
+    assert.equal(clone.getAttribute('fill'), 'url(#' + ink + ')')
+    assert.equal(clone.getAttribute('aria-labelledby'), caption)
+    assert.equal(clone.querySelector('title').textContent, 'Copy')
+    assert.equal(original.querySelector('title').textContent, 'Art')
+    cleanupSVG(svg)
+  })
+
+  it('preserves pointer events set on artwork after the layer was identified', function () {
+    const drawing = new draw.Drawing(svg)
+    const original = setupSVGWith3Layers(svg)[2]
+    original.innerHTML = '<title>Art</title><g><rect/></g>'
+    drawing.identifyLayers()
+    original.querySelector('rect').style.pointerEvents = 'none'
+
+    const clone = drawing.cloneLayer('Copy')
+    assert.equal(clone.style.pointerEvents, 'all')
+    assert.equal(clone.querySelector('rect').style.pointerEvents, 'none')
+    cleanupSVG(svg)
+  })
+
+  it('copies processing instructions inside a layer', function () {
+    const drawing = new draw.Drawing(svg)
+    const original = setupSVGWith3Layers(svg)[2]
+    drawing.identifyLayers()
+    const note = original.ownerDocument.createProcessingInstruction('note', 'layer="Art"')
+    original.append(note)
+
+    const clone = drawing.cloneLayer('Copy')
+    assert.equal(clone.lastChild.nodeType, 7)
+    assert.equal(clone.lastChild.target, 'note')
+    assert.equal(clone.lastChild.data, note.data)
+    assert.equal(note.parentNode, original)
+    cleanupSVG(svg)
+  })
+
+  it('adds a layer title without renaming a shape in an untitled layer', function () {
+    const drawing = new draw.Drawing(svg)
+    setupSVGWith3Layers(svg)[2].innerHTML = '<rect><title>Shape</title></rect>'
+    drawing.identifyLayers()
+
+    const clone = drawing.cloneLayer('Copy')
+    assert.equal(clone.firstElementChild.textContent, 'Copy')
+    assert.equal(clone.querySelector('rect title').textContent, 'Shape')
     cleanupSVG(svg)
   })
 

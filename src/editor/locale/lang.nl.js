@@ -219,6 +219,7 @@ export default {
   },
   config: {
     image_props: 'Afbeeldingeigenschappen',
+    doc_description: 'Beschrijving',
     doc_title: 'Titel',
     doc_dims: 'Canvas afmetingen',
     included_images: 'Ingesloten afbeeldingen',

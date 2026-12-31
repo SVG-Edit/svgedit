@@ -1,0 +1,22 @@
+<style>
+  dialog { width: min(360px, 80vw); padding: 20px; border: 0; border-radius: 10px; font: 14px/1.5 system-ui, sans-serif; background: white; color: #172e38; box-shadow: 0 12px 50px #10213155 }
+  dialog::backdrop { background: #10213188 }
+  h2 { margin: 0 0 16px; font-size: 18px }
+  select, button { font: inherit; color: inherit; background: white; border: 1px solid #afc1c9; border-radius: 5px; padding: 7px 12px }
+  select { width: 100% }
+  p { color: #455b65 }
+  output { color: #a63d09 }
+  footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px }
+  button { cursor: pointer }
+  button[type=submit] { background: #145966; color: white }
+  button:disabled { opacity: .55; cursor: wait }
+</style>
+<dialog aria-labelledby="heading">
+  <form>
+    <h2 id="heading" data-label="parts"></h2>
+    <select aria-labelledby="heading"></select>
+    <p data-label="size"></p>
+    <output role="alert"></output>
+    <footer><button type="button" data-label="cancel"></button><button type="submit" data-label="export"></button></footer>
+  </form>
+</dialog>

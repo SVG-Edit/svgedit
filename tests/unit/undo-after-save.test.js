@@ -1,7 +1,7 @@
 import SvgCanvas from '../../packages/svgcanvas/svgcanvas.js'
 
-// Saving takes gradients, filters, markers and symbols out of the drawing while
-// nothing uses them. Undo and redo have to bring back those they need.
+// Saving removes unused gradients, filters, markers and temporary import symbols.
+// Undo and redo have to bring back those they need.
 describe('undo and redo after a save', function () {
   let svgCanvas
 
@@ -121,6 +121,33 @@ describe('undo and redo after a save', function () {
     svgCanvas.deleteSelectedElements()
     undo()
     expect(save()).not.toContain('linearGradient')
+  })
+
+  it('keeps externally used symbols through explicit cleanup and save', function () {
+    open(`<symbol id="mark"><rect width="10" height="10"/></symbol>
+      <symbol id="pair"><use href="#mark"/><use href="#mark" x="16"/></symbol>
+      <linearGradient id="unused"/>`, '')
+    svgCanvas.removeUnusedDefElems()
+    const saved = new DOMParser().parseFromString(save(), 'image/svg+xml')
+    expect(saved.querySelectorAll('#pair use')).toHaveLength(2)
+    expect(saved.querySelector('#mark rect')).not.toBeNull()
+    expect(saved.getElementById('unused')).toBeNull()
+  })
+
+  it('keeps sprite symbols with their drawing through save, undo and redo', function () {
+    open('<symbol id="clock"><svg width="8" height="8"><circle r="4"/></svg></symbol>', '')
+    const depth = svgCanvas.undoMgr.getUndoStackSize()
+    const read = () => new DOMParser().parseFromString(save(), 'image/svg+xml')
+    expect(read().querySelector('#clock svg circle')).not.toBeNull()
+    expect(svgCanvas.getSvgContent().querySelector('#clock svg circle')).not.toBeNull()
+    expect(svgCanvas.undoMgr.getUndoStackSize()).toBe(depth)
+
+    open('', '')
+    expect(read().getElementById('clock')).toBeNull()
+    undo()
+    expect(read().querySelector('#clock svg circle')).not.toBeNull()
+    redo()
+    expect(read().getElementById('clock')).toBeNull()
   })
 
   it('brings back an imported drawing', function () {

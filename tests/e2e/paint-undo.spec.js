@@ -1,6 +1,29 @@
 import { test, expect } from './fixtures.js'
 import { setSvgSource, visitAndApproveStorage } from './helpers.js'
 
+for (const property of ['fill', 'stroke']) {
+  test(`one Undo restores the ${property} and its opacity after a palette click`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">
+      <rect id="box" x="20" y="20" width="60" height="60" fill="blue" stroke="blue"
+        stroke-width="4" ${property}-opacity="0.4"/>
+    </svg>`)
+    const box = page.locator('#box')
+    await box.click()
+    const modifiers = property === 'stroke' ? ['Shift'] : []
+    await page.locator('#palette #js-se-palette [data-rgb="#ff0000"]').click({ modifiers })
+    const check = async (color, opacity) => {
+      await expect(box).toHaveCSS(property, color)
+      await expect(box).toHaveCSS(property + '-opacity', opacity)
+    }
+    await check('rgb(255, 0, 0)', '1')
+    await page.locator('#tool_undo').click()
+    await check('rgb(0, 0, 255)', '0.4')
+    await page.locator('#tool_redo').click()
+    await check('rgb(255, 0, 0)', '1')
+  })
+}
+
 test('one Undo restores the fill and its inherited opacity after using the picker', async ({ page }) => {
   await visitAndApproveStorage(page)
   await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">

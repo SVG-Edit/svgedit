@@ -38,7 +38,8 @@
     "remark": "remark -q -f .",
     "version-bump": "node scripts/version-bump.mjs",
     "release": "node scripts/publish.mjs",
-    "test-build": "run-s test build-docs build"
+    "check:packages": "node scripts/check-packages.mjs",
+    "test-build": "run-s test build-docs build check:packages"
   },
   "repository": {
     "type": "git",
@@ -87,6 +88,7 @@
     "@svgedit/svgcanvas": "7.5.0",
     "browser-fs-access": "0.39.0",
     "elix": "15.0.1",
+    "fflate": "0.8.4",
     "i18next": "27.2.16",
     "jspdf": "4.2.1",
     "pathseg": "1.2.1",

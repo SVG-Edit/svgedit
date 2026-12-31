@@ -85,12 +85,64 @@ function outline (shape) {
   }
 }
 
+// Compose ordinary 2D transforms in drawing units. Going through the screen
+// matrix loses precision at fractional zoom, even for integer translations.
+function individualTransform (style) {
+  const matrix = new DOMMatrix()
+  if (style.translate && style.translate !== 'none') {
+    const values = style.translate.split(' ')
+    if (values.length > 2 || !values.every(value => value.endsWith('px'))) return null
+    matrix.translateSelf(...values.map(parseFloat))
+  }
+  if (style.rotate && style.rotate !== 'none') {
+    if (!/^[^ ]+deg$/.test(style.rotate)) return null
+    matrix.rotateSelf(parseFloat(style.rotate))
+  }
+  if (style.scale && style.scale !== 'none') {
+    const values = style.scale.split(' ').map(Number)
+    if (values.length > 2 || !values.every(Number.isFinite)) return null
+    matrix.scaleSelf(...values)
+  }
+  return matrix
+}
+
+function localTransform (element, style, individual) {
+  let [x, y] = style.transformOrigin.split(' ').map(parseFloat)
+  const useStroke = style.transformBox === 'stroke-box' || style.transformBox === 'border-box'
+  if (element.getBBox && (useStroke || style.transformBox === 'fill-box' || style.transformBox === 'content-box')) {
+    // The computed origin is relative to the reference box. Some browsers
+    // ignore getBBox options, so check whether the stroke option was read.
+    let supportsStroke = false
+    const box = useStroke
+      ? element.getBBox({
+        get stroke () {
+          supportsStroke = true
+          return true
+        }
+      })
+      : element.getBBox()
+    if (useStroke && !supportsStroke) {
+      // Isolate the browser's local transform without applying the editor zoom twice.
+      const parent = element.parentElement?.getCTM?.()
+      const current = element.getCTM()
+      if (parent && current) return DOMMatrix.fromMatrix(parent).invertSelf().multiplySelf(current)
+    }
+    x += box.x
+    y += box.y
+  }
+  const matrix = new DOMMatrix().translateSelf(x, y)
+  if (individual) matrix.multiplySelf(individual)
+  if (style.transform !== 'none') matrix.multiplySelf(new DOMMatrix(style.transform))
+  return matrix.translateSelf(-x, -y)
+}
+
 const ignored = new Set(['title', 'desc', 'metadata', 'defs', 'style', 'symbol', 'clipPath', 'mask', 'pattern', 'marker', 'linearGradient', 'radialGradient', 'filter'])
 
-export function inspectLayers (layers) {
+export function inspectLayers (layers, canvas) {
   const paths = []
   const warnings = []
   const seen = new Set()
+  let screenToPage
   // Compose SVG transforms without consolidating the live transform lists.
   // Nested SVG viewports can include the editor's pan offset in Firefox.
   const stack = []
@@ -105,11 +157,24 @@ export function inspectLayers (layers) {
       const raw = element.getAttribute(name)
       if (raw && /NaN|Infinity/i.test(raw)) report('invalid')
     }
-    const matrix = DOMMatrix.fromMatrix(parent)
-    if (style.transform !== 'none') {
-      const [x, y] = style.transformOrigin.split(' ').map(parseFloat)
-      matrix.translateSelf(x, y).multiplySelf(new DOMMatrix(style.transform)).translateSelf(-x, -y)
-    }
+    let matrix = parent
+    const individual = [style.translate, style.rotate, style.scale].some(value => value && value !== 'none')
+      ? individualTransform(style)
+      : undefined
+    if (individual === null) {
+      // Leave more complex values such as percentage translations to the browser.
+      const screen = element.getScreenCTM?.()
+      if (!screen) return report('unsupported')
+      if (!screenToPage) {
+        const root = canvas.getSvgRoot().getScreenCTM()
+        if (!root) return report('invalid')
+        const offset = canvas.getOffset()
+        const origin = canvas.getPageOrigin()
+        screenToPage = DOMMatrix.fromMatrix(root).translate(offset.x, offset.y)
+          .scale(canvas.getZoom()).translate(-origin.x, -origin.y).inverse()
+      }
+      matrix = screenToPage.multiply(screen)
+    } else if (individual || style.transform !== 'none') matrix = parent.multiply(localTransform(element, style, individual))
     if (['g', 'a'].includes(element.localName)) {
       for (const child of Array.from(element.children).reverse()) stack.push([child, layer, matrix])
       return

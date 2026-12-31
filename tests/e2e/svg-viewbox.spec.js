@@ -207,6 +207,14 @@ test('breaking the link to an imported SVG keeps its viewBox origin', async ({ p
   expect(await artwork.boundingBox()).toEqual(before)
 })
 
+const distanceFromCenter = element => element.evaluate(copy => {
+  const view = document.getElementById('workarea')
+  const box = copy.getBoundingClientRect()
+  const area = view.getBoundingClientRect()
+  return Math.hypot(box.x + box.width / 2 - area.x - view.clientWidth / 2,
+    box.y + box.height / 2 - area.y - view.clientHeight / 2)
+})
+
 test('paste uses the current centre after a clipboard conflict', async ({ page }) => {
   await visitAndApproveStorage(page)
   const source = size => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-200 -100 800 600">
@@ -230,12 +238,36 @@ test('paste uses the current centre after a clipboard conflict', async ({ page }
   await keep.click()
   const copies = page.locator('#svgcontent use')
   await expect(copies).toHaveCount(2)
-  const error = await copies.last().evaluate(copy => {
-    const view = document.getElementById('workarea')
-    const box = copy.getBoundingClientRect()
-    const area = view.getBoundingClientRect()
-    return Math.hypot(box.x + box.width / 2 - area.x - view.clientWidth / 2,
-      box.y + box.height / 2 - area.y - view.clientHeight / 2)
-  })
+  const error = await distanceFromCenter(copies.last())
   expect(error).toBeLessThan(2)
 })
+
+const photo = '<rect id="photo" x="40" y="50" width="60" height="40"/>'
+for (const [name, content] of [
+  ['scaled layer', `<g class="layer" transform="translate(50 30) scale(1.5)"><title>Photo</title>${photo}</g>`],
+  ['rotated group', `<g class="layer"><title>Photo</title><g id="edit" style="transform: rotate(30deg)">${photo}</g></g>`]
+]) {
+  test(`keyboard paste centres the copy in a ${name} after zooming`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-200 -100 800 600">
+      ${content}
+    </svg>`)
+    await page.evaluate(() => {
+      const { svgCanvas } = window.svgEditor
+      if (document.getElementById('edit')) svgCanvas.setContext('edit')
+      window.svgEditor.zoomImage(2)
+      window.svgEditor.workarea.scrollLeft += 100
+      svgCanvas.selectOnly([document.getElementById('photo')], true)
+      document.activeElement.blur()
+    })
+    await page.keyboard.press('ControlOrMeta+c')
+    await page.keyboard.press('ControlOrMeta+v')
+    const copies = page.locator('#svgcontent rect')
+    await expect(copies).toHaveCount(2)
+    expect(await distanceFromCenter(copies.last())).toBeLessThan(2)
+    await page.locator('#tool_undo').click()
+    await expect(copies).toHaveCount(1)
+    await page.locator('#tool_redo').click()
+    expect(await distanceFromCenter(copies.last())).toBeLessThan(2)
+  })
+}

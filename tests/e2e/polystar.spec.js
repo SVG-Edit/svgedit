@@ -127,6 +127,39 @@ test('existing star markup keeps its shape controls after import', async ({ page
   await expect(page.locator('#star_panel')).toBeVisible()
 })
 
+for (const [field, attribute, value, key] of [
+  ['starNumPoints', 'point', '12', 'Enter'],
+  ['RadiusMultiplier', 'starRadiusMultiplier', '4.5', 'Tab'],
+  ['radialShift', 'radialshift', '1.25', 'Enter']
+]) {
+  test(`typing in ${field} can be cancelled or undone as one edit`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    const star = await drawStar(page)
+    const input = page.locator(`#${field} input`)
+    const original = await input.inputValue()
+    const points = await star.getAttribute('points')
+    const undoSize = () => page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.getUndoStackSize())
+    const before = await undoSize()
+
+    await input.click()
+    await page.keyboard.type(value)
+    await expect(star).toHaveAttribute('points', points)
+    await page.keyboard.press('Escape')
+    await expect(input).toHaveValue(original)
+    expect(await undoSize()).toBe(before)
+
+    await input.selectText()
+    await page.keyboard.type(value)
+    await page.keyboard.press(key)
+    await expect(star).toHaveAttribute(attribute, value)
+    await expect(star).not.toHaveAttribute('points', points)
+    expect(await undoSize()).toBe(before + 1)
+    await page.locator('#tool_undo').click()
+    await expect(star).toHaveAttribute(attribute, original)
+    await expect(star).toHaveAttribute('points', points)
+  })
+}
+
 test('rounds fractional star points in both the panel and the drawing', async ({ page }) => {
   await visitAndApproveStorage(page)
   const star = await drawStar(page)
@@ -200,3 +233,50 @@ test('resizes the selected star grips after Undo and Redo', async ({ page }) => 
   await replay('apply')
   expect(await grip.getAttribute('cx')).toBe(after)
 })
+
+for (const [tool, name, type] of [
+  ['#tool_star', 'star', 'star'],
+  ['#tool_polygon', 'polygon', 'regularPoly']
+]) {
+  test(`a ${name} follows the pointer at any zoom`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await page.evaluate(() => {
+      window.svgEditor.setConfig({ gridSnapping: false })
+    })
+    const shape = page.locator('#svgcontent polygon')
+    // How far the shape reaches from where the drag began, in screen pixels
+    const getReach = (start) => shape.evaluate((element, start) => {
+      const matrix = element.getScreenCTM()
+      return Math.max(...[...element.points].map((point) => {
+        const { x, y } = point.matrixTransform(matrix)
+        return Math.hypot(x - start.x, y - start.y)
+      }))
+    }, start)
+    let expected
+    for (const zoom of [1, 2, 0.5]) {
+      await page.evaluate((zoom) => {
+        window.svgEditor.svgCanvas.clear()
+        window.svgEditor.zoomChanged(window, { width: 0, height: 0, x: 320, y: 240, zoom })
+      }, zoom)
+      await page.locator('#tools_polygon .handle').click()
+      await page.locator(tool).click()
+      const box = await page.locator('#workarea').boundingBox()
+      const start = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+      await page.mouse.move(start.x, start.y)
+      await page.mouse.down()
+      await page.mouse.move(start.x + 60, start.y)
+      await expect(shape).toHaveAttribute('shape', type)
+      await expect(shape).toHaveAttribute('points', /\d/)
+      const reach = await getReach(start)
+      await page.mouse.move(start.x + 120, start.y)
+      const farther = await getReach(start)
+      await page.mouse.up()
+
+      // The size at 100% is what every other zoom has to match
+      expected ??= reach
+      expect(reach).toBeGreaterThan(20)
+      expect(Math.abs(reach - expected)).toBeLessThan(2)
+      expect(Math.abs(farther - 2 * expected)).toBeLessThan(3)
+    }
+  })
+}

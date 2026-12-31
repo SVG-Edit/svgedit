@@ -9,14 +9,14 @@
 import { NS } from './namespaces.js'
 import { remapArcEllipse } from './coords.js'
 import { shortFloat } from './units.js'
-import { ChangeElementCommand, BatchCommand } from './history.js'
+import { ChangeElementCommand, InsertElementCommand, BatchCommand } from './history.js'
 import {
   transformPoint, snapToAngle, rectsIntersect,
   transformListToTransform, getTransformList
 } from './math.js'
 import {
   assignAttributes, getElement, getRotationAngle, snapToGrid,
-  getBBox
+  getBBox, getRefElem
 } from './utilities.js'
 
 let svgCanvas = null
@@ -29,6 +29,31 @@ let path = null
 */
 export const init = (canvas) => {
   svgCanvas = canvas
+}
+
+/**
+ * Give smooth curves (S and T) their own first control point. Without it, they
+ * mirror the one of the segment before them, so they can't move without it.
+ * @param {Integer} from - Index of the first segment
+ * @param {Integer} to - Index after the last segment
+ * @returns {void}
+ */
+const expandSmoothCurves = (from, to) => {
+  const list = path.elem.pathSegList
+  for (let i = from; i < to; i++) {
+    const seg = list.getItem(i)
+    const isCubic = seg.pathSegType === 16
+    if (!isCubic && seg.pathSegType !== 18) { continue }
+
+    const prev = list.getItem(i - 1)
+    // Only a curve of the same kind has a control point to mirror
+    const control = isCubic ? 'x2' : 'x1'
+    const hasControl = prev.pathSegType === (isCubic ? 6 : 8)
+    const x1 = hasControl ? 2 * prev.x - prev[control] : prev.x
+    const y1 = hasControl ? 2 * prev.y - prev[control.replace('x', 'y')] : prev.y
+    const { x, y, x2, y2 } = seg
+    svgCanvas.replacePathSeg(isCubic ? 6 : 8, i, isCubic ? [x, y, x1, y1, x2, y2] : [x, y, x1, y1])
+  }
 }
 
 /**
@@ -354,7 +379,7 @@ class PathActions {
           'stroke-width': '0.5',
           fill: 'none'
         })
-        getElement('selectorParentGroup').append(stretchy)
+        svgCanvas.selectorManager.selectorParentGroup.append(stretchy)
       }
       stretchy.setAttribute('display', 'inline')
 
@@ -443,14 +468,23 @@ class PathActions {
             }
 
             const newD = newpath.getAttribute('d')
-            const origD = path.elem.getAttribute('d')
-            path.elem.setAttribute('d', origD + newD)
+            const { elem } = path
+            // Adding a sub-path can also move the center of rotation.
+            const changes = { d: elem.getAttribute('d'), transform: elem.getAttribute('transform') }
+            elem.setAttribute('d', changes.d + newD)
             newpath.parentNode.removeChild(newpath)
-            if (path.matrix) {
-              svgCanvas.recalcRotatedPath()
+            this.#subpath = false
+            try {
+              if (path.matrix) {
+                svgCanvas.recalcRotatedPath()
+              }
+              pathActionsMethod.toEditMode(elem)
+              path.selectPt()
+            } finally {
+              // Snapshot the resulting geometry even if refreshing the path fails.
+              const cmd = new ChangeElementCommand(elem, changes, 'Add sub-path')
+              svgCanvas.endChanges({ cmd, elem })
             }
-            pathActionsMethod.toEditMode(path.elem)
-            path.selectPt()
             return false
           }
           // else, create a new point, update path element
@@ -834,12 +868,21 @@ class PathActions {
     const batchCmd = new BatchCommand('Reorient path')
     const changes = {
       d: elem.getAttribute('d'),
-      transform: elem.getAttribute('transform')
+      transform: elem.getAttribute('transform'),
+      style: elem.getAttribute('style'),
+      fill: elem.getAttribute('fill'),
+      stroke: elem.getAttribute('stroke')
     }
-    batchCmd.addSubCommand(new ChangeElementCommand(elem, changes))
     svgCanvas.clearSelection()
     this.resetOrientation(elem)
 
+    // The path gets turned copies of its gradients
+    for (const type of ['fill', 'stroke']) {
+      const paint = elem.getAttribute(type)
+      if (paint !== changes[type]) batchCmd.addSubCommand(new InsertElementCommand(getRefElem(paint)))
+    }
+    // The command reads the new values, so create it after the change
+    batchCmd.addSubCommand(new ChangeElementCommand(elem, changes))
     svgCanvas.addCommandToHistory(batchCmd)
 
     // Set matrix to null
@@ -852,17 +895,44 @@ class PathActions {
   }
 
   /**
-    * @param {boolean} remove Not in use
+   * @param {module:svgcanvas.SvgCanvas} canvas Owner of the layer
+   * @param {SVGGElement|null} group Layer being left
+   * @returns {void}
+   */
+  leaveLayer (canvas, group) {
+    if (canvas !== svgCanvas || !group) return
+    const editing = this.#subpath || canvas.getCurrentMode() === 'pathedit'
+    if (group.contains(canvas.getDrawnPath()) || (editing && group.contains(path?.elem))) {
+      this.clear()
+    }
+  }
+
+  /**
+    * Goes back from adding a sub-path to the chosen tool, or to the select tool.
+    * @param {module:svgcanvas.SvgCanvas} canvas The path tool is shared, so other canvases don't end it
     * @returns {void}
     */
-  clear () {
+  leaveSubPath (canvas) {
+    if (!this.#subpath || canvas !== svgCanvas) { return }
+    this.#subpath = false
+    if (canvas.getCurrentMode() === 'path') { canvas.setMode('select') }
+    path.setPathContext()
+    // This also updates the panel with the button
+    canvas.clearSelection()
+    if (path.matrix) { canvas.recalcRotatedPath() }
+  }
+
+  /**
+    * @param {boolean} [keepSubPath] Whether the next path is still added to the edited one
+    * @returns {void}
+    */
+  clear (keepSubPath) {
     const drawnPath = svgCanvas.getDrawnPath()
     this.#currentPath = null
     if (drawnPath) {
-      const elem = getElement(svgCanvas.getId())
-      const psl = getElement('path_stretch_line')
-      psl.parentNode.removeChild(psl)
-      elem.parentNode.removeChild(elem)
+      // Another tool may have allocated an ID after this path was started.
+      getElement('path_stretch_line')?.remove()
+      drawnPath.remove()
       const pathpointgripContainer = getElement('pathpointgrip_container')
       const elements = pathpointgripContainer.querySelectorAll('*')
       for (const el of elements) {
@@ -878,16 +948,19 @@ class PathActions {
     if (path && svgCanvas.getSvgRoot().contains(path.elem)) {
       path.init().show(false)
     }
+    if (!keepSubPath) { this.leaveSubPath(svgCanvas) }
   }
 
   /**
     * @param {?(Element|SVGPathElement)} pth
+    * @param {boolean} [updatePaint] Skip paint copies for temporary measurement paths.
     * @returns {false|void}
     */
-  resetOrientation (pth) {
+  resetOrientation (pth, updatePaint = true) {
     if (pth?.nodeName !== 'path') { return false }
     const tlist = getTransformList(pth)
     const m = transformListToTransform(tlist).matrix
+    const oldBox = getBBox(pth)
     tlist.clear()
     pth.removeAttribute('transform')
     const segList = pth.pathSegList
@@ -928,7 +1001,7 @@ class PathActions {
       svgCanvas.replacePathSeg(type, i, pts, pth)
     }
 
-    svgCanvas.reorientGrads(pth, m)
+    if (updatePaint) svgCanvas.reorientGrads(pth, m, oldBox)
     return undefined
   }
 
@@ -973,10 +1046,23 @@ class PathActions {
     * @returns {void}
     */
   clonePathNode () {
+    // A move starts a sub-path and has no incoming segment to split.
+    const selPts = path.selected_pts.filter(i => [4, 6, 8, 10, 16, 18].includes(path.segs[i]?.type))
+    if (!selPts.length) return
     path.storeD()
 
-    const selPts = path.selected_pts
-    // const {segs} = path;
+    // Splitting changes the last control point. Resolve the smooth segment
+    // and its successor first, including earlier controls they depend on.
+    const smooth = i => [16, 18].includes(path.segs[i]?.type)
+    let expanded = 0
+    for (const index of selPts) {
+      if (!smooth(index) && !smooth(index + 1)) continue
+      let start = index
+      while (start > expanded && smooth(start - 1)) start--
+      const end = Math.min(path.segs.length, index + 2)
+      expandSmoothCurves(Math.max(start, expanded), end)
+      expanded = end
+    }
 
     let i = selPts.length
     const nums = []
@@ -1003,122 +1089,96 @@ class PathActions {
 
     const { elem } = path
     const list = elem.pathSegList
-
-    // const len = list.numberOfItems;
-
     const index = selPts[0]
 
-    let openPt = null
-    let startItem = null
-
-    // Check if subpath is already open
+    // Where the sub-path starts and ends
+    let start = 0
+    let end = path.segs.length
+    let isClosed = false
     path.eachSeg(function (i) {
-      if (this.type === 2 && i <= index) {
-        startItem = this.item
+      if (i <= index) {
+        if (this.type === 2) { start = i }
+        return true
       }
-      if (i <= index) return true
-      if (this.type === 2) {
-        // Found M first, so open
-        openPt = i
-        return false
-      }
-      if (this.type === 1) {
-        // Found Z first, so closed
-        openPt = false
-        return false
-      }
-      return true
+      // An open sub-path goes on until the next M, and a closed one until its Z
+      if (this.type !== 1 && this.type !== 2) return true
+      end = i
+      isClosed = this.type === 1
+      return false
     })
 
-    if (!openPt) {
-      // Single path, so close last seg
-      openPt = path.segs.length - 1
-    }
+    path.storeD()
 
-    if (openPt !== false) {
-      // Close this path
+    if (!isClosed) {
+      // Create a line going to the "M", and close it
+      const { x, y } = path.segs[start].item
+      list.insertItemBefore(elem.createSVGPathSegClosePath(), end)
+      list.insertItemBefore(elem.createSVGPathSegLinetoAbs(x, y), end)
 
-      // Create a line going to the previous "M"
-      const newseg = elem.createSVGPathSegLinetoAbs(startItem.x, startItem.y)
-
-      const closer = elem.createSVGPathSegClosePath()
-      if (openPt === path.segs.length - 1) {
-        list.appendItem(newseg)
-        list.appendItem(closer)
-      } else {
-        list.insertItemBefore(closer, openPt)
-        list.insertItemBefore(newseg, openPt)
-      }
-
-      path.init().selectPt(openPt + 1)
+      path.init().selectPt(end)
+      path.endChanges('Close sub-path')
       return
     }
 
+    // The "Z" of a shape that was made in the editor can draw the last line itself
+    const first = list.getItem(start)
+    const last = list.getItem(end - 1)
+    if (last.x !== first.x || last.y !== first.y) {
+      list.insertItemBefore(elem.createSVGPathSegLinetoAbs(first.x, first.y), end)
+      end++
+      path.init()
+    }
+
+    // Remove the "Z" and the segment that goes to the selected node:
     // M 1,1 L 2,2 L 3,3 L 1,1 z // open at 2,2
     // M 2,2 L 3,3 L 1,1
+    const { x, y } = path.segs[index].item
+    list.removeItem(end)
 
-    // M 1,1 L 2,2 L 1,1 z M 4,4 L 5,5 L6,6 L 5,5 z
-    // M 1,1 L 2,2 L 1,1 z [M 4,4] L 5,5 L(M)6,6 L 5,5 z
-
-    const seg = path.segs[index]
-
-    if (seg.mate) {
-      list.removeItem(index) // Removes last "L"
-      list.removeItem(index) // Removes the "Z"
-      path.init().selectPt(index - 1)
-      return
-    }
-
-    let lastM; let zSeg
-
-    // Find this sub-path's closing point and remove
-    for (let i = 0; i < list.numberOfItems; i++) {
-      const item = list.getItem(i)
-
-      if (item.pathSegType === 2) {
-        // Find the preceding M
-        lastM = i
-      } else if (i === index) {
-        // Remove it
-        list.removeItem(lastM)
-        // index--;
-      } else if (item.pathSegType === 1 && index < i) {
-        // Remove the closing seg of this subpath
-        zSeg = i - 1
-        list.removeItem(i)
-        break
+    if (!path.segs[index].mate) {
+      expandSmoothCurves(start + 1, end)
+      // The nodes before the selected one come after the old "M" now
+      for (let i = start + 1; i < index; i++) {
+        const item = list.getItem(start + 1)
+        list.removeItem(start + 1)
+        list.insertItemBefore(item, end - 1)
       }
+      // Make the selected node the new "M"
+      svgCanvas.replacePathSeg(2, start, [x, y])
+      list.removeItem(start + 1)
+    } else {
+      list.removeItem(index)
     }
 
-    let num = (index - lastM) - 1
-
-    while (num--) {
-      list.insertItemBefore(list.getItem(lastM), zSeg)
-    }
-
-    const pt = list.getItem(lastM)
-
-    // Make this point the new "M"
-    svgCanvas.replacePathSeg(2, lastM, [pt.x, pt.y])
-
-    // i = index; // i is local here, so has no effect; what was the intent for this?
-
-    path.init().selectPt(0)
+    path.init().selectPt(end - 2)
+    path.endChanges('Open sub-path')
   }
 
   /**
     * @returns {void}
     */
   deletePathNode () {
-    if (!pathActionsMethod.canDeleteNodes) { return }
+    if (!pathActionsMethod.canDeleteNodes || !path.selected_pts.length) { return }
     path.storeD()
 
-    const selPts = path.selected_pts
+    // Go from the last node to the first, so that the others keep their numbers.
+    // The closing node of a sub-path takes the "M" with it, so it goes after
+    // the other nodes of its sub-path.
+    const starts = path.segs.map(({ mate, index }) => mate ? mate.index : index)
+    const selPts = [...path.selected_pts].sort((a, b) => starts[b] - starts[a])
 
-    let i = selPts.length
-    while (i--) {
-      const pt = selPts[i]
-      path.deleteSeg(pt)
+    // Deleting nodes shifts indices, and getItem can return a fresh object.
+    // The Z commands stay in order until cleanup removes a closed sub-path.
+    const keepLoop = path.segs.filter(seg => seg.type === 1).map(close => {
+      const node = path.segs[close.index - 1]
+      return node.prev === node && !selPts.includes(node.index)
+    })
+
+    for (const pt of selPts) {
+      const seg = path.segs[pt - selPts.filter(other => other > starts[pt] && other < pt).length]
+      // The cleanup removes a sub-path that has no other nodes
+      if (seg.prev !== seg && (seg.prev || seg.next)) path.deleteSeg(seg.index)
+      path.init()
     }
 
     // Cleanup
@@ -1134,16 +1194,16 @@ class PathActions {
 
       if (len <= 1) { return true }
 
+      let closeIndex = keepLoop.length
       while (len--) {
         const item = segList.getItem(len)
         if (item.pathSegType === 1) {
-          const prev = segList.getItem(len - 1)
-          const nprev = segList.getItem(len - 2)
-          if (prev.pathSegType === 2) {
-            remItems(len - 1, 2)
-            cleanup()
-            break
-          } else if (nprev.pathSegType === 2) {
+          closeIndex--
+          if (keepLoop[closeIndex]) continue
+          // A point (M ... Z) has no selectable node, so it wasn't deleted.
+          if (segList.getItem(len - 1).pathSegType === 2) continue
+          if (segList.getItem(len - 2).pathSegType === 2) {
+            keepLoop.splice(closeIndex, 1)
             remItems(len - 2, 3)
             cleanup()
             break
@@ -1155,8 +1215,8 @@ class PathActions {
             remItems(len - 1, 1)
             cleanup()
             break
-            // Entire path ends with Z M
-          } else if (prevType === 1 && segList.numberOfItems - 1 === len) {
+            // Entire path ends with M
+          } else if (segList.numberOfItems - 1 === len) {
             remItems(len, 1)
             cleanup()
             break
@@ -1170,8 +1230,10 @@ class PathActions {
 
     // Completely delete a path with 1 or 0 segments
     if (path.elem.pathSegList.numberOfItems <= 1) {
+      // Undo has to bring back the whole path
+      path.elem.setAttribute('d', path.last_d)
       pathActionsMethod.toSelectMode(path.elem)
-      svgCanvas.canvas.deleteSelectedElements()
+      svgCanvas.deleteSelectedElements()
       return
     }
 
@@ -1240,6 +1302,11 @@ class PathActions {
       const item = segList.getItem(i)
       if (item.pathSegType === 2) { // 2 => M segment type (move to)
         lastM = item
+      } else if (i && segList.getItem(i - 1).pathSegType === 1) {
+        // Drawing can go on after a Z without an M, but the nodes of a sub-path need one
+        segList.insertItemBefore(elem.createSVGPathSegMovetoAbs(lastM.x, lastM.y), i)
+        pathActionsMethod.fixEnd(elem)
+        break
       }
 
       if (item.pathSegType === 1) { // 1 => Z segment type (close path)

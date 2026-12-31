@@ -81,3 +81,30 @@ test('an imported chart keeps its own labels after saving and reopening', async 
   await setSvgSource(page, saved)
   await checkLabels()
 })
+
+test('renaming a text label keeps the accessible name and description of the chart', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, chartSource.replace('aria-describedby="summary"', 'aria-describedby="summary period period2"')
+    .replace('</svg>', '<text id="period2" x="100" y="20">Q2</text></svg>'))
+  const result = await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    const root = canvas.getSvgContent()
+    const read = () => [root.getAttribute('aria-labelledby'), root.getAttribute('aria-describedby')]
+    const before = read()
+    canvas.changeSelectedAttribute('id', 'quarter', [document.getElementById('period')])
+    const renamed = read()
+    canvas.undoMgr.undo()
+    const undone = read()
+    canvas.undoMgr.redo()
+    return { before, renamed, undone, redone: read(), saved: canvas.getSvgString() }
+  })
+  const original = ['chart-title period', 'summary period period2']
+  const renamed = ['chart-title quarter', 'summary quarter period2']
+  expect(result.before).toEqual(original)
+  expect(result.renamed).toEqual(renamed)
+  expect(result.undone).toEqual(original)
+  expect(result.redone).toEqual(renamed)
+  await page.setContent(result.saved)
+  await expect(page.locator('svg')).toHaveAccessibleName('Sales Q1')
+  await expect(page.locator('svg')).toHaveAccessibleDescription('Sales doubled in March. Q1 Q2')
+})

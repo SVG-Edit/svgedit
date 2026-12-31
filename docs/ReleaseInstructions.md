@@ -3,6 +3,9 @@
 ## Prepare
 1. `npm test` - Must pass before version bump (accessibility tests are currently failing; address or accept the known failure before proceeding).
 1. `npm run build` - Must pass before version bump; builds all workspaces and the main editor from the root.
+1. Run `npm run check:packages` after building. This checks the root package and
+   both workspaces with an npm pack dry run. It fails if a declared `main`,
+   `module` or `types` file would be missing. It does not tag or publish.
 
 ## Update the main project
 
@@ -15,7 +18,7 @@
 1. From the repo root, run `npm run release`. The script will:
     - Confirm the version bump is already done.
     - Confirm `CHANGES.md` has been updated.
-    - Run the full release checks (`npm run test-build` → tests, docs, and build); it exits on failure.
+    - Run the full release checks (`npm run test-build` → tests, docs, build and package checks); it exits on failure.
     - Ask before creating a release commit and tag (defaults to `v<version>`); declining aborts the publish.
     - Publish all workspaces first, then the root package.
 

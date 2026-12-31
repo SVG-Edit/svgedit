@@ -52,6 +52,25 @@ class BottomPanel {
    */
   changeZoom (value) {
     switch (value) {
+      case 'width': {
+        const { svgCanvas, workarea } = this.editor
+        const { contentW: w, contentH: h } = svgCanvas
+        const origin = svgCanvas.getPageOrigin()
+        // Leave the same margin as Fit to canvas. Round down to the precision
+        // of the percentage field so updating it cannot change the fit.
+        const fraction = 0.95
+        if (!(w > 0 && workarea.clientWidth > 0)) return
+        const zoom = Math.max(1, Math.floor(workarea.clientWidth * fraction * 1000 / w)) / 1000
+        if (!Number.isFinite(zoom)) return
+        this.editor.zoomChanged(window, {
+          x: origin.x + w / 2,
+          y: origin.y + Math.min(h / 2, workarea.clientHeight * fraction / (2 * zoom)),
+          width: 0,
+          height: 0,
+          zoom
+        })
+        break
+      }
       case 'canvas':
       case 'selection':
       case 'layer':
@@ -59,7 +78,7 @@ class BottomPanel {
         this.editor.zoomChanged(window, value)
         break
       default: {
-        const newZoom = Number(value) > 0.1 ? Number(value) * 0.01 : 0.1
+        const newZoom = Number(value) >= 0.1 ? Number(value) * 0.01 : 0.1
         const zoom = this.editor.svgCanvas.getZoom()
         if (this.editor.svgCanvas.getMode() === 'pathedit') {
           // In pathedit mode, use zoomImage to update path points correctly.
@@ -177,12 +196,12 @@ class BottomPanel {
     } else {
       $id('stroke_color').setPaint(paint)
     }
-    this.editor.svgCanvas.setColor(picker, color)
-    if (
-      color !== 'none' &&
-      this.editor.svgCanvas.getPaintOpacity(picker) !== 1
-    ) {
-      this.editor.svgCanvas.setPaintOpacity(picker, 1.0)
+    const canvas = this.editor.svgCanvas
+    if (color === 'none' || canvas.getPaintOpacity(picker) === 1) {
+      canvas.setColor(picker, color)
+    } else {
+      // The swatch also resets opacity. Undo both changes together.
+      canvas.setPaint(picker, paint)
     }
     this.updateToolButtonState()
   }

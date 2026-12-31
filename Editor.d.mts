@@ -40,6 +40,8 @@ export default class Editor {
   readonly svgCanvas: SvgCanvas | null
   setConfig(options: EditorConfig, settings?: { overwrite?: boolean; allowInitialUserOverride?: boolean }): void
   init(): Promise<void>
+  /** Add a canvas command after init(). The optional shortcut is display text. */
+  addContextMenuItem(item: { id: string; label: string; shortcut?: string; action: () => void }): void
   /** Set the background color and image after initialization. An empty URL removes the image. */
   setBackground(color: string, url: string): void
   /**

@@ -86,3 +86,32 @@ test('Save As keeps closely spaced gradient stops distinct when rounding coordin
   await expect(stops.nth(0)).toHaveAttribute('offset', '0.499')
   await expect(stops.nth(1)).toHaveAttribute('offset', '0.501')
 })
+
+test('Save As keeps references to IDs and classes that look like numbers', async ({ page }) => {
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="40">
+    <style>[class="003"] { fill: blue }</style>
+    <defs>
+      <rect id="001" width="20" height="20" fill="red"/>
+      <rect id="1" width="20" height="20" fill="lime"/>
+      <linearGradient id="1e2"><stop stop-color="gold"/></linearGradient>
+    </defs>
+    <use href="#001"/><use href="#1" x="30"/>
+    <rect class="003" x="60" width="20" height="20"/>
+    <rect x="90" width="20" height="20" fill="url(#1e2)"/>
+  </svg>`)
+
+  const colors = source => page.evaluate(async svg => {
+    const image = new Image()
+    image.src = 'data:image/svg+xml,' + encodeURIComponent(svg)
+    await image.decode()
+    const context = document.createElement('canvas').getContext('2d')
+    context.drawImage(image, 0, 0)
+    return [10, 40, 70, 100].map(x => Array.from(context.getImageData(x, 10, 1, 1).data))
+  }, source)
+  const expected = [[255, 0, 0, 255], [0, 255, 0, 255], [0, 0, 255, 255], [255, 215, 0, 255]]
+  const saved = await downloadSvg(page, '#tool_save_as')
+  expect(await colors(saved)).toEqual(expected)
+
+  await setSvgSource(page, saved)
+  expect(await colors(await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))).toEqual(expected)
+})

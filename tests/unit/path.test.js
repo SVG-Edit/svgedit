@@ -28,6 +28,7 @@ describe('path', function () {
       * @implements {module:path.EditorContext}
       */
       {
+        selectorManager: { selectorParentGroup },
         getSvgRoot () { return svg },
         getZoom () { return 1 }
       },

@@ -172,6 +172,25 @@ describe('paste-elem', () => {
     expect(svgCanvas.undoMgr.getUndoStackSize()).toBe(undoSize)
   })
 
+  it('remaps every marker in a pasted group to its own copy', async () => {
+    const group = svgCanvas.addSVGElementsFromJson({ element: 'g', attr: { id: 'arrows' } })
+    group.innerHTML = `<defs><marker id="tip"><path d="M0 0L5 5L0 10Z"/></marker></defs>
+      <path d="M10 10L50 50" style="marker-start:url(#tip);marker-end:url(#tip)"/>`
+    svgCanvas.selectOnly([group], true)
+    svgCanvas.copySelectedElements()
+
+    await svgCanvas.pasteElements('in_place')
+
+    const pasted = svgCanvas.getSelectedElements()[0]
+    const id = pasted.querySelector('marker').id
+    expect(id).not.toBe('tip')
+    const line = pasted.querySelector('path[style]')
+    expect(id).toBeTruthy()
+    for (const marker of [line.style.markerStart, line.style.markerEnd]) {
+      expect(svgCanvas.getUrlFromAttr(marker)).toBe(`#${id}`)
+    }
+  })
+
   it('does not duplicate external defs when pasting in the same document', async () => {
     addSymbol('same-document-symbol', '#f00')
     const use = addUse('same-document-use', 'same-document-symbol')
@@ -291,6 +310,25 @@ describe('paste-elem', () => {
     await expect(svgCanvas.pasteElements(() => { throw new Error('no position') })).rejects.toThrow('no position')
 
     expect(svgCanvas.getSvgContent().innerHTML).toBe(before)
+    expect(svgCanvas.undoMgr.getUndoStackSize()).toBe(size)
+  })
+
+  it('ignores a pending paste after clearing the drawing in the same SVG root', async () => {
+    prepareUseConflict()
+    const content = svgCanvas.getSvgContent()
+    let respond
+    svgCanvas.bind('resolveClipboardConflicts', () => new Promise(resolve => { respond = resolve }))
+    const pending = svgCanvas.pasteElements('in_place')
+
+    svgCanvas.clear()
+    expect(svgCanvas.getSvgContent()).toBe(content)
+    addSymbol('shared-symbol', '#0f0')
+    const before = content.innerHTML
+    const size = svgCanvas.undoMgr.getUndoStackSize()
+    respond('replace-existing')
+    await pending
+
+    expect(content.innerHTML).toBe(before)
     expect(svgCanvas.undoMgr.getUndoStackSize()).toBe(size)
   })
 

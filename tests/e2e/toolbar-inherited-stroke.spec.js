@@ -1,0 +1,79 @@
+import { test, expect } from './fixtures.js'
+import { setSvgSource, visitAndApproveStorage } from './helpers.js'
+
+const select = (page, id) => page.evaluate((id) => {
+  window.svgEditor.svgCanvas.selectOnly([document.getElementById(id)], true)
+}, id)
+
+test.beforeEach(async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
+    <style>
+      .dashed {
+        opacity: 0.5; stroke: #00ff00; stroke-width: 7;
+        stroke-dasharray: 5, 5; stroke-linejoin: round; stroke-linecap: square
+      }
+    </style>
+    <g class="layer">
+      <title>Layer 1</title>
+      <rect id="plain" x="20" y="20" width="50" height="50"/>
+      <rect id="styled" class="dashed" x="100" y="20" width="50" height="50"/>
+      <g id="group" stroke="#ff0000" stroke-width="9">
+        <title>Two squares</title>
+        <clipPath id="clip"><rect width="300" height="300" stroke-width="2"/></clipPath>
+        <rect id="inside" x="20" y="100" width="50" height="50"/>
+        <rect id="other" x="100" y="100" width="50" height="50"/>
+      </g>
+    </g>
+  </svg>`)
+  await expect(page.locator('#styled')).toHaveCount(1)
+})
+
+test('the stroke controls and opacity show the style of a class', async ({ page }) => {
+  await select(page, 'styled')
+  await expect(page.locator('#stroke_width')).toHaveJSProperty('value', '7')
+  await expect(page.locator('#stroke_style')).toHaveJSProperty('value', '5,5')
+  await expect(page.locator('#stroke_linejoin')).toHaveAttribute('value', 'round')
+  await expect(page.locator('#stroke_linecap')).toHaveAttribute('value', 'square')
+  await expect(page.locator('#opacity')).toHaveJSProperty('value', '50')
+
+  await select(page, 'plain')
+  await expect(page.locator('#stroke_width')).toHaveJSProperty('value', '1')
+  await expect(page.locator('#stroke_style')).toHaveJSProperty('value', 'none')
+  await expect(page.locator('#stroke_linejoin')).toHaveAttribute('value', 'miter')
+  await expect(page.locator('#stroke_linecap')).toHaveAttribute('value', 'butt')
+  await expect(page.locator('#opacity')).toHaveJSProperty('value', '100')
+})
+
+test('the opacity is the drawn one when a class overrides the attribute', async ({ page }) => {
+  await page.evaluate(() => document.getElementById('styled').setAttribute('opacity', '0.2'))
+  await select(page, 'styled')
+  await expect(page.locator('#opacity')).toHaveJSProperty('value', '50')
+})
+
+test('the opacity of a new shape is shown while it fades in', async ({ page }) => {
+  await page.evaluate(() => window.svgEditor.svgCanvas.setMode('rect'))
+  const { x, y } = await page.locator('#other').boundingBox()
+  await page.mouse.move(x + 100, y + 100)
+  await page.mouse.down()
+  await page.mouse.move(x + 140, y + 130, { steps: 3 })
+  await page.mouse.up()
+  await expect(page.locator('#opacity')).toHaveJSProperty('value', '100')
+  await page.waitForTimeout(300)
+  await expect(page.locator('#opacity')).toHaveJSProperty('value', '100')
+})
+
+test('the stroke width shows what a shape takes from its group', async ({ page }) => {
+  await select(page, 'inside')
+  await expect(page.locator('#stroke_width')).toHaveJSProperty('value', '9')
+})
+
+test('the stroke width of a group is the one its shapes have in common', async ({ page }) => {
+  await select(page, 'group')
+  await expect(page.locator('#stroke_width')).toHaveJSProperty('value', '9')
+
+  await page.evaluate(() => document.getElementById('other').setAttribute('stroke-width', '3'))
+  await select(page, 'plain')
+  await select(page, 'group')
+  await expect(page.locator('#stroke_width')).toHaveJSProperty('value', '')
+})

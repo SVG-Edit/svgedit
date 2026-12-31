@@ -1,6 +1,6 @@
 import SvgCanvas from '../../packages/svgcanvas/svgcanvas.js'
 
-describe('saving SVG data attributes', function () {
+describe('saving SVG attributes', function () {
   let svgCanvas
 
   beforeEach(() => {
@@ -23,6 +23,41 @@ describe('saving SVG data attributes', function () {
         wireframe: false
       }
     )
+  })
+
+  it('looks up the unescaped image URL only when embedding', function () {
+    svgCanvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">
+      <image width="10" height="10" href="photo.png?size=10&amp;scale=2"/>
+    </svg>`)
+    const url = 'photo.png?size=10&scale=2'
+    const embedded = 'data:image/png;base64,AAAA'
+    const savedLink = mode => {
+      svgCanvas.setSvgOption('images', mode)
+      svgCanvas.setSvgOption('apply', true)
+      const saved = new DOMParser().parseFromString(svgCanvas.svgCanvasToString(), 'image/svg+xml')
+      return svgCanvas.getHref(saved.querySelector('image'))
+    }
+    expect(savedLink('embed')).toBe(url)
+    svgCanvas.setEncodableImages(url, embedded)
+    expect(savedLink('embed')).toBe(embedded)
+    expect(savedLink('ref')).toBe(url)
+    expect(svgCanvas.getHref(svgCanvas.getSvgContent().querySelector('image'))).toBe(url)
+  })
+
+  it('keeps relative image URLs distinct from built-in property names', function () {
+    svgCanvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">
+      <image width="10" height="10" href="constructor"/>
+    </svg>`)
+    svgCanvas.setSvgOption('images', 'embed')
+    svgCanvas.setSvgOption('apply', true)
+    expect(svgCanvas.svgCanvasToString()).toContain('href="constructor"')
+  })
+
+  it('drops image data when clearing a drawing even though the SVG element is reused', function () {
+    const url = 'tile.svg'
+    svgCanvas.setEncodableImages(url, 'data:image/png;base64,AAAA')
+    svgCanvas.clear()
+    expect(svgCanvas.getEncodableImages(url)).toBeUndefined()
   })
 
   it.each([
@@ -65,5 +100,44 @@ describe('saving SVG data attributes', function () {
     }
     expect(savedShape.getAttribute('x')).toBe(x)
     expect(savedShape.getAttribute('opacity')).toBe('0.004')
+  })
+
+  it('rounds coordinates but not names, links or filter inputs', function () {
+    svgCanvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">
+      <defs>
+        <symbol id="icon" aria-labelledby="007"><title id="007">Green</title><circle r="2"/></symbol>
+        <filter id="02.30px">
+          <feFlood result="04"/>
+          <feBlend in="04" in2="SourceGraphic" result="1e2"/>
+          <feBlend in="04" in2="1e2"/>
+        </filter>
+      </defs>
+      <use href="#icon"/>
+      <a href="0007"><rect id="001" class="0x10" x="12.75" width="50" height="50" filter="url(#02.30px)"/></a>
+    </svg>`)
+    // Extensions can add targets to the live drawing after import.
+    const link = svgCanvas.getElement('001').parentNode
+    link.setAttribute('target', '0002')
+    const view = document.createElementNS('http://www.w3.org/2000/svg', 'view')
+    view.setAttribute('viewTarget', '001')
+    svgCanvas.getSvgContent().append(view)
+
+    svgCanvas.getCurConfig().baseUnit = 'px'
+    svgCanvas.setSvgOption('round_digits', 0)
+    const saved = new DOMParser().parseFromString(svgCanvas.getSvgString(), 'image/svg+xml')
+    const rect = saved.querySelector('rect')
+    expect(rect.id).toBe('001')
+    expect(rect.getAttribute('class')).toBe('0x10')
+    expect(rect.getAttribute('x')).toBe('13')
+    expect(rect.parentNode.getAttribute('href')).toBe('0007')
+    expect(rect.parentNode.getAttribute('target')).toBe('0002')
+    expect(saved.querySelector('view').getAttribute('viewTarget')).toBe('001')
+    expect(saved.querySelector('symbol').getAttribute('aria-labelledby')).toBe('007')
+    expect(saved.querySelector('filter').id).toBe('02.30px')
+    expect(saved.querySelector('feFlood').getAttribute('result')).toBe('04')
+    const blends = saved.querySelectorAll('feBlend')
+    expect(blends[0].getAttribute('in')).toBe('04')
+    expect(blends[0].getAttribute('result')).toBe('1e2')
+    expect(blends[1].getAttribute('in2')).toBe('1e2')
   })
 })
