@@ -200,6 +200,7 @@ test('a copied star can go down to one tip and back without jumping', async ({ p
   const field = page.locator('#starNumPoints input')
   await changeNumber(field, '1')
   await expect(copy).toHaveAttribute('point', '1')
+  expect(await outline()).toHaveLength(2)
   await changeNumber(field, '5')
   await expect(copy).toHaveAttribute('point', '5')
   const after = await outline()
@@ -226,11 +227,15 @@ test('a one-tip star carries its center when copied', async ({ page }) => {
   await page.locator('#tool_clone').click()
   await expect(stars).toHaveCount(2)
   const copy = stars.last()
-  const tip = await copy.evaluate(el => el.points[0].x)
-  expect(tip).toBeGreaterThan(300)
+  const [tipX, tipY] = await copy.evaluate(el => [el.points[0].x, el.points[0].y])
+  expect(tipX).toBeGreaterThan(300)
+  expect(tipY).toBeGreaterThan(150)
   await changeNumber(page.locator('#starNumPoints input'), '4')
   await expect(copy).toHaveAttribute('point', '4')
-  expect(await copy.evaluate(el => el.points[4].x)).toBeCloseTo(tip)
+  const [x, y] = await copy.evaluate(el => [el.points[4].x, el.points[4].y])
+  expect(x).toBeCloseTo(tipX)
+  // The opposite tip is one diameter below the first.
+  expect(y).toBeCloseTo(tipY + 100)
 })
 
 test('keeps the rotation pivot through point edits, Undo and Redo', async ({ page }) => {
