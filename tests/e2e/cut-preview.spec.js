@@ -197,3 +197,28 @@ for (const [name, rules, start, end, zoom = 2] of [
     expect(points).toEqual([start, end])
   })
 }
+
+test('cut preview matches the rendered ellipse when CSS sets its radii', async ({ page }) => {
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">
+    <style>#oval { rx: 40px; ry: 20px }</style>
+    <ellipse id="oval" cx="100" cy="80" rx="10" ry="5"/>
+  </svg>`)
+  const bounds = shape => shape.evaluate(el => {
+    const { x, y, width, height } = el.getBBox()
+    return [x, y, width, height]
+  })
+  const expected = await bounds(page.locator('#svgcontent #oval'))
+  expect(expected).toEqual([60, 60, 80, 40])
+  await open(page)
+  const outline = page.locator('dialog[open] path')
+  expect(await bounds(outline)).toEqual(expected)
+  // A rectangle can have the same bounds. Sample between the extrema too.
+  const radii = await outline.evaluate(path => {
+    const length = path.getTotalLength()
+    return Array.from({ length: 16 }, (_, i) => {
+      const { x, y } = path.getPointAtLength(length * i / 16)
+      return Math.hypot((x - 100) / 40, (y - 80) / 20)
+    })
+  })
+  for (const radius of radii) expect(radius).toBeCloseTo(1, 2)
+})

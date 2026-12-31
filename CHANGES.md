@@ -25,6 +25,7 @@
 - Fix: accepting a gradient with zero fill opacity keeps it transparent.
 - Fix: rounding coordinates on save keeps the lengths and positions of dashes measured relative to pathLength.
 - Fix: path nodes follow the pointer on scaled layers, and their handles line up inside nested SVGs in Firefox.
+- Fix: Cut Preview uses the displayed center and radii of circles and ellipses styled with CSS.
 - Fix: moving a shape keeps its position relative to the pointer when its coordinates use CSS variables defined on the shape.
 - Fix: position arrows can move shapes through zero and step from negative coordinates without jumping to 1.
 - Fix: closing the editor warns about a text edit while the cursor is still in the label, even after cancelling an earlier close.
