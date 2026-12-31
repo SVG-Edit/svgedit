@@ -187,7 +187,53 @@ for (const count of [1, 2]) {
   })
 }
 
-test('keeps the rotation pivot through Undo and Redo', async ({ page }) => {
+test('a copied star can go down to one tip and back without jumping', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await drawStar(page)
+  await changeNumber(page.locator('#radialShift input'), '0.25')
+  await page.locator('#tool_clone').click()
+  const stars = page.locator('#svgcontent polygon')
+  await expect(stars).toHaveCount(2)
+  const copy = stars.last()
+  const outline = () => copy.evaluate(el => Array.from(el.points, p => [p.x, p.y]).slice(0, 10))
+  const before = await outline()
+  const field = page.locator('#starNumPoints input')
+  await changeNumber(field, '1')
+  await expect(copy).toHaveAttribute('point', '1')
+  await changeNumber(field, '5')
+  await expect(copy).toHaveAttribute('point', '5')
+  const after = await outline()
+  for (const [index, [x, y]] of before.entries()) {
+    expect(after[index][0]).toBeCloseTo(x, 2)
+    expect(after[index][1]).toBeCloseTo(y, 2)
+  }
+  await page.locator('#tool_undo').click()
+  await expect(copy).toHaveAttribute('point', '1')
+  await page.locator('#tool_redo').click()
+  expect(await outline()).toEqual(after)
+})
+
+test('a one-tip star carries its center when copied', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
+    <g class="layer"><title>Layer 1</title>
+      <polygon shape="star" point="1" cx="300" cy="200" r="50" starRadiusMultiplier="2"
+        radialshift="${-Math.PI / 2}" points="300,150 325,200" />
+    </g>
+  </svg>`)
+  const stars = page.locator('#svgcontent polygon')
+  await selectStar(stars.first())
+  await page.locator('#tool_clone').click()
+  await expect(stars).toHaveCount(2)
+  const copy = stars.last()
+  const tip = await copy.evaluate(el => el.points[0].x)
+  expect(tip).toBeGreaterThan(300)
+  await changeNumber(page.locator('#starNumPoints input'), '4')
+  await expect(copy).toHaveAttribute('point', '4')
+  expect(await copy.evaluate(el => el.points[4].x)).toBeCloseTo(tip)
+})
+
+test('keeps the rotation pivot through point edits, Undo and Redo', async ({ page }) => {
   await visitAndApproveStorage(page)
   await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
     <g class="layer"><title>Layer 1</title>
@@ -197,13 +243,16 @@ test('keeps the rotation pivot through Undo and Redo', async ({ page }) => {
   </svg>`)
   const star = page.locator('#svgcontent polygon')
   await selectStar(star)
-  await changeNumber(page.locator('#starNumPoints input'), '6')
   const pivot = () => star.evaluate(el => {
     const { e, f } = el.transform.baseVal.getItem(0).matrix
     return [e, f]
   })
   const [x, y] = await pivot()
+  await changeNumber(page.locator('#starNumPoints input'), '6')
+  await expect(star).toHaveAttribute('point', '6')
+  expect(await pivot()).toEqual([x, y])
   await page.locator('#tool_undo').click()
+  expect(await pivot()).toEqual([x, y])
   await page.locator('#tool_redo').click()
   const [redoX, redoY] = await pivot()
   expect(redoX).toBeCloseTo(x)
