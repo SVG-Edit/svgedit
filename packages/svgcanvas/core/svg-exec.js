@@ -235,10 +235,9 @@ const getSvgFragment = (canvas, elements) => {
     cssRules.include(el, node)
     // Keep stylesheet text out of the unfiltered subtree reference scan.
     if (el.localName === 'style' && el.sheet) return node
-    if (storage && el.hasAttribute('opacity')) {
+    if (storage) {
       const original = storage.get(el, 'orig_opac')
-      if (original === null) node.removeAttribute('opacity')
-      else if (original !== undefined) node.setAttribute('opacity', original)
+      if (original !== undefined) draw.restoreOpacity(node, original)
     }
     if (selected.has(el) && canvas.isLayer(el)) {
       node.removeAttribute('display')
@@ -564,6 +563,7 @@ const createSvgToString = canvas => (elem, indent) => {
           const preserveValue = isDataAttr || elem.namespaceURI === NS.HTML ||
             nameAttributes.has(attr.localName) || attr.localName.startsWith('aria-') ||
             opacityAttributes.has(attr.localName) || dashAttributes.has(attr.localName) ||
+            attr.localName === 'stroke-miterlimit' ||
             (elem.localName.startsWith('fe') && filterParameters.has(attr.localName)) ||
             (elem.localName === 'stop' && attr.localName === 'offset')
           if (!preserveValue && !isNaN(attrVal) && !isNaN(parseFloat(attrVal))) {

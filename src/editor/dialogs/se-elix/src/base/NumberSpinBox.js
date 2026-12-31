@@ -1,3 +1,8 @@
+const decimalPlaces = number => {
+  const [mantissa, exponent = 0] = String(number).split('e')
+  return Math.max(0, (mantissa.split('.')[1] || '').length - Number(exponent))
+}
+
 // Text-based spin box: SVG fields may contain units that type=number rejects.
 // Preserve the legacy host value, step and shadow-part contract.
 class NumberSpinBox extends HTMLElement {
@@ -65,7 +70,8 @@ class NumberSpinBox extends HTMLElement {
     const previous = this.value
     const numeric = parseFloat(previous)
     const step = this.step
-    const precision = Math.max(0, (String(step).split('.')[1] || '').length)
+    // A whole step must preserve a fractional starting value, e.g. 12.5 + 5.
+    const precision = Math.max(decimalPlaces(numeric), decimalPlaces(step))
     let next = Number(((Number.isFinite(numeric) ? numeric : 0) + direction * step).toFixed(Math.min(precision, 12)))
     // Match the previous stepping contract: reject a step beyond the bound
     // in the direction of travel, instead of snapping to that bound.
