@@ -160,3 +160,20 @@ test('opening and saving keep the values and constraints of embedded controls', 
   await setSvgSource(page, saved)
   await check()
 })
+
+test('an imported label targets its own checkbox when the drawing already uses the ID', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  const form = `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="80">
+    <foreignObject width="160" height="80">
+      <div xmlns="http://www.w3.org/1999/xhtml">
+        <label for="flag">Done</label><input type="checkbox" id="flag"/>
+      </div>
+    </foreignObject>
+  </svg>`
+  await setSvgSource(page, form)
+  await page.evaluate(svg => window.svgEditor.svgCanvas.importSvgAsShapes(svg), form)
+  const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+  await page.goto('data:image/svg+xml,' + encodeURIComponent(saved))
+  await page.locator('label').last().evaluate(label => label.click())
+  expect(await page.locator('input').evaluateAll(inputs => inputs.map(input => input.checked))).toEqual([false, true])
+})

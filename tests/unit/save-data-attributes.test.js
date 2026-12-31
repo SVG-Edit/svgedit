@@ -25,6 +25,57 @@ describe('saving SVG attributes', function () {
     )
   })
 
+  it('looks up the unescaped image URL only when embedding', function () {
+    svgCanvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">
+      <image width="10" height="10" href="photo.png?size=10&amp;scale=2"/>
+    </svg>`)
+    const url = 'photo.png?size=10&scale=2'
+    const embedded = 'data:image/png;base64,AAAA'
+    const savedLink = mode => {
+      svgCanvas.setSvgOption('images', mode)
+      svgCanvas.setSvgOption('apply', true)
+      const saved = new DOMParser().parseFromString(svgCanvas.svgCanvasToString(), 'image/svg+xml')
+      return svgCanvas.getHref(saved.querySelector('image'))
+    }
+    expect(savedLink('embed')).toBe(url)
+    svgCanvas.setEncodableImages(url, embedded)
+    expect(savedLink('embed')).toBe(embedded)
+    expect(savedLink('ref')).toBe(url)
+    expect(svgCanvas.getHref(svgCanvas.getSvgContent().querySelector('image'))).toBe(url)
+  })
+
+  it('keeps relative image URLs distinct from built-in property names', function () {
+    svgCanvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">
+      <image width="10" height="10" href="constructor"/>
+    </svg>`)
+    svgCanvas.setSvgOption('images', 'embed')
+    svgCanvas.setSvgOption('apply', true)
+    expect(svgCanvas.svgCanvasToString()).toContain('href="constructor"')
+  })
+
+  it('drops image data when clearing a drawing even though the SVG element is reused', function () {
+    const url = 'tile.svg'
+    svgCanvas.setEncodableImages(url, 'data:image/png;base64,AAAA')
+    svgCanvas.clear()
+    expect(svgCanvas.getEncodableImages(url)).toBeUndefined()
+  })
+
+  it('keeps inherited dashes and the path length while rounding coordinates', () => {
+    svgCanvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
+      <g id="outline" stroke="black" stroke-dasharray="0.025" stroke-dashoffset="0.004">
+        <rect id="box" x="22.222" width="50" height="50" pathLength="0.125"/>
+      </g>
+    </svg>`)
+    svgCanvas.setSvgOption('round_digits', 2)
+    const saved = new DOMParser().parseFromString(svgCanvas.getSvgString(), 'image/svg+xml')
+    const outline = saved.getElementById('outline')
+    expect(outline.getAttribute('stroke-dasharray')).toBe('0.025')
+    expect(outline.getAttribute('stroke-dashoffset')).toBe('0.004')
+    const box = saved.getElementById('box')
+    expect(box.getAttribute('pathLength')).toBe('0.125')
+    expect(box.getAttribute('x')).toBe('22.22')
+  })
+
   it.each([
     ['px', 2, '22.22'],
     ['cm', 4, '22.2222'],

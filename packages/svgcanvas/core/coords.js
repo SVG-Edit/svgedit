@@ -159,9 +159,16 @@ export const remapElement = (selected, changes, m, svgCanvas = defaultCanvas) =>
   const remapVector = (x, y) => transformVector(x, y, m)
   const scalew = (w) => m.a * w
   const scaleh = (h) => m.d * h
-  const doSnapping =
+  let doSnapping =
     svgCanvas.getGridSnapping?.() &&
     selected?.parentNode?.parentNode?.localName === 'svg'
+
+  // A drag is already snapped in the pointer's coordinate system. Snapping
+  // again in a scaled layer would move the shape on release.
+  if (doSnapping && svgCanvas.dragStartTransforms?.has(selected)) {
+    const screen = selected.parentNode.getScreenCTM()
+    if (screen) doSnapping = isIdentity(svgCanvas.getrootSctm().multiply(screen))
+  }
 
   const movingRect = doSnapping && selected.tagName === 'rect' &&
     (m.e !== 0 || m.f !== 0) &&
@@ -364,6 +371,13 @@ export const remapElement = (selected, changes, m, svgCanvas = defaultCanvas) =>
     }
     case 'polyline':
     case 'polygon': {
+      if (Number.isFinite(changes.cx) && Number.isFinite(changes.cy)) {
+        const center = remap(changes.cx, changes.cy)
+        changes.cx = center.x
+        changes.cy = center.y
+        selected.setAttribute('cx', center.x)
+        selected.setAttribute('cy', center.y)
+      }
       changes.points.forEach(pt => {
         const { x, y } = remap(pt.x, pt.y)
         pt.x = x

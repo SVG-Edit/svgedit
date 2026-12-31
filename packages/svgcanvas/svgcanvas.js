@@ -15,8 +15,10 @@ import * as history from './core/history.js'
 import * as draw from './core/draw.js'
 import { pasteElementsMethod } from './core/paste-elem.js'
 import {
+  addUrlReferences,
   hasClipboardElements,
-  resetClipboardDocumentId
+  resetClipboardDocumentId,
+  urlAttributes
 } from './core/clipboard.js'
 import { init as touchInit } from './core/touch.js'
 import { svgRootElement } from './core/svgroot.js'
@@ -49,6 +51,8 @@ import {
   getUrlFromAttr,
   findDefs,
   getHref,
+  getLocalHrefId,
+  resolveHrefId,
   setHref,
   getRefElem,
   getRotationAngle,
@@ -61,7 +65,7 @@ import {
   init as utilsInit,
   getBBox as utilsGetBBox,
   getStrokedBBoxDefaultVisible,
-  blankPageObjectURL,
+  getStrokedBBoxIn,
   $id,
   $qa,
   $qq,
@@ -172,7 +176,6 @@ class SvgCanvas {
     this.bSpline = { x: 0, y: 0 }
     this.nextPos = { x: 0, y: 0 }
     this.idprefix = 'svg_' // Prefix string for element IDs
-    this.encodableImages = {}
 
     this.curConfig = {
       // Default configuration options
@@ -726,11 +729,11 @@ class SvgCanvas {
   }
 
   getEncodableImages (key) {
-    return this.encodableImages[key]
+    return this.getCurrentDrawing().encodableImages.get(key)
   }
 
-  setEncodableImages (key, value) {
-    this.encodableImages[key] = value
+  setEncodableImages (key, value, drawing = this.getCurrentDrawing()) {
+    drawing.encodableImages.set(key, value)
   }
 
   getVisElems () {
@@ -973,23 +976,36 @@ class SvgCanvas {
   * @returns {void}
   */
   restoreRefElements (elem) {
+    if (!this.removedElements.size) return
     const drawing = elem.closest('#svgcontent')
+    if (!drawing) return
     // Restored elements can refer to other removed ones, so they join the queue
     const queue = [elem]
     for (const next of queue) {
+      const refs = new Map()
       for (const el of [next, ...next.getElementsByTagName('*')]) {
-        const refs = refAttrs.map(attr => getUrlFromAttr(el.getAttribute(attr)))
-        // A <use>, or a gradient that takes its stops from another one
-        refs.push(getHref(el))
-        for (const ref of refs) {
-          const id = ref?.startsWith('#') ? ref.slice(1) : null
-          const removed = this.removedElements.get(id)
-          // The same id can mean something else in another drawing
-          if (removed?.drawing !== drawing || this.svgroot.getElementById(id)) continue
-          findDefs(drawing).append(removed.elem)
-          this.removedElements.delete(id)
-          queue.push(removed.elem)
+        // Use the same URL parser as saving, including CSS escapes and filter lists.
+        for (const attr of el.attributes) {
+          if (urlAttributes.has(attr.name)) addUrlReferences(attr.value, refs)
         }
+        if (el.localName === 'style') addUrlReferences(el.textContent, refs)
+        const href = getHref(el)
+        if (href?.startsWith('#')) {
+          // A literal UTF-8 fragment can be in the undo cache rather than the drawing.
+          const literal = href.slice(1)
+          const id = this.removedElements.get(literal)?.drawing === drawing
+            ? getLocalHrefId(href) ?? literal
+            : resolveHrefId(href, drawing)
+          refs.set(id, 'visual')
+        }
+      }
+      for (const id of refs.keys()) {
+        const removed = this.removedElements.get(id)
+        // The same id can mean something else in another drawing
+        if (removed?.drawing !== drawing || this.svgroot.getElementById(id)) continue
+        findDefs(drawing).append(removed.elem)
+        this.removedElements.delete(id)
+        queue.push(removed.elem)
       }
     }
   }
@@ -1379,7 +1395,13 @@ class SvgCanvas {
     this.addSVGElementsFromJson = data => createElementFromJson(this, data)
     this.clearSvgContentElement = () => clearSvgContentElementInit(this)
     this.textActions = textActionsInit(this)
-    this.getStrokedBBox = elems => getStrokedBBoxDefaultVisible(elems, this)
+    this.getStrokedBBox = (elems, reference) => {
+      if (reference && elems?.length === 1 && elems[0].parentElement !== reference) {
+        const bounds = getStrokedBBoxIn(elems[0], reference)
+        if (bounds) return bounds
+      }
+      return getStrokedBBoxDefaultVisible(elems, this)
+    }
     this.getVisibleElements = parent => getVisibleElements(parent, this)
     this.stringToHTML = stringToHTML
     this.insertChildAtIndex = insertChildAtIndex
@@ -1474,7 +1496,6 @@ SvgCanvas.decode64 = decode64
 SvgCanvas.mergeDeep = mergeDeep
 SvgCanvas.getClosest = getClosest
 SvgCanvas.getParents = getParents
-SvgCanvas.blankPageObjectURL = blankPageObjectURL
 SvgCanvas.Paint = Paint
 SvgCanvas.getTypeMap = getTypeMap
 SvgCanvas.convertToNum = convertToNum

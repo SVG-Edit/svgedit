@@ -644,6 +644,12 @@ export const recalculateDimensions = (selected, svgCanvas = defaultCanvas) => {
     case 'polyline': {
       initial = {}
       initial.points = selected.getAttribute('points')
+      // A one-tip star needs its saved center as well as its two vertices.
+      if (selected.getAttribute('shape') === 'star' && Number(selected.getAttribute('point')) === 1 &&
+        selected.hasAttribute('cx') && selected.hasAttribute('cy')) {
+        attrs = ['cx', 'cy']
+        for (const attr of attrs) initial[attr] = selected.getAttribute(attr)
+      }
       const list = selected.points
       const len = list.numberOfItems
       changes.points = new Array(len)

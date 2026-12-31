@@ -27,6 +27,17 @@ test.describe('a shape with a pathLength', () => {
     return count
   }, original)
 
+  test('saving with rounded coordinates keeps dashes measured in fractions of the outline', async ({ page }) => {
+    await visitAndApproveStorage(page)
+    const original = drawing(`<path d="M20 80H380" pathLength="1" stroke="black" stroke-width="12"
+      stroke-dasharray="0.025" stroke-dashoffset="0.004"/>
+      <path d="M20 160H380" pathLength="0.125" stroke="black" stroke-width="12"
+        stroke-dasharray="0.0125 0.0125"/>`)
+    await setSvgSource(page, original)
+    await page.evaluate(() => window.svgEditor.svgCanvas.setSvgOption('round_digits', 2))
+    expect(await changedPixels(page, original)).toBe(0)
+  })
+
   for (const [name, shape] of Object.entries({
     circle: `<circle id="shape" cx="150" cy="120" r="60" ${dashes}/>`,
     ellipse: `<ellipse id="shape" cx="150" cy="120" rx="80" ry="50" ${dashes}/>`,

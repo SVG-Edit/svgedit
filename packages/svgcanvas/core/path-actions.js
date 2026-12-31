@@ -895,6 +895,19 @@ class PathActions {
   }
 
   /**
+   * @param {module:svgcanvas.SvgCanvas} canvas Owner of the layer
+   * @param {SVGGElement|null} group Layer being left
+   * @returns {void}
+   */
+  leaveLayer (canvas, group) {
+    if (canvas !== svgCanvas || !group) return
+    const editing = this.#subpath || canvas.getCurrentMode() === 'pathedit'
+    if (group.contains(canvas.getDrawnPath()) || (editing && group.contains(path?.elem))) {
+      this.clear()
+    }
+  }
+
+  /**
     * Goes back from adding a sub-path to the chosen tool, or to the select tool.
     * @param {module:svgcanvas.SvgCanvas} canvas The path tool is shared, so other canvases don't end it
     * @returns {void}
@@ -917,10 +930,9 @@ class PathActions {
     const drawnPath = svgCanvas.getDrawnPath()
     this.#currentPath = null
     if (drawnPath) {
-      const elem = getElement(svgCanvas.getId())
-      const psl = getElement('path_stretch_line')
-      psl.parentNode.removeChild(psl)
-      elem.parentNode.removeChild(elem)
+      // Another tool may have allocated an ID after this path was started.
+      getElement('path_stretch_line')?.remove()
+      drawnPath.remove()
       const pathpointgripContainer = getElement('pathpointgrip_container')
       const elements = pathpointgripContainer.querySelectorAll('*')
       for (const el of elements) {
@@ -1253,6 +1265,26 @@ class PathActions {
   */
   setSegType (v) {
     path?.setSegType(v)
+  }
+
+  /**
+    * Moves the selected nodes. Like for shapes, the distance is on the screen.
+    * @param {Float} dx
+    * @param {Float} dy
+    * @returns {void}
+    */
+  moveSelectedNodes (dx, dy) {
+    if (!path?.selected_pts.length) { return }
+    // A path or its group can be rotated or scaled
+    const start = svgCanvas.getPointFromGrip({ x: 0, y: 0 }, path)
+    const end = svgCanvas.getPointFromGrip({ x: dx, y: dy }, path)
+    const { elem } = path
+    // Restoring only d would recenter a rotation around the changed bounds.
+    const changes = { d: elem.getAttribute('d'), transform: elem.getAttribute('transform') }
+    path.movePts(end.x - start.x, end.y - start.y)
+    path.update()
+    const cmd = new ChangeElementCommand(elem, changes, 'Move path point(s)')
+    svgCanvas.endChanges({ cmd, elem })
   }
 
   /**

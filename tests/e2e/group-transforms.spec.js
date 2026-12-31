@@ -394,6 +394,52 @@ test.describe('Group transform preservation', () => {
     await expectUngrouped()
   })
 
+  test('undo and redo a rotation after entering the rotated group', async ({ page }) => {
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
+      <g class="layer"><title>Layer 1</title>
+        <g id="turnedGroup">
+          <rect id="wide" x="100" y="100" width="100" height="40" fill="red"/>
+          <rect id="square" x="250" y="100" width="40" height="40" fill="blue"/>
+        </g>
+      </g>
+    </svg>`)
+    const wide = page.locator('#wide')
+    const angle = () => wide.evaluate(element => {
+      const { a, b } = element.getCTM()
+      return Math.round(Math.atan2(b, a) * 180 / Math.PI)
+    })
+
+    await wide.click()
+    await page.locator('#angle').evaluate(el => {
+      const input = el.shadowRoot.querySelector('elix-number-spin-box')
+      input.value = '45'
+      input.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    await wide.dblclick()
+    await expect(page.locator('#cur_context_panel')).toContainText('turnedGroup')
+    expect(await page.locator('#turnedGroup').getAttribute('transform')).toBeNull()
+    expect(await angle()).toBe(45)
+
+    // The first Undo gives the rotation back to the group and leaves it
+    await page.locator('#tool_undo').click()
+    await expect(page.locator('#cur_context_panel')).toBeHidden()
+    expect(await page.locator('#turnedGroup').getAttribute('transform')).toMatch(/^rotate\(45\b/)
+    expect(await wide.getAttribute('transform')).toBeNull()
+    await page.locator('#tool_undo').click()
+    expect(await angle()).toBe(0)
+
+    await page.locator('#tool_redo').click()
+    expect(await angle()).toBe(45)
+    await page.locator('#tool_redo').click()
+    expect(await angle()).toBe(45)
+    expect(await page.locator('#turnedGroup').getAttribute('transform')).toBeNull()
+
+    await page.locator('#tool_undo').click()
+    await wide.click()
+    expect(await page.evaluate(() =>
+      window.svgEditor.svgCanvas.getSelectedElements().map(el => el.id))).toEqual(['turnedGroup'])
+  })
+
   test('ungroup keeps the rectangles in place and the arrow keys move them together', async ({ page }) => {
     await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480">
       <g id="testGroup" transform="translate(100,100)">
@@ -474,5 +520,58 @@ for (const [transform, zoom] of [['translate(160 0)', 1], ['translate(100 20) sc
     await expect(outline).toHaveCount(0)
     await drag(x + width + 15, y + height + 15, -width - 30, -height - 30, ['target'])
     expect(await outline.boundingBox()).toEqual(clickBox)
+  })
+}
+
+for (const { name, back = 1, front = 1, link, grid, css, zoom = 1 } of [
+  { name: 'on a scaled layer', front: 2 },
+  { name: 'above a scaled background', back: 2 },
+  { name: 'inside a scaled link', front: 2, link: 0.5 },
+  { name: 'above a 10x background', back: 10 },
+  { name: 'on the drawing grid above a scaled background', back: 2, grid: true },
+  { name: 'on the drawing grid at 150% zoom', grid: true, zoom: 1.5 },
+  { name: 'on a layer with a CSS scale property', css: true }
+]) {
+  const parcel = '<g id="parcel"><rect x="100" y="80" width="40" height="20" fill="green"/></g>'
+  test(`dragging artwork follows the pointer ${name}`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
+      ${css ? '<style>#front { scale: 2 }</style>' : ''}
+      <g class="layer" transform="scale(${back})"><title>Back</title><circle cx="20" cy="20" r="5"/></g>
+      <g id="front" class="layer" transform="scale(${front})"><title>Front</title>
+        ${link ? `<a transform="scale(${link})">${parcel}</a>` : parcel}
+      </g>
+    </svg>`)
+    await page.evaluate(({ snap, scale }) => {
+      const canvas = window.svgEditor.svgCanvas
+      canvas.setCurrentLayer('Front')
+      canvas.setConfig({ gridSnapping: snap, snappingStep: 10 })
+      if (scale !== 1) {
+        canvas.setZoom(scale)
+        window.svgEditor.updateCanvas(true)
+      }
+    }, { snap: Boolean(grid), scale: zoom })
+    const shape = page.locator('#svgcontent #parcel')
+    const { x, y, width, height } = await shape.boundingBox()
+    const expectOffset = async (dx, dy) => {
+      const box = await shape.boundingBox()
+      expect(box.x - x).toBeCloseTo(dx, 0)
+      expect(box.y - y).toBeCloseTo(dy, 0)
+    }
+    if (css) expect(width).toBeCloseTo(80, 0)
+    const dx = css ? 6 : 30 * zoom
+    const startX = x + width / 2 - (grid ? 3 : 0)
+    const startY = y + height / 2
+    const dy = css ? 0 : (grid ? 10 * zoom : 12)
+    await page.mouse.move(startX, startY)
+    await page.mouse.down()
+    await page.mouse.move(startX + dx, startY + dy, { steps: 3 })
+    await expectOffset(dx, dy)
+    await page.mouse.up()
+    await expectOffset(dx, dy)
+    await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.undo())
+    await expectOffset(0, 0)
+    await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.redo())
+    await expectOffset(dx, dy)
   })
 }

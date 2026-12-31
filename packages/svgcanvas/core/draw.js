@@ -9,6 +9,7 @@ import Layer from './layer.js'
 import HistoryRecordingService from './historyrecording.js'
 
 import { styleSheetMatcher } from './sanitize.js'
+import { parseOpacity } from './units.js'
 import { NS } from './namespaces.js'
 import { getElement, getHref, resolveHrefId } from './utilities.js'
 import { copyElem as utilCopyElem } from './copy-elem.js'
@@ -168,6 +169,10 @@ export class Drawing {
      * @type {SVGSVGElement}
      */
     this.svgElem_ = svgElem
+    // The same relative URL can refer to different images in two drawings.
+    // Undo and Redo restore the drawing together with its embedded images.
+    this.encodableImages = new Map()
+    this.imageSources = new Map()
 
     /**
      * The latest object number used in this drawing.
@@ -495,6 +500,7 @@ export class Drawing {
     const prevGroup = this.getMergeTarget()
     if (!prevGroup) return false
 
+    this.#endPathEdit()
     hrService.startBatchCommand('Merge Layer')
 
     const index = this.indexCurrentLayer()
@@ -552,6 +558,7 @@ export class Drawing {
     for (let i = 1; i < this.all_layers.length; i++) {
       if (hasArtworkBetween(this.all_layers[i - 1].getGroup(), this.all_layers[i].getGroup())) return false
     }
+    this.#endPathEdit()
     // Set the current layer to the last layer.
     this.current_layer = this.all_layers[this.all_layers.length - 1]
 
@@ -562,6 +569,12 @@ export class Drawing {
     }
     hrService.endBatchCommand()
     return true
+  }
+
+  // Editing nodes or adding a sub-path leaves the ordinary selection empty.
+  // End the edit before the old layer is locked, copied or removed.
+  #endPathEdit () {
+    this.canvas?.pathActions?.leaveLayer(this.canvas, this.getCurrentLayer())
   }
 
   isLayerLocked (name) {
@@ -609,6 +622,7 @@ export class Drawing {
   setCurrentLayer (name) {
     const layer = this.layer_map[name]
     if (layer && !this.isLayerLocked(name)) {
+      if (layer !== this.current_layer) this.#endPathEdit()
       if (this.current_layer) {
         this.current_layer.deactivate()
       }
@@ -639,6 +653,7 @@ export class Drawing {
   deleteCurrentLayer () {
     if (this.current_layer && this.all_layers.some(item =>
       item !== this.current_layer && !this.lockedLayers.has(item.getGroup()))) {
+      this.#endPathEdit()
       const oldLayerGroup = this.current_layer.removeGroup()
       this.identifyLayers()
       return oldLayerGroup
@@ -749,6 +764,7 @@ export class Drawing {
    */
   createLayer (name, hrService) {
     if (this.current_layer) {
+      this.#endPathEdit()
       this.current_layer.deactivate()
     }
     // Check for duplicate name.
@@ -787,6 +803,7 @@ export class Drawing {
     if (!this.current_layer) {
       return null
     }
+    this.#endPathEdit()
     this.current_layer.deactivate()
     // Check for duplicate name.
     if (
@@ -1351,6 +1368,18 @@ export const mergeAllLayers = (hrService, canvas = svgCanvas) => {
 }
 
 /**
+ * Restore just the opacity that group editing changed, on the live element
+ * or on a copy being exported while the group is still open.
+ * @param {SVGElement} elem
+ * @param {string|null|{value: string, priority: string}} original
+ */
+export const restoreOpacity = (elem, original) => {
+  if (original === null) elem.removeAttribute('opacity')
+  else if (typeof original === 'string') elem.setAttribute('opacity', original)
+  else elem.style.setProperty('opacity', original.value, original.priority)
+}
+
+/**
  * Return from a group context to the regular kind, make any previously
  * disabled elements enabled again.
  * @function module:draw.leaveContext
@@ -1365,11 +1394,7 @@ export const leaveContext = (canvas = svgCanvas) => {
     for (let i = 0; i < len; i++) {
       const elem = disabledElems[i]
       const orig = dataStorage.get(elem, 'orig_opac')
-      if (orig === null || orig === undefined) {
-        elem.removeAttribute('opacity')
-      } else {
-        elem.setAttribute('opacity', orig)
-      }
+      if (orig !== undefined) restoreOpacity(elem, orig)
       // Layer activation controls which layer takes pointer events.
       if (!Layer.isLayer(elem) || elem.parentNode !== canvas.getSvgContent()) {
         elem.style.setProperty('pointer-events', 'inherit')
@@ -1445,12 +1470,17 @@ export const setContext = (elem, canvas = svgCanvas) => {
   })
 
   siblings.forEach(function (curthis) {
-    // Store the original's opacity
-    const origOpacity = curthis.getAttribute('opacity')
-    dataStorage.put(curthis, 'orig_opac', origOpacity)
-    const parsedOpacity = Number.parseFloat(origOpacity)
-    const opac = Number.isFinite(parsedOpacity) ? parsedOpacity : 1
-    curthis.setAttribute('opacity', opac * 0.33)
+    // An inline declaration takes precedence over a presentation attribute.
+    const { style } = curthis
+    if (style.opacity) {
+      const priority = style.getPropertyPriority('opacity')
+      dataStorage.put(curthis, 'orig_opac', { value: style.opacity, priority })
+      style.setProperty('opacity', String(parseOpacity(getComputedStyle(curthis).opacity) * 0.33), priority)
+    } else {
+      const original = curthis.getAttribute('opacity')
+      dataStorage.put(curthis, 'orig_opac', original)
+      curthis.setAttribute('opacity', parseOpacity(original) * 0.33)
+    }
     curthis.style.setProperty('pointer-events', 'none')
   })
   disabledByCanvas.set(canvas, siblings)
