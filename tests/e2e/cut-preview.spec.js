@@ -200,7 +200,7 @@ for (const [name, rules, start, end, zoom = 2] of [
 
 test('cut preview follows the path drawn by CSS', async ({ page }) => {
   await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">
-    <style>#edge { d: path("M20 30 L120 30 L120 80") } #hidden { d: none }</style>
+    <style>#edge { d: path("\\4d 20 30 L120 30 L120 80") } #hidden { d: none }</style>
     <path id="edge" d="M1 2L4 6"/><path id="hidden" d="M10 20H40"/>
   </svg>`)
   const sample = path => path.evaluate(el => {
@@ -212,4 +212,17 @@ test('cut preview follows the path drawn by CSS', async ({ page }) => {
   expect(drawn).toEqual([150, 120, 80])
   await open(page)
   expect(await sample(page.locator('dialog[open] path'))).toEqual(drawn)
+  await expect(page.locator('dialog[open] #warnings')).not.toContainText('hidden')
+})
+
+test('a CSS path can replace an incomplete attribute and invalid CSS falls back to the attribute', async ({ page }) => {
+  await setSvgSource(page, '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><path id="first" d="M0 0H10"/><path id="second" d="M0 20H50"/></svg>')
+  await page.locator('#svgcontent #first').evaluate(el => {
+    el.setAttribute('d', 'M10 10 L')
+    el.style.setProperty('d', 'path("M20 30H120")')
+  })
+  await page.locator('#svgcontent #second').evaluate(el => el.style.setProperty('d', 'path("M0 20H200 L")'))
+  await open(page)
+  const lengths = await page.locator('dialog[open] path').evaluateAll(paths => paths.map(path => path.getTotalLength()))
+  expect(lengths).toEqual([100, 50])
 })
