@@ -1,0 +1,57 @@
+import { test, expect } from './fixtures.js'
+import { setSvgSource, visitAndApproveStorage } from './helpers.js'
+
+test.beforeEach(async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">
+    <rect id="tile" x="30" y="10" width="80" height="60" fill="red" stroke="blue"/>
+  </svg>`)
+  await page.locator('#tile').click()
+})
+
+test('the fill and stroke buttons open the paint chooser and Escape restores focus without editing', async ({ page }) => {
+  const fill = page.locator('#fill_color #picker')
+  const stroke = page.locator('#stroke_color #picker')
+  await fill.focus()
+  await expect(fill).toBeFocused()
+  await expect(fill).toHaveAccessibleName('Change fill color')
+  await page.keyboard.press('Tab')
+  await expect(stroke).toBeFocused()
+  await expect(stroke).toHaveAccessibleName('Change stroke color')
+  const depth = () => page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.getUndoStackSize())
+  const before = await depth()
+  await page.keyboard.press('Space')
+  const dialog = page.getByRole('dialog', { name: 'Change stroke color' })
+  await expect(dialog.getByRole('tab', { name: 'Solid Color' })).toBeFocused()
+  await page.keyboard.press('ArrowRight')
+  await expect(dialog.getByRole('tab', { name: 'Linear Gradient', selected: true })).toBeFocused()
+  await expect(dialog.locator('.jGraduate_lg_field').first()).toBeVisible()
+  await page.keyboard.press('End')
+  await expect(dialog.getByRole('tab', { name: 'Radial Gradient', selected: true })).toBeFocused()
+  await expect(dialog.locator('.jGraduate_rg_field').first()).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(stroke).toBeFocused()
+  await expect(page.locator('#tile')).toHaveCSS('stroke', 'rgb(0, 0, 255)')
+  expect(await depth()).toBe(before)
+})
+
+test('Enter opens fill and accepts a new color with one undo step', async ({ page }) => {
+  const fill = page.locator('#fill_color #picker')
+  await fill.focus()
+  await page.keyboard.press('Enter')
+  const dialog = page.getByRole('dialog', { name: 'Change fill color' })
+  await expect(dialog.getByRole('tab', { name: 'Solid Color' })).toBeFocused()
+  await page.keyboard.press('ArrowLeft')
+  await expect(dialog.getByRole('tab', { name: 'Radial Gradient' })).toBeFocused()
+  await page.keyboard.press('Home')
+  await expect(dialog.getByRole('tab', { name: 'Solid Color', selected: true })).toBeFocused()
+  await dialog.locator('input.Hex').fill('00ff00')
+  await page.keyboard.press('End')
+  await dialog.locator('input.Ok').press('Enter')
+  await expect(dialog).toBeHidden()
+  await expect(fill).toBeFocused()
+  await expect(page.locator('#tile')).toHaveCSS('fill', 'rgb(0, 255, 0)')
+  await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.undo())
+  await expect(page.locator('#tile')).toHaveCSS('fill', 'rgb(255, 0, 0)')
+})

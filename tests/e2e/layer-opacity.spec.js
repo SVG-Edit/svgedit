@@ -50,3 +50,41 @@ test('refreshing the panel restores faded layers', async ({ page }) => {
 
   await expect(page.locator('#back')).toHaveCSS('opacity', '0.4')
 })
+
+test('editing a group dims a layer with percentage opacity and restores it on exit', async ({ page }) => {
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">
+    <g class="layer" id="reference" opacity="25%"><title>Reference</title><circle r="10"/></g>
+    <g class="layer"><title>Art</title><g id="group"><rect width="20" height="20"/></g></g>
+  </svg>`)
+  const result = await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    const layer = document.getElementById('reference')
+    const drawing = canvas.getCurrentDrawing()
+    const before = drawing.getLayerOpacity('Reference')
+    canvas.setContext('group')
+    const faded = Number(getComputedStyle(layer).opacity)
+    const saved = new DOMParser().parseFromString(canvas.getSvgString(), 'image/svg+xml')
+    const exported = saved.getElementById('reference').getAttribute('opacity')
+    canvas.leaveContext()
+    return [before, faded, exported, layer.getAttribute('opacity')]
+  })
+  expect(result).toEqual([0.25, 0.0825, '25%', '25%'])
+})
+
+test('group editing respects inline layer opacity and its priority', async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    const layer = document.getElementById('back')
+    layer.style.setProperty('opacity', '25%', 'important')
+    const drawing = canvas.getCurrentDrawing()
+    const before = drawing.getLayerOpacity('Back')
+    canvas.setContext('front')
+    const faded = Number(getComputedStyle(layer).opacity)
+    canvas.leaveContext()
+    const restored = Number(getComputedStyle(layer).opacity)
+    drawing.setLayerOpacity('Back', 0.7)
+    return [before, faded, restored, Number(getComputedStyle(layer).opacity),
+      layer.style.getPropertyPriority('opacity'), layer.getAttribute('opacity')]
+  })
+  expect(result).toEqual([0.25, 0.0825, 0.25, 0.7, 'important', '0.4'])
+})

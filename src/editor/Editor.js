@@ -17,6 +17,7 @@ import './components/index.js'
 import './dialogs/index.js'
 
 import { isMac } from '@svgedit/svgcanvas/common/browser'
+import { getPressedShortcut, normalizeShortcut } from './shortcut.js'
 
 import SvgCanvas from '@svgedit/svgcanvas'
 import ConfigObj from './ConfigObj.js'
@@ -28,6 +29,7 @@ import BottomPanel from './panels/BottomPanel.js'
 import LayersPanel from './panels/LayersPanel.js'
 import MainMenu from './MainMenu.js'
 import { getParentsUntil } from '@svgedit/svgcanvas/common/util.js'
+import { getDisplayedRotationAngle, getTransformList } from '@svgedit/svgcanvas/core/math.js'
 
 const { $id, $click, decode64 } = SvgCanvas
 
@@ -157,6 +159,11 @@ class Editor extends EditorStartup {
         fn: () => {
           this.svgCanvas.cycleElement(1)
         }
+      },
+      {
+        key: ['z', true],
+        repeat: false,
+        fn: () => this.leftPanel.clickZoom()
       },
       {
         key: [modKey + 'arrowup', true],
@@ -439,7 +446,7 @@ class Editor extends EditorStartup {
         keyval = String(keyval)
         const { fn } = shortcut
         keyval.split('/').forEach((key) => {
-          keyHandler[key] = { fn, pd, repeat: shortcut.repeat !== false }
+          keyHandler[normalizeShortcut(key)] = { fn, pd, repeat: shortcut.repeat !== false }
         })
       }
       return true
@@ -448,10 +455,7 @@ class Editor extends EditorStartup {
     document.addEventListener('keydown', (e) => {
       // only track keyboard shortcuts for the body containing the SVG-Editor
       if (e.target.nodeName !== 'BODY') return
-      // normalize key
-      const key = `${e.altKey ? 'alt+' : ''}${e.shiftKey ? 'shift+' : ''}${
-        e.metaKey ? 'meta+' : ''
-      }${e.ctrlKey ? 'ctrl+' : ''}${e.key.toLowerCase()}`
+      const key = getPressedShortcut(e)
       // return if no shortcut defined for this key
       if (!keyHandler[key] || (e.repeat && !keyHandler[key].repeat)) return
       // launch associated handler and preventDefault if necessary
@@ -715,9 +719,9 @@ class Editor extends EditorStartup {
     if (!this.multiselected) {
       switch (mode) {
         case 'rotate': {
-          const ang = this.svgCanvas.getRotationAngle(elem)
-          $id('angle').value = ang
-          ang === 0
+          $id('angle').value = getDisplayedRotationAngle(getTransformList(elem))
+          // Reorient acts on the first rotation, so the button follows the same angle
+          this.svgCanvas.getRotationAngle(elem) === 0
             ? $id('tool_reorient').classList.add('disabled')
             : $id('tool_reorient').classList.remove('disabled')
           break
@@ -1300,6 +1304,14 @@ class Editor extends EditorStartup {
    * @returns {Promise<ArbitraryCallbackResult>} Resolves when all callbacks, including the supplied have resolved
    */
   ready (cb) {
+    // A startup callback can itself await ready() or a loader built on it.
+    // Run that work now and include it in the final readiness signal.
+    if (this.startupTasks) {
+      const task = Promise.resolve().then(cb)
+      // Observe failures immediately even when another callback takes longer.
+      this.startupTasks.push(task.then(() => null, error => ({ error })))
+      return task
+    }
     return new Promise((resolve, reject) => {
       if (this.isReady) {
         resolve(cb())
@@ -1315,22 +1327,24 @@ class Editor extends EditorStartup {
    * @returns {Promise<void>} Resolves to `undefined` if all callbacks succeeded and rejects otherwise
    */
   async runCallbacks () {
+    const queued = this.callbacks.splice(0)
+    this.startupTasks = []
     try {
-      await Promise.all(
-        this.callbacks.map(([cb]) => {
-          return cb()
-        })
-      )
+      const results = await Promise.all(queued.map(([cb]) => cb()))
+      // An asynchronous callback can register further work while we wait.
+      while (this.startupTasks.length) {
+        const completed = await Promise.all(this.startupTasks.splice(0))
+        const failed = completed.find(Boolean)
+        if (failed) throw failed.error
+      }
+      this.isReady = true
+      queued.forEach(([, resolve], index) => resolve(results[index]))
     } catch (err) {
-      this.callbacks.forEach(([, , reject]) => {
-        reject()
-      })
+      queued.forEach(([, , reject]) => reject(err))
       throw err
+    } finally {
+      this.startupTasks = null
     }
-    this.callbacks.forEach(([, resolve]) => {
-      resolve()
-    })
-    this.isReady = true
   }
 
   /**
@@ -1363,39 +1377,54 @@ class Editor extends EditorStartup {
    * @param {PlainObject} [opts={}] May contain properties: `cache`, `callback`
    * @param {boolean} [opts.cache]
    * @param {boolean} [opts.noAlert]
-   * @returns {Promise<void>} Resolves to `undefined` or rejects upon bad loading of
-   *   the SVG (or upon failure to parse the loaded string) when `noAlert` is
-   *   enabled
+   * @returns {Promise<string|undefined>} The SVG on success, or undefined
+   *   when superseded or after reporting an error. Rejects on error with noAlert.
    */
   loadFromURL (url, { cache, noAlert } = {}) {
-    return this.ready(() => {
-      return new Promise((resolve, reject) => {
-        fetch(url, { cache: cache ? 'force-cache' : 'no-cache' })
-          .then(async (response) => {
-            if (!response.ok) {
-              if (noAlert) {
-                reject(new Error('URLLoadFail'))
-                return
-              }
-              seAlert(this.i18next.t('notification.URLLoadFail'))
-              resolve()
-              return
-            }
-            const str = await response.text()
-            this.loadSvgString(str, { noAlert })
-            resolve(str)
-          })
-          .catch((error) => {
-            if (noAlert) {
-              reject(new Error('URLLoadFail'))
-              return
-            }
-            seAlert(
-              this.i18next.t('notification.URLLoadFail') + ': \n' + error
-            )
-            resolve()
-          })
-      })
+    return this.ready(async () => {
+      // Startup waits for this promise, even if the original server never responds.
+      const previous = this.latestURLRequest
+      const request = new AbortController()
+      this.latestURLRequest = request
+      previous?.abort()
+
+      const drawing = this.svgCanvas.getCurrentDrawing()
+      const root = this.svgCanvas.getSvgRoot()
+      const cancel = () => request.abort()
+      root.addEventListener('drawingreplaced', cancel, { once: true })
+      const superseded = () => request.signal.aborted ||
+        this.svgCanvas.getCurrentDrawing() !== drawing
+
+      let str
+      try {
+        const response = await fetch(url, {
+          cache: cache ? 'force-cache' : 'no-cache',
+          signal: request.signal
+        })
+        if (superseded()) return
+        if (response.ok) str = await response.text()
+      } catch (error) {
+        if (superseded()) return
+        if (noAlert) throw new Error('URLLoadFail')
+        seAlert(this.i18next.t('notification.URLLoadFail') + ': \n' + error)
+        return
+      } finally {
+        root.removeEventListener('drawingreplaced', cancel)
+        if (this.latestURLRequest === request) this.latestURLRequest = null
+      }
+      if (superseded()) return
+      if (str === undefined) {
+        if (noAlert) throw new Error('URLLoadFail')
+        seAlert(this.i18next.t('notification.URLLoadFail'))
+        return
+      }
+      try {
+        this.loadSvgString(str, { noAlert: true })
+        return str
+      } catch (error) {
+        if (noAlert) throw new Error('URLLoadFail', { cause: error })
+        seAlert(this.i18next.t('notification.errorLoadingSVG'))
+      }
     })
   }
 

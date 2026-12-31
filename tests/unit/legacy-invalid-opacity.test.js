@@ -35,7 +35,7 @@ describe('old drawings with invalid opacity', () => {
   })
 
   it('preserves CSS comments, custom values and quoted text when removing NaN opacity', () => {
-    const unaffected = '/* {opacity:NaN;} */[data-note="{opacity:NaN;}"]{content:"{opacity:NaN;}";--sample:{opacity:NaN;};fill-opacity:NaN;}'
+    const unaffected = String.raw`/* {opacity:NaN;} */[data-note="{opacity:NaN;}"]{content:"{opacity:NaN;}";--sample:{opacity:NaN;};--sample\:custom:{opacity:NaN;};fill-opacity:NaN;}`
     const drawing = `<svg xmlns="http://www.w3.org/2000/svg">
       <style>${unaffected}@supports (opacity:NaN){.legacy{/* old */ opacity: /* invalid */ NaN ;opacity:.6}}</style>
     </svg>`

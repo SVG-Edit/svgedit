@@ -380,6 +380,21 @@ describe('utilities bbox', function () {
     elem.remove()
   })
 
+  it('measures percentage strokes in the current viewport before applying the transform', function () {
+    const rect = mockCreateSVGElement({ element: 'rect', attr: { stroke: 'black', 'stroke-width': '10%' } })
+    const offset = () => utilities.getStrokeOffset(rect, { a: 2, b: 0, c: 0, d: 1 })
+    assert.deepEqual(offset(), { x: 0, y: 0 })
+    svgroot.append(rect)
+    // jsdom does not expose the SVG viewport dimensions as animated lengths.
+    Object.defineProperties(svgroot, {
+      width: { value: { baseVal: { value: 560 } } },
+      height: { value: { baseVal: { value: 80 } } }
+    })
+    assert.deepEqual(offset(), { x: 40, y: 20 })
+    svgroot.setAttribute('viewBox', '0 0 280 40')
+    assert.deepEqual(offset(), { x: 20, y: 10 })
+  })
+
   it('Test getStrokedBBox with stroke-width 10', function () {
     const { getStrokedBBox } = utilities
 

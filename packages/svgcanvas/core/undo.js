@@ -65,6 +65,7 @@ export const getUndoManager = (canvas = activeCanvas) => {
           canvas.current_drawing_ = drawing
           canvas.contentW = width
           canvas.contentH = height
+          canvas.getSvgRoot().dispatchEvent(new Event('drawingreplaced'))
         }
         if (cmdType === 'ChangeElementCommand' && cmd.elem === canvas.getSvgContent()) {
           const values = isApply ? cmd.newValues : cmd.oldValues
@@ -224,6 +225,20 @@ const renameElement = (svgCanvas, elem, newId, recordHistory) => {
     // ARIA references are lists of plain IDs, including on the outer SVG.
     // A new ID containing a separator cannot be expressed as a single token.
     if (!/[\t\n\f\r ]/.test(elem.id)) {
+      // Connector endpoints are two plain IDs. Keep the pair in the same
+      // undo step as the rename, even when the extension isn't loaded.
+      for (const line of content.querySelectorAll('polyline')) {
+        const attr = line.getAttributeNodeNS(NS.SE, 'connector')
+        if (!attr) continue
+        const value = attr.value
+        const updated = value.replace(/\S+/g, id => id === oldId ? elem.id : id)
+        if (updated === value) continue
+        attr.value = updated
+        if (batch) {
+          batch.addSubCommand(new hstry.ChangeElementCommand(line, { [attr.name]: value }))
+          batch.notifySubcommands = false
+        }
+      }
       const labels = content.querySelectorAll('[aria-labelledby], [aria-describedby]')
       for (const ref of [content, ...labels]) {
         if (ref.namespaceURI !== NS.SVG && ref.namespaceURI !== NS.HTML) continue

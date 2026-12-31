@@ -4,6 +4,7 @@
 import { canMatch, canMatchWidth } from '../selectMatching.js'
 import { getDrawnShapes, getDrawnStyle } from '../drawnStyle.js'
 import SvgCanvas from '@svgedit/svgcanvas'
+import { getDisplayedRotationAngle, getTransformList } from '@svgedit/svgcanvas/core/math.js'
 import topPanelHTML from './TopPanel.html'
 
 const { $qa, $id, $click, isValidUnit, getTypeMap, convertUnit } = SvgCanvas
@@ -260,8 +261,8 @@ class TopPanel {
     if (elem) {
       const elname = elem.nodeName
 
-      const angle = this.editor.svgCanvas.getRotationAngle(elem)
-      $id('angle').value = angle
+      // The field shows the summed angle (or the single rotate() as written)
+      $id('angle').value = getDisplayedRotationAngle(getTransformList(elem))
 
       const blurval = this.editor.svgCanvas.getBlur(elem) * 10
       $id('blur').value = blurval
@@ -328,7 +329,8 @@ class TopPanel {
         // Only these shapes can be converted to a path
         this.toggleButton('tool_topath', ['circle', 'ellipse', 'line', 'polygon', 'polyline', 'rect'].includes(elname))
         this.toggleButton('tool_reorient', elname === 'path')
-        $id('tool_reorient').disabled = angle === 0
+        // Reorient acts on the first rotation, so the button follows the same angle
+        $id('tool_reorient').disabled = this.editor.svgCanvas.getRotationAngle(elem) === 0
       } else {
         const point = this.path.getNodePoint()
         $id('tool_add_subpath').pressed = false
@@ -448,13 +450,15 @@ class TopPanel {
           $id('image_url').value = /^data:/i.test(url) ? '' : url
           if (this.editor.svgCanvas.getMode() === 'image') this.editor.svgCanvas.setImageURL(url)
           // image
-        } else if (tagName === 'g' || tagName === 'use') {
-          this.displayTool('container_panel')
-          const title = this.editor.svgCanvas.getTitle()
-          const label = $id('g_title')
-          label.value = title
-          $id('g_title').disabled = tagName === 'use'
         }
+      }
+
+      const canLabel = ['g', 'use', 'image', 'rect', 'circle', 'ellipse', 'line', 'path', 'polygon', 'polyline']
+      if (!isNode && currentMode !== 'pathedit' && canLabel.includes(tagName)) {
+        this.displayTool('container_panel')
+        const label = $id('g_title')
+        label.value = this.editor.svgCanvas.getTitle(elem)
+        label.disabled = tagName === 'use'
       }
       menuItems.setAttribute(
         // A <use> referencing a local <symbol> is how imported SVG content

@@ -2,6 +2,7 @@
 import 'elix/define/Menu.js'
 import 'elix/define/MenuItem.js'
 import { t } from '../locale.js'
+import { getPressedShortcut, normalizeShortcut } from '../shortcut.js'
 const template = document.createElement('template')
 template.innerHTML = `
   <style>
@@ -110,9 +111,7 @@ export class SeMenuItem extends HTMLElement {
       document.addEventListener('keydown', (e) => {
         // only track keyboard shortcuts for the body containing the SVG-Editor
         if (e.target.nodeName !== 'BODY') return
-        // normalize key
-        const key = `${(e.metaKey) ? 'meta+' : ''}${(e.ctrlKey) ? 'ctrl+' : ''}${(e.shiftKey) ? 'shift+' : ''}${e.key.toUpperCase()}`
-        if (shortcut !== key) return
+        if (normalizeShortcut(shortcut) !== getPressedShortcut(e)) return
         // launch the click event
         if (this.id) {
           document.getElementById(this.id).click()

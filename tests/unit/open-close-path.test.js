@@ -83,6 +83,8 @@ describe('open and close sub-paths', function () {
     const path = svgCanvas.getSvgContent().querySelector('path')
     const d = path.getAttribute('d')
     svgCanvas.pathActions.toEditMode(path)
+    const corners = svgCanvas.getPathObj().segs.filter(seg => seg.ptgrip)
+    expect(corners.map(seg => [seg.item.x, seg.item.y])).toEqual([[10, 0], [20, 10], [0, 0]])
     svgCanvas.getPathObj().selectPt(node)
     svgCanvas.pathActions.opencloseSubPath()
     expect(path.getAttribute('d')).toBe(opened)
