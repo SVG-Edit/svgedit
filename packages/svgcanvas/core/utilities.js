@@ -1310,10 +1310,15 @@ export const getStrokedBBox = (elems, addSVGElementsFromJson, pathActions, digit
 }
 
 // Visibility can be overridden by a child. Display cannot.
-export const isVisibleArtwork = element => {
-  if (!element.getBBox || element.localName === 'clipPath' || !element.matches(visElems + ',switch')) return false
+const artworkStyle = element => {
+  if (!element.getBBox || element.localName === 'clipPath' || !element.matches(visElems + ',switch')) return null
   const style = getComputedStyle(element)
-  if (style.display === 'none') return false
+  return style.display === 'none' ? null : style
+}
+
+export const isVisibleArtwork = element => {
+  const style = artworkStyle(element)
+  if (!style) return false
   if (element.matches('g,a')) return Array.from(element.children).some(isVisibleArtwork)
   return style.visibility === 'visible'
 }
@@ -1335,6 +1340,44 @@ export const screenToPage = layer => {
 // page coordinates, including their strokes.
 export const getPageBounds = (root, zoom, inverse, pathActions) => {
   if (!inverse) return null
+  return artworkBounds(root, inverse, (element, box, matrix) => {
+    // Rotating a curve's enclosing rectangle overestimates its painted bounds.
+    // Measure the outline in the combined axes, without changing the source.
+    let bounds
+    if (pathActions && (matrix.b || matrix.c) && element.matches('path, circle, ellipse, line, polyline, polygon, rect')) {
+      bounds = getBBoxOfElementAsPath(element, () => document.createElementNS(NS.SVG, 'path'), pathActions, matrix)
+    }
+    bounds ||= transformBox(box.x, box.y, box.width, box.height, matrix).aabox
+    return { bounds, stroke: getStrokeOffsetAtZoom(element, zoom, matrix) }
+  })
+}
+
+// Connectors store their points in their parent's coordinates. A target
+// can be inside a group or link with its own transform.
+export const getStrokedBBoxIn = (elem, reference) => {
+  const screen = reference.getScreenCTM?.()
+  if (!screen || screen.a * screen.d === screen.b * screen.c) return null
+  const inverse = screen.inverse()
+  const measure = (shape, box, matrix) => {
+    const stroke = getStrokeOffset(shape, fixedStrokeRadius(shape) ? inverse : matrix)
+    const bounds = transformBox(box.x, box.y, box.width, box.height, matrix).aabox
+    if (shape.matches('circle,ellipse')) {
+      // A rotated ellipse does not reach the corners of its rotated box.
+      // Project its axes and keep the same centre.
+      const width = Math.hypot(matrix.a * box.width, matrix.c * box.height)
+      const height = Math.hypot(matrix.b * box.width, matrix.d * box.height)
+      bounds.x += (bounds.width - width) / 2
+      bounds.y += (bounds.height - height) / 2
+      bounds.width = width
+      bounds.height = height
+    }
+    return { bounds, stroke }
+  }
+  // Fall back to hidden geometry only when the whole target is hidden.
+  return artworkBounds(elem, inverse, measure, !isVisibleArtwork(elem))
+}
+
+const artworkBounds = (root, inverse, measure, includeHidden = false) => {
   let left = Infinity
   let top = Infinity
   let right = -Infinity
@@ -1348,19 +1391,13 @@ export const getPageBounds = (root, zoom, inverse, pathActions) => {
       if (getComputedStyle(element).display !== 'none') Array.from(element.children).forEach(include)
       return
     }
-    if (!isVisibleArtwork(element)) return
+    const style = artworkStyle(element)
+    if (!style || (!includeHidden && style.visibility !== 'visible')) return
     const local = element.getScreenCTM()
     const box = getBBox(element)
     if (!box || !local) return
     const matrix = inverse.multiply(local)
-    // Rotating a curve's enclosing rectangle overestimates its painted bounds.
-    // Measure the outline in the combined axes, without changing the source.
-    let bounds
-    if (pathActions && (matrix.b || matrix.c) && element.matches('path, circle, ellipse, line, polyline, polygon, rect')) {
-      bounds = getBBoxOfElementAsPath(element, () => document.createElementNS(NS.SVG, 'path'), pathActions, matrix)
-    }
-    bounds ||= transformBox(box.x, box.y, box.width, box.height, matrix).aabox
-    const stroke = getStrokeOffsetAtZoom(element, zoom, matrix)
+    const { bounds, stroke } = measure(element, box, matrix)
     left = Math.min(left, bounds.x - stroke.x)
     top = Math.min(top, bounds.y - stroke.y)
     right = Math.max(right, bounds.x + bounds.width + stroke.x)

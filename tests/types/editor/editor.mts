@@ -76,6 +76,10 @@ if (editor.svgCanvas) {
   }
   editor.svgCanvas.getVisibleElements()
   editor.svgCanvas.getStrokedBBox()
+  const layer = editor.svgCanvas.getSvgContent()
+  editor.svgCanvas.getStrokedBBox([visible[0]], layer)
+  // @ts-expect-error A reference frame is supported for one target at a time.
+  editor.svgCanvas.getStrokedBBox([visible[0], visible[1]], layer)
   // @ts-expect-error Pass a list of elements, not a single element.
   editor.svgCanvas.getStrokedBBox(visible[0])
   editor.svgCanvas.getId()

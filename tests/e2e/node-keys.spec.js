@@ -70,3 +70,36 @@ for (const [key, distance] of [['ArrowRight', 1], ['Shift+ArrowRight', 10]]) {
     await expectBounds(after)
   })
 }
+
+for (const [key, distance] of [['ArrowRight', 1], ['Shift+ArrowRight', 10]]) {
+  test(`${key} moves a node in a nested viewBox by ${distance} screen pixels`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
+      <g class="layer"><title>Layer 1</title>
+        <svg x="40" y="25" width="200" height="200" viewBox="0 0 100 100">
+          <g id="innerGroup"><path id="shape" d="M10 20L30 30L10 40z" fill="red"/></g>
+        </svg>
+      </g>
+    </svg>`)
+    await page.locator('#tool_select').click()
+    await page.evaluate(() => {
+      window.svgEditor.configObj.curConfig.gridSnapping = false
+      window.svgEditor.svgCanvas.setContext('innerGroup')
+    })
+    const shape = page.locator('#shape')
+    await shape.dblclick()
+    await expect.poll(() => page.evaluate(() => window.svgEditor.svgCanvas.getMode())).toBe('pathedit')
+    const grip = page.locator('#pathpointgrip_1')
+    await grip.click()
+    // The selected node is the rightmost point; measure the drawing, not
+    // just its edit overlay, which lives outside the nested viewport.
+    const right = () => shape.evaluate(elem => elem.getBoundingClientRect().right)
+    const before = await right()
+    await page.keyboard.press(key)
+    await expect.poll(right).toBeCloseTo(before + distance, 1)
+    await page.locator('#tool_undo').click()
+    await expect.poll(right).toBeCloseTo(before, 1)
+    await page.locator('#tool_redo').click()
+    await expect.poll(right).toBeCloseTo(before + distance, 1)
+  })
+}

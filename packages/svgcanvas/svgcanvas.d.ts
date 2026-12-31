@@ -202,6 +202,8 @@ export default class SvgCanvas {
   clearSelection(noCall?: boolean): void
   selectOnly(elements: Element[], showGrips?: boolean): void
   getVisibleElements(parent?: Element): Element[]
+  /** Measure a single nested target in another SVG element's coordinates. */
+  getStrokedBBox(elements: [Element], reference: SVGGraphicsElement): BBox | false | null
   /** Defaults to visible elements. Returns false for an empty list and null if no bounds could be measured. */
   getStrokedBBox(elements?: Element[]): BBox | false | null
   getPageOrigin(): { x: number, y: number }
