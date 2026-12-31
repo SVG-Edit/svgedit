@@ -2,11 +2,15 @@
 
 ## Unreleased
 - Fix: a stroke width of 0 no longer hides lines, two point polylines, single straight segment paths, or polylines and open paths without a fill, including those in a group or a multiple selection; filled shapes with an area and closed paths still take 0.
+- Fix: opening or importing an older drawing removes invalid `NaN` opacity from shapes and style sheets while keeping valid opacity values.
 - Fix: when applying a gradient through the canvas API, an empty `href` takes precedence over `xlink:href`. Legacy links still work with any XLink prefix.
+- Fix: the zoom arrows keep fractional percentages and stop zooming out at 0.1%.
 - Fix: importing an SVG keeps gradients referenced by percent-encoded URLs in attributes and style sheets.
 - Fix: opening and saving a drawing keeps the clip path and mask on a reused symbol.
+- Fix: rounding coordinates on save keeps the lengths and positions of dashes measured relative to pathLength.
 - Fix: closing the editor warns about a text edit while the cursor is still in the label, even after cancelling an earlier close.
 - Fix: the rotation angle shown in the top bar adds up every rotation of a shape, such as `rotate(30) rotate(20)`, as the drawing does.
+- Fix: Undo works after ungrouping or importing shapes that include XML comments.
 - Fix: fitting the page keeps text on a path in place when the same label also has separately positioned words.
 - Fix: opening a drawing preserves small capitals, ligatures and number styles set with CSS font variant properties.
 - Fix: double-clicking a word while editing text selects the whole word, including accented letters and non-Latin scripts.
@@ -35,6 +39,7 @@
 - Fix: drawing a star or polygon follows the pointer when the zoom is not 100%.
 - Fix: opening a drawing in Firefox keeps the size of patterns with percentages in a nested SVG or a symbol.
 - Fix: undo brings back an arrowhead or other marker that was removed or replaced, and removing one keeps it on other shapes that use it.
+- Fix: undo after saving brings back gradients and filters referenced by escaped IDs or lists of URLs.
 - Fix: distributing shapes with room between them keeps the selection in place even when a smaller shape starts inside a larger one.
 - Fix: the position fields show 0 instead of `null` for a shape without a position, work for a `<switch>`, and convert percentages when the unit is not px.
 - Fix: select and hide layers with identical titles independently, keeping their original titles when saving.
@@ -74,6 +79,7 @@
 - Fix: the size fields no longer accept a negative radius, width or height, which made the shape disappear.
 - Fix: moving or resizing a shape keeps sizes in `rem`, `vw`, `Q`, `calc()` and other units that the editor doesn't know, instead of writing `NaN`.
 - Fix: opening a drawing keeps arrowheads and other markers from the `marker` shorthand in a style.
+- Fix: a new arrowhead has the color its line takes from a group or style sheet, instead of black.
 - Fix: typing an ID, class or group label is one undo step, and an ID can start with the ID of another shape.
 - Fix: opening a drawing keeps the text size set by the CSS `font-size-adjust` property.
 - Fix: the text panel shows the font, size, alignment and spacing text takes from its group or a style sheet, and knows bold text written as `700`.
@@ -81,6 +87,7 @@
 - Fix: the context menu of the canvas closes after choosing a command and with Escape.
 - Fix: arrow keys navigate the canvas menu without moving the artwork. Shift+F10 opens it for the selection.
 - Fix: opening a drawing keeps the spaces and line breaks of text with a `white-space` style, such as text from Inkscape.
+- Enhancement: while editing a path, Delete removes the selected nodes and the arrow keys move them.
 - Fix: titles and descriptions on multiline text no longer cause the text editor to join the lines.
 - Fix: opening and saving a drawing keeps the `xml:space` settings that text inherits from SVG groups.
 - Fix: ungrouping, moving or resizing an image without a size while its picture is loading no longer gives it a wrong size.
