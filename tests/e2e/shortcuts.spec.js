@@ -81,3 +81,22 @@ test.describe('on a Mac', () => {
     await expect(page.locator('#middle')).toHaveCount(0)
   })
 })
+
+test('moving Save in the main menu keeps a single shortcut listener', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  await page.locator('#tool_save').evaluate(item => {
+    window.saveClicks = 0
+    item.addEventListener('click', event => {
+      event.stopImmediatePropagation()
+      window.saveClicks++
+    }, true)
+    item.parentElement.append(item)
+  })
+  await page.keyboard.press('s')
+  expect.soft(await page.evaluate(() => window.saveClicks)).toBe(1)
+  await page.locator('#tool_save').evaluate(item => item.remove())
+  await page.keyboard.press('s')
+  expect(errors).toEqual([])
+})
