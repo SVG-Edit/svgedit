@@ -74,6 +74,7 @@
 - Fix: the size fields no longer accept a negative radius, width or height, which made the shape disappear.
 - Fix: moving or resizing a shape keeps sizes in `rem`, `vw`, `Q`, `calc()` and other units that the editor doesn't know, instead of writing `NaN`.
 - Fix: opening a drawing keeps arrowheads and other markers from the `marker` shorthand in a style.
+- Fix: a new arrowhead has the color its line takes from a group or style sheet, instead of black.
 - Fix: typing an ID, class or group label is one undo step, and an ID can start with the ID of another shape.
 - Fix: opening a drawing keeps the text size set by the CSS `font-size-adjust` property.
 - Fix: the text panel shows the font, size, alignment and spacing text takes from its group or a style sheet, and knows bold text written as `700`.
