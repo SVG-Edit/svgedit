@@ -62,6 +62,22 @@ test.describe('Text tools', () => {
     await page.locator('#tool_italic').click()
   })
 
+  test('underline replaces an explicit none and keeps the decoration style', async ({ page }) => {
+    await setSvgSource(page, `<svg width="400" height="200" xmlns="http://www.w3.org/2000/svg">
+      <text id="label" x="80" y="100" font-size="32" text-decoration="none dotted red">Label</text>
+    </svg>`)
+    const label = page.locator('#svgcontent #label')
+    await label.click()
+    await page.locator('#tool_text_decoration_underline').click()
+    await expect(label).toHaveCSS('text-decoration-line', 'underline')
+    await expect(label).toHaveCSS('text-decoration-style', 'dotted')
+    await expect(label).toHaveCSS('text-decoration-color', 'rgb(255, 0, 0)')
+    await page.locator('#tool_undo').click()
+    await expect(label).toHaveAttribute('text-decoration', 'none dotted red')
+    await page.locator('#tool_redo').click()
+    await expect(label).toHaveCSS('text-decoration-line', 'underline')
+  })
+
   test('redo brings back an added or removed text decoration', async ({ page }) => {
     await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
       <text id="decorated" x="200" y="200" text-decoration="overline">AB</text>

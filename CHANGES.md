@@ -2,6 +2,7 @@
 
 ## Unreleased
 - Fix: opening or importing an older drawing removes invalid `NaN` opacity from shapes and style sheets while keeping valid opacity values.
+- Fix: adding an underline, overline or strikethrough works on labels with an explicit text-decoration of none.
 - Fix: when applying a gradient through the canvas API, an empty `href` takes precedence over `xlink:href`. Legacy links still work with any XLink prefix.
 - Fix: the zoom arrows keep fractional percentages and stop zooming out at 0.1%.
 - Fix: after opening a drawing, the zoom field and arrows start at the new drawing's zoom level.
