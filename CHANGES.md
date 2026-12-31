@@ -26,6 +26,7 @@
 - Fix: opening and saving a drawing keeps the clip path and mask on a reused symbol.
 - Fix: holding a shortcut key toggles grouping, wireframe, Layer View, bold or italic only once per press.
 - Fix: the eyedropper copies the position of the dashes along a dashed stroke.
+- Fix: the eyedropper can replace a dashed outline set by CSS with a solid or differently dashed one.
 - Fix: Find and Replace recognizes whole words across styled spans with a zero vertical offset.
 - Fix: accepting a gradient stop without changing its color keeps the transparency in an RGBA color.
 - Fix: accepting a gradient with zero fill opacity keeps it transparent.
