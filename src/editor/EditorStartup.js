@@ -340,7 +340,7 @@ class EditorStartup {
         // prDefault to avoid firing of browser's panning on mousewheel
         evt.preventDefault()
         panning = true
-        if (evt.button === 1) previousMode = this.svgCanvas.getMode()
+        if (evt.button === 1) previousMode = spaceMode ?? this.svgCanvas.getMode()
         this.svgCanvas.setMode('ext-panning')
         this.workarea.style.cursor = 'grab'
         lastX = evt.clientX

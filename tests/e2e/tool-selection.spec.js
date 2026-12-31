@@ -254,6 +254,7 @@ for (const drags of [0, 2]) {
       await page.mouse.up()
     }
     await page.keyboard.up('Space')
+    expect(await page.evaluate(() => window.svgEditor.svgCanvas.spaceKey)).toBe(false)
     await expect(page.locator('#svgcontent g rect')).toHaveCount(0)
     expect(await mode()).toBe('rect')
   })
@@ -266,4 +267,20 @@ test('releasing Space in a field ends keyboard panning', async ({ page }) => {
   await page.locator('#zoom input').focus()
   await page.keyboard.up('Space')
   expect(await page.evaluate(() => window.svgEditor.svgCanvas.spaceKey)).toBe(false)
+})
+
+test('releasing Space during a middle-button pan restores the drawing tool', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await page.locator('#tools_rect').click()
+  const box = await page.locator('#canvasBackground > rect').boundingBox()
+  await page.mouse.move(box.x + 100, box.y + 100)
+  await page.keyboard.down('Space')
+  await page.mouse.down()
+  await page.mouse.move(box.x + 125, box.y + 125)
+  await page.mouse.up()
+  await page.mouse.down({ button: 'middle' })
+  await page.mouse.move(box.x + 150, box.y + 150)
+  await page.keyboard.up('Space')
+  await page.mouse.up({ button: 'middle' })
+  expect(await page.evaluate(() => window.svgEditor.svgCanvas.getMode())).toBe('rect')
 })
