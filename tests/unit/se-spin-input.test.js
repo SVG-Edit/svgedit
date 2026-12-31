@@ -105,7 +105,7 @@ describe('se-spin-input', () => {
     input.dispatchEvent(new InputEvent('input', { bubbles: true }))
 
     // Let the wrapper observe the button press, but keep this unit test
-    // independent from Elix's internal stepping implementation.
+    // independent from the internal stepping implementation.
     elixInput.shadowRoot.addEventListener('mousedown', (e) => {
       e.stopImmediatePropagation()
     }, { capture: true, once: true })
@@ -117,7 +117,7 @@ describe('se-spin-input', () => {
     expect(spin.value).toBe('17')
   })
 
-  it('keeps manual edit handlers when Elix replaces its internal input', async () => {
+  it('keeps manual edit handlers when the spin box replaces its internal input', async () => {
     const spin = await createSpinInput({ value: '10', min: '0', max: '100' })
     const input = getTextInput(spin)
     const replacement = input.cloneNode()
@@ -132,5 +132,30 @@ describe('se-spin-input', () => {
 
     expect(changes).toEqual(['25'])
     expect(spin.value).toBe('25')
+  })
+  it('steps with native arrow keys and respects bounds', async () => {
+    const spin = await createSpinInput({ value: '9.5', min: '0', max: '10', step: '0.5' })
+    const input = getTextInput(spin)
+    const changes = []
+    spin.addEventListener('change', () => changes.push(spin.value))
+
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }))
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }))
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+
+    expect(changes).toEqual(['10', '9.5'])
+  })
+
+  it('accepts SVG length units on commit', async () => {
+    const spin = await createSpinInput({ value: '10', min: '0' })
+    const input = getTextInput(spin)
+    const changes = []
+    spin.addEventListener('change', () => changes.push(spin.value))
+
+    input.value = '5cm'
+    input.dispatchEvent(new InputEvent('input', { bubbles: true }))
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+
+    expect(changes).toEqual(['5cm'])
   })
 })

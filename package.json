@@ -87,7 +87,6 @@
   "dependencies": {
     "@svgedit/svgcanvas": "7.5.0",
     "browser-fs-access": "0.40.0",
-    "elix": "15.0.1",
     "fflate": "0.8.4",
     "i18next": "27.2.17",
     "jspdf": "4.2.1",
