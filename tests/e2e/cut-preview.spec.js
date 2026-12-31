@@ -210,5 +210,15 @@ test('cut preview matches the rendered ellipse when CSS sets its radii', async (
   const expected = await bounds(page.locator('#svgcontent #oval'))
   expect(expected).toEqual([60, 60, 80, 40])
   await open(page)
-  expect(await bounds(page.locator('dialog[open] path'))).toEqual(expected)
+  const outline = page.locator('dialog[open] path')
+  expect(await bounds(outline)).toEqual(expected)
+  // A rectangle can have the same bounds. Sample between the extrema too.
+  const radii = await outline.evaluate(path => {
+    const length = path.getTotalLength()
+    return Array.from({ length: 16 }, (_, i) => {
+      const { x, y } = path.getPointAtLength(length * i / 16)
+      return Math.hypot((x - 100) / 40, (y - 80) / 20)
+    })
+  })
+  for (const radius of radii) expect(radius).toBeCloseTo(1, 2)
 })
