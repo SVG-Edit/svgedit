@@ -6,19 +6,26 @@ import { getTransformList, transformListToTransform, transformPoint } from '../.
 // "Reorient path" writes the rotation of a path into its points.
 describe('reorient path', function () {
   let svgCanvas
+  let presentationPaintPaths
 
   beforeEach(() => {
-    // Supply SVG presentation paint without mutating the computed declaration.
+    // jsdom omits presentation paint. Supply it only for fixtures that use
+    // attributes alone; tests with CSS paint use the real computed declaration.
+    presentationPaintPaths = new WeakSet()
     const { getComputedStyle } = window
-    vi.spyOn(window, 'getComputedStyle').mockImplementation((elem, pseudoElt) => new Proxy(getComputedStyle(elem, pseudoElt), {
-      get (style, property) {
-        if ((property === 'fill' || property === 'stroke') && elem.hasAttribute(property)) {
-          return elem.getAttribute(property)
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((elem, pseudoElt) => {
+      const computed = getComputedStyle(elem, pseudoElt)
+      if (!presentationPaintPaths.has(elem)) return computed
+      return new Proxy(computed, {
+        get (style, property) {
+          if ((property === 'fill' || property === 'stroke') && elem.hasAttribute(property) && !elem.style.getPropertyValue(property)) {
+            return elem.getAttribute(property)
+          }
+          const value = Reflect.get(style, property)
+          return typeof value === 'function' ? value.bind(style) : value
         }
-        const value = Reflect.get(style, property)
-        return typeof value === 'function' ? value.bind(style) : value
-      }
-    }))
+      })
+    })
     document.body.innerHTML = `<div id="svg_editor">
       <div id="workarea"><div id="svgcanvas" style="visibility: hidden"></div></div>
       <div id="tools_left"></div>
@@ -44,12 +51,13 @@ describe('reorient path', function () {
     vi.restoreAllMocks()
   })
 
-  const open = (attributes, defs = '') => {
+  const open = (attributes, defs = '', { presentationPaint = true } = {}) => {
     svgCanvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
       <defs>${defs}</defs>
       <g class="layer"><title>Layer 1</title><path id="shape" ${attributes}/></g>
     </svg>`)
     const path = svgCanvas.getElement('shape')
+    if (presentationPaint) presentationPaintPaths.add(path)
     svgCanvas.selectOnly([path])
     return path
   }
@@ -78,6 +86,23 @@ describe('reorient path', function () {
     svgCanvas.undoMgr.redo()
     expect(state()).toEqual(after)
     expect(svgCanvas.getRefElem(path.getAttribute('fill'))).not.toBe(null)
+  })
+
+  it('reorients the CSS fill instead of the presentation attribute', () => {
+    const path = open(
+      'd="M100 100 L160 100 L160 140 Z" transform="rotate(90 130 120)" fill="url(#attribute)"',
+      '<linearGradient id="attribute"><stop stop-color="red"/></linearGradient>' +
+      '<linearGradient id="css"><stop stop-color="blue"/></linearGradient>',
+      { presentationPaint: false }
+    )
+    path.style.fill = 'url(#css)'
+    expect(svgCanvas.getRefElem(getComputedStyle(path).fill)?.id).toBe('css')
+
+    svgCanvas.pathActions.reorient()
+
+    const gradient = svgCanvas.getRefElem(getComputedStyle(path).fill)
+    expect(gradient?.getAttribute('href')).toBe('#css')
+    expect(svgCanvas.getElement('attribute').querySelector('stop').getAttribute('stop-color')).toBe('red')
   })
 
   // Where a point of the drawing is between the first (0) and the last (1) color
@@ -165,6 +190,7 @@ describe('reorient path', function () {
       svgCanvas.getElement('gradient').setAttribute(name, value)
     }
     const path = svgCanvas.getSvgContent().querySelector('path')
+    presentationPaintPaths.add(path)
     svgCanvas.selectOnly([path])
 
     svgCanvas.pathActions.reorient()

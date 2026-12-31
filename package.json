@@ -11,7 +11,7 @@
     "test": "test"
   },
   "engines": {
-    "node": "^22.18.0 || >=24.11.0"
+    "node": ">=26.0.0"
   },
   "workspaces": [
     "packages/svgcanvas",
