@@ -832,7 +832,13 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
 
   transImg.setAttribute('href', bgImage)
 
+  // Releasing a drag off the handle can send a click to its SVG ancestor.
+  let startedOnHandle = false
+  stopMakerSVG.addEventListener('mousedown', (evt) => {
+    startedOnHandle = evt.target.tagName === 'path'
+  })
   svgEditor.$click(stopMakerSVG, function (evt) {
+    if (startedOnHandle) return
     stopOffset = findPos(stopMakerDiv)
     const { target } = evt
     if (target.tagName === 'path') return

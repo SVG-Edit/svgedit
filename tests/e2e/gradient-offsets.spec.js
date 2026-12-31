@@ -34,8 +34,9 @@ test('the gradient slider positions percentage stops and lets them cross', async
   const stopsAtEdge = await page.locator('#fill_color linearGradient[id$="_lg_jgraduate_grad"] > stop')
     .evaluateAll(stops => stops.map(stop => [stop.offset.baseVal, stop.getAttribute('stop-color')]))
   expect(stopsAtEdge).toEqual([[0.5, '#00ff00'], [1, '#ff0000'], [1, '#0000ff']])
-  await page.mouse.move(targetX, y)
+  await page.mouse.move(targetX, y + 15)
   await page.mouse.up()
+  await expect(handles).toHaveCount(3)
   await page.locator('#fill_color input[id$="_jGraduate_Ok"]').click()
   const offsets = await page.locator('#shape').evaluate(shape => {
     const gradient = document.getElementById(shape.getAttribute('fill').slice(5, -1))
