@@ -60,6 +60,7 @@ test.describe('gradients in user space', () => {
     'a symbol with a focal radius': `<radialGradient ${units} cx="40%" cy="50%" r="60%" fx="30%" fy="40%" fr="20%">${stops}</radialGradient>`,
     'a symbol with a pattern in percentages': '<pattern id="paint" patternUnits="userSpaceOnUse" width="25%" height="30%"><rect width="10%" height="10%" fill="green"/></pattern>',
     'a symbol from a template inside': nested['a template'],
+    'a symbol from an encoded template inside': `<linearGradient id="base" gradientUnits="userSpaceOnUse">${stops}</linearGradient><linearGradient id="paint" href="#%62ase" x2="60%"/>`,
     'a symbol from a template outside': ['<linearGradient id="paint" href="#base" x2="60%"/>', `<linearGradient id="base" gradientUnits="userSpaceOnUse">${stops}</linearGradient>`],
     'a symbol with paint outside': ['', `<linearGradient id="paint" gradientUnits="userSpaceOnUse" x1="10%" x2="90%" y2="50%">${stops}</linearGradient>`],
     'a symbol with a pattern outside': ['', '<pattern id="paint" patternUnits="userSpaceOnUse" width="25%" height="30%"><rect width="10%" height="10%" fill="blue"/></pattern>'],

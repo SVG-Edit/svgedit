@@ -1626,7 +1626,12 @@ const resolvePaintPercentages = (svgCanvas, symbol, copy, { width, height }) => 
     if (!references.has(paint.id)) continue
 
     const chain = []
-    for (let source = original; source && !chain.includes(source); source = getById(getHref(source)?.slice(1))) chain.push(source)
+    const content = svgCanvas.getSvgContent()
+    const getTemplate = elem => {
+      const href = getHref(elem)
+      return href?.startsWith('#') ? getById(resolveHrefId(href, content)) : null
+    }
+    for (let source = original; source && !chain.includes(source); source = getTemplate(source)) chain.push(source)
     const getOwner = name => chain.find(elem => elem.hasAttribute(name))
     const units = paint.localName === 'pattern' ? 'patternUnits' : 'gradientUnits'
     if (getOwner(units)?.getAttribute(units) !== 'userSpaceOnUse') continue
