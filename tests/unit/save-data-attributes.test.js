@@ -86,7 +86,7 @@ describe('saving SVG attributes', function () {
         <g data-code="000123">
           <rect id="shape" x="22.222222" width="50" height="50" opacity="0.004"
             data-calibration="1.23456789" data-unit="02.340000${unit}"
-            data-hex="0x10" data-scientific="1e2" data-empty="" data-note="&lt;&amp;&quot;"/>
+            data-hex="0x10" data-scientific="1e2" data-empty="" data-table="a&#9;b&#13;&#10;c" data-note="&lt;&amp;&quot;"/>
         </g>
       </g>
     </svg>`)
@@ -98,6 +98,7 @@ describe('saving SVG attributes', function () {
       'data-hex': '0x10',
       'data-scientific': '1e2',
       'data-empty': '',
+      'data-table': 'a\tb\r\nc',
       'data-note': '<&"'
     }
 

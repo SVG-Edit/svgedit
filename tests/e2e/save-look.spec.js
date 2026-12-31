@@ -44,6 +44,7 @@ for (const [name, content] of Object.entries({
   'without an outline in a symbol with an outlined use': `<defs><symbol id="art">${plain}</symbol></defs><use href="#art" stroke="blue" stroke-width="12"/>`,
   'inside a nested SVG with visible overflow': '<svg x="60" y="60" width="50" height="50" overflow="visible"><circle id="shape" r="40" fill="teal"/></svg>',
   'inside a nested SVG with overflow set by a style': '<svg x="60" y="60" width="50" height="50" style="overflow:visible"><circle id="shape" r="40" fill="teal"/></svg>',
+  'styled by an attribute containing a tab': '<style>[data-key="a\\9 b"] { fill: teal }</style><rect id="shape" data-key="a&#9;b" width="90" height="60"/>',
   'in a use that is partly transparent': `<defs><symbol id="art">${plain}</symbol></defs><use href="#art" opacity="0.3"/>`,
   'that is a picture with sharp pixels': `<image id="shape" x="60" y="60" width="90" height="60" style="image-rendering:pixelated" href="${pixels}"/>`,
   'that is text explicitly inheriting a baseline shift': '<g baseline-shift="20"><text id="shape" x="60" y="90" font-size="24" baseline-shift="inherit">Label</text><text x="180" y="90">Sibling</text></g>',

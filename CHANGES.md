@@ -15,6 +15,7 @@
 - Fix: closing the editor warns about a text edit while the cursor is still in the label, even after cancelling an earlier close.
 - Fix: editing gradient stops keeps transparent and partially transparent colors at their original opacity.
 - Fix: the rotation angle shown in the top bar adds up every rotation of a shape, such as `rotate(30) rotate(20)`, as the drawing does.
+- Fix: saving preserves tabs and line breaks in SVG attributes, including custom data used by style sheets.
 - Fix: Undo works after ungrouping or importing shapes that include XML comments.
 - Fix: fitting the page keeps text on a path in place when the same label also has separately positioned words.
 - Fix: changing a star's points keeps it in place, even on a rotated star or a copy reduced to one tip.

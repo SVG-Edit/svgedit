@@ -374,6 +374,11 @@ const createSvgCanvasToString = canvas => () => {
   return output
 }
 
+// XML normalizes literal tabs and line breaks in attributes to spaces on read.
+const preserveAttributeWhitespace = value => typeof value === 'string'
+  ? value.replace(/[\t\n\r]/g, char => '&#' + char.charCodeAt(0) + ';')
+  : value
+
 /**
  * Sub function ran on each SVG element to convert it to a string as desired.
  * @function module:svgcanvas.SvgCanvas#svgToString
@@ -494,7 +499,7 @@ const createSvgToString = canvas => (elem, indent) => {
           out.push(' ')
           out.push(attr.nodeName)
           out.push('="')
-          out.push(attrVal)
+          out.push(preserveAttributeWhitespace(attrVal))
           out.push('"')
         }
       }
@@ -581,7 +586,7 @@ const createSvgToString = canvas => (elem, indent) => {
           ) {
             out.push(attr.nodeName)
             out.push('="')
-            out.push(attrVal)
+            out.push(preserveAttributeWhitespace(attrVal))
             out.push('"')
           }
         } else {
