@@ -578,7 +578,7 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
     if (stopElem) {
       colr = stopElem.getAttribute('stop-color')
       opac = stopElem.getAttribute('stop-opacity')
-      n = stopElem.getAttribute('offset')
+      n = stopElem.offset.baseVal
     } else {
       curGradient.appendChild(stop)
     }
@@ -589,7 +589,6 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
       '2.7-13.2,0C-9.6,9.9-9.4,4.4-6.2,0.9z'
 
     const pathbg = mkElem('path', {
-      id: 'jq_pathbg_' + Math.floor((Math.random() * 10000) + 1),
       d: pickerD,
       fill: 'url(#jGraduate_trans)',
       transform: 'translate(' + (10 + n * MAX) + ', 26)'
@@ -606,15 +605,13 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
 
     path.addEventListener('mousedown', function (e) {
       selectStop(this)
-      drag = curStop
+      drag = { path, pathbg, stop }
       $win.addEventListener('mousemove', dragColor)
       $win.addEventListener('mouseup', remDrags)
       stopOffset = findPos(stopMakerDiv)
       e.preventDefault()
       return false
     })
-    path.dataset.stop = stop.getAttribute('id')
-    path.dataset.bg = pathbg.getAttribute('id')
     path.addEventListener('dblclick', function () {
       $this.querySelector('#jGraduate_LightBox').style.display = 'block'
       const colorhandle = this
@@ -652,10 +649,10 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
       i18next
       )
     })
+    if (stopElem) return stop
     const jqStopEls = curGradient.querySelectorAll('stop')
     for (const jqStopEl of jqStopEls) {
-      const curS = jqStopEl
-      if (Number(jqStopEl.getAttribute('offset')) > n) {
+      if (jqStopEl.offset.baseVal > n) {
         if (!colr) {
           const newcolor = jqStopEl.getAttribute('stop-color')
           const newopac = jqStopEl.getAttribute('stop-opacity')
@@ -664,11 +661,9 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
           stop.setAttribute('stop-opacity', newopac === null ? 1 : newopac)
           path.setAttribute('fill-opacity', newopac === null ? 1 : newopac)
         }
-        curS.insertAdjacentElement('beforebegin', stop)
-        // curS.before(stop);
-        // return false;
+        curGradient.insertBefore(stop, jqStopEl)
+        break
       }
-      // return true;
     }
     if (sel) selectStop(path)
     return stop
@@ -680,10 +675,10 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
   */
   function remStop () {
     delStop.setAttribute('display', 'none')
-    const path = curStop
-    delete path.dataset.stop
-    delete path.dataset.bg
-    curStop.parentNode.removeChild(curStop)
+    drag.path.remove()
+    drag.pathbg.remove()
+    drag.stop.remove()
+    curStop = null
   }
 
   const stopMakerDiv = $this.querySelector('#' + id + '_jGraduate_StopSlider')
@@ -808,25 +803,18 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
       delStop.setAttribute('display', 'none')
     }
 
-    drag.setAttribute('transform', xfStr)
-    const jqpgpath = $this.querySelector('#' + drag.dataset.bg)
-    jqpgpath.setAttribute('transform', xfStr)
-    const stop = $this.querySelector('#' + drag.dataset.stop)
-    const sX = (x - 10) / MAX
+    const { path, pathbg, stop } = drag
+    path.setAttribute('transform', xfStr)
+    pathbg.setAttribute('transform', xfStr)
+    stop.setAttribute('offset', (x - 10) / MAX)
 
-    stop.setAttribute('offset', sX)
-
-    let last = 0
-    const jqStopElems = curGradient.querySelectorAll('stop');
-    [].forEach.call(jqStopElems, function (jqStopElem) {
-      const cur = jqStopElem.getAttribute('offset')
-      const t = jqStopElem
-      if (cur < last) {
-        t.previousElementSibling.insertAdjacentElement('beforebegin', t)
-        stops = curGradient.querySelectorAll('stop')
-      }
-      last = cur
-    })
+    // Equal-offset stops form a hard edge; keep their existing document order.
+    const offset = stop.offset.baseVal
+    const stops = [...curGradient.querySelectorAll('stop')]
+    const index = stops.indexOf(stop)
+    const next = stops.find((other, i) =>
+      other.offset.baseVal > offset || (i > index && other.offset.baseVal === offset))
+    if (next !== stops[index + 1]) curGradient.insertBefore(stop, next ?? null)
   }
 
   const stopMakerSVG = mkElem('svg', {
@@ -850,7 +838,13 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
 
   transImg.setAttribute('href', bgImage)
 
+  // Releasing a drag off the handle can send a click to its SVG ancestor.
+  let startedOnHandle = false
+  stopMakerSVG.addEventListener('mousedown', (evt) => {
+    startedOnHandle = evt.target.tagName === 'path'
+  })
   svgEditor.$click(stopMakerSVG, function (evt) {
+    if (startedOnHandle) return
     stopOffset = findPos(stopMakerDiv)
     const { target } = evt
     if (target.tagName === 'path') return
