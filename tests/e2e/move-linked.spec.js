@@ -111,9 +111,79 @@ for (const [name, content] of Object.entries(drawings)) {
   })
 }
 
+const wide = '<rect id="shape" x="10" y="30" width="180" height="60" fill="red"/>'
+const tile = '<rect id="shape" x="40" y="40" width="40" height="40" fill="red"/>'
+const crop = '<clipPath id="crop"><rect x="80" y="30" width="20" height="60"/></clipPath>'
+const boxCrop = '<clipPath id="crop" clipPathUnits="objectBoundingBox"><rect x=".4" width=".1" height="1"/></clipPath>'
+const cropped = (definition, attributes, shape = wide) => `${shape}<defs>${definition}
+  <g id="middle" ${attributes}><use href="#shape"/></g></defs><use id="linked" href="#middle" x="240"/>`
+const byDistance = ['moveSelectedElementsInDocument', 'drag']
+const everyMove = ['moveSelectedElements', ...byDistance]
+const visibleParts = {
+  'a group with a clip path': [cropped(crop, 'clip-path="url(#crop)"'), everyMove],
+  'a group with a clip path from a style sheet': [`<style>.cut { clip-path: url(#crop) }</style>${cropped(crop, 'class="cut"')}`, everyMove],
+  'a group with a clip path in units of its box': [cropped(boxCrop, 'clip-path="url(#crop)"'), everyMove],
+  'a group with a mask': [cropped('<mask id="crop"><rect x="80" y="30" width="20" height="60" fill="white"/></mask>', 'mask="url(#crop)"'), everyMove],
+  'a group with a filter area': [cropped(`<filter id="crop" filterUnits="userSpaceOnUse" x="80" y="30" width="20" height="60">
+    <feOffset/></filter>`, 'filter="url(#crop)"'), everyMove],
+  'a clipped instance': [`${wide}<defs>${crop}</defs><use id="linked" href="#shape" x="240" clip-path="url(#crop)"/>`, everyMove],
+  'a group with a transform that a style sheet resets': [`<style>#middle { transform: none }</style>${cropped('', 'transform="scale(2)"', tile)}`, everyMove],
+  // A distance in the coordinates of the link would not be the same on the page
+  'a shape in a scaled link': [`<a href="#x" transform="scale(1.5)">${tile}</a><use id="linked" href="#shape" x="240"/>`, byDistance],
+  'an instance in a scaled link': [`${tile}<a href="#x" transform="scale(1.5)"><use id="linked" href="#shape" x="140"/></a>`, byDistance]
+}
+
+// The left and right edges of what is red in the saved drawing, as a box includes clipped parts
+const getEdges = page => page.evaluate(async () => {
+  const image = new Image()
+  image.src = 'data:image/svg+xml,' + encodeURIComponent(window.svgEditor.svgCanvas.getSvgString())
+  await image.decode()
+  const context = new OffscreenCanvas(500, 1).getContext('2d')
+  context.drawImage(image, 0, -60)
+  const { data } = context.getImageData(0, 0, 500, 1)
+  const isRed = x => data[x * 4] > 127 && data[x * 4 + 3] > 127
+  return Array.from({ length: 499 }, (_, x) => x).filter(x => isRed(x) !== isRed(x + 1))
+})
+
+for (const [name, [content, moves]] of Object.entries(visibleParts)) {
+  test(`moving everything moves the visible part of ${name} once`, async ({ page }) => {
+    for (const method of moves) {
+      await open(page, content)
+      const before = await getEdges(page)
+      expect(before).toHaveLength(4)
+      const expectEdges = async (distance, message) => {
+        const after = await getEdges(page)
+        expect(after, `${method}, ${message}`).toHaveLength(4)
+        for (const [i, x] of after.entries()) {
+          expect(Math.abs(x - before[i] - distance), `${method}, ${message}: ${after}`).toBeLessThan(2)
+        }
+      }
+      if (method === 'drag') {
+        const [x, y] = await grab(page)
+        await page.mouse.move(x, y)
+        await page.mouse.down()
+        await page.mouse.move(x + 20, y)
+        await page.mouse.move(x + 40, y)
+        await page.mouse.up()
+      } else {
+        await page.evaluate(method => window.svgEditor.svgCanvas[method](40, 0), method)
+      }
+      await expectEdges(40, 'moved')
+      await page.locator('#tool_undo').click()
+      await expectEdges(0, 'undone')
+      await page.locator('#tool_redo').click()
+      await expectEdges(40, 'redone')
+      await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+      await expectEdges(40, 'reopened')
+    }
+  })
+}
+
 test('the arrow keys move a shape and its instance by the same distance', async ({ page }) => {
   await open(page, drawings['an instance'])
   const before = await places(page)
+  // The shortcuts only work once the source dialog has given the focus back
+  await expect.poll(() => page.evaluate(() => document.activeElement?.nodeName)).toBe('BODY')
   await page.keyboard.press('Shift+ArrowRight')
   const [source, linked] = await places(page)
   expect(source.x).toBeGreaterThan(before[0].x)

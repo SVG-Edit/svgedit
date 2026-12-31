@@ -5,9 +5,10 @@
  */
 
 import { NS } from './namespaces.js'
-import { getElement, getHref, resolveHrefId, setHref } from './utilities.js'
+import { getElement, getHref, getRefElem, resolveHrefId, setHref } from './utilities.js'
 import { getTransformList, transformListToTransform } from './math.js'
 import { ChangeElementCommand } from './history.js'
+import { isChrome, isWebkit } from '../common/browser.js'
 
 // Their content is only drawn where something refers to it
 const definitions = 'defs, symbol, clipPath, mask, marker, pattern'
@@ -40,9 +41,26 @@ const getParts = (elem, root) => {
   return elem.localName === 'text' ? [getTextSource(elem, root)] : []
 }
 
+// Whether a clip path, mask or filter stays in place while the content of the element
+// moves. Only one in units of the bounding box is sure to move along.
+const hasFixedArea = (elem, root) => {
+  const { clipPath, maskImage, filter } = getComputedStyle(elem)
+  const isFixed = (value, isInBoxUnits) => {
+    if (!value || value === 'none') return false
+    const ref = getRefElem(value, root)
+    return !ref || !isInBoxUnits(ref)
+  }
+  return isFixed(clipPath, ref => ref.getAttribute('clipPathUnits') === 'objectBoundingBox') ||
+    isFixed(maskImage, ref => ref.getAttribute('maskContentUnits') === 'objectBoundingBox' && ref.getAttribute('maskUnits') !== 'userSpaceOnUse') ||
+    isFixed(filter, ref => ref.getAttribute('filterUnits') !== 'userSpaceOnUse')
+}
+
 const getMatrix = elem => {
   const css = getComputedStyle(elem).transform
-  return css && css !== 'none' ? new DOMMatrix(css) : transformListToTransform(getTransformList(elem)).matrix
+  if (css && css !== 'none') return new DOMMatrix(css)
+  // A style can reset the attribute, but Safari always reports "none" for an attribute
+  if (css && !(isWebkit() && !isChrome())) return { a: 1, b: 0, c: 0, d: 1 }
+  return transformListToTransform(getTransformList(elem)).matrix
 }
 
 // A distance only needs the part of a matrix without its offset
@@ -85,11 +103,11 @@ export const findLinkedMoves = (canvas, elems) => {
     return Boolean(parent) && !elem.closest(definitions)
   }
   // An element that does not move itself is still drawn in another place if all of its
-  // parts move along with the same source by the same distance
+  // parts move along with the same source by the same distance, and nothing crops them
   const carriers = new Map()
   const getPartsCarrier = elem => {
     const [carrier, ...others] = getParts(elem, root).map(getCarrier)
-    return carrier && others.every(other => isSameCarrier(carrier, other)) ? carrier : null
+    return carrier && others.every(other => isSameCarrier(carrier, other)) && !hasFixedArea(elem, root) ? carrier : null
   }
   const getCarrier = elem => {
     if (!elem) return null
@@ -113,7 +131,9 @@ export const findLinkedMoves = (canvas, elems) => {
     const { source, matrix } = carrier
     if (moving.has(elem)) {
       const own = multiply(getMatrix(elem), matrix)
-      followers.set(elem, { source, matrix: own, rests: own.a === 1 && own.b === 0 && own.c === 0 && own.d === 1 })
+      // A drag can move elements with other parents by another distance
+      const rests = elem.parentElement === source.parentElement && own.a === 1 && own.b === 0 && own.c === 0 && own.d === 1
+      followers.set(elem, { source, matrix: own, rests })
     } else {
       nested.push({ elem, source, matrix, transform: elem.getAttribute('transform') })
     }
