@@ -564,6 +564,7 @@ const createSvgToString = canvas => (elem, indent) => {
           const preserveValue = isDataAttr || elem.namespaceURI === NS.HTML ||
             nameAttributes.has(attr.localName) || attr.localName.startsWith('aria-') ||
             opacityAttributes.has(attr.localName) || dashAttributes.has(attr.localName) ||
+            attr.localName === 'stroke-miterlimit' ||
             (elem.localName.startsWith('fe') && filterParameters.has(attr.localName)) ||
             (elem.localName === 'stop' && attr.localName === 'offset')
           if (!preserveValue && !isNaN(attrVal) && !isNaN(parseFloat(attrVal))) {

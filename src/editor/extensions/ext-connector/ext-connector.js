@@ -10,6 +10,7 @@
 
 import { strokeLength } from '@svgedit/svgcanvas/core/stroke-length.js'
 import { withoutWireframe } from '../../drawnStyle.js'
+import { widenZeroDrawingStroke } from '@svgedit/svgcanvas/core/stroke-width.js'
 
 const name = 'connector'
 
@@ -441,6 +442,9 @@ export default {
 
             // Set the flag to indicate the line has started
             started = true
+
+            // A connector has only its stroke to show
+            widenZeroDrawingStroke(svgCanvas)
 
             // Create a new polyline element
             curLine = addSVGElementsFromJson({

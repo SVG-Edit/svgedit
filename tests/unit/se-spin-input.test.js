@@ -178,7 +178,10 @@ describe('se-spin-input', () => {
     input.value = '5cm'
     input.dispatchEvent(new InputEvent('input', { bubbles: true }))
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    input.value = '0rem'
+    input.dispatchEvent(new InputEvent('input', { bubbles: true }))
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
 
-    expect(changes).toEqual(['5cm'])
+    expect(changes).toEqual(['5cm', '0rem'])
   })
 })

@@ -15,6 +15,7 @@ import {
   transformPoint, hasMatrixTransform, getMatrix, snapToAngle, getTransformList, NEAR_ZERO
 } from './math.js'
 import { copySelectionStyle, getSelectionTarget } from './selection.js'
+import { widenZeroDrawingStroke } from './stroke-width.js'
 import { withStartTransform } from './recalculate.js'
 import { addLinkedChanges, cancelSourceMoves, findLinkedMoves, getOwnOffset, refreshTexts } from './linked-moves.js'
 import * as draw from './draw.js'
@@ -1508,6 +1509,8 @@ const mouseDownEvent = (evt, svgCanvas, snapToGrid) => {
     case 'fhellipse':
     case 'fhrect':
     case 'fhpath':
+      // The other freehand tools keep a zero width, as their shapes may have it
+      if (svgCanvas.getCurrentMode() === 'fhpath') widenZeroDrawingStroke(svgCanvas)
       svgCanvas.setStart({ x: realX, y: realY })
       svgCanvas.setControllPoint1('x', 0)
       svgCanvas.setControllPoint1('y', 0)
@@ -1515,8 +1518,6 @@ const mouseDownEvent = (evt, svgCanvas, snapToGrid) => {
       svgCanvas.setControllPoint2('y', 0)
       svgCanvas.setStarted(true)
       svgCanvas.setDAttr(realX + ',' + realY + ' ')
-      // Commented out as doing nothing now:
-      // strokeW = parseFloat(curShape.stroke_width) === 0 ? 1 : curShape.stroke_width;
       svgCanvas.addSVGElementsFromJson({
         element: 'polyline',
         curStyles: true,
@@ -1574,7 +1575,7 @@ const mouseDownEvent = (evt, svgCanvas, snapToGrid) => {
       break
     case 'line': {
       svgCanvas.setStarted(true)
-      const strokeW = Number(curShape.stroke_width) === 0 ? 1 : curShape.stroke_width
+      widenZeroDrawingStroke(svgCanvas)
       svgCanvas.addSVGElementsFromJson({
         element: 'line',
         curStyles: true,
@@ -1585,7 +1586,7 @@ const mouseDownEvent = (evt, svgCanvas, snapToGrid) => {
           y2: y,
           id: svgCanvas.getNextId(),
           stroke: curShape.stroke,
-          'stroke-width': strokeW,
+          'stroke-width': curShape.stroke_width,
           'stroke-dasharray': curShape.stroke_dasharray,
           'stroke-linejoin': curShape.stroke_linejoin,
           'stroke-linecap': curShape.stroke_linecap,
