@@ -13,6 +13,7 @@
 - Fix: importing an SVG keeps gradients referenced by percent-encoded URLs in attributes and style sheets.
 - Fix: opening SVG text respects the font shorthand when it resets kerning, font features and variable font settings.
 - Fix: opening and saving a drawing keeps the clip path and mask on a reused symbol.
+- Fix: holding a shortcut key toggles grouping, wireframe, Layer View, bold or italic only once per press.
 - Fix: the eyedropper copies the position of the dashes along a dashed stroke.
 - Fix: accepting a gradient stop without changing its color keeps the transparency in an RGBA color.
 - Fix: rounding coordinates on save keeps the lengths and positions of dashes measured relative to pathLength.
