@@ -10,6 +10,7 @@
 - Fix: stepping a fractional value up and back with the arrow keys preserves the original value, including rotation angles.
 - Fix: opening or importing an older drawing removes invalid `NaN` opacity from shapes and style sheets while keeping valid opacity values.
 - Fix: adding an underline, overline or strikethrough works on labels with an explicit text-decoration of none.
+- Fix: toggling a text decoration recognizes mixed-case keywords and leaves CSS variable names intact.
 - Fix: when applying a gradient through the canvas API, an empty `href` takes precedence over `xlink:href`. Legacy links still work with any XLink prefix.
 - Fix: percentage gradient stops appear in the right place and can be dragged even without IDs.
 - Fix: gradient handles show their starting positions and follow edits to the coordinate fields.
@@ -22,13 +23,17 @@
 - Fix: the eyedropper copies the position of the dashes along a dashed stroke.
 - Fix: Find and Replace recognizes whole words across styled spans with a zero vertical offset.
 - Fix: accepting a gradient stop without changing its color keeps the transparency in an RGBA color.
+- Fix: accepting a gradient with zero fill opacity keeps it transparent.
 - Fix: rounding coordinates on save keeps the lengths and positions of dashes measured relative to pathLength.
 - Fix: path nodes follow the pointer on scaled layers, and their handles line up inside nested SVGs in Firefox.
+- Fix: Cut Preview uses the displayed center and radii of circles and ellipses styled with CSS.
 - Fix: moving a shape keeps its position relative to the pointer when its coordinates use CSS variables defined on the shape.
+- Fix: position arrows can move shapes through zero and step from negative coordinates without jumping to 1.
 - Fix: closing the editor warns about a text edit while the cursor is still in the label, even after cancelling an earlier close.
 - Fix: editing gradient stops keeps transparent and partially transparent colors at their original opacity.
 - Fix: the rotation angle shown in the top bar adds up every rotation of a shape, such as `rotate(30) rotate(20)`, as the drawing does.
 - Fix: saving preserves tabs and line breaks in SVG attributes, including custom data used by style sheets.
+- Fix: saving keeps empty data attributes on the root SVG so styles that depend on their presence still apply.
 - Fix: Undo works after ungrouping or importing shapes that include XML comments.
 - Fix: aligning a rotated rectangle accounts for rounded corners specified with units or a CSS pixel radius.
 - Fix: fitting the page keeps text on a path in place when the same label also has separately positioned words.
