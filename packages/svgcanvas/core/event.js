@@ -22,8 +22,10 @@ import * as pathModule from './path.js'
 import * as hstry from './history.js'
 import { findPos } from '../../svgcanvas/common/util.js'
 
+// Includes the drawing tools of the polystar and shapes extensions
 const shapeTools = new Set([
-  'rect', 'square', 'ellipse', 'circle', 'line', 'image', 'text', 'fhpath', 'fhrect', 'fhellipse'
+  'rect', 'square', 'ellipse', 'circle', 'line', 'image', 'text', 'fhpath', 'fhrect', 'fhellipse',
+  'star', 'polygon', 'shapelib'
 ])
 
 const {
@@ -283,6 +285,21 @@ const getBsplinePoint = (svgCanvas, t) => {
   }
 }
 
+// Convert a drawing-space vector to the axes of the temporary translate.
+// Offsets do not affect a vector.
+const getDragDelta = (svgCanvas, parent, dx, dy) => {
+  const ctm = parent?.getScreenCTM()
+  if (!ctm) return { x: dx, y: dy }
+  const m = svgCanvas.getrootSctm().multiply(ctm)
+  const det = m.a * m.d - m.b * m.c
+  if (!Number.isFinite(det) || det === 0) return null
+  const inverse = m.inverse()
+  return {
+    x: inverse.a * dx + inverse.c * dy,
+    y: inverse.b * dx + inverse.d * dy
+  }
+}
+
 const beginDragTransform = (svgCanvas, svgRoot, selectedElements) => {
   svgCanvas.dragStartTransforms = new Map()
   svgCanvas.dragLinks = findLinkedMoves(svgCanvas, selectedElements)
@@ -388,19 +405,10 @@ const mouseMoveEvent = (evt, svgCanvas, snapToGrid) => {
         const deltaThreshold = 4
         const deltaThresholdReached = Math.abs(dx) > deltaThreshold || Math.abs(dy) > deltaThreshold
         if (svgCanvas.moveSelectionThresholdReached || deltaThresholdReached) {
-          // The pointer delta is in drawing units, but the temporary translate
-          // is in the edited group's coordinates. Ignore offsets for a vector.
-          const groupCTM = svgCanvas.getCurrentGroup?.()?.getScreenCTM()
-          if (groupCTM) {
-            const m = svgCanvas.getrootSctm().multiply(groupCTM)
-            const det = m.a * m.d - m.b * m.c
-            if (!Number.isFinite(det) || det === 0) { return }
-            const inverse = m.inverse()
-            const localX = inverse.a * dx + inverse.c * dy
-            dy = inverse.b * dx + inverse.d * dy
-            dx = localX
-          }
-          selectionDelta = { x: dx, y: dy }
+          const parent = svgCanvas.getCurrentGroup?.() ||
+            svgCanvas.getCurrentDrawing?.().getCurrentLayer()
+          selectionDelta = getDragDelta(svgCanvas, parent, dx, dy)
+          if (!selectionDelta) { return }
           svgCanvas.moveSelectionThresholdReached = true
           if (svgCanvas.cloneOnDrag) {
             svgCanvas.cloneOnDrag = false
@@ -411,14 +419,17 @@ const mouseMoveEvent = (evt, svgCanvas, snapToGrid) => {
             beginDragTransform(svgCanvas, svgRoot, selectedElements)
           }
           const { followers, nested, texts } = svgCanvas.dragLinks
-          selectedElements.forEach((el) => {
+          // A link can wrap just one of the selected shapes and scale it again.
+          const deltas = new Map(selectedElements.filter(Boolean).map(el => [el, parent && el.parentElement !== parent
+            ? getDragDelta(svgCanvas, el.parentElement, dx, dy)
+            : selectionDelta]))
+          deltas.forEach((delta, el) => {
             const follower = followers.get(el)
-            if (el && !follower?.rests) {
-              const own = getOwnOffset(follower, selectionDelta, selectionDelta)
-              updateTransformList(svgRoot, el, own.x, own.y)
-            }
+            if (!delta || follower?.rests) return
+            const own = getOwnOffset(follower, delta, deltas.get(follower?.source) ?? { x: 0, y: 0 })
+            updateTransformList(svgRoot, el, own.x, own.y)
           })
-          cancelSourceMoves(nested, () => selectionDelta)
+          cancelSourceMoves(nested, source => deltas.get(source))
           refreshTexts(texts)
           selectedElements.forEach((el) => {
             if (el) {
@@ -950,6 +961,8 @@ const mouseUpEvent = (evt, svgCanvas) => {
               if (newTransform !== oldTransform) {
                 batchCmd.addSubCommand(new ChangeElementCommand(elem, { transform: oldTransform }))
                 changedElements.push(elem)
+              } else if (links?.followers.has(elem)) {
+                resting.push(elem)
               }
             }
           })
@@ -1268,7 +1281,8 @@ const dblClickEvent = (evt, canvas) => {
     // this (similar to editing rotated paths)
 
     // Ungroup and regroup
-    canvas.pushGroupProperties(mouseTarget)
+    const cmd = canvas.pushGroupProperties(mouseTarget)
+    if (cmd) canvas.addCommandToHistory(cmd)
     mouseTarget = selectedElements[0]
     canvas.clearSelection(true)
   }
@@ -1308,18 +1322,32 @@ const mouseDownEvent = (evt, svgCanvas, snapToGrid) => {
 
   const rightClick = (evt.button === 2)
 
-  // Get screenCTM from the first child group of svgcontent
-  // Note: svgcontent itself has x/y offset attributes, so we use its first child
+  let mouseTarget = getSelectionTarget(svgCanvas.getMouseTarget(evt))
+  // A transformed background must not change the threshold or grid for dragging artwork.
+  const drag = !rightClick && svgCanvas.getCurrentMode() === 'select' &&
+    mouseTarget !== svgRoot && mouseTarget !== svgCanvas.selectorManager.selectorParentGroup
+  // Path grips are in drawing coordinates. getPointFromGrip already inverts
+  // the transforms of the path and its ancestors.
+  const editingPath = !rightClick && svgCanvas.getCurrentMode() === 'pathedit'
   const svgContent = svgCanvas.getSvgContent()
-  const rootGroup = svgContent?.querySelector('g')
-  // New shapes and context menu pastes are appended to the current group or layer. Use that
-  // coordinate system for the entire gesture, even if a different layer
-  // or a group in <defs> happens to be first in the document.
   const placingArtwork = rightClick || shapeTools.has(svgCanvas.getCurrentMode())
-  const parent = placingArtwork
-    ? svgCanvas.getCurrentGroup() || svgCanvas.getCurrentDrawing().getCurrentLayer()
-    : rootGroup
-  const screenCTM = parent?.getScreenCTM?.()
+  let screenCTM
+  if (drag || editingPath) {
+    // Browsers disagree on whether the nested SVG's screen matrix includes
+    // its viewBox. Map the drawing through the outer canvas instead.
+    const offset = svgCanvas.getOffset()
+    const origin = svgCanvas.getPageOrigin()
+    screenCTM = svgRoot.getScreenCTM()?.translate(offset.x, offset.y)
+      .scale(zoom).translate(-origin.x, -origin.y)
+  } else {
+    // New shapes and context menu pastes are appended to the current group or layer. Use that
+    // coordinate system for the entire gesture, even if a different layer
+    // or a group in <defs> happens to be first in the document.
+    const parent = placingArtwork
+      ? svgCanvas.getCurrentGroup() || svgCanvas.getCurrentDrawing().getCurrentLayer()
+      : svgContent?.querySelector('g')
+    screenCTM = parent?.getScreenCTM?.()
+  }
   if (!screenCTM) return
   if (placingArtwork && screenCTM.a * screenCTM.d === screenCTM.b * screenCTM.c) return
   // A group's resize handles live on the selection overlay. Start in its
@@ -1346,7 +1374,6 @@ const mouseDownEvent = (evt, svgCanvas, snapToGrid) => {
 
   let x = mouseX / zoom
   let y = mouseY / zoom
-  let mouseTarget = getSelectionTarget(svgCanvas.getMouseTarget(evt))
   if (!mouseTarget?.getAttribute) return
 
   // realX/y ignores grid-snap value

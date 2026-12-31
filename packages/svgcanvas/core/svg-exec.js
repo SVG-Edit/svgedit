@@ -59,6 +59,22 @@ const filterParameters = new Set([
 const nameAttributes = new Set(['id', 'class', 'href', 'target', 'viewTarget', 'in', 'in2', 'result'])
 const opacityAttributes = new Set(['opacity', 'fill-opacity', 'stroke-opacity', 'stop-opacity', 'flood-opacity'])
 
+// A matching stylesheet can force the editor to retain an inline d override.
+// Path tools and undo edit the attribute, so mirror it before the next paint.
+const syncPathStyle = path => {
+  const data = path.getAttribute('d')
+  if (data && path.style.getPropertyValue('d').startsWith('path(')) {
+    path.style.setProperty('d', 'path(' + JSON.stringify(data) + ')', path.style.getPropertyPriority('d'))
+  }
+}
+
+// Dashes can be inherited and measured in fractions of a descendant's pathLength.
+const dashAttributes = new Set(['pathLength', 'stroke-dasharray', 'stroke-dashoffset'])
+
+// A sprite can be referenced entirely from other documents. Track source nodes
+// so temporary symbols created by Import can still be removed.
+const sourceSymbols = new WeakSet()
+
 let svgCanvas = null
 
 /**
@@ -101,11 +117,11 @@ const copyWithoutDimming = canvas => {
   const copy = content.cloneNode(true)
   if (canvas.getCurrentGroup()) {
     const storage = canvas.getDataStorage()
-    const copies = copy.querySelectorAll('[opacity]')
-    content.querySelectorAll('[opacity]').forEach((elem, i) => {
+    const selector = '[opacity], [style]'
+    const copies = copy.querySelectorAll(selector)
+    content.querySelectorAll(selector).forEach((elem, i) => {
       const original = storage.get(elem, 'orig_opac')
-      if (original === null) copies[i].removeAttribute('opacity')
-      else if (original !== undefined) copies[i].setAttribute('opacity', original)
+      if (original !== undefined) draw.restoreOpacity(copies[i], original)
     })
   }
   // Render committed artwork without ending an active path or changing
@@ -121,26 +137,46 @@ const copyWithoutDimming = canvas => {
 // and serialize in stylesheet order only after following all references.
 const fragmentStyles = styles => {
   const unmatched = new Set()
+  const candidates = new Map()
+  const strokeKeys = ['stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit']
   const references = new Map()
   const collect = rules => {
     for (const rule of rules) {
-      if (rule.selectorText) unmatched.add(rule)
-      else if (rule.cssRules) collect(rule.cssRules)
+      if (rule.selectorText) {
+        unmatched.add(rule)
+        candidates.set(rule, null)
+        if (/[+~]|:has\(|:(?:first|last|only|nth)-/i.test(rule.selectorText)) {
+          const keys = strokeKeys.filter(key => rule.style.getPropertyValue(key))
+          if (keys.length) candidates.set(rule, keys)
+        }
+      } else if (rule.cssRules) collect(rule.cssRules)
       else addUrlReferences(rule.cssText, references)
     }
   }
   for (const style of styles) {
     if (style.sheet) collect(style.sheet.cssRules)
   }
-  const include = el => {
-    for (const rule of unmatched) {
+  const include = (el, copy) => {
+    for (const [rule, keys] of candidates) {
+      let matches = false
       try {
-        if (!el.matches(rule.selectorText)) continue
+        matches = el.matches(rule.selectorText)
+        if (!matches) continue
       } catch {
         // Preserve selectors with namespace prefixes matches() cannot resolve.
       }
-      unmatched.delete(rule)
-      addUrlReferences(rule.cssText, references)
+      if (unmatched.delete(rule)) addUrlReferences(rule.cssText, references)
+      if (!matches || !keys) {
+        candidates.delete(rule)
+        continue
+      }
+      // Match every affected node, including the root. Leave unspecified
+      // strokes to <use> inheritance and normal declarations below animations.
+      const style = getComputedStyle(el)
+      for (const key of keys) {
+        const priority = copy.style.getPropertyPriority(key) || rule.style.getPropertyPriority(key)
+        copy.style.setProperty(key, style.getPropertyValue(key), priority)
+      }
     }
   }
   const serializeRule = rule => {
@@ -188,7 +224,7 @@ const getSvgFragment = (canvas, elements) => {
   const clone = (el, deep) => {
     const node = el.cloneNode(false)
     copied.set(el, node)
-    cssRules.include(el)
+    cssRules.include(el, node)
     // Keep stylesheet text out of the unfiltered subtree reference scan.
     if (el.localName === 'style' && el.sheet) return node
     if (storage && el.hasAttribute('opacity')) {
@@ -287,7 +323,9 @@ const createSvgCanvasToString = canvas => () => {
   syncFormControlState(canvas.getSvgContent())
   const ownsTools = canvas === svgCanvas
   const content = ownsTools ? canvas.getSvgContent() : copyWithoutDimming(canvas)
-  while (removeUnusedDefElems(canvas, content) > 0) {} // eslint-disable-line no-empty
+  // Read the live nodes even when saving a copy for an inactive canvas.
+  const symbols = canvas.getSvgContent().getElementsByTagNameNS(NS.SVG, 'symbol')
+  while (removeUnusedDefElems(canvas, content, symbols) > 0) {} // eslint-disable-line no-empty
 
   if (ownsTools) canvas.pathActions.clear(true)
 
@@ -466,6 +504,8 @@ const createSvgToString = canvas => (elem, indent) => {
         return ''
       }
 
+      // Saving can run synchronously before the mutation observer.
+      if (elem.localName === 'path' && elem.hasAttribute('style')) syncPathStyle(elem)
       const elemDigits = getElementDigits(elem, digits)
       const mozAttrs = ['-moz-math-font-style', '_moz-math-font-style']
       // Do not iterate attributes in reverse order!
@@ -509,7 +549,7 @@ const createSvgToString = canvas => (elem, indent) => {
           // Coordinate rounding can make a shape transparent or collapse adjacent gradient stops.
           const preserveValue = isDataAttr || elem.namespaceURI === NS.HTML ||
             nameAttributes.has(attr.localName) || attr.localName.startsWith('aria-') ||
-            opacityAttributes.has(attr.localName) ||
+            opacityAttributes.has(attr.localName) || dashAttributes.has(attr.localName) ||
             (elem.localName.startsWith('fe') && filterParameters.has(attr.localName)) ||
             (elem.localName === 'stop' && attr.localName === 'offset')
           if (!preserveValue && !isNaN(attrVal) && !isNaN(parseFloat(attrVal))) {
@@ -817,6 +857,12 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
     canvas.getSvgRoot().append(canvas.getSvgContent())
     const content = canvas.getSvgContent()
 
+    for (const path of content.querySelectorAll('path[style][d]')) {
+      if (!path.style.getPropertyValue('d').startsWith('path(')) continue
+      const observer = new MutationObserver(() => syncPathStyle(path))
+      observer.observe(path, { attributeFilter: ['d'] })
+    }
+
     // Resolve variables on the original container before Firefox moves the
     // gradient or the picker copies it. New fills must not inherit the fallback.
     if (deferredSpaces.size || (/color-interpolation\s*:/i.test(xmlString) && content.querySelector('style'))) {
@@ -863,6 +909,7 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
     // References to a duplicate resolve to the first element in document order.
     const ids = new Set()
     for (const elem of content.querySelectorAll('[id]')) {
+      if (elem.localName === 'symbol') sourceSymbols.add(elem)
       if (ids.has(elem.id)) elem.id = canvas.getNextId()
       ids.add(elem.id)
     }
@@ -1690,6 +1737,11 @@ const remapIds = (canvas, g, onlyId, groupId) => {
     attr.value = remapUrlReferences(attr.value, urlIds)
   }
 
+  for (const label of g.getElementsByTagNameNS(NS.HTML, 'label')) {
+    const id = newIds[label.htmlFor]
+    if (id) label.htmlFor = id
+  }
+
   // Connector endpoints and ARIA references are lists of IDs. Replace each token once.
   for (const attr of idLists) {
     attr.value = attr.value.replace(/\S+/g, id => newIds[id] ?? id)
@@ -1741,13 +1793,16 @@ const createSetUseData = canvas => parent => {
  * @function module:svgcanvas.SvgCanvas#removeUnusedDefElems
  * @returns {Integer} The number of elements that were removed
  */
-const removeUnusedDefElems = (canvas, svgContent) => {
+const removeUnusedDefElems = (canvas, svgContent, symbols = canvas.getSvgContent().getElementsByTagNameNS(NS.SVG, 'symbol')) => {
   const defs = svgContent.getElementsByTagNameNS(NS.SVG, 'defs')
   if (!defs || !defs.length) {
     return 0
   }
 
   const references = new Map()
+  for (const symbol of symbols) {
+    if (symbol.id && sourceSymbols.has(symbol)) references.set(symbol.id, 'visual')
+  }
   const attrs = [...canvas.getrefAttrs(), 'style']
   const elements = [svgContent, ...svgContent.querySelectorAll('*')]
   const ids = new Set()

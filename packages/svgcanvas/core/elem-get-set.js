@@ -301,8 +301,8 @@ const createSetResolution = canvas => (x, y) => {
         if (el.localName === 'text' && (xs[i] || ys[i])) styled.push({ el, transform, matrix, i })
       })
       const cmd = shared
-        ? canvas.moveSelectedElements(xs, ys, false, true)
-        : canvas.moveSelectedElements(dx * zoom, dy * zoom, false, true)
+        ? canvas.moveSelectedElements(xs, ys, false, undefined, true)
+        : canvas.moveSelectedElements(dx * zoom, dy * zoom, false, undefined, true)
       if (cmd) batchCmd.addSubCommand(cmd)
       for (const { el, transform, matrix, i } of styled) {
         if (getComputedStyle(el).transform === transform) {

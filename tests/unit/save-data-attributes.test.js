@@ -60,6 +60,22 @@ describe('saving SVG attributes', function () {
     expect(svgCanvas.getEncodableImages(url)).toBeUndefined()
   })
 
+  it('keeps inherited dashes and the path length while rounding coordinates', () => {
+    svgCanvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
+      <g id="outline" stroke="black" stroke-dasharray="0.025" stroke-dashoffset="0.004">
+        <rect id="box" x="22.222" width="50" height="50" pathLength="0.125"/>
+      </g>
+    </svg>`)
+    svgCanvas.setSvgOption('round_digits', 2)
+    const saved = new DOMParser().parseFromString(svgCanvas.getSvgString(), 'image/svg+xml')
+    const outline = saved.getElementById('outline')
+    expect(outline.getAttribute('stroke-dasharray')).toBe('0.025')
+    expect(outline.getAttribute('stroke-dashoffset')).toBe('0.004')
+    const box = saved.getElementById('box')
+    expect(box.getAttribute('pathLength')).toBe('0.125')
+    expect(box.getAttribute('x')).toBe('22.22')
+  })
+
   it.each([
     ['px', 2, '22.22'],
     ['cm', 4, '22.2222'],

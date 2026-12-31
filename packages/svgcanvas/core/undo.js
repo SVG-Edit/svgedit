@@ -12,7 +12,7 @@ import { getCenterIfRotated, relocateRotationCenter } from './history.js'
 import { refreshTexts } from './linked-moves.js'
 import { alignTextLines, getTextValue, setTextValue } from './text-lines.js'
 import {
-  getBBox as utilsGetBBox, getHref, setHref, getLocalHrefId, getStrokedBBoxDefaultVisible
+  getBBox as utilsGetBBox, getHref, setHref, getLocalHrefId, getRotationAngle, getStrokedBBoxDefaultVisible
 } from './utilities.js'
 import {
   isGecko
@@ -86,7 +86,9 @@ export const getUndoManager = (canvas = activeCanvas) => {
             }
           }
         }
-        const elems = cmd.elements()
+        // Undo can move XML comments along with the artwork. Only elements
+        // have references to restore and belong in the change event.
+        const elems = cmd.elements().filter(elem => elem.nodeType === 1)
         refreshTexts(cmd.movedTexts)
         // An element can refer to a gradient or filter that saving took out in
         // the meantime. Anything that reacts to the change may look for it.
@@ -121,6 +123,10 @@ export const getUndoManager = (canvas = activeCanvas) => {
             canvas.setBlurOffsets(cmd.elem.parentNode, values.stdDeviation)
           }
         }
+        // Shapes inside a rotated group are not edited in place (see dblClickEvent),
+        // so leave a group that is rotated again
+        const group = canvas.getCurrentGroup?.()
+        if (group && getRotationAngle(group)) draw.leaveContext(canvas)
         canvas.call('changed', elems)
       }
     }
