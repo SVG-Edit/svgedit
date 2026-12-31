@@ -5,6 +5,7 @@
 - Fix: importing an SVG keeps gradients referenced by percent-encoded URLs in attributes and style sheets.
 - Fix: opening and saving a drawing keeps the clip path and mask on a reused symbol.
 - Fix: closing the editor warns about a text edit while the cursor is still in the label, even after cancelling an earlier close.
+- Fix: editing gradient stops keeps transparent and partially transparent colors at their original opacity.
 - Fix: the rotation angle shown in the top bar adds up every rotation of a shape, such as `rotate(30) rotate(20)`, as the drawing does.
 - Fix: fitting the page keeps text on a path in place when the same label also has separately positioned words.
 - Fix: opening a drawing preserves small capitals, ligatures and number styles set with CSS font variant properties.
