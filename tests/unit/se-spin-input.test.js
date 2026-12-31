@@ -133,6 +133,20 @@ describe('se-spin-input', () => {
     expect(changes).toEqual(['25'])
     expect(spin.value).toBe('25')
   })
+  it.each([
+    ['12.5', '5', '17.5'],
+    ['0.15', '0.1', '0.25'],
+    ['0.2', '0.1', '0.3'],
+    ['1e-3', '1', '1.001']
+  ])('preserves the fractional part of %s when stepping by %s', async (value, step, expected) => {
+    const spin = await createSpinInput({ value, step, min: '0' })
+    const box = spin.shadowRoot.querySelector('elix-number-spin-box')
+    box.stepUp()
+    expect(spin.value).toBe(expected)
+    box.stepDown()
+    expect(Number(spin.value)).toBe(Number(value))
+  })
+
   it('steps with native arrow keys and respects bounds', async () => {
     const spin = await createSpinInput({ value: '9.5', min: '0', max: '10', step: '0.5' })
     const input = getTextInput(spin)
@@ -167,6 +181,17 @@ describe('se-spin-input', () => {
     spinBox.stepUp()
     expect(spinBox.value).toBe('100')
     expect(changes).toEqual(['100'])
+  })
+
+  it.each([
+    [{ 'data-attr': 'cx' }, '-1'],
+    [{ 'data-attr': 'x2' }, '-1'],
+    [{ 'data-attr': 'x', min: '0' }, '0'],
+    [{ 'data-attr': 'width', value: '1' }, '1']
+  ])('respects the lower bound for %o', async (attrs, expected) => {
+    const spin = await createSpinInput({ value: '0', ...attrs })
+    spin.shadowRoot.querySelector('elix-number-spin-box').stepDown()
+    expect(spin.value).toBe(expected)
   })
 
   it('accepts SVG length units on commit', async () => {

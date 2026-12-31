@@ -77,10 +77,12 @@ function outline (shape) {
     }
     case 'circle':
     case 'ellipse': {
-      const rx = length(shape.r || shape.rx)
-      const ry = length(shape.r || shape.ry)
-      if (rx <= 0 || ry <= 0) return ''
-      return `M${length(shape.cx) - rx} ${length(shape.cy)}a${rx} ${ry} 0 1 0 ${2 * rx} 0a${rx} ${ry} 0 1 0 ${-2 * rx} 0Z`
+      // The local bounding box includes CSS geometry overrides, but excludes
+      // the transforms applied separately to the preview path.
+      const { x, y, width, height } = shape.getBBox()
+      if (width <= 0 || height <= 0) return ''
+      const arc = `a${width / 2} ${height / 2} 0 1 0`
+      return `M${x} ${y + height / 2}${arc} ${width} 0${arc} ${-width} 0Z`
     }
   }
 }
