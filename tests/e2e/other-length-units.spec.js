@@ -125,3 +125,24 @@ for (const [name, style, width] of [
     expect(after).toBeCloseTo(before, 1)
   })
 }
+
+test('moving a shape resolves lengths with its own CSS variables', async ({ page }) => {
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+    <style>#shape { --left: 50px; --top: 30px }</style>
+    <rect id="shape" x="var(--left)" y="calc(var(--top) + 5px)" width="60" height="40"/>
+  </svg>`)
+  const shape = page.locator('#shape')
+  const position = () => shape.evaluate(elem => {
+    const { x, y } = elem.getBBox()
+    return { x, y }
+  })
+  expect(await position()).toEqual({ x: 50, y: 35 })
+  await shape.evaluate(elem => {
+    const { svgCanvas } = window.svgEditor
+    svgCanvas.selectOnly([elem], true)
+    svgCanvas.moveSelectedElements(10, 5)
+  })
+  expect(await position()).toEqual({ x: 60, y: 40 })
+  await page.locator('#tool_undo').click()
+  expect(await position()).toEqual({ x: 50, y: 35 })
+})

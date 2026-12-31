@@ -235,6 +235,12 @@ const measureLength = (attr, val, container, elem) => {
   const setStyle = (name, value) => probe.style.setProperty(name, value, 'important')
   setStyle('all', 'initial')
   const computed = window.getComputedStyle(svg || elem)
+  // The probe is a sibling, so it misses variables declared on the shape itself.
+  if (/var\(/i.test(val)) {
+    for (const name of computed) {
+      if (name.startsWith('--')) setStyle(name, computed.getPropertyValue(name))
+    }
+  }
   for (const name of ['font-family', 'font-size', 'font-stretch', 'font-style', 'font-weight', 'line-height']) {
     setStyle(name, computed.getPropertyValue(name))
   }
