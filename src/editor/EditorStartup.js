@@ -178,6 +178,10 @@ class EditorStartup {
     this.svgCanvas.bind('selectionPaintChanged', () => this.bottomPanel.updateToolButtonState())
     this.svgCanvas.bind('transition', this.elementTransition.bind(this))
     this.svgCanvas.bind('changed', this.elementChanged.bind(this))
+    // A zero width was widened to draw a line, before there is a selection to read
+    this.svgCanvas.bind('strokeWidthWidened', (_win, width) => {
+      $id('stroke_width').value = width
+    })
     this.svgCanvas.bind('exported', this.exportHandler.bind(this))
     this.svgCanvas.bind('exportedPDF', function (win, data) {
       if (!data.output) { // Ignore Chrome
@@ -399,7 +403,7 @@ class EditorStartup {
 
     // Add a new shortcut for zoom in/out : Alt + Wheels
     this.workarea.addEventListener('wheel', (e) => {
-      if (e.altKey) {
+      if (e.altKey && e.deltaY !== 0) {
         e.preventDefault()
         const factor = e.deltaY > 0 ? 0.9 : 1.1
         this.svgCanvas.setZoom(Math.max(0.001, this.svgCanvas.getZoom() * factor), true)
