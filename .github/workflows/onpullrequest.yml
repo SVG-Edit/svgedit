@@ -55,7 +55,7 @@ jobs:
           npx --no-install playwright install --with-deps chromium
           COVERAGE=true npm run build
       - name: Chromium tests
-        run: npx --no-install playwright test --browser=chromium --shard=${{ matrix.shard }}/4
+        run: npx --no-install playwright test --browser=chromium --shard=${{ matrix.shard }}/4 --workers=4
       - name: Merge coverage from this shard
         run: |
           mkdir -p coverage-input
@@ -88,7 +88,7 @@ jobs:
           npx --no-install playwright install --with-deps firefox
           npm run build
       - name: Firefox tests
-        run: npx --no-install playwright test --browser=firefox --shard=${{ matrix.shard }}/4
+        run: npx --no-install playwright test --browser=firefox --shard=${{ matrix.shard }}/4 --workers=4
 
   # Keep the existing check names as gates for branch protection.
   build:
