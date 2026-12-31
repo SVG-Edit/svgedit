@@ -248,6 +248,7 @@ test.describe('Text with several lines', () => {
     await page.locator('#tool_redo').click()
     await expect(words.locator('tspan')).toHaveText(['Hello', 'world!'])
     await expect(words.locator('title#name')).toHaveText('Route')
+    await expect(words.locator('desc')).toHaveText('Outbound')
   })
 
   for (const space of ['pre', 'pre-line']) {
