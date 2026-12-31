@@ -1141,6 +1141,97 @@ test('creating another canvas mid-edit keeps the cursor and typing history in th
   expect(result).toEqual({ typing: ['abc', 'textedit', 0, 0], moved: true, done: ['select', 1, 0], undone: 'a' })
 })
 
+test('segment type, blur and gradient edits keep resource IDs and path edits on the requested canvas', async ({ page }) => {
+  const result = await page.evaluate(() => {
+    const a = window.makeCanvas('a', [160, 80])
+    const b = window.makeCanvas('b', [160, 80])
+    a.setSvgString('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="80"><path id="p-a" d="M10,10 L30,10 L30,30"/><rect id="same" x="10" y="40" width="20" height="20"/></svg>')
+    b.setSvgString('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="80"><path id="p-b" d="M10,10 L30,10 L30,30"/><rect id="same" x="10" y="40" width="20" height="20"/></svg>')
+    a.undoMgr.resetUndoStack()
+    b.undoMgr.resetUndoStack()
+
+    const pathA = a.getSvgContent().querySelector('path')
+    const pathB = b.getSvgContent().querySelector('path')
+    b.pathActions.toEditMode(pathB)
+    b.getPath_(pathB).selectPt(1)
+    a.setSegType(6)
+    const afterWrongCanvas = [
+      pathB.pathSegList.getItem(1).pathSegType,
+      pathA.pathSegList.getItem(1).pathSegType,
+      a.undoMgr.getUndoStackSize(),
+      b.undoMgr.getUndoStackSize()
+    ]
+    b.setSegType(6)
+    const afterRightCanvas = [
+      pathB.pathSegList.getItem(1).pathSegType,
+      pathA.pathSegList.getItem(1).pathSegType,
+      b.undoMgr.getUndoStackSize()
+    ]
+    b.undoMgr.undo()
+    const afterUndoPath = pathB.pathSegList.getItem(1).pathSegType
+
+    a.pathActions.toEditMode(pathA)
+    a.getPath_(pathA).selectPt(1)
+    a.setSegType(6)
+    const afterFirstCanvasSeg = [
+      pathA.pathSegList.getItem(1).pathSegType,
+      pathB.pathSegList.getItem(1).pathSegType,
+      a.undoMgr.getUndoStackSize(),
+      b.undoMgr.getUndoStackSize()
+    ]
+    a.undoMgr.undo()
+    const afterUndoFirstCanvas = [
+      pathA.pathSegList.getItem(1).pathSegType,
+      a.undoMgr.getUndoStackSize(),
+      b.undoMgr.getUndoStackSize()
+    ]
+
+    const rectA = a.getSvgContent().querySelector('rect')
+    const rectB = b.getSvgContent().querySelector('rect')
+    a.selectOnly([rectA], true)
+    b.selectOnly([rectB], true)
+    a.setBlur(4, true)
+    b.setBlur(1, true)
+    const filterA = a.getRefElem(rectA.getAttribute('filter'))
+    const filterB = b.getRefElem(rectB.getAttribute('filter'))
+
+    const makeGrad = (canvas, color) => {
+      const grad = document.createElementNS(canvas.NS.SVG, 'linearGradient')
+      const stop = document.createElementNS(canvas.NS.SVG, 'stop')
+      stop.setAttribute('offset', '0')
+      stop.setAttribute('stop-color', color)
+      grad.append(stop)
+      return grad
+    }
+    a.setPaint('fill', { type: 'linearGradient', linearGradient: makeGrad(a, '#123456'), alpha: 100 })
+    b.setPaint('fill', { type: 'linearGradient', linearGradient: makeGrad(b, '#654321'), alpha: 100 })
+    const gradA = a.getSvgContent().querySelector('defs linearGradient')
+    const gradB = b.getSvgContent().querySelector('defs linearGradient')
+
+    return {
+      afterWrongCanvas,
+      afterRightCanvas,
+      afterUndoPath,
+      afterFirstCanvasSeg,
+      afterUndoFirstCanvas,
+      distinctFilters: Boolean(filterA && filterB && filterA.id !== filterB.id),
+      blurValues: [a.getBlur(rectA), b.getBlur(rectB)],
+      distinctGradients: Boolean(gradA && gradB && gradA.id !== gradB.id),
+      fills: [rectA.getAttribute('fill'), rectB.getAttribute('fill')],
+      gradRefs: [`url(#${gradA.id})`, `url(#${gradB.id})`]
+    }
+  })
+  expect(result.afterWrongCanvas).toEqual([4, 4, 0, 0])
+  expect(result.afterRightCanvas).toEqual([6, 4, 1])
+  expect(result.afterUndoPath).toBe(4)
+  expect(result.afterFirstCanvasSeg).toEqual([6, 4, 1, 0])
+  expect(result.afterUndoFirstCanvas).toEqual([4, 0, 0])
+  expect(result.distinctFilters).toBe(true)
+  expect(result.blurValues).toEqual(['4', '1'])
+  expect(result.distinctGradients).toBe(true)
+  expect(result.fills).toEqual(result.gradRefs)
+})
+
 test('dragging in either canvas draws in that canvas and records its own undo step', async ({ page }) => {
   const origins = await page.evaluate(() => {
     window.drawings = ['a', 'b'].map(id => {

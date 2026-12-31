@@ -210,6 +210,25 @@ export const init = (canvas) => {
   svgCanvas = canvas
 }
 
+/**
+ * Runs a callback with `svgCanvas` temporarily bound to `canvas`.
+ * @param {module:svgcanvas.SvgCanvas} canvas
+ * @param {Function} fn
+ * @returns {any}
+ */
+export const withCanvas = (canvas, fn) => {
+  if (!canvas || canvas === svgCanvas) {
+    return fn()
+  }
+  const prev = svgCanvas
+  svgCanvas = canvas
+  try {
+    return fn()
+  } finally {
+    svgCanvas = prev
+  }
+}
+
 /* eslint-disable max-len */
 /**
 * @function module:path.ptObjToArr
@@ -267,7 +286,7 @@ export const getPointFromGripMethod = (pt, pth) => {
 * @returns {Element}
 */
 export const getGripContainerMethod = () => {
-  let c = getElement('pathpointgrip_container')
+  let c = getElement('pathpointgrip_container', svgCanvas?.getSvgRoot?.())
   if (!c) {
     const parentElement = svgCanvas.selectorManager.selectorParentGroup
     c = document.createElementNS(NS.SVG, 'g')
@@ -289,7 +308,7 @@ export const addPointGripMethod = (index, x, y) => {
   // create the container of all the point grips
   const pointGripContainer = getGripContainerMethod()
 
-  let pointGrip = getElement(`pathpointgrip_${index}`)
+  let pointGrip = getElement(`pathpointgrip_${index}`, svgCanvas?.getSvgRoot?.())
   // create it
   if (!pointGrip) {
     pointGrip = document.createElementNS(NS.SVG, 'circle')
@@ -310,12 +329,14 @@ export const addPointGripMethod = (index, x, y) => {
     assignAttributes(pointGrip, atts)
     pointGripContainer.append(pointGrip)
 
-    const grip = document.getElementById('pathpointgrip_' + index)
-    grip?.addEventListener('dblclick', () => {
-      const path = svgCanvas.getPathObj()
-      if (path) {
-        path.setSegType()
-      }
+    const ownerCanvas = svgCanvas
+    pointGrip.addEventListener('dblclick', () => {
+      withCanvas(ownerCanvas, () => {
+        const path = ownerCanvas.getPathObj()
+        if (path) {
+          path.setSegType()
+        }
+      })
     })
   }
   if (x && y) {
@@ -336,7 +357,7 @@ export const addPointGripMethod = (index, x, y) => {
 * @returns {SVGCircleElement}
 */
 export const addCtrlGripMethod = (id) => {
-  let pointGrip = getElement('ctrlpointgrip_' + id)
+  let pointGrip = getElement('ctrlpointgrip_' + id, svgCanvas?.getSvgRoot?.())
   if (pointGrip) { return pointGrip }
 
   pointGrip = document.createElementNS(NS.SVG, 'circle')
@@ -364,7 +385,7 @@ export const addCtrlGripMethod = (id) => {
 * @returns {SVGLineElement}
 */
 export const getCtrlLineMethod = (id) => {
-  let ctrlLine = getElement('ctrlLine_' + id)
+  let ctrlLine = getElement('ctrlLine_' + id, svgCanvas?.getSvgRoot?.())
   if (ctrlLine) { return ctrlLine }
 
   ctrlLine = document.createElementNS(NS.SVG, 'line')
@@ -488,7 +509,7 @@ export const replacePathSegMethod = (type, index, pts, elem) => {
 */
 export const getSegSelectorMethod = (seg, update) => {
   const { index } = seg
-  let segLine = getElement(`segline_${index}`)
+  let segLine = getElement(`segline_${index}`, svgCanvas?.getSvgRoot?.())
   if (!segLine) {
     const pointGripContainer = getGripContainerMethod()
     // create segline
@@ -570,8 +591,9 @@ export class Segment {
    * @returns {void}
    */
   selectCtrls (y) {
-    document.getElementById(`ctrlpointgrip_${this.index}c1`)?.setAttribute('fill', y ? '#0FF' : '#EEE')
-    document.getElementById(`ctrlpointgrip_${this.index}c2`)?.setAttribute('fill', y ? '#0FF' : '#EEE')
+    const root = this.path?.canvas?.getSvgRoot?.() ?? svgCanvas?.getSvgRoot?.()
+    getElement(`ctrlpointgrip_${this.index}c1`, root)?.setAttribute('fill', y ? '#0FF' : '#EEE')
+    getElement(`ctrlpointgrip_${this.index}c2`, root)?.setAttribute('fill', y ? '#0FF' : '#EEE')
   }
 
   /**
@@ -787,22 +809,25 @@ export class Path {
   * @param {SVGPathElement} elem
   * @throws {Error} If constructed without a path element
   */
-  constructor (elem) {
+  constructor (elem, canvas = svgCanvas) {
     if (!elem || elem.tagName !== 'path') {
       throw new Error('svgedit.path.Path constructed without a <path> element')
     }
 
     this.elem = elem
+    this.canvas = canvas
     this.segs = []
     this.selected_pts = []
-    svgCanvas.setPathObj(this)
-    // path = this;
+    withCanvas(this.canvas, () => {
+      svgCanvas.setPathObj(this)
+      // path = this;
 
-    this.init()
+      this.init()
+    })
   }
 
   setPathContext () {
-    svgCanvas.setPathObj(this)
+    ;(this.canvas || svgCanvas).setPathObj(this)
   }
 
   /**
@@ -810,86 +835,88 @@ export class Path {
   * @returns {module:path.Path}
   */
   init () {
-    // Hide all grips, etc
+    return withCanvas(this.canvas, () => {
+      // Hide all grips, etc
 
-    // fixed, needed to work on all found elements, not just first
-    const pointGripContainer = getGripContainerMethod()
-    const elements = pointGripContainer.querySelectorAll('*')
-    Array.prototype.forEach.call(elements, function (el) {
-      el.setAttribute('display', 'none')
-    })
+      // fixed, needed to work on all found elements, not just first
+      const pointGripContainer = getGripContainerMethod()
+      const elements = pointGripContainer.querySelectorAll('*')
+      Array.prototype.forEach.call(elements, function (el) {
+        el.setAttribute('display', 'none')
+      })
 
-    const segList = this.elem.pathSegList
-    const len = segList.numberOfItems
-    this.segs = []
-    this.selected_pts = []
-    this.first_seg = null
+      const segList = this.elem.pathSegList
+      const len = segList.numberOfItems
+      this.segs = []
+      this.selected_pts = []
+      this.first_seg = null
 
-    // Set up segs array
-    for (let i = 0; i < len; i++) {
-      const item = segList.getItem(i)
-      const segment = new Segment(i, item)
-      segment.path = this
-      this.segs.push(segment)
-    }
+      // Set up segs array
+      for (let i = 0; i < len; i++) {
+        const item = segList.getItem(i)
+        const segment = new Segment(i, item)
+        segment.path = this
+        this.segs.push(segment)
+      }
 
-    const { segs } = this
+      const { segs } = this
 
-    let startI = null
-    for (let i = 0; i < len; i++) {
-      const seg = segs[i]
-      const nextSeg = (i + 1) >= len ? null : segs[i + 1]
-      const prevSeg = (i - 1) < 0 ? null : segs[i - 1]
-      if (seg.type === 2) {
-        if (prevSeg && prevSeg.type !== 1) {
-          // New sub-path, last one is open,
-          // so add a grip to last sub-path's first point
-          const startSeg = segs[startI]
-          startSeg.next = segs[startI + 1]
-          startSeg.next.prev = startSeg
-          startSeg.addGrip()
-        }
-        // Remember that this is a starter seg
-        startI = i
-      } else if (nextSeg?.type === 1) {
-        // This is the last real segment of a closed sub-path
-        // Next is first seg after "M"
-        seg.next = segs[startI + 1]
+      let startI = null
+      for (let i = 0; i < len; i++) {
+        const seg = segs[i]
+        const nextSeg = (i + 1) >= len ? null : segs[i + 1]
+        const prevSeg = (i - 1) < 0 ? null : segs[i - 1]
+        if (seg.type === 2) {
+          if (prevSeg && prevSeg.type !== 1) {
+            // New sub-path, last one is open,
+            // so add a grip to last sub-path's first point
+            const startSeg = segs[startI]
+            startSeg.next = segs[startI + 1]
+            startSeg.next.prev = startSeg
+            startSeg.addGrip()
+          }
+          // Remember that this is a starter seg
+          startI = i
+        } else if (nextSeg?.type === 1) {
+          // This is the last real segment of a closed sub-path
+          // Next is first seg after "M"
+          seg.next = segs[startI + 1]
 
-        // First seg after "M"'s prev is this
-        seg.next.prev = seg
-        seg.mate = segs[startI]
-        seg.addGrip()
-        if (!this.first_seg) {
-          this.first_seg = seg
-        }
-      } else if (!nextSeg) {
-        if (seg.type !== 1) {
-          // Last seg, doesn't close so add a grip
-          // to last sub-path's first point
-          const startSeg = segs[startI]
-          startSeg.next = segs[startI + 1]
-          startSeg.next.prev = startSeg
-          startSeg.addGrip()
+          // First seg after "M"'s prev is this
+          seg.next.prev = seg
+          seg.mate = segs[startI]
+          seg.addGrip()
+          if (!this.first_seg) {
+            this.first_seg = seg
+          }
+        } else if (!nextSeg) {
+          if (seg.type !== 1) {
+            // Last seg, doesn't close so add a grip
+            // to last sub-path's first point
+            const startSeg = segs[startI]
+            startSeg.next = segs[startI + 1]
+            startSeg.next.prev = startSeg
+            startSeg.addGrip()
+            seg.addGrip()
+
+            if (!this.first_seg) {
+              // Open path, so set first as real first and add grip
+              this.first_seg = segs[startI]
+            }
+          }
+        } else if (seg.type !== 1) {
+          // Regular segment, so add grip and its "next"
           seg.addGrip()
 
-          if (!this.first_seg) {
-            // Open path, so set first as real first and add grip
-            this.first_seg = segs[startI]
+          // Don't set its "next" if it's an "M"
+          if (nextSeg && nextSeg.type !== 2) {
+            seg.next = nextSeg
+            seg.next.prev = seg
           }
         }
-      } else if (seg.type !== 1) {
-        // Regular segment, so add grip and its "next"
-        seg.addGrip()
-
-        // Don't set its "next" if it's an "M"
-        if (nextSeg && nextSeg.type !== 2) {
-          seg.next = nextSeg
-          seg.next.prev = seg
-        }
       }
-    }
-    return this
+      return this
+    })
   }
 
   /**
@@ -915,63 +942,65 @@ export class Path {
   * @returns {void}
   */
   addSeg (index) {
-    // Adds a new segment
-    const seg = this.segs[index]
-    if (!seg.prev) { return }
+    withCanvas(this.canvas, () => {
+      // Adds a new segment
+      const seg = this.segs[index]
+      if (!seg.prev) { return }
 
-    // The list includes any smooth controls expanded for this edit.
-    const list = this.elem.pathSegList
-    const start = list.getItem(index - 1)
-    const item = list.getItem(index)
-    let newseg; let newX; let newY
-    switch (item.pathSegType) {
-      case 4: {
-        newX = (item.x + start.x) / 2
-        newY = (item.y + start.y) / 2
-        newseg = this.elem.createSVGPathSegLinetoAbs(newX, newY)
-        break
-      } case 6: { // make it a curved segment to preserve the shape (WRS)
-      // https://en.wikipedia.org/wiki/De_Casteljau%27s_algorithm#Geometric_interpretation
-        const p0x = (start.x + item.x1) / 2
-        const p1x = (item.x1 + item.x2) / 2
-        const p2x = (item.x2 + item.x) / 2
-        const p01x = (p0x + p1x) / 2
-        const p12x = (p1x + p2x) / 2
-        newX = (p01x + p12x) / 2
-        const p0y = (start.y + item.y1) / 2
-        const p1y = (item.y1 + item.y2) / 2
-        const p2y = (item.y2 + item.y) / 2
-        const p01y = (p0y + p1y) / 2
-        const p12y = (p1y + p2y) / 2
-        newY = (p01y + p12y) / 2
-        newseg = this.elem.createSVGPathSegCurvetoCubicAbs(newX, newY, p0x, p0y, p01x, p01y)
-        const pts = [item.x, item.y, p12x, p12y, p2x, p2y]
-        replacePathSegMethod(item.pathSegType, index, pts)
-        break
-      }
-      case 8: {
-        const x1 = (start.x + item.x1) / 2
-        const y1 = (start.y + item.y1) / 2
-        const x2 = (item.x1 + item.x) / 2
-        const y2 = (item.y1 + item.y) / 2
-        newseg = this.elem.createSVGPathSegCurvetoQuadraticAbs((x1 + x2) / 2, (y1 + y2) / 2, x1, y1)
-        replacePathSegMethod(8, index, [item.x, item.y, x2, y2])
-        break
-      }
-      case 10: {
-        if (!item.r1 || !item.r2 || (start.x === item.x && start.y === item.y)) {
-          newseg = this.elem.createSVGPathSegLinetoAbs((start.x + item.x) / 2, (start.y + item.y) / 2)
+      // The list includes any smooth controls expanded for this edit.
+      const list = this.elem.pathSegList
+      const start = list.getItem(index - 1)
+      const item = list.getItem(index)
+      let newseg; let newX; let newY
+      switch (item.pathSegType) {
+        case 4: {
+          newX = (item.x + start.x) / 2
+          newY = (item.y + start.y) / 2
+          newseg = this.elem.createSVGPathSegLinetoAbs(newX, newY)
+          break
+        } case 6: { // make it a curved segment to preserve the shape (WRS)
+        // https://en.wikipedia.org/wiki/De_Casteljau%27s_algorithm#Geometric_interpretation
+          const p0x = (start.x + item.x1) / 2
+          const p1x = (item.x1 + item.x2) / 2
+          const p2x = (item.x2 + item.x) / 2
+          const p01x = (p0x + p1x) / 2
+          const p12x = (p1x + p2x) / 2
+          newX = (p01x + p12x) / 2
+          const p0y = (start.y + item.y1) / 2
+          const p1y = (item.y1 + item.y2) / 2
+          const p2y = (item.y2 + item.y) / 2
+          const p01y = (p0y + p1y) / 2
+          const p12y = (p1y + p2y) / 2
+          newY = (p01y + p12y) / 2
+          newseg = this.elem.createSVGPathSegCurvetoCubicAbs(newX, newY, p0x, p0y, p01x, p01y)
+          const pts = [item.x, item.y, p12x, p12y, p2x, p2y]
+          replacePathSegMethod(item.pathSegType, index, pts)
           break
         }
-        const [x, y, rx, ry] = bisectArc(start, item)
-        const params = [rx, ry, item.angle, false, item.sweepFlag]
-        newseg = this.elem.createSVGPathSegArcAbs(x, y, ...params)
-        replacePathSegMethod(10, index, [item.x, item.y, ...params])
-        break
+        case 8: {
+          const x1 = (start.x + item.x1) / 2
+          const y1 = (start.y + item.y1) / 2
+          const x2 = (item.x1 + item.x) / 2
+          const y2 = (item.y1 + item.y) / 2
+          newseg = this.elem.createSVGPathSegCurvetoQuadraticAbs((x1 + x2) / 2, (y1 + y2) / 2, x1, y1)
+          replacePathSegMethod(8, index, [item.x, item.y, x2, y2])
+          break
+        }
+        case 10: {
+          if (!item.r1 || !item.r2 || (start.x === item.x && start.y === item.y)) {
+            newseg = this.elem.createSVGPathSegLinetoAbs((start.x + item.x) / 2, (start.y + item.y) / 2)
+            break
+          }
+          const [x, y, rx, ry] = bisectArc(start, item)
+          const params = [rx, ry, item.angle, false, item.sweepFlag]
+          newseg = this.elem.createSVGPathSegArcAbs(x, y, ...params)
+          replacePathSegMethod(10, index, [item.x, item.y, ...params])
+          break
+        }
+        default: return
       }
-      default: return
-    }
-    list.insertItemBefore(newseg, index)
+      list.insertItemBefore(newseg, index)
+    })
   }
 
   /**
@@ -979,29 +1008,31 @@ export class Path {
   * @returns {void}
   */
   deleteSeg (index) {
-    const seg = this.segs[index]
-    const list = this.elem.pathSegList
+    withCanvas(this.canvas, () => {
+      const seg = this.segs[index]
+      const list = this.elem.pathSegList
 
-    seg.show(false)
-    const { next } = seg
-    if (seg.mate) {
-      // Make the next point be the "M" point
-      const pt = [next.item.x, next.item.y]
-      replacePathSegMethod(2, next.index, pt)
+      seg.show(false)
+      const { next } = seg
+      if (seg.mate) {
+        // Make the next point be the "M" point
+        const pt = [next.item.x, next.item.y]
+        replacePathSegMethod(2, next.index, pt)
 
-      // Reposition last node
-      replacePathSegMethod(4, seg.index, pt)
+        // Reposition last node
+        replacePathSegMethod(4, seg.index, pt)
 
-      list.removeItem(seg.mate.index)
-    } else if (!seg.prev) {
-      // First node of open path, make next point the M
-      // const {item} = seg;
-      const pt = [next.item.x, next.item.y]
-      replacePathSegMethod(2, seg.next.index, pt)
-      list.removeItem(index)
-    } else {
-      list.removeItem(index)
-    }
+        list.removeItem(seg.mate.index)
+      } else if (!seg.prev) {
+        // First node of open path, make next point the M
+        // const {item} = seg;
+        const pt = [next.item.x, next.item.y]
+        replacePathSegMethod(2, seg.next.index, pt)
+        list.removeItem(index)
+      } else {
+        list.removeItem(index)
+      }
+    })
   }
 
   /**
@@ -1040,17 +1071,19 @@ export class Path {
   * @returns {Path}
   */
   show (y) {
-    // Shows this path's segment grips
-    this.eachSeg(function () {
-      // 'this' is the segment here
-      this.show(y)
+    return withCanvas(this.canvas, () => {
+      // Shows this path's segment grips
+      this.eachSeg(function () {
+        // 'this' is the segment here
+        this.show(y)
+      })
+      if (y) {
+        // A point (M ... Z) has no grip. Another sub-path may still have nodes.
+        const first = this.first_seg ?? this.segs.find(seg => seg.ptgrip)
+        if (first) this.selectPt(first.index)
+      }
+      return this
     })
-    if (y) {
-      // A point (M ... Z) has no grip. Another sub-path may still have nodes.
-      const first = this.first_seg ?? this.segs.find(seg => seg.ptgrip)
-      if (first) this.selectPt(first.index)
-    }
-    return this
   }
 
   /**
@@ -1060,11 +1093,13 @@ export class Path {
   * @returns {void}
   */
   movePts (dx, dy) {
-    let i = this.selected_pts.length
-    while (i--) {
-      const seg = this.segs[this.selected_pts[i]]
-      seg.move(dx, dy)
-    }
+    withCanvas(this.canvas, () => {
+      let i = this.selected_pts.length
+      while (i--) {
+        const seg = this.segs[this.selected_pts[i]]
+        seg.move(dx, dy)
+      }
+    })
   }
 
   /**
@@ -1073,11 +1108,13 @@ export class Path {
   * @returns {void}
   */
   moveCtrl (dx, dy) {
-    const seg = this.segs[this.selected_pts[0]]
-    seg.moveCtrl(this.dragctrl, dx, dy)
-    if (svgCanvas.getLinkControlPts()) {
-      seg.setLinked(this.dragctrl)
-    }
+    withCanvas(this.canvas, () => {
+      const seg = this.segs[this.selected_pts[0]]
+      seg.moveCtrl(this.dragctrl, dx, dy)
+      if (svgCanvas.getLinkControlPts()) {
+        seg.setLinked(this.dragctrl)
+      }
+    })
   }
 
   /**
@@ -1085,69 +1122,70 @@ export class Path {
   * @returns {void}
   */
   setSegType (newType) {
-    this.storeD()
-    let i = this.selected_pts.length
-    let text
-    while (i--) {
-      const selPt = this.selected_pts[i]
+    withCanvas(this.canvas, () => {
+      this.storeD()
+      let i = this.selected_pts.length
+      let text
+      while (i--) {
+        const selPt = this.selected_pts[i]
 
-      // Selected seg
-      const cur = this.segs[selPt]
-      const { prev } = cur
-      if (!prev) { continue }
+        // Selected seg
+        const cur = this.segs[selPt]
+        const { prev } = cur
+        if (!prev) { continue }
 
-      if (!newType) { // double-click, so just toggle
-        text = 'Toggle Path Segment Type'
+        if (!newType) { // double-click, so just toggle
+          text = 'Toggle Path Segment Type'
 
-        // Toggle segment to curve/straight line
-        const oldType = cur.type
+          // Toggle segment to curve/straight line
+          const oldType = cur.type
 
-        newType = (oldType === 6) ? 4 : 6
-      }
-
-      newType = Number(newType)
-
-      const curX = cur.item.x
-      const curY = cur.item.y
-      const prevX = prev.item.x
-      const prevY = prev.item.y
-      let points
-      switch (newType) {
-        case 6: {
-          if (cur.olditem) {
-            const old = cur.olditem
-            points = [curX, curY, old.x1, old.y1, old.x2, old.y2]
-          } else {
-            const diffX = curX - prevX
-            const diffY = curY - prevY
-            // get control points from straight line segment
-            /*
-          const ct1x = (prevX + (diffY/2));
-          const ct1y = (prevY - (diffX/2));
-          const ct2x = (curX + (diffY/2));
-          const ct2y = (curY - (diffX/2));
-          */
-            // create control points on the line to preserve the shape (WRS)
-            const ct1x = (prevX + (diffX / 3))
-            const ct1y = (prevY + (diffY / 3))
-            const ct2x = (curX - (diffX / 3))
-            const ct2y = (curY - (diffY / 3))
-            points = [curX, curY, ct1x, ct1y, ct2x, ct2y]
-          }
-          break
-        } case 4: {
-          points = [curX, curY]
-
-          // Store original prevve segment nums
-          cur.olditem = cur.item
-          break
+          newType = (oldType === 6) ? 4 : 6
         }
-      }
 
-      cur.setType(newType, points)
-    }
-    const path = svgCanvas.getPathObj()
-    path.endChanges(text)
+        newType = Number(newType)
+
+        const curX = cur.item.x
+        const curY = cur.item.y
+        const prevX = prev.item.x
+        const prevY = prev.item.y
+        let points
+        switch (newType) {
+          case 6: {
+            if (cur.olditem) {
+              const old = cur.olditem
+              points = [curX, curY, old.x1, old.y1, old.x2, old.y2]
+            } else {
+              const diffX = curX - prevX
+              const diffY = curY - prevY
+              // get control points from straight line segment
+              /*
+            const ct1x = (prevX + (diffY/2));
+            const ct1y = (prevY - (diffX/2));
+            const ct2x = (curX + (diffY/2));
+            const ct2y = (curY - (diffX/2));
+            */
+              // create control points on the line to preserve the shape (WRS)
+              const ct1x = (prevX + (diffX / 3))
+              const ct1y = (prevY + (diffY / 3))
+              const ct2x = (curX - (diffX / 3))
+              const ct2y = (curY - (diffY / 3))
+              points = [curX, curY, ct1x, ct1y, ct2x, ct2y]
+            }
+            break
+          } case 4: {
+            points = [curX, curY]
+
+            // Store original prevve segment nums
+            cur.olditem = cur.item
+            break
+          }
+        }
+
+        cur.setType(newType, points)
+      }
+      this.endChanges(text)
+    })
   }
 
   /**
@@ -1156,23 +1194,25 @@ export class Path {
   * @returns {void}
   */
   selectPt (pt, ctrlNum) {
-    this.clearSelection()
-    if (!pt) {
-      this.eachSeg(function (i) {
-        // 'this' is the segment here.
-        if (this.prev) {
-          pt = i
-        }
-      })
-    }
-    this.addPtsToSelection(pt)
-    if (ctrlNum) {
-      this.dragctrl = ctrlNum
-
-      if (svgCanvas.getLinkControlPts()) {
-        this.segs[pt].setLinked(ctrlNum)
+    withCanvas(this.canvas, () => {
+      this.clearSelection()
+      if (!pt) {
+        this.eachSeg(function (i) {
+          // 'this' is the segment here.
+          if (this.prev) {
+            pt = i
+          }
+        })
       }
-    }
+      this.addPtsToSelection(pt)
+      if (ctrlNum) {
+        this.dragctrl = ctrlNum
+
+        if (svgCanvas.getLinkControlPts()) {
+          this.segs[pt].setLinked(ctrlNum)
+        }
+      }
+    })
   }
 
   /**
@@ -1180,53 +1220,56 @@ export class Path {
   * @returns {Path}
   */
   update () {
-    const { elem } = this
-    // Grips live outside the edited group, so include its transforms too.
-    let matrix = getMatrix(elem)
-    const drawing = svgCanvas.getSvgContent?.()
-    const nested = drawing && elem.ownerSVGElement !== drawing
-    // Measure against the overlay where the grips are drawn. Firefox omits
-    // the outer SVG's offset from the drawing's own screen matrix.
-    const viewport = nested && svgCanvas.selectorManager.selectorParentGroup.getScreenCTM()?.scale(svgCanvas.getZoom())
-    const screen = viewport && elem.getScreenCTM?.()
-    if (screen && viewport.a * viewport.d !== viewport.b * viewport.c) {
-      // A nested SVG's viewBox is not in its transform list. Express its
-      // full mapping in drawing coordinates, before the grips apply zoom.
-      matrix = viewport.inverse().multiply(screen)
-    } else {
-      let parent = elem.parentNode
-      while (parent && parent !== elem.ownerSVGElement && parent.nodeType === 1) {
-        if (parent.transform?.baseVal.numberOfItems) {
-          matrix = matrixMultiply(getMatrix(parent), matrix)
+    return withCanvas(this.canvas, () => {
+      const { elem } = this
+      // Grips live outside the edited group, so include its transforms too.
+      let matrix = getMatrix(elem)
+      const drawing = svgCanvas.getSvgContent?.()
+      const nested = drawing && elem.ownerSVGElement !== drawing
+      // Measure against the overlay where the grips are drawn. Firefox omits
+      // the outer SVG's offset from the drawing's own screen matrix.
+      const viewport = nested && svgCanvas.selectorManager.selectorParentGroup.getScreenCTM()?.scale(svgCanvas.getZoom())
+      const screen = viewport && elem.getScreenCTM?.()
+      if (screen && viewport.a * viewport.d !== viewport.b * viewport.c) {
+        // A nested SVG's viewBox is not in its transform list. Express its
+        // full mapping in drawing coordinates, before the grips apply zoom.
+        matrix = viewport.inverse().multiply(screen)
+      } else {
+        let parent = elem.parentNode
+        while (parent && parent !== elem.ownerSVGElement && parent.nodeType === 1) {
+          if (parent.transform?.baseVal.numberOfItems) {
+            matrix = matrixMultiply(getMatrix(parent), matrix)
+          }
+          parent = parent.parentNode
         }
-        parent = parent.parentNode
       }
-    }
 
-    const determinant = matrix.a * matrix.d - matrix.b * matrix.c
-    if (!Number.isFinite(determinant) || determinant === 0) {
-      // A collapsed path has no inverse for dragging its grips.
-      this.matrix = this.imatrix = null
-      return this.show(false)
-    }
-    this.matrix = isIdentity(matrix) ? null : matrix
-    this.imatrix = this.matrix ? matrix.inverse() : null
+      const determinant = matrix.a * matrix.d - matrix.b * matrix.c
+      if (!Number.isFinite(determinant) || determinant === 0) {
+        // A collapsed path has no inverse for dragging its grips.
+        this.matrix = this.imatrix = null
+        return this.show(false)
+      }
+      this.matrix = isIdentity(matrix) ? null : matrix
+      this.imatrix = this.matrix ? matrix.inverse() : null
 
-    this.eachSeg(function (i) {
-      this.item = elem.pathSegList.getItem(i)
-      this.update()
+      this.eachSeg(function (i) {
+        this.item = elem.pathSegList.getItem(i)
+        this.update()
+      })
+
+      return this
     })
-
-    return this
   }
 
   /**
   * @param {string} text
+  * @param {module:svgcanvas.SvgCanvas} [canvas]
   * @returns {void}
   */
-  endChanges (text) {
+  endChanges (text, canvas = this.canvas || svgCanvas) {
     const cmd = new ChangeElementCommand(this.elem, { d: this.last_d }, text)
-    svgCanvas.endChanges({ cmd, elem: this.elem })
+    ;(canvas || svgCanvas).endChanges({ cmd, elem: this.elem })
   }
 
   /**
@@ -1234,28 +1277,30 @@ export class Path {
   * @returns {void}
   */
   addPtsToSelection (indexes) {
-    if (!Array.isArray(indexes)) { indexes = [indexes] }
-    indexes.forEach((index) => {
-      const seg = this.segs[index]
-      if (seg.ptgrip && !this.selected_pts.includes(index) && index >= 0) {
-        this.selected_pts.push(index)
+    withCanvas(this.canvas, () => {
+      if (!Array.isArray(indexes)) { indexes = [indexes] }
+      indexes.forEach((index) => {
+        const seg = this.segs[index]
+        if (seg.ptgrip && !this.selected_pts.includes(index) && index >= 0) {
+          this.selected_pts.push(index)
+        }
+      })
+      // By number, because the default order puts 10 before 9
+      this.selected_pts.sort((a, b) => a - b)
+      let i = this.selected_pts.length
+      const grips = []
+      grips.length = i
+      // Loop through points to be selected and highlight each
+      while (i--) {
+        const pt = this.selected_pts[i]
+        const seg = this.segs[pt]
+        seg.select(true)
+        grips[i] = seg.ptgrip
       }
-    })
-    // By number, because the default order puts 10 before 9
-    this.selected_pts.sort((a, b) => a - b)
-    let i = this.selected_pts.length
-    const grips = []
-    grips.length = i
-    // Loop through points to be selected and highlight each
-    while (i--) {
-      const pt = this.selected_pts[i]
-      const seg = this.segs[pt]
-      seg.select(true)
-      grips[i] = seg.ptgrip
-    }
 
-    const closedSubpath = Path.subpathIsClosed(this.selected_pts[0])
-    svgCanvas.addPtsToSelection({ grips, closedSubpath })
+      const closedSubpath = Path.subpathIsClosed(this.selected_pts[0])
+      svgCanvas.addPtsToSelection({ grips, closedSubpath })
+    })
   }
 
   // STATIC

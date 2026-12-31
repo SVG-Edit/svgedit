@@ -1520,7 +1520,11 @@ export const getFeGaussianBlur = ele => {
 export const getElement = (id, root = svgroot_) => {
   if (!root) return null
   // An ID with other characters, such as a colon or a leading digit, is not valid after a #
-  if (/^[a-z_][\w-]*$/i.test(id)) return root.querySelector(`#${id}`)
+  // Also fall back to an attribute selector when another canvas in the same document owns #id
+  if (/^[a-z_][\w-]*$/i.test(id)) {
+    const found = root.querySelector(`#${id}`)
+    if (found) return found
+  }
   const escaped = String(id).replace(/["\\\n\r\f]/g, char => `\\${char.charCodeAt(0).toString(16)} `)
   return root.querySelector(`[id="${escaped}"]`)
 }

@@ -1,6 +1,7 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
+- Fix: changing paint, strokes, corner radii, links, zoom, namespaces or blur filters on one SVG canvas leaves other canvases and their undo histories alone (#1052).
 - Fix: opening and saving an SVG keeps paths drawn with the inline CSS `d` property.
 - Fix: opening or importing an older drawing removes invalid `NaN` opacity from shapes and style sheets while keeping valid opacity values.
 - Fix: when applying a gradient through the canvas API, an empty `href` takes precedence over `xlink:href`. Legacy links still work with any XLink prefix.

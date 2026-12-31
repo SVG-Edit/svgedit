@@ -19,15 +19,12 @@ import { getParents } from '../common/util.js'
 import { getTextNodes, keepsSpaces } from './text-content.js'
 import { getTextValue } from './text-lines.js'
 
-let svgCanvas = null
-
 /**
 * @function module:elem-get-set.init
 * @param {module:elem-get-set.elemContext} elemContext
 * @returns {void}
 */
 export const init = (canvas) => {
-  svgCanvas = canvas
   canvas.getBold = createGetBold(canvas) // Check whether selected element is bold or not.
   canvas.setBold = createSetBold(canvas) // Make the selected element bold or normal.
   canvas.getItalic = createGetItalic(canvas) // Check whether selected element is in italics or not.
@@ -49,27 +46,27 @@ export const init = (canvas) => {
   canvas.getText = createGetText(canvas) // current text of the selected element, with line breaks
   canvas.setTextContent = createSetTextContent(canvas) // Updates the text element with the given string.
   canvas.setImageURL = setImageURLMethod.bind(null, canvas) // Sets the new image URL for the selected image element
-  svgCanvas.setLinkURL = setLinkURLMethod // Sets the new link URL for the selected anchor element.
-  svgCanvas.setRectRadius = setRectRadiusMethod // Sets the `rx` and `ry` values to the selected `rect` element
+  canvas.setLinkURL = setLinkURLMethod.bind(null, canvas) // Sets the new link URL for the selected anchor element.
+  canvas.setRectRadius = setRectRadiusMethod.bind(null, canvas) // Sets the `rx` and `ry` values to the selected `rect` element
   canvas.makeHyperlink = makeHyperlinkMethod.bind(null, canvas) // Wraps the selected element(s) in an anchor element or converts group to one.
-  svgCanvas.removeHyperlink = removeHyperlinkMethod
-  svgCanvas.setSegType = setSegTypeMethod // Sets the new segment type to the selected segment(s).
-  svgCanvas.setStrokeWidth = setStrokeWidthMethod // Sets the stroke width for the current selected elements.
+  canvas.removeHyperlink = removeHyperlinkMethod.bind(null, canvas)
+  canvas.setSegType = setSegTypeMethod.bind(null, canvas) // Sets the new segment type to the selected segment(s).
+  canvas.setStrokeWidth = setStrokeWidthMethod.bind(null, canvas) // Sets the stroke width for the current selected elements.
   canvas.getResolution = createGetResolution(canvas)
   canvas.getTitle = createGetTitle(canvas) // the current group/SVG's title contents or `undefined` if no element
   canvas.setGroupTitle = createSetGroupTitle(canvas) // Sets the group/SVG's title content.
-  svgCanvas.setStrokeAttr = setStrokeAttrMethod // Set the given stroke-related attribute the given value for selected elements.
+  canvas.setStrokeAttr = setStrokeAttrMethod.bind(null, canvas) // Set the given stroke-related attribute the given value for selected elements.
   canvas.setBackground = createSetBackground(canvas)
   canvas.setDocumentTitle = createSetDocumentText(canvas, 'title')
   canvas.getDocumentDescription = () => canvas.getSvgContent().querySelector(':scope > desc')?.textContent ?? ''
   canvas.setDocumentDescription = createSetDocumentText(canvas, 'desc')
-  svgCanvas.getEditorNS = getEditorNSMethod // Returns the editor's namespace URL, optionally adding it to the root element.
+  canvas.getEditorNS = getEditorNSMethod.bind(null, canvas) // Returns the editor's namespace URL, optionally adding it to the root element.
   canvas.setResolution = createSetResolution(canvas) // Changes the document's dimensions to the given size.
-  svgCanvas.setBBoxZoom = setBBoxZoomMethod // Sets the zoom level on the canvas-side based on the given value.
-  svgCanvas.setCurrentZoom = setZoomMethod // Sets the zoom to the given level.
-  svgCanvas.setColor = setColorMethod // Change the current stroke/fill color/gradien
-  svgCanvas.setGradient = setGradientMethod // Apply the current gradient to selected element's fill or stroke.
-  svgCanvas.setPaint = setPaintMethod // Set a color/gradient to a fill/stroke.
+  canvas.setBBoxZoom = setBBoxZoomMethod.bind(null, canvas) // Sets the zoom level on the canvas-side based on the given value.
+  canvas.setCurrentZoom = setZoomMethod.bind(null, canvas) // Sets the zoom to the given level.
+  canvas.setColor = setColorMethod.bind(null, canvas) // Change the current stroke/fill color/gradien
+  canvas.setGradient = setGradientMethod.bind(null, canvas) // Apply the current gradient to selected element's fill or stroke.
+  canvas.setPaint = setPaintMethod.bind(null, canvas) // Set a color/gradient to a fill/stroke.
 }
 
 /**
@@ -389,9 +386,9 @@ const createSetResolution = canvas => (x, y) => {
 * @param {boolean} [add] - Indicates whether or not to add the namespace value
 * @returns {string} The editor's namespace URL
 */
-const getEditorNSMethod = (add) => {
+const getEditorNSMethod = (canvas, add) => {
   if (add) {
-    svgCanvas.getSvgContent().setAttribute('xmlns:se', NS.SE)
+    canvas.getSvgContent().setAttribute('xmlns:se', NS.SE)
   }
   return NS.SE
 }
@@ -409,13 +406,13 @@ const getEditorNSMethod = (add) => {
 * @param {Integer} editorH - The editor's workarea box's height
 * @returns {module:elem-get-set.ZoomAndBBox|void}
 */
-const setBBoxZoomMethod = (val, editorW, editorH) => {
-  const zoom = svgCanvas.getZoom()
-  const selectedElements = svgCanvas.getSelectedElements()
+const setBBoxZoomMethod = (canvas, val, editorW, editorH) => {
+  const zoom = canvas.getZoom()
+  const selectedElements = canvas.getSelectedElements()
   let spacer = 0.85
   let elements
   let bb
-  let measure = level => getStrokedBBoxDefaultVisible(elements, svgCanvas, level)
+  let measure = level => getStrokedBBoxDefaultVisible(elements, canvas, level)
   const calcZoom = (bb) => {
     if (!bb) { return undefined }
     if (!Number.isFinite(editorW) || !Number.isFinite(editorH) || editorW <= 0 || editorH <= 0) {
@@ -449,7 +446,7 @@ const setBBoxZoomMethod = (val, editorW, editorH) => {
       bb = measure(zoom)
     }
     if (!Number.isFinite(zoom) || zoom <= 0) return undefined
-    svgCanvas.setZoom(zoom)
+    canvas.setZoom(zoom)
     return { zoom, bbox: bb }
   }
 
@@ -463,7 +460,7 @@ const setBBoxZoomMethod = (val, editorW, editorH) => {
         newzoom = zoom * bb.factor
       }
       if (Number.isFinite(newzoom) && newzoom > 0) {
-        svgCanvas.setZoom(newzoom)
+        canvas.setZoom(newzoom)
       }
       return { zoom: newzoom, bbox: bb }
     }
@@ -476,20 +473,20 @@ const setBBoxZoomMethod = (val, editorW, editorH) => {
       elements = selectedElements.filter(Boolean)
       // The editor centres on page coordinates, even inside a transformed
       // group. Measure every trial zoom in the same coordinate system.
-      const layer = svgCanvas.getCurrentDrawing().getCurrentLayer()
+      const layer = canvas.getCurrentDrawing().getCurrentLayer()
       const inverse = screenToPage(layer)
-      measure = level => getPageBounds(elements, level, inverse, svgCanvas.pathActions)
+      measure = level => getPageBounds(elements, level, inverse, canvas.pathActions)
       break
     } case 'canvas': {
-      const res = svgCanvas.getResolution()
+      const res = canvas.getResolution()
       spacer = 0.95
-      bb = { width: res.w, height: res.h, ...svgCanvas.getPageOrigin() }
+      bb = { width: res.w, height: res.h, ...canvas.getPageOrigin() }
       break
     } case 'content':
-      elements = getVisibleElements()
+      elements = getVisibleElements(undefined, canvas)
       break
     case 'layer':
-      elements = [svgCanvas.getCurrentDrawing().getCurrentLayer()]
+      elements = [canvas.getCurrentDrawing().getCurrentLayer()]
       break
     default:
       return undefined
@@ -504,27 +501,27 @@ const setBBoxZoomMethod = (val, editorW, editorH) => {
 * @fires module:elem-get-set.SvgCanvas#event:ext_zoomChanged
 * @returns {void}
 */
-const setZoomMethod = (zoomLevel) => {
+const setZoomMethod = (canvas, zoomLevel) => {
   if (!Number.isFinite(zoomLevel) || zoomLevel <= 0) {
     return
   }
-  const selectedElements = svgCanvas.getSelectedElements()
-  const res = svgCanvas.getResolution()
+  const selectedElements = canvas.getSelectedElements()
+  const res = canvas.getResolution()
   const w = res.w / zoomLevel
   const h = res.h / zoomLevel
   if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) {
     return
   }
-  const origin = svgCanvas.getPageOrigin()
-  svgCanvas.getSvgContent().setAttribute('viewBox', `${origin.x} ${origin.y} ${w} ${h}`)
-  svgCanvas.setZoom(zoomLevel)
+  const origin = canvas.getPageOrigin()
+  canvas.getSvgContent().setAttribute('viewBox', `${origin.x} ${origin.y} ${w} ${h}`)
+  canvas.setZoom(zoomLevel)
   selectedElements.forEach((elem) => {
     if (!elem) { return }
-    const selector = svgCanvas.selectorManager.requestSelector(elem)
+    const selector = canvas.selectorManager.requestSelector(elem)
     selector && selector.resize()
   })
-  svgCanvas.pathActions.zoomChange()
-  svgCanvas.runExtensions('zoomChanged', zoomLevel)
+  canvas.pathActions.zoomChange()
+  canvas.runExtensions('zoomChanged', zoomLevel)
 }
 
 /**
@@ -532,16 +529,16 @@ const setZoomMethod = (zoomLevel) => {
 * @function module:elem-get-set.SvgCanvas#setColor
 * @param {string} type - String indicating fill or stroke
 * @param {string} val - The value to set the stroke attribute to
-* @param {boolean} preventUndo - Boolean indicating whether or not svgCanvas should be an undoable option
+* @param {boolean} preventUndo - Boolean indicating whether or not the change should be undoable
 * @fires module:elem-get-set.SvgCanvas#event:changed
 * @returns {void}
 */
-const setColorMethod = (type, val, preventUndo) => applyColor(type, val, preventUndo)
+const setColorMethod = (canvas, type, val, preventUndo) => applyColor(canvas, type, val, preventUndo)
 
-const applyColor = (type, val, preventUndo, opacity) => {
-  const selectedElements = svgCanvas.getSelectedElements()
-  svgCanvas.setCurShape(type, val)
-  svgCanvas.setCurProperties(`${type}_paint`, { type: 'solidColor' })
+const applyColor = (canvas, type, val, preventUndo, opacity) => {
+  const selectedElements = canvas.getSelectedElements()
+  canvas.setCurShape(type, val)
+  canvas.setCurProperties(`${type}_paint`, { type: 'solidColor' })
   const elems = []
   /**
 *
@@ -571,20 +568,20 @@ const applyColor = (type, val, preventUndo, opacity) => {
   if (opacity !== undefined) {
     // A group gets the opacity, but its children get the color. Keep both
     // changes open until Firefox has finished replacing any rotated text.
-    const { undoMgr } = svgCanvas
+    const { undoMgr } = canvas
     undoMgr.beginUndoableChange(type, elems)
     undoMgr.beginUndoableChange(`${type}-opacity`, selectedElements)
-    svgCanvas.setPaintOpacity(type, opacity, true)
-    svgCanvas.changeSelectedAttributeNoUndo(type, val, elems)
+    canvas.setPaintOpacity(type, opacity, true)
+    canvas.changeSelectedAttributeNoUndo(type, val, elems)
     const alpha = undoMgr.finishUndoableChange()
     const color = undoMgr.finishUndoableChange()
     if (!alpha.isEmpty()) color.addSubCommand(alpha)
-    if (!color.isEmpty()) svgCanvas.addCommandToHistory(color)
+    if (!color.isEmpty()) canvas.addCommandToHistory(color)
   } else if (elems.length) {
-    if (preventUndo) return svgCanvas.changeSelectedAttributeNoUndo(type, val, elems)
-    svgCanvas.changeSelectedAttribute(type, val, elems)
+    if (preventUndo) return canvas.changeSelectedAttributeNoUndo(type, val, elems)
+    canvas.changeSelectedAttribute(type, val, elems)
   }
-  if (elems.length) svgCanvas.call('changed', elems)
+  if (elems.length) canvas.call('changed', elems)
 }
 
 /**
@@ -593,28 +590,36 @@ const applyColor = (type, val, preventUndo, opacity) => {
 * @param {"fill"|"stroke"} type - String indicating "fill" or "stroke" to apply to an element
 * @returns {void}
 */
-const setGradientMethod = (type) => applyGradient(type)
+const setGradientMethod = (canvas, type) => applyGradient(canvas, type)
 
-const applyGradient = (type, opacity) => {
-  if (!svgCanvas.getCurProperties(`${type}_paint`) ||
-    svgCanvas.getCurProperties(`${type}_paint`).type === 'solidColor') { return }
-  const canvas = svgCanvas
+const getDocumentUniqueId = (canvas) => {
+  const doc = canvas.getDOMDocument?.()
+  let id = canvas.getNextId()
+  while (doc?.getElementById?.(id)) {
+    id = canvas.getNextId()
+  }
+  return id
+}
+
+const applyGradient = (canvas, type, opacity) => {
+  if (!canvas.getCurProperties(`${type}_paint`) ||
+    canvas.getCurProperties(`${type}_paint`).type === 'solidColor') { return }
   let grad = canvas[type + 'Grad']
   if (!grad) { return }
   // find out if there is a duplicate gradient already in the defs
-  const duplicateGrad = findDuplicateGradient(grad)
-  const defs = findDefs()
+  const duplicateGrad = findDuplicateGradient(canvas, grad)
+  const defs = findDefs(canvas.getSvgContent())
   // no duplicate found, so import gradient into defs
   if (!duplicateGrad) {
     // const origGrad = grad;
-    grad = svgCanvas.getDOMDocument().importNode(grad, true)
+    grad = canvas.getDOMDocument().importNode(grad, true)
+    // Avoid duplicate IDs across canvases sharing the same HTML document
+    grad.id = getDocumentUniqueId(canvas)
     defs.append(grad)
-    // get next id and set it on the grad
-    grad.id = svgCanvas.getNextId()
   } else { // use existing gradient
     grad = duplicateGrad
   }
-  applyColor(type, `url(#${grad.id})`, false, opacity)
+  applyColor(canvas, type, `url(#${grad.id})`, false, opacity)
 }
 
 const gradientDefaults = {
@@ -673,16 +678,16 @@ const sameGradientStyle = (a, b, styles) => {
 * @param {SVGGradientElement} grad - The gradient DOM element to compare to others
 * @returns {SVGGradientElement} The existing gradient if found, `null` if not
 */
-const findDuplicateGradient = (grad) => {
+const findDuplicateGradient = (canvas, grad) => {
   if (!grad) {
     return null
   }
   if (!['linearGradient', 'radialGradient'].includes(grad.tagName)) {
     return null
   }
-  const defs = findDefs()
+  const defs = findDefs(canvas.getSvgContent())
   const existingGrads = defs.querySelectorAll('linearGradient, radialGradient')
-  const styles = Array.from(svgCanvas.getSvgContent().querySelectorAll('style'), el => el.textContent)
+  const styles = Array.from(canvas.getSvgContent().querySelectorAll('style'), el => el.textContent)
   let i = existingGrads.length
   const coordinates = getGradientCoordinates(grad)
   while (i--) {
@@ -739,24 +744,24 @@ const findDuplicateGradient = (grad) => {
 * @param {} paint - The paint object to apply
 * @returns {void}
 */
-const setPaintMethod = (type, paint) => {
+const setPaintMethod = (canvas, type, paint) => {
   // make a copy
   const p = new Paint(paint)
   const opacity = p.alpha / 100
 
   // now set the current paint object
-  svgCanvas.setCurProperties(`${type}_paint`, p)
+  canvas.setCurProperties(`${type}_paint`, p)
   switch (p.type) {
     case 'solidColor':
-      applyColor(type, p.solidColor !== 'none' ? `#${p.solidColor}` : 'none', false, opacity)
+      applyColor(canvas, type, p.solidColor !== 'none' ? `#${p.solidColor}` : 'none', false, opacity)
       break
     case 'linearGradient':
     case 'radialGradient':
-      svgCanvas.setCanvas(type + 'Grad', p[p.type])
-      applyGradient(type, opacity)
+      canvas.setCanvas(type + 'Grad', p[p.type])
+      applyGradient(canvas, type, opacity)
       break
     default:
-      svgCanvas.setPaintOpacity(type, opacity)
+      canvas.setPaintOpacity(type, opacity)
   }
 }
 
@@ -768,13 +773,13 @@ const setPaintMethod = (type, paint) => {
 * @fires module:elem-get-set.SvgCanvas#event:changed
 * @returns {void}
 */
-const setStrokeWidthMethod = (val) => {
-  const selectedElements = svgCanvas.getSelectedElements()
-  if (val === 0 && ['line', 'path'].includes(svgCanvas.getMode())) {
-    svgCanvas.setStrokeWidth(1)
+const setStrokeWidthMethod = (canvas, val) => {
+  const selectedElements = canvas.getSelectedElements()
+  if (val === 0 && ['line', 'path'].includes(canvas.getMode())) {
+    canvas.setStrokeWidth(1)
     return
   }
-  svgCanvas.setCurProperties('stroke_width', val)
+  canvas.setCurProperties('stroke_width', val)
 
   const elems = []
   /**
@@ -799,8 +804,8 @@ const setStrokeWidthMethod = (val) => {
     }
   }
   if (elems.length > 0) {
-    svgCanvas.changeSelectedAttribute('stroke-width', val, elems)
-    svgCanvas.call('changed', selectedElements)
+    canvas.changeSelectedAttribute('stroke-width', val, elems)
+    canvas.call('changed', selectedElements)
   }
 }
 
@@ -812,9 +817,9 @@ const setStrokeWidthMethod = (val) => {
 * @fires module:elem-get-set.SvgCanvas#event:changed
 * @returns {void}
 */
-const setStrokeAttrMethod = (attr, val) => {
-  const selectedElements = svgCanvas.getSelectedElements()
-  svgCanvas.setCurShape(attr.replace('-', '_'), val)
+const setStrokeAttrMethod = (canvas, attr, val) => {
+  const selectedElements = canvas.getSelectedElements()
+  canvas.setCurShape(attr.replace('-', '_'), val)
   const elems = []
 
   let i = selectedElements.length
@@ -829,8 +834,8 @@ const setStrokeAttrMethod = (attr, val) => {
     }
   }
   if (elems.length > 0) {
-    svgCanvas.changeSelectedAttribute(attr, val, elems)
-    svgCanvas.call('changed', selectedElements)
+    canvas.changeSelectedAttribute(attr, val, elems)
+    canvas.call('changed', selectedElements)
   }
 }
 
@@ -1168,9 +1173,9 @@ const setImageURLMethod = (canvas, val) => {
 * @param {string} val - String with the link URL/path
 * @returns {void}
 */
-const setLinkURLMethod = (val) => {
-  const { ChangeElementCommand, BatchCommand } = svgCanvas.history
-  const selectedElements = svgCanvas.getSelectedElements()
+const setLinkURLMethod = (canvas, val) => {
+  const { ChangeElementCommand, BatchCommand } = canvas.history
+  const selectedElements = canvas.getSelectedElements()
   let elem = selectedElements[0]
   if (!elem) { return }
   if (elem.tagName !== 'a') {
@@ -1194,7 +1199,7 @@ const setLinkURLMethod = (val) => {
     '#href': curHref
   }))
 
-  svgCanvas.addCommandToHistory(batchCmd)
+  canvas.addCommandToHistory(batchCmd)
 }
 
 /**
@@ -1205,9 +1210,9 @@ const setLinkURLMethod = (val) => {
 * @fires module:svgcanvas.SvgCanvas#event:changed
 * @returns {void}
 */
-const setRectRadiusMethod = (val) => {
-  const { ChangeElementCommand } = svgCanvas.history
-  const selectedElements = svgCanvas.getSelectedElements()
+const setRectRadiusMethod = (canvas, val) => {
+  const { ChangeElementCommand } = canvas.history
+  const selectedElements = canvas.getSelectedElements()
   const selected = selectedElements[0]
   if (selected?.tagName !== 'rect') { return }
 
@@ -1228,8 +1233,8 @@ const setRectRadiusMethod = (val) => {
 
   selected.setAttribute('rx', radius)
   selected.setAttribute('ry', radius)
-  svgCanvas.addCommandToHistory(new ChangeElementCommand(selected, { rx: oldRx, ry: oldRy }, 'Radius'))
-  svgCanvas.call('changed', [selected])
+  canvas.addCommandToHistory(new ChangeElementCommand(selected, { rx: oldRx, ry: oldRy }, 'Radius'))
+  canvas.call('changed', [selected])
 }
 
 /**
@@ -1247,10 +1252,10 @@ const makeHyperlinkMethod = (canvas, url) => {
 * @function module:svgcanvas.SvgCanvas#removeHyperlink
 * @returns {void}
 */
-const removeHyperlinkMethod = () => {
+const removeHyperlinkMethod = (canvas) => {
   // A link around a single element is not selected itself, its content is
-  const link = svgCanvas.getSelectedElements()[0]?.closest('a')
-  if (link) svgCanvas.ungroupSelectedElement(link)
+  const link = canvas.getSelectedElements()[0]?.closest('a')
+  if (link) canvas.ungroupSelectedElement(link)
 }
 
 /**
@@ -1263,8 +1268,10 @@ const removeHyperlinkMethod = () => {
 * @param {Integer} newType - New segment type. See {@link https://www.w3.org/TR/SVG/paths.html#InterfaceSVGPathSeg} for list
 * @returns {void}
 */
-const setSegTypeMethod = (newType) => {
-  svgCanvas.pathActions.setSegType(newType)
+const setSegTypeMethod = (canvas, newType) => {
+  const pathElem = canvas.getPathObj?.()?.elem
+  if (pathElem && !canvas.getSvgContent().contains(pathElem)) { return }
+  canvas.pathActions.setSegType(newType, canvas)
 }
 
 /**

@@ -1815,6 +1815,18 @@ const removeUnusedDefElems = (canvas, svgContent, symbols = canvas.getSvgContent
     for (const name of attrs) addUrlReferences(el.getAttribute(name), references)
     if (el.localName === 'style') addUrlReferences(el.textContent, references)
   }
+  // Another canvas in the same document or shadow tree resolves url(#id)
+  // against these IDs too. Removing a definition it still uses from the
+  // live drawing would change that canvas.
+  if (svgContent === canvas.getSvgContent()) {
+    const root = svgContent.getRootNode?.() ?? svgContent
+    const selector = [...canvas.getrefAttrs().map(name => `[${name}]`), '[style*="url" i]', 'style'].join(', ')
+    for (const el of root.querySelectorAll(selector)) {
+      if (svgContent.contains(el)) continue
+      for (const name of attrs) addUrlReferences(el.getAttribute(name), references)
+      if (el.localName === 'style') addUrlReferences(el.textContent, references)
+    }
+  }
   let numRemoved = 0
 
   // A nested <svg> can paint as part of a referenced symbol, group or mask.

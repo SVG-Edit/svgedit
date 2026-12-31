@@ -18,6 +18,7 @@ import {
   assignAttributes, getElement, getRotationAngle, snapToGrid,
   getBBox, getRefElem
 } from './utilities.js'
+import { withCanvas as withMethodCanvas } from './path-method.js'
 
 let svgCanvas = null
 let path = null
@@ -29,6 +30,25 @@ let path = null
 */
 export const init = (canvas) => {
   svgCanvas = canvas
+}
+
+/**
+ * Runs a callback with `svgCanvas` in both path-actions and path-method bound to `canvas`.
+ * @param {module:svgcanvas.SvgCanvas} canvas
+ * @param {Function} fn
+ * @returns {any}
+ */
+export const withCanvas = (canvas, fn) => {
+  if (!canvas || canvas === svgCanvas) {
+    return withMethodCanvas(canvas, fn)
+  }
+  const prev = svgCanvas
+  svgCanvas = canvas
+  try {
+    return withMethodCanvas(canvas, fn)
+  } finally {
+    svgCanvas = prev
+  }
 }
 
 /**
@@ -361,7 +381,7 @@ class PathActions {
       const zoom = svgCanvas.getZoom()
       let x = mouseX / zoom
       let y = mouseY / zoom
-      let stretchy = getElement('path_stretch_line')
+      let stretchy = getElement('path_stretch_line', svgCanvas?.getSvgRoot?.())
       this.#newPoint = [x, y]
 
       if (svgCanvas.getGridSnapping()) {
@@ -427,7 +447,7 @@ class PathActions {
         // Remove previous path object if previously created
         svgCanvas.removePath_(id)
 
-        const newpath = getElement(id)
+        const newpath = getElement(id, svgCanvas?.getSvgRoot?.())
         let newseg
         let sSeg
         const len = seglist.numberOfItems
@@ -657,7 +677,7 @@ class PathActions {
           svgCanvas.replacePathSeg(6, index, [ptX, ptY, lastX, lastY, altX, altY], drawnPath)
         }
       } else {
-        const stretchy = getElement('path_stretch_line')
+        const stretchy = getElement('path_stretch_line', svgCanvas?.getSvgRoot?.())
         if (stretchy) {
           const prev = seglist.getItem(index)
           if (prev.pathSegType === 6) {
@@ -743,7 +763,7 @@ class PathActions {
     if (svgCanvas.getCurrentMode() === 'path') {
       this.#newPoint = null
       if (!drawnPath) {
-        element = getElement(svgCanvas.getId())
+        element = getElement(svgCanvas.getId(), svgCanvas?.getSvgRoot?.())
         svgCanvas.setStarted(false)
         this.#firstCtrl = null
       }
@@ -931,9 +951,9 @@ class PathActions {
     this.#currentPath = null
     if (drawnPath) {
       // Another tool may have allocated an ID after this path was started.
-      getElement('path_stretch_line')?.remove()
+      getElement('path_stretch_line', svgCanvas?.getSvgRoot?.())?.remove()
       drawnPath.remove()
-      const pathpointgripContainer = getElement('pathpointgrip_container')
+      const pathpointgripContainer = getElement('pathpointgrip_container', svgCanvas?.getSvgRoot?.())
       const elements = pathpointgripContainer.querySelectorAll('*')
       for (const el of elements) {
         el.setAttribute('display', 'none')
@@ -1261,10 +1281,14 @@ class PathActions {
   /* eslint-enable  */
   /**
   * @param {?Integer} v See {@link https://www.w3.org/TR/SVG/single-page.html#paths-InterfaceSVGPathSeg}
+  * @param {module:svgcanvas.SvgCanvas} [canvas]
   * @returns {void}
   */
-  setSegType (v) {
-    path?.setSegType(v)
+  setSegType (v, canvas = svgCanvas) {
+    withCanvas(canvas, () => {
+      const activePath = svgCanvas?.getPathObj?.() || path
+      activePath?.setSegType(v)
+    })
   }
 
   /**

@@ -50,6 +50,7 @@ import {
   cleanupElement,
   getUrlFromAttr,
   findDefs,
+  getElement,
   getHref,
   getLocalHrefId,
   resolveHrefId,
@@ -137,7 +138,6 @@ class SvgCanvas {
     // imported function made available as methods
     this.initializeSvgCanvasMethods()
     unitsInit(this)
-    const { pathActions } = pathModule
 
     // initialize class variables
     this.saveOptions = { round_digits: DEFAULT_ROUND_DIGITS } // Object with save options
@@ -267,7 +267,7 @@ class SvgCanvas {
     this.nsMap = getReverseNS()
     this.selectorManager = getSelectorManager()
 
-    this.pathActions = pathActions
+    this.pathActions = pathModule.createCanvasPathActions(this)
     pathModule.init(this)
     // Interface strings, usually for title elements
     this.uiStrings = {}
@@ -300,7 +300,7 @@ class SvgCanvas {
     container.addEventListener('DOMMouseScroll', this.DOMMouseScrollEvent)
 
     // Alias function
-    this.linkControlPoints = pathActions.linkControlPoints
+    this.linkControlPoints = this.pathActions.linkControlPoints
     this.curCommand = null
     this.filter = null
     this.filterHidden = false
@@ -1301,7 +1301,7 @@ class SvgCanvas {
     if (elem) {
       const filterUrl = elem.getAttribute('filter')
       if (filterUrl) {
-        const filterElem = getRefElem(filterUrl)
+        const filterElem = getRefElem(filterUrl, this.svgroot)
         const blurElem = filterElem && getFeGaussianBlur(filterElem)
         if (blurElem) {
           val = blurElem.getAttribute('stdDeviation')
@@ -1423,8 +1423,8 @@ class SvgCanvas {
       const selected = elem || this.getSelectedElements()[0]
       return selected ? getRotationAngle(selected, toRad) : 0
     }
-    this.getElement = id => this.svgroot.getElementById(id)
-    this.getRefElem = getRefElem
+    this.getElement = id => getElement(id, this.svgroot)
+    this.getRefElem = (attrVal, root = this.svgroot) => getRefElem(attrVal, root)
     this.assignAttributes = assignAttributes
     this.cleanupElement = cleanupElement
     this.remapElement = (elem, changes, matrix) => remapElement(elem, changes, matrix, this)
@@ -1460,9 +1460,9 @@ class SvgCanvas {
      * @returns {void}
      */
     this.changeSelectedAttribute = (attr, val, elems) => changeSelectedAttributeMethod(attr, val, elems, this)
-    this.setBlurNoUndo = setBlurNoUndo // Sets the `stdDeviation` blur value on the selected element without being undoable.
-    this.setBlurOffsets = setBlurOffsets // Sets the `x`, `y`, `width`, `height` values of the filter element in order to make the blur not be clipped. Removes them if not neeeded.
-    this.setBlur = setBlur // Adds/updates the blur filter to the selected element.
+    this.setBlurNoUndo = val => setBlurNoUndo(val, this) // Sets the `stdDeviation` blur value on the selected element without being undoable.
+    this.setBlurOffsets = (filterElem, stdDev) => setBlurOffsets(filterElem, stdDev, this) // Sets the `x`, `y`, `width`, `height` values of the filter element in order to make the blur not be clipped. Removes them if not neeeded.
+    this.setBlur = (val, complete) => setBlur(val, complete, this) // Adds/updates the blur filter to the selected element.
     this.smoothControlPoints = pathModule.smoothControlPoints
     this.getTypeMap = getTypeMap
     this.history = history // object with all histor methods
