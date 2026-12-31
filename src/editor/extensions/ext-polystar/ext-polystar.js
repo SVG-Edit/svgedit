@@ -56,7 +56,8 @@ export default {
       const oldValues = {
         [attribute]: star.getAttribute(attribute),
         points: star.getAttribute('points'),
-        r2: star.getAttribute('r2')
+        r2: star.getAttribute('r2'),
+        transform: star.getAttribute('transform')
       }
       if (Number(oldValues[attribute]) === Number(value)) return
 
@@ -122,8 +123,17 @@ export default {
         const angle = 2 * Math.PI * index / pointCount
         points.push(vertexAt(angle, 1), vertexAt(angle + Math.PI / pointCount + shift, 1 / multiplier))
       }
+      // A single outer vertex cannot tell us the center on the next edit.
+      // Moving or copying a star may have changed its points since it was drawn.
+      if (pointCount === 1 && previousCount > 1) {
+        oldValues.cx = star.getAttribute('cx')
+        oldValues.cy = star.getAttribute('cy')
+        star.setAttribute('cx', center.x)
+        star.setAttribute('cy', center.y)
+      }
       star.setAttribute(attribute, value)
-      svgCanvas.changeSelectedAttributeNoUndo('points', points.join(' '), [star])
+      // As for regular polygons, the bounding box can change without moving the pivot.
+      star.setAttribute('points', points.join(' '))
       star.setAttribute('r2', Number(star.getAttribute('r')) / multiplier)
       addToHistory(new ChangeElementCommand(star, oldValues))
       svgCanvas.call('changed', selElems)

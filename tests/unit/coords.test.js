@@ -819,6 +819,22 @@ describe('coords', function () {
     assert.ok(points !== '10,10 20,10 15,20')
   })
 
+  it('maps a one-tip star center with its vertices', function () {
+    const star = document.createElementNS(NS.SVG, 'polygon')
+    star.setAttribute('shape', 'star')
+    star.setAttribute('point', '1')
+    svg.append(star)
+    const attrs = { cx: 10, cy: 20, points: [{ x: 10, y: 5 }, { x: 17, y: 20 }] }
+    const matrix = svg.createSVGMatrix()
+    matrix.a = 2
+    matrix.e = 15
+    matrix.f = -5
+    coords.remapElement(star, attrs, matrix)
+    assert.equal(star.getAttribute('points'), '35,0 49,15')
+    assert.equal(star.getAttribute('cx'), '35')
+    assert.equal(star.getAttribute('cy'), '15')
+  })
+
   it('Test remapElement with g (group) element', function () {
     const g = document.createElementNS(NS.SVG, 'g')
     svg.append(g)

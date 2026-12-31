@@ -12,6 +12,7 @@
 - Fix: the rotation angle shown in the top bar adds up every rotation of a shape, such as `rotate(30) rotate(20)`, as the drawing does.
 - Fix: Undo works after ungrouping or importing shapes that include XML comments.
 - Fix: fitting the page keeps text on a path in place when the same label also has separately positioned words.
+- Fix: changing a star's points keeps it in place, even on a rotated star or a copy reduced to one tip.
 - Fix: opening a drawing preserves small capitals, ligatures and number styles set with CSS font variant properties.
 - Fix: double-clicking a word while editing text selects the whole word, including accented letters and non-Latin scripts.
 - Fix: typing and replacing styled text keep emoji and accented letters intact when saving and reopening the drawing.
