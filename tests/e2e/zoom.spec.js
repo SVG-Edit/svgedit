@@ -252,3 +252,23 @@ test('fit to layer measures a rotated circle by its outline', async ({ page }) =
   expect(fit.bbox.height).toBeCloseTo(60, 1)
   expect(fit.zoom).toBeCloseTo(4.25, 2)
 })
+
+test('the grid keeps space between lines when zoomed out to 0.1%', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await page.evaluate(() => window.svgEditor.svgCanvas.setResolution(400000, 300))
+  await page.locator('#view_grid').click()
+  await expect(page.locator('#canvasGrid')).toBeVisible()
+  const input = page.locator('#zoom input')
+  for (const percent of [0.1, 1, 10]) {
+    await input.fill(String(percent))
+    await input.press('Enter')
+    await expect.poll(() => readZoom(page)).toBeCloseTo(percent / 100, 4)
+    // Each tile has ten subdivisions, ten screen pixels apart at these zooms.
+    await expect(page.locator('#gridpattern')).toHaveAttribute('width', '100')
+  }
+  await page.evaluate(() => { window.svgEditor.configObj.curConfig.baseUnit = 'in' })
+  await input.fill('0.1')
+  await input.press('Enter')
+  await expect.poll(() => readZoom(page)).toBeCloseTo(0.001, 4)
+  await expect(page.locator('#gridpattern')).toHaveAttribute('width', '96')
+})

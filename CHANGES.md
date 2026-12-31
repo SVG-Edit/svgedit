@@ -1,10 +1,11 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
-- Fix: moving a connected shape leaves space for arrowheads when CSS sets the markers or stroke width.
+- Fix: Cut Preview follows path data set by CSS, including paths hidden with `d: none`.
 - Fix: the gradient picker shows the saved spread method and keeps your selection when switching gradient types.
 - Fix: the eyedropper copies the miter limit so sharp stroke joins keep their shape.
 - Fix: a stroke width of 0 no longer hides lines, two point polylines, single straight segment paths, or polylines and open paths without a fill, including those in a group or a multiple selection; filled shapes with an area and closed paths still take 0.
+- Fix: moving a connected shape leaves space for arrowheads when CSS sets the markers or stroke width.
 - Fix: moving, aligning or pasting a shape together with a `use` of it, or a path together with its text, no longer moves the `use` or the text twice.
 - Fix: opening and saving an SVG keeps paths drawn with the inline CSS `d` property.
 - Fix: opening and saving an SVG keeps paths hidden by inline `d: none` without losing their geometry.
@@ -17,6 +18,7 @@
 - Fix: percentage gradient stops appear in the right place and can be dragged even without IDs.
 - Fix: gradient handles show their starting positions and follow edits to the coordinate fields.
 - Fix: the zoom arrows keep fractional percentages and stop zooming out at 0.1%.
+- Fix: the grid stays visible as separate lines when zooming out to 0.1% on large drawings.
 - Fix: the disabled rectangle and ellipse tools stay inactive when clicked or chosen with R or E.
 - Fix: scrolling sideways with Alt held no longer zooms in on the drawing.
 - Fix: after opening a drawing, the zoom field and arrows start at the new drawing's zoom level.
@@ -25,6 +27,7 @@
 - Fix: opening and saving a drawing keeps the clip path and mask on a reused symbol.
 - Fix: holding a shortcut key toggles grouping, wireframe, Layer View, bold or italic only once per press.
 - Fix: the eyedropper copies the position of the dashes along a dashed stroke.
+- Fix: the eyedropper can replace a dashed outline set by CSS with a solid or differently dashed one.
 - Fix: Find and Replace recognizes whole words across styled spans with a zero vertical offset.
 - Fix: accepting a gradient stop without changing its color keeps the transparency in an RGBA color.
 - Fix: accepting a gradient with zero fill opacity keeps it transparent.
@@ -50,6 +53,7 @@
 - Fix: editing a group dims surrounding artwork whose opacity comes from a style sheet without saving the temporary change.
 - Compatibility fix: images with automatic width or height are visible and editable again in Chromium 158.
 - Fix: clicking a right-to-left letter places the cursor on the side you clicked.
+- Fix: temporary panning releases the drawing tool on window blur and ignores middle clicks outside the canvas.
 - Fix: releasing Space keeps the drawing tool after a tap or multiple pan drags, even if focus moved to a field.
 - Fix: a setting turned off in the URL, such as `?showRulers=false`, stays off instead of being turned on.
 - Fix: a file that finishes opening late no longer replaces a newer drawing or its save destination.
