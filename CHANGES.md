@@ -30,6 +30,7 @@
 - Fix: editing gradient stops keeps transparent and partially transparent colors at their original opacity.
 - Fix: the rotation angle shown in the top bar adds up every rotation of a shape, such as `rotate(30) rotate(20)`, as the drawing does.
 - Fix: saving preserves tabs and line breaks in SVG attributes, including custom data used by style sheets.
+- Fix: saving keeps empty data attributes on the root SVG so styles that depend on their presence still apply.
 - Fix: Undo works after ungrouping or importing shapes that include XML comments.
 - Fix: aligning a rotated rectangle accounts for rounded corners specified with units or a CSS pixel radius.
 - Fix: fitting the page keeps text on a path in place when the same label also has separately positioned words.
