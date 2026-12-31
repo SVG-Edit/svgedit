@@ -132,3 +132,17 @@ test('a diagram keeps styles scoped to its root ID when opened and saved', async
   await expect(page.locator('svg[id="chart.v1"] .edge')).toHaveCSS('stroke', colors[0])
   await expect(page.locator('svg[id="chart.v1"] .node')).toHaveCSS('fill', colors[1])
 })
+
+test('an empty data flag on the root still styles the drawing after saving', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90" data-active="">
+    <style>svg[data-active] rect { fill: teal }</style>
+    <rect width="60" height="20"/>
+  </svg>`)
+  const shape = page.locator('#svgcontent rect')
+  await expect(shape).toHaveCSS('fill', 'rgb(0, 128, 128)')
+  const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+  await setSvgSource(page, saved)
+  await expect(page.locator('#svgcontent')).toHaveAttribute('data-active', '')
+  await expect(shape).toHaveCSS('fill', 'rgb(0, 128, 128)')
+})
