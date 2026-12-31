@@ -53,9 +53,23 @@ export const checkContours = (data, matrix, seen, report) => {
 
 const length = value => value.baseVal.value
 
-function outline (shape) {
+function outline (shape, style) {
   switch (shape.localName) {
-    case 'path': return shape.getAttribute('d') || ''
+    case 'path': {
+      // CSS can replace the presentation attribute, including with d: none.
+      const data = style.getPropertyValue('d')
+      if (data === 'none') return null
+      const raw = shape.getAttribute('d') || ''
+      if (!data.startsWith('path("')) return raw
+      // Browsers serialize only the valid prefix of a malformed path.
+      // Keep reporting the error instead of offering a partial cut.
+      const rendered = data.slice(6, -2)
+      if (raw) {
+        const original = svgpath(raw)
+        if (original.err && original.toString() === svgpath(rendered).toString()) return ''
+      }
+      return rendered
+    }
     case 'line': return `M${length(shape.x1)} ${length(shape.y1)}L${length(shape.x2)} ${length(shape.y2)}`
     case 'polygon':
     case 'polyline': {
@@ -182,7 +196,8 @@ export function inspectLayers (layers, canvas) {
       return
     }
     if (style.visibility !== 'visible') return
-    const data = outline(element)
+    const data = outline(element, style)
+    if (data === null) return
     if (data === undefined) return report('unsupported')
     const { a, b, c, d, e, f } = matrix
     if (!data || ![a, b, c, d, e, f].every(Number.isFinite) || matrix.a * matrix.d === matrix.b * matrix.c) return report('invalid')

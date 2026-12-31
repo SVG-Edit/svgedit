@@ -458,7 +458,7 @@ export class ChangeElementCommand extends Command {
       let bChangedTransform = false
       const oldCenter = getCenterIfRotated(this.elem, Object.keys(this.newValues))
       Object.entries(this.newValues).forEach(([attr, value]) => {
-        const isNullishOrEmpty = value === null || value === undefined || value === ''
+        const isNullishOrEmpty = value === null || value === undefined || (value === '' && attr !== 'style')
         if (attr === '#text') {
           setTextState(this.elem, value)
         } else if (attr === '#inlineDisplay') {
@@ -499,7 +499,7 @@ export class ChangeElementCommand extends Command {
       let bChangedTransform = false
       const oldCenter = getCenterIfRotated(this.elem, Object.keys(this.oldValues))
       Object.entries(this.oldValues).forEach(([attr, value]) => {
-        const isNullishOrEmpty = value === null || value === undefined || value === ''
+        const isNullishOrEmpty = value === null || value === undefined || (value === '' && attr !== 'style')
         if (attr === '#text') {
           setTextState(this.elem, value)
         } else if (attr === '#inlineDisplay') {
