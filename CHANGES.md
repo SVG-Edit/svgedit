@@ -6,10 +6,12 @@
 - Fix: opening and saving an SVG keeps paths drawn with the inline CSS `d` property.
 - Fix: opening and saving an SVG keeps paths hidden by inline `d: none` without losing their geometry.
 - Fix: saving a drawing keeps styles applied through class names beginning with `se_`.
+- Fix: stepping a fractional value up and back with the arrow keys preserves the original value, including rotation angles.
 - Fix: opening or importing an older drawing removes invalid `NaN` opacity from shapes and style sheets while keeping valid opacity values.
 - Fix: adding an underline, overline or strikethrough works on labels with an explicit text-decoration of none.
 - Fix: when applying a gradient through the canvas API, an empty `href` takes precedence over `xlink:href`. Legacy links still work with any XLink prefix.
 - Fix: percentage gradient stops appear in the right place and can be dragged even without IDs.
+- Fix: gradient handles show their starting positions and follow edits to the coordinate fields.
 - Fix: the zoom arrows keep fractional percentages and stop zooming out at 0.1%.
 - Fix: scrolling sideways with Alt held no longer zooms in on the drawing.
 - Fix: after opening a drawing, the zoom field and arrows start at the new drawing's zoom level.
@@ -35,6 +37,7 @@
 - Fix: typing and replacing styled text keep emoji and accented letters intact when saving and reopening the drawing.
 - Fix: rounding coordinates on save keeps sharp stroke corners from turning into bevels.
 - Fix: changing one arrowhead takes one Undo step and leaves shared arrowheads at the other end intact.
+- Fix: editing a group dims surrounding artwork whose opacity comes from a style sheet without saving the temporary change.
 - Compatibility fix: images with automatic width or height are visible and editable again in Chromium 158.
 - Fix: clicking a right-to-left letter places the cursor on the side you clicked.
 - Fix: releasing Space keeps the drawing tool after a tap or multiple pan drags, even if focus moved to a field.
@@ -108,6 +111,7 @@
 - Fix: moving a shape keeps dimensions in `em` and `ex` relative to its own font, even in hidden groups.
 - Fix: the context menu of the canvas closes after choosing a command and with Escape.
 - Fix: arrow keys navigate the canvas menu without moving the artwork. Shift+F10 opens it for the selection.
+- Fix: editing preformatted SVG text with a title or description keeps its line breaks and accessible label through undo and redo.
 - Fix: opening a drawing keeps the spaces and line breaks of text with a `white-space` style, such as text from Inkscape.
 - Enhancement: while editing a path, Delete removes the selected nodes and the arrow keys move them.
 - Fix: titles and descriptions on multiline text no longer cause the text editor to join the lines.
