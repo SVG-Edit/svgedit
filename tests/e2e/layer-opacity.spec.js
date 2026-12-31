@@ -109,3 +109,23 @@ test('editing a group dims siblings styled by a style sheet without saving the f
   })
   expect(values).toEqual([0.25, 0.0825, '0.6', '', 0.25, ''])
 })
+
+test('temporary group dimming overrides animated opacity and stays out of part exports', async ({ page }) => {
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">
+    <g class="layer" id="reference"><title>Reference</title><circle r="10"/></g>
+    <g class="layer"><title>Art</title><g id="group"><rect width="20" height="20"/></g></g>
+  </svg>`)
+  await page.addStyleTag({ content: '@keyframes dim { from, to { opacity: 0.5 } } #reference { animation: dim 1s infinite }' })
+  const layer = page.locator('#reference')
+  await expect(layer).toHaveCSS('opacity', '0.5')
+  await page.evaluate(() => window.svgEditor.svgCanvas.setContext('group'))
+  await expect(layer).toHaveCSS('opacity', '0.165')
+  const exported = await layer.evaluate(el => {
+    const xml = window.svgEditor.svgCanvas.getSvgFragment([el])
+    const copy = new DOMParser().parseFromString(xml, 'image/svg+xml').getElementById('reference')
+    return [copy.getAttribute('opacity'), copy.style.opacity]
+  })
+  expect(exported).toEqual([null, ''])
+  await page.evaluate(() => window.svgEditor.svgCanvas.leaveContext())
+  await expect(layer).toHaveCSS('opacity', '0.5')
+})

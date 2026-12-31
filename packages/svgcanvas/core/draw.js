@@ -1484,19 +1484,22 @@ export const setContext = (elem, canvas = svgCanvas) => {
     })
   })
 
-  const isStyled = svgContent && styleSheetMatcher(svgContent)
   siblings.forEach(function (curthis) {
-    // A style sheet can override the opacity attribute, even during group editing.
     const { style } = curthis
-    const styled = isStyled?.(curthis, 'opacity')
-    if (styled || style.opacity) {
+    const original = curthis.getAttribute('opacity')
+    const opacity = () => getComputedStyle(curthis).opacity
+    const faded = parseOpacity(opacity() || original) * 0.33
+    // Try a presentation attribute first. If the cascade or an animation
+    // overrides it, restore the attribute and override the computed opacity.
+    if (!style.opacity) curthis.setAttribute('opacity', faded)
+    const actual = curthis.getClientRects().length && opacity()
+    if (style.opacity || (actual && Math.abs(Number(actual) - faded) > 1e-6)) {
+      restoreOpacity(curthis, original)
       const priority = style.getPropertyPriority('opacity')
       dataStorage.put(curthis, 'orig_opac', { value: style.opacity, priority })
-      style.setProperty('opacity', String(parseOpacity(getComputedStyle(curthis).opacity) * 0.33), styled ? 'important' : priority)
+      style.setProperty('opacity', String(faded), 'important')
     } else {
-      const original = curthis.getAttribute('opacity')
       dataStorage.put(curthis, 'orig_opac', original)
-      curthis.setAttribute('opacity', parseOpacity(original) * 0.33)
     }
     curthis.style.setProperty('pointer-events', 'none')
   })
