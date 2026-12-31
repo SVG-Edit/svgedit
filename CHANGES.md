@@ -9,6 +9,7 @@
 - Fix: stepping a fractional value up and back with the arrow keys preserves the original value, including rotation angles.
 - Fix: opening or importing an older drawing removes invalid `NaN` opacity from shapes and style sheets while keeping valid opacity values.
 - Fix: adding an underline, overline or strikethrough works on labels with an explicit text-decoration of none.
+- Fix: toggling a text decoration recognizes mixed-case keywords and leaves CSS variable names intact.
 - Fix: when applying a gradient through the canvas API, an empty `href` takes precedence over `xlink:href`. Legacy links still work with any XLink prefix.
 - Fix: percentage gradient stops appear in the right place and can be dragged even without IDs.
 - Fix: gradient handles show their starting positions and follow edits to the coordinate fields.

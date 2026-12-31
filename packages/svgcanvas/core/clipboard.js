@@ -1,3 +1,4 @@
+import { cssEscape, decodeEscape } from './css-escapes.js'
 import { getLocalHrefId } from './utilities.js'
 
 const CLIPBOARD_DATA_VERSION = 2
@@ -290,20 +291,12 @@ export const escapeCssId = id => id.replace(/^[\d-]|[^\w-]/gu, escapeCssChar)
 
 // Only rewrite hashes in rule selectors. The same token in a declaration
 // can be a color, and braces inside strings or comments are literal text.
-const cssEscape = /\\(?:[0-9a-f]{1,6}(?:\r\n|[ \t\r\n\f])?|[^\r\n\f])/gi
 const identifier = '((?:[\\w-]|[^\\0-\\x7f]|' + cssEscape.source + ')+)'
 // Match only exact ID and local href selectors. Other quoted values
 // (such as data-name="#fff") and substring matches must stay literal.
 const quotedValue = /(?<quote>["'])((?:\\[\s\S]|[^"'\\])*)\k<quote>/
 const exactAttribute = String.raw`(\[\s*(id|href|xlink\|href)\s*=\s*)(?:${quotedValue.source}|${identifier})\s*\]`
 const selectorTokens = new RegExp([cssLiteral.source, cssEscape.source, '[{};]', '#' + identifier, exactAttribute].join('|'), 'gi')
-const decodeEscape = escape => {
-  const value = escape.slice(1)
-  if (!/^[0-9a-f]/i.test(value)) return value
-  const code = parseInt(value, 16)
-  if (!code || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) return '\uFFFD'
-  return String.fromCodePoint(code)
-}
 
 const isSelector = prelude => {
   const rule = prelude.replace(/\/\*[\s\S]*?\*\//g, '').trimStart()
