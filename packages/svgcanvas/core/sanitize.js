@@ -657,6 +657,14 @@ const sanitizeNode = (node, context) => {
                 if (isSameValue(name, node.getAttribute(name), value)) return
               }
             }
+            // CSS wraps path data in path("..."), but the editable SVG attribute
+            // takes only the commands. Let the browser parse quotes and escapes.
+            if (name === 'd' && elementName === 'path' && valid) {
+              const { style } = document.createElement('span')
+              style.setProperty('d', value)
+              const data = /^path\(["'](.+)["']\)$/.exec(style.getPropertyValue('d'))
+              if (data) value = data[1]
+            }
             node.setAttribute(name, value)
           }
         })

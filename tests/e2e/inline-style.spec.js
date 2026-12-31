@@ -152,3 +152,18 @@ test.describe('Inline styles in a drawing with a style sheet', () => {
     expect(fill).toBe('linearGradient')
   })
 })
+
+test('inline CSS path data stays editable after opening and saving', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">
+    <path id="triangle" style="d: path('M10 10 H90 V70 Z'); fill: teal"/>
+  </svg>`)
+  const path = page.locator('#svgcontent #triangle')
+  const check = async () => {
+    await expect(path).toHaveAttribute('d', /^m/i)
+    expect(await path.evaluate(node => node.getTotalLength())).toBeCloseTo(240)
+  }
+  await check()
+  await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+  await check()
+})
