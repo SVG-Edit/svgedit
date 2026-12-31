@@ -67,6 +67,9 @@ const filterParameters = new Set([
 const nameAttributes = new Set(['id', 'class', 'href', 'target', 'viewTarget', 'in', 'in2', 'result'])
 const opacityAttributes = new Set(['opacity', 'fill-opacity', 'stroke-opacity', 'stop-opacity', 'flood-opacity'])
 
+// Dashes can be inherited and measured in fractions of a descendant's pathLength.
+const dashAttributes = new Set(['pathLength', 'stroke-dasharray', 'stroke-dashoffset'])
+
 // A sprite can be referenced entirely from other documents. Track source nodes
 // so temporary symbols created by Import can still be removed.
 const sourceSymbols = new WeakSet()
@@ -527,7 +530,7 @@ const createSvgToString = canvas => (elem, indent) => {
           // Coordinate rounding can make a shape transparent or collapse adjacent gradient stops.
           const preserveValue = isDataAttr || elem.namespaceURI === NS.HTML ||
             nameAttributes.has(attr.localName) || attr.localName.startsWith('aria-') ||
-            opacityAttributes.has(attr.localName) ||
+            opacityAttributes.has(attr.localName) || dashAttributes.has(attr.localName) ||
             (elem.localName.startsWith('fe') && filterParameters.has(attr.localName)) ||
             (elem.localName === 'stop' && attr.localName === 'offset')
           if (!preserveValue && !isNaN(attrVal) && !isNaN(parseFloat(attrVal))) {
