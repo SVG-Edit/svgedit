@@ -236,9 +236,15 @@ const measureLength = (attr, val, container, elem) => {
   setStyle('all', 'initial')
   const computed = window.getComputedStyle(svg || elem)
   // The probe is a sibling, so it misses variables declared on the shape itself.
-  if (/var\(/i.test(val)) {
+  // An escape can spell part of the var() function name.
+  if (/var\(|\\/i.test(val)) {
     for (const name of computed) {
-      if (name.startsWith('--')) setStyle(name, computed.getPropertyValue(name))
+      if (!name.startsWith('--')) continue
+      const value = computed.getPropertyValue(name)
+      // setProperty with '' removes the override. A valid empty variable blocks
+      // the fallback, whereas a guaranteed-invalid one must allow it.
+      const invalid = !value && (svg || elem).computedStyleMap?.().has(name) === false
+      setStyle(name, value || (invalid ? 'initial' : ' '))
     }
   }
   for (const name of ['font-family', 'font-size', 'font-stretch', 'font-style', 'font-weight', 'line-height']) {

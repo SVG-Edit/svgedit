@@ -146,3 +146,26 @@ test('moving a shape resolves lengths with its own CSS variables', async ({ page
   await page.locator('#tool_undo').click()
   expect(await position()).toEqual({ x: 50, y: 35 })
 })
+
+test('escaped, empty and invalid CSS variables keep their meaning during a move', async ({ page }) => {
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+    <style>
+      rect { --left: 100px; --top: 100px }
+      #empty { --left: 50px; --top:; }
+      #invalid { --left: initial; --top: var(--missing) }
+    </style>
+    <rect id="empty" x="v\\61 r(--left)" y="var(--top, 30px)" width="60" height="40"/>
+    <rect id="invalid" x="var(--left, 15px)" y="var(--top, 70px)" width="60" height="40"/>
+  </svg>`)
+  for (const [id, x, y] of [['empty', 50, 0], ['invalid', 15, 70]]) {
+    const shape = page.locator('#svgcontent #' + id)
+    const position = () => shape.evaluate(elem => [elem.getBBox().x, elem.getBBox().y])
+    expect(await position()).toEqual([x, y])
+    await shape.evaluate(elem => {
+      const { svgCanvas } = window.svgEditor
+      svgCanvas.selectOnly([elem], true)
+      svgCanvas.moveSelectedElements(10, 5)
+    })
+    expect(await position()).toEqual([x + 10, y + 5])
+  }
+})
