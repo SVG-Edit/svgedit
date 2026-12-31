@@ -2,16 +2,23 @@
 
 ## Unreleased
 - Fix: a stroke width of 0 no longer hides lines, two point polylines, single straight segment paths, or polylines and open paths without a fill, including those in a group or a multiple selection; filled shapes with an area and closed paths still take 0.
+- Fix: opening and saving an SVG keeps paths drawn with the inline CSS `d` property.
 - Fix: opening or importing an older drawing removes invalid `NaN` opacity from shapes and style sheets while keeping valid opacity values.
 - Fix: when applying a gradient through the canvas API, an empty `href` takes precedence over `xlink:href`. Legacy links still work with any XLink prefix.
+- Fix: percentage gradient stops appear in the right place and can be dragged even without IDs.
 - Fix: the zoom arrows keep fractional percentages and stop zooming out at 0.1%.
+- Fix: after opening a drawing, the zoom field and arrows start at the new drawing's zoom level.
 - Fix: importing an SVG keeps gradients referenced by percent-encoded URLs in attributes and style sheets.
+- Fix: opening SVG text respects the font shorthand when it resets kerning, font features and variable font settings.
 - Fix: opening and saving a drawing keeps the clip path and mask on a reused symbol.
 - Fix: rounding coordinates on save keeps the lengths and positions of dashes measured relative to pathLength.
+- Fix: path nodes follow the pointer on scaled layers, and their handles line up inside nested SVGs in Firefox.
 - Fix: closing the editor warns about a text edit while the cursor is still in the label, even after cancelling an earlier close.
+- Fix: editing gradient stops keeps transparent and partially transparent colors at their original opacity.
 - Fix: the rotation angle shown in the top bar adds up every rotation of a shape, such as `rotate(30) rotate(20)`, as the drawing does.
 - Fix: Undo works after ungrouping or importing shapes that include XML comments.
 - Fix: fitting the page keeps text on a path in place when the same label also has separately positioned words.
+- Fix: changing a star's points keeps it in place, even on a rotated star or a copy reduced to one tip.
 - Fix: opening a drawing preserves small capitals, ligatures and number styles set with CSS font variant properties.
 - Fix: double-clicking a word while editing text selects the whole word, including accented letters and non-Latin scripts.
 - Fix: typing and replacing styled text keep emoji and accented letters intact when saving and reopening the drawing.
@@ -153,6 +160,7 @@
 - Fix: editing titles or fitting the page to a drawing only affects its own canvas. Undoing a fit also works when the page size stays the same.
 - Fix: keep icons on the page when their viewBox starts away from 0,0.
 - Enhancement: export selected artwork or one layer as SVG, or save the visible layers as separate SVGs in a ZIP archive.
+- Fix: exported selections and layers keep dashed outlines even when their style depends on a neighboring layer.
 - Fix: show the translated heading and missing warning descriptions in the image export notice.
 - Fix: PNG and PDF exports show current form values and omit the unfinished path without ending the edit.
 - Fix: the document properties keep the choice between embedded pictures and file references, forget cancelled changes, and mark the height when it is not valid.
@@ -213,6 +221,7 @@
 - Fix: a failed image URL no longer deletes the selected shape, and a slow response no longer overwrites a newer image size.
 - Fix: flipping an image works again, and a mirrored image stays mirrored when it is moved.
 - Fix: converting a shape to a path keeps its visibility, language and accessibility information.
+- Fix: double-clicking into a rotated group is an undo step, so undoing the rotation afterwards works and redoing it no longer rotates the shapes twice.
 - Fix: converting a shape to a path keeps its opacity, class, title and other styles, and the rounded corners of a rectangle.
 - Fix: Convert to Path keeps the fill and outline set by rules that match the original shape type.
 - Fix: converting a dashed circle, ellipse or rounded rectangle to a path keeps its dashes in place.

@@ -204,6 +204,18 @@ class SeZoom extends HTMLElement {
     this.setAttribute('value', value)
   }
 
+  // Loading a drawing already reset the canvas. Update the field and the
+  // starting value for the arrows without requesting another zoom.
+  syncFromCanvas (zoom) {
+    clearTimeout(this.changedTimeout)
+    this.syncing = true
+    try {
+      this.value = (zoom * 100).toFixed(1)
+    } finally {
+      this.syncing = false
+    }
+  }
+
   /**
    * @function attributeChangedCallback
    * @param {string} name
@@ -212,25 +224,12 @@ class SeZoom extends HTMLElement {
    * @returns {void}
    */
   attributeChangedCallback (name, oldValue, newValue) {
-    if (oldValue === newValue) {
-      switch (name) {
-        case 'value':
-          if (parseInt(this.inputElement.value) !== newValue) {
-            this.inputElement.value = newValue
-          }
-          break
-      }
-
-      return
-    }
-
-    switch (name) {
-      case 'value':
-        this.inputElement.value = newValue
-        this.dispatchEvent(
-          new CustomEvent('change', { detail: { value: newValue } })
-        )
-        break
+    if (name !== 'value') return
+    this.inputElement.value = newValue
+    if (oldValue !== newValue && !this.syncing) {
+      this.dispatchEvent(
+        new CustomEvent('change', { detail: { value: newValue } })
+      )
     }
   }
 

@@ -90,6 +90,10 @@ for (const [key, distance] of [['ArrowRight', 1], ['Shift+ArrowRight', 10]]) {
     await shape.dblclick()
     await expect.poll(() => page.evaluate(() => window.svgEditor.svgCanvas.getMode())).toBe('pathedit')
     const grip = page.locator('#pathpointgrip_1')
+    const box = await grip.boundingBox()
+    const bounds = await shape.boundingBox()
+    expect(box.x + box.width / 2).toBeCloseTo(bounds.x + bounds.width, 0)
+    expect(box.y + box.height / 2).toBeCloseTo(bounds.y + bounds.height / 2, 0)
     await grip.click()
     // The selected node is the rightmost point; measure the drawing, not
     // just its edit overlay, which lives outside the nested viewport.

@@ -362,6 +362,7 @@ class Editor extends EditorStartup {
   loadSvgString (str, { noAlert, resetDocument } = {}) {
     const success = this.svgCanvas.setSvgString(str, { resetDocument }) !== false
     if (success) {
+      this.$svgEditor?.querySelector('se-zoom')?.syncFromCanvas(this.svgCanvas.getZoom())
       this.updateCanvas()
       return
     }

@@ -1254,7 +1254,8 @@ const dblClickEvent = (evt, canvas) => {
     // this (similar to editing rotated paths)
 
     // Ungroup and regroup
-    canvas.pushGroupProperties(mouseTarget)
+    const cmd = canvas.pushGroupProperties(mouseTarget)
+    if (cmd) canvas.addCommandToHistory(cmd)
     mouseTarget = selectedElements[0]
     canvas.clearSelection(true)
   }
@@ -1295,14 +1296,16 @@ const mouseDownEvent = (evt, svgCanvas, snapToGrid) => {
   const rightClick = (evt.button === 2)
 
   let mouseTarget = getSelectionTarget(svgCanvas.getMouseTarget(evt))
-  // A transformed background must not change the threshold or grid for
-  // dragging artwork. Grips and other tools still use their own coordinates.
+  // A transformed background must not change the threshold or grid for dragging artwork.
   const drag = !rightClick && svgCanvas.getCurrentMode() === 'select' &&
     mouseTarget !== svgRoot && mouseTarget !== svgCanvas.selectorManager.selectorParentGroup
+  // Path grips are in drawing coordinates. getPointFromGrip already inverts
+  // the transforms of the path and its ancestors.
+  const editingPath = !rightClick && svgCanvas.getCurrentMode() === 'pathedit'
   const svgContent = svgCanvas.getSvgContent()
   const placingArtwork = rightClick || shapeTools.has(svgCanvas.getCurrentMode())
   let screenCTM
-  if (drag) {
+  if (drag || editingPath) {
     // Browsers disagree on whether the nested SVG's screen matrix includes
     // its viewBox. Map the drawing through the outer canvas instead.
     const offset = svgCanvas.getOffset()

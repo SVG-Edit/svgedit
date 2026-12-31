@@ -66,7 +66,6 @@ import {
   getBBox as utilsGetBBox,
   getStrokedBBoxDefaultVisible,
   getStrokedBBoxIn,
-  blankPageObjectURL,
   $id,
   $qa,
   $qq,
@@ -1497,7 +1496,6 @@ SvgCanvas.decode64 = decode64
 SvgCanvas.mergeDeep = mergeDeep
 SvgCanvas.getClosest = getClosest
 SvgCanvas.getParents = getParents
-SvgCanvas.blankPageObjectURL = blankPageObjectURL
 SvgCanvas.Paint = Paint
 SvgCanvas.getTypeMap = getTypeMap
 SvgCanvas.convertToNum = convertToNum
