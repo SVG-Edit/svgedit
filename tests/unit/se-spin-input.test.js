@@ -111,7 +111,7 @@ describe('se-spin-input', () => {
     }, { capture: true, once: true })
     upButton.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
     elixInput.value = '17'
-    elixInput.dispatchEvent(new CustomEvent('change', { bubbles: true }))
+    elixInput.dispatchEvent(new CustomEvent('change', { bubbles: true, detail: { stepped: true } }))
 
     expect(changes).toEqual(['17'])
     expect(spin.value).toBe('17')

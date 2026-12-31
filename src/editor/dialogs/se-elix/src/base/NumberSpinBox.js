@@ -86,7 +86,7 @@ class NumberSpinBox extends HTMLElement {
     const value = String(next)
     if (value === previous) return
     this.value = value
-    this.dispatchEvent(new CustomEvent('change', { bubbles: true }))
+    this.dispatchEvent(new CustomEvent('change', { bubbles: true, detail: { stepped: true } }))
   }
 }
 

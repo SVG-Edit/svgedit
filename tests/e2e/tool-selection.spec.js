@@ -19,6 +19,13 @@ test.describe('Tool selection', () => {
     expect(await rotation()).toBe(17.5)
     await angle.press('ArrowDown')
     expect(await rotation()).toBe(12.5)
+    await angle.fill('175.25')
+    await angle.press('ArrowUp')
+    await angle.press('Tab')
+    await page.evaluate(() => window.svgEditor.svgCanvas.clearSelection())
+    await path.click()
+    expect(await rotation()).toBe(175.25)
+    await expect(angle).toHaveValue('175.25')
   })
 
   test('canvas drags draw without handing panning to the browser', async ({ page }) => {
