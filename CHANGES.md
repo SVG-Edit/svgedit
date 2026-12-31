@@ -15,6 +15,7 @@
 - Fix: opening and saving a drawing keeps the clip path and mask on a reused symbol.
 - Fix: the eyedropper copies the position of the dashes along a dashed stroke.
 - Fix: accepting a gradient stop without changing its color keeps the transparency in an RGBA color.
+- Fix: accepting a gradient with zero fill opacity keeps it transparent.
 - Fix: rounding coordinates on save keeps the lengths and positions of dashes measured relative to pathLength.
 - Fix: path nodes follow the pointer on scaled layers, and their handles line up inside nested SVGs in Firefox.
 - Fix: moving a shape keeps its position relative to the pointer when its coordinates use CSS variables defined on the shape.

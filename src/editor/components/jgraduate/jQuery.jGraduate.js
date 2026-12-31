@@ -1109,7 +1109,7 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
     opacity: {
       handle: '#' + id + '_jGraduate_OpacArrows',
       input: '#' + id + '_jGraduate_OpacInput',
-      val: $this.paint.alpha || 100
+      val: $this.paint.alpha ?? 100
     },
     ellip: {
       handle: '#' + id + '_jGraduate_EllipArrows',
