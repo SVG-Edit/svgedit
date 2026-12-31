@@ -27,6 +27,7 @@
 - Fix: the rotation angle shown in the top bar adds up every rotation of a shape, such as `rotate(30) rotate(20)`, as the drawing does.
 - Fix: saving preserves tabs and line breaks in SVG attributes, including custom data used by style sheets.
 - Fix: Undo works after ungrouping or importing shapes that include XML comments.
+- Fix: aligning a rotated rectangle accounts for rounded corners specified with units or a CSS pixel radius.
 - Fix: fitting the page keeps text on a path in place when the same label also has separately positioned words.
 - Fix: changing a star's points keeps it in place, even on a rotated star or a copy reduced to one tip.
 - Fix: opening a drawing preserves small capitals, ligatures and number styles set with CSS font variant properties.
