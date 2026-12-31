@@ -221,6 +221,25 @@ for (const element of ['a', 'textPath']) {
   })
 }
 
+test('zero vertical offsets do not split words in styled labels', async ({ page }) => {
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+    <text id="route" y="30">Bu<tspan dy="0" fill="red">s stop</tspan></text>
+    <text id="partial" y="70">Mini<tspan dy="0px">bus</tspan></text>
+    <text id="split" y="110">Bu<tspan dy="1.2em">s</tspan></text>
+  </svg>`)
+  const dialog = await open(page)
+  await dialog.getByLabel('Find', { exact: true }).fill('Bus')
+  await dialog.getByLabel('Replace with').fill('Train')
+  await dialog.getByLabel('Whole words only').check()
+  await expect(dialog.locator('ins')).toHaveText(['Train stop'])
+  await dialog.getByRole('button', { name: 'Replace checked' }).click()
+  await expect(page.locator('#route')).toHaveText('Train stop')
+  await expect(page.locator('#partial')).toHaveText('Minibus')
+  await expect(page.locator('#split')).toHaveText('Bus')
+  await page.locator('#tool_undo').click()
+  await expect(page.locator('#route tspan')).toHaveText('s stop')
+})
+
 test('whole words keep partial matches out of the preview and the edit', async ({ page }) => {
   await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="500" height="200">
     <text id="labels" y="30">Business, Bu<tspan fill="red">s</tspan>, Minibus / BUS</text>
