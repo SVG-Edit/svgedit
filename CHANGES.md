@@ -16,6 +16,7 @@
 - Fix: percentage gradient stops appear in the right place and can be dragged even without IDs.
 - Fix: gradient handles show their starting positions and follow edits to the coordinate fields.
 - Fix: the zoom arrows keep fractional percentages and stop zooming out at 0.1%.
+- Fix: the grid stays visible as separate lines when zooming out to 0.1% on large drawings.
 - Fix: the disabled rectangle and ellipse tools stay inactive when clicked or chosen with R or E.
 - Fix: scrolling sideways with Alt held no longer zooms in on the drawing.
 - Fix: after opening a drawing, the zoom field and arrows start at the new drawing's zoom level.
