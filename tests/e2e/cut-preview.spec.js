@@ -197,3 +197,19 @@ for (const [name, rules, start, end, zoom = 2] of [
     expect(points).toEqual([start, end])
   })
 }
+
+test('cut preview follows the path drawn by CSS', async ({ page }) => {
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">
+    <style>#edge { d: path("M20 30 L120 30 L120 80") } #hidden { d: none }</style>
+    <path id="edge" d="M1 2L4 6"/><path id="hidden" d="M10 20H40"/>
+  </svg>`)
+  const sample = path => path.evaluate(el => {
+    const length = el.getTotalLength()
+    const { x, y } = el.getPointAtLength(length)
+    return [length, x, y]
+  })
+  const drawn = await sample(page.locator('#svgcontent #edge'))
+  expect(drawn).toEqual([150, 120, 80])
+  await open(page)
+  expect(await sample(page.locator('dialog[open] path'))).toEqual(drawn)
+})
