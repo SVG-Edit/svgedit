@@ -1185,7 +1185,9 @@ export class Path {
     let matrix = getMatrix(elem)
     const drawing = svgCanvas.getSvgContent?.()
     const nested = drawing && elem.ownerSVGElement !== drawing
-    const viewport = nested && drawing.getScreenCTM?.()
+    // Measure against the overlay where the grips are drawn. Firefox omits
+    // the outer SVG's offset from the drawing's own screen matrix.
+    const viewport = nested && svgCanvas.selectorManager.selectorParentGroup.getScreenCTM()?.scale(svgCanvas.getZoom())
     const screen = viewport && elem.getScreenCTM?.()
     if (screen && viewport.a * viewport.d !== viewport.b * viewport.c) {
       // A nested SVG's viewBox is not in its transform list. Express its
