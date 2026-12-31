@@ -63,10 +63,27 @@ const expandSmoothCurves = (from, to) => {
  * @param {SVGPathElement} pth - the path to convert
  * @param {boolean} toRel - true of convert to relative
  * @param {Integer} [digits] - Precision of the canvas being saved
+ * @param {boolean} [roundCoordinates=false] - Round absolute positions when exporting relative commands
  * @returns {string}
  */
-export const convertPath = (pth, toRel, digits) => {
-  const pathDSegment = createPathDSegment(digits)
+export const convertPath = (pth, toRel, digits, roundCoordinates = false) => {
+  const serializeSegment = createPathDSegment(digits)
+  let startX = 0
+  let startY = 0
+  // The previous endpoint is emitted at its rounded position. Use that same
+  // position as the origin of the next delta so small steps cannot accumulate error.
+  const roundedDelta = ([x, y]) => [
+    shortFloat(startX + x, digits) - shortFloat(startX, digits),
+    shortFloat(startY + y, digits) - shortFloat(startY, digits)
+  ]
+  const pathDSegment = toRel && roundCoordinates
+    ? (letter, points, arcParams, endpoint) => {
+        // Arc radii are lengths. Only the endpoint is relative to the current point.
+        return arcParams
+          ? serializeSegment(letter, points, arcParams, roundedDelta(endpoint))
+          : serializeSegment(letter, points.map(roundedDelta))
+      }
+    : serializeSegment
   const { pathSegList } = pth
   const len = pathSegList.numberOfItems
   let curx = 0; let cury = 0
@@ -74,6 +91,8 @@ export const convertPath = (pth, toRel, digits) => {
   let lastM = null
 
   for (let i = 0; i < len; ++i) {
+    startX = curx
+    startY = cury
     const seg = pathSegList.getItem(i)
     // if these properties are not in the segment, set them to zero
     let x = seg.x || 0
@@ -1329,8 +1348,8 @@ class PathActions {
   * @function module:path.pathActions.convertPath
   * @see module:path.convertPath
   */
-  convertPath (pth, toRel, digits) {
-    return convertPath(pth, toRel, digits)
+  convertPath (pth, toRel, digits, roundCoordinates) {
+    return convertPath(pth, toRel, digits, roundCoordinates)
   }
 }
 

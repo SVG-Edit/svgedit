@@ -42,6 +42,7 @@ import {
   setBlur
 } from './core/blur-event.js'
 import { sanitizeSvg } from './core/sanitize.js'
+import { precisionKeys, validPrecision } from './core/precision.js'
 import { getReverseNS, NS } from './core/namespaces.js'
 import {
   assignAttributes,
@@ -346,6 +347,11 @@ class SvgCanvas {
   }
 
   setSvgOption (key, value) {
+    if (precisionKeys.includes(key)) {
+      if (value === undefined) delete this.saveOptions[key]
+      else if (validPrecision(value)) this.saveOptions[key] = value
+      return
+    }
     this.saveOptions[key] = value
   }
 

@@ -144,6 +144,7 @@
 - Fix: keep unchanged page dimensions exact, reject invalid sizes and round outward when fitting the page to small shapes.
 - Fix: editing titles or fitting the page to a drawing only affects its own canvas. Undoing a fit also works when the page size stays the same.
 - Fix: keep icons on the page when their viewBox starts away from 0,0.
+- Enhancement: set separate decimal places for geometry and transforms when saving an SVG.
 - Enhancement: export selected artwork or one layer as SVG, or save the visible layers as separate SVGs in a ZIP archive.
 - Fix: show the translated heading and missing warning descriptions in the image export notice.
 - Fix: PNG and PDF exports show current form values and omit the unfinished path without ending the edit.

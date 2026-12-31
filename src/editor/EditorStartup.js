@@ -7,6 +7,7 @@ import {
 } from './contextmenu.js'
 import editorTemplate from './templates/editorTemplate.html'
 import SvgCanvas from '@svgedit/svgcanvas'
+import { precisionKeys, readPrecision } from '@svgedit/svgcanvas/core/precision.js'
 import Rulers from './Rulers.js'
 import { selectMatching } from './selectMatching.js'
 
@@ -127,6 +128,10 @@ class EditorStartup {
       $id('svgcanvas'),
       this.configObj.curConfig
     )
+
+    for (const key of precisionKeys) {
+      this.svgCanvas.setSvgOption(key, readPrecision(this.configObj.pref(key)))
+    }
 
     // once svgCanvas is init - adding listener to the changes of the current mode
     this.modeEvent = this.svgCanvas.modeEvent
