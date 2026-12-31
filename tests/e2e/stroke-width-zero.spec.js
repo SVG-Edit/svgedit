@@ -5,6 +5,13 @@ const markup = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480"
   <g class="layer"><title>Layer 1</title>
     <rect id="box" x="50" y="50" width="100" height="80" fill="red" stroke="blue" stroke-width="5"/>
     <line id="rule" x1="50" y1="180" x2="250" y2="180" stroke="black" stroke-width="5"/>
+    <path id="open_path" d="M 50 260 L 100 300" fill="none" stroke="black" stroke-width="5"/>
+    <path id="filled_path" d="M 130 260 L 180 300 L 200 260" fill="red" stroke="black" stroke-width="5"/>
+    <path id="closed_path" d="M 220 260 L 270 300 Z" fill="none" stroke="black" stroke-width="5"/>
+    <g id="path_group" fill="none">
+      <path id="inherited_open" d="M 50 330 L 100 370" stroke="black" stroke-width="5"/>
+      <path id="group_filled" d="M 130 330 L 180 370 L 200 330" fill="red" stroke="black" stroke-width="5"/>
+    </g>
     <g id="pair">
       <line id="inner_line" x1="50" y1="220" x2="250" y2="220" stroke="black" stroke-width="5"/>
       <rect id="inner_box" x="300" y="200" width="60" height="40" fill="red" stroke="blue" stroke-width="5"/>
@@ -72,13 +79,38 @@ test.describe('Zero stroke width', () => {
     expect(await width(page, '#inner_box')).toBe('0')
   })
 
-  test('treats a pasted zero with any unit as zero for a line', async ({ page, browserName }) => {
-    test.skip(browserName === 'firefox', 'insertText() does not act like a paste in Firefox')
+  test('keeps an open unfilled path visible and leaves filled and closed paths at zero', async ({ page }) => {
+    await select(page, 'open_path', 'filled_path', 'closed_path')
+    await enter(page, '0')
+    await expect(page.locator('#open_path')).toHaveAttribute('stroke-width', '1')
+    await expect(page.locator('#filled_path')).toHaveAttribute('stroke-width', '0')
+    await expect(page.locator('#closed_path')).toHaveAttribute('stroke-width', '0')
+    await page.locator('#tool_undo').click()
+    for (const id of ['open_path', 'filled_path', 'closed_path']) {
+      await expect(page.locator(`#${id}`)).toHaveAttribute('stroke-width', '5')
+    }
+  })
+
+  test('uses the inherited fill of paths inside a group', async ({ page }) => {
+    await select(page, 'path_group')
+    await enter(page, '0')
+    await expect(page.locator('#inherited_open')).toHaveAttribute('stroke-width', '1')
+    await expect(page.locator('#group_filled')).toHaveAttribute('stroke-width', '0')
+  })
+
+  test('applies a unit-suffixed zero received from the field', async ({ page, browserName }) => {
     await select(page, 'rule')
-    await page.locator('#stroke_width input').click()
-    // Arrives in one input event, like a paste
-    await page.keyboard.insertText('0rem')
-    await page.keyboard.press('Enter')
+    if (browserName === 'firefox') {
+      // Firefox does not deliver insertText like a paste; exercise the field change directly.
+      await page.locator('#stroke_width').evaluate(field => {
+        field.value = '0rem'
+        field.dispatchEvent(new Event('change'))
+      })
+    } else {
+      await page.locator('#stroke_width input').click()
+      await page.keyboard.insertText('0rem')
+      await page.keyboard.press('Enter')
+    }
 
     expect(await width(page, '#rule')).toBe('1')
     await expect(field(page)).toHaveJSProperty('value', '1')
@@ -149,7 +181,8 @@ test.describe('Zero stroke width', () => {
     await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.8)
 
     const stored = await page.evaluate(() => String(window.svgEditor.svgCanvas.getStrokeWidth()))
-    await expect(field(page)).toHaveJSProperty('value', stored)
+    expect(stored).toBe('1')
+    await expect(field(page)).toHaveJSProperty('value', '1')
   })
 
   test('previews a freehand rectangle as it will be drawn', async ({ page }) => {

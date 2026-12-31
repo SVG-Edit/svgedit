@@ -1,7 +1,7 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
-- Fix: a stroke width of 0 no longer hides lines, polylines and newly drawn paths, including those in a group or a multiple selection; other selected shapes still take 0.
+- Fix: a stroke width of 0 no longer hides lines, polylines and open unfilled paths, including those in a group or a multiple selection; filled and closed paths still take 0.
 - Fix: when applying a gradient through the canvas API, an empty `href` takes precedence over `xlink:href`. Legacy links still work with any XLink prefix.
 - Fix: importing an SVG keeps gradients referenced by percent-encoded URLs in attributes and style sheets.
 - Fix: opening and saving a drawing keeps the clip path and mask on a reused symbol.

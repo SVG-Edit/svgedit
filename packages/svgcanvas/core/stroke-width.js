@@ -22,6 +22,8 @@ export const isZeroStrokeWidth = (val) =>
 export const widenZeroDrawingStroke = (canvas) => {
   if (isZeroStrokeWidth(canvas.getStyle?.()?.stroke_width)) {
     canvas.setCurShape('stroke_width', 1)
+    // Drawing uses shape properties even if a text element was selected before.
+    canvas.curProperties = canvas.getStyle()
     canvas.call('strokeWidthWidened', 1)
   }
 }

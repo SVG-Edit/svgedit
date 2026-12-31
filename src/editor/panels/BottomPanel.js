@@ -42,11 +42,23 @@ class BottomPanel {
     // The canvas widens a zero that would hide a line
     const applied = this.editor.svgCanvas.getStrokeWidth()
     if (applied === val) return
+    const canvas = this.editor.svgCanvas
+    const selection = canvas.getSelectedElements()
+    const selected = [...selection]
+    const mode = canvas.getMode()
+    const style = { ...canvas.getStyle() }
     // The field also changes on the first key typed, so writing back now would
     // turn 0.5 into 1.5. Wait, then leave alone a field that has moved on or
     // where a number is still being typed. A value with a unit was pasted whole.
     setTimeout(() => {
       if (field.value !== val) return
+      if (this.editor.svgCanvas !== canvas || canvas.getMode() !== mode) return
+      const currentSelection = canvas.getSelectedElements()
+      if (currentSelection !== selection || currentSelection.length !== selected.length ||
+        currentSelection.some((elem, i) => elem !== selected[i])) return
+      const currentStyle = canvas.getStyle()
+      if (Object.keys(currentStyle).length !== Object.keys(style).length ||
+        Object.keys(style).some(key => currentStyle[key] !== style[key]) || canvas.getStrokeWidth() !== applied) return
       if (!field.manualEdit || Number.isNaN(Number(val))) field.value = applied
     })
   }

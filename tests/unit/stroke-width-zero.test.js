@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import SvgCanvas from '../../packages/svgcanvas/svgcanvas.js'
 import BottomPanel from '../../src/editor/panels/BottomPanel.js'
 import extConnector from '../../src/editor/extensions/ext-connector/ext-connector.js'
@@ -228,6 +228,84 @@ describe('zero stroke width guard for lines and paths', () => {
     expect(target.value).toBe('0.5')
   })
 
+  it('does not write a pending width after the selection changes to the same field value', async () => {
+    const [line, , rect] = addShapes()
+    canvas.selectOnly([line])
+    const target = { value: '0' }
+    new BottomPanel({ svgCanvas: canvas }).changeStrokeWidth({ target })
+    canvas.selectOnly([rect])
+    target.value = '0'
+    await written()
+    expect(target.value).toBe('0')
+  })
+
+  it('does not write a pending width after leaving and restoring a selection', async () => {
+    const [line, , rect] = addShapes()
+    canvas.selectOnly([line])
+    const target = { value: '0' }
+    new BottomPanel({ svgCanvas: canvas }).changeStrokeWidth({ target })
+    canvas.selectOnly([rect])
+    canvas.selectOnly([line])
+    target.value = '0'
+    await written()
+    expect(target.value).toBe('0')
+  })
+
+  it('does not write a pending width after a tool or canvas style change', async () => {
+    for (const change of [() => canvas.setMode('rect'), () => canvas.setCurShape('stroke', '#123456')]) {
+      const [line] = addShapes()
+      canvas.setMode('select')
+      canvas.selectOnly([line])
+      const target = { value: '0' }
+      new BottomPanel({ svgCanvas: canvas }).changeStrokeWidth({ target })
+      change()
+      await written()
+      expect(target.value).toBe('0')
+      line.remove()
+    }
+  })
+
+  it('widens open unfilled paths but leaves filled and closed paths at zero', () => {
+    const shapes = [
+      { id: 'open', d: 'M 10 10 L 50 50', style: 'fill:none' },
+      { id: 'filled', d: 'M 10 10 L 50 50 L 70 10', style: 'fill:red' },
+      { id: 'closed', d: 'M 10 10 L 50 50 Z', style: 'fill:none' }
+    ].map(attr => canvas.addSVGElementsFromJson({ element: 'path', attr: { ...attr, stroke: '#000', 'stroke-width': 5 } }))
+    canvas.selectOnly(shapes)
+    const steps = canvas.undoMgr.getUndoStackSize()
+    // jsdom reports fill:none as transparent black; browsers preserve "none".
+    const computed = window.getComputedStyle.bind(window)
+    const spy = vi.spyOn(window, 'getComputedStyle').mockImplementation((element, ...args) => {
+      const style = computed(element, ...args)
+      if (shapes.includes(element) && element.style.fill === 'none') {
+        Object.defineProperty(style, 'fill', { value: 'none', configurable: true })
+      }
+      return style
+    })
+    try {
+      canvas.setStrokeWidth('0')
+    } finally {
+      spy.mockRestore()
+    }
+    expect(widths(shapes)).toEqual(['1', '0', '0'])
+    expect(canvas.undoMgr.getUndoStackSize()).toBe(steps + 1)
+    canvas.undoMgr.undo()
+    expect(widths(shapes)).toEqual(['5', '5', '5'])
+  })
+
+  it('updates the drawing width getter when text properties were active', () => {
+    const text = canvas.addSVGElementsFromJson({ element: 'text', attr: { id: 'a_text', x: 10, y: 10 } })
+    canvas.setMode('rect')
+    canvas.setStrokeWidth('0')
+    canvas.selectOnly([text])
+    canvas.setMode('line')
+    const textWidth = canvas.curText.stroke_width
+    mouse('mousedown')
+    expect(Number(canvas.getStyle().stroke_width)).toBe(1)
+    expect(Number(canvas.getStrokeWidth())).toBe(1)
+    expect(canvas.curText.stroke_width).toBe(textWidth)
+  })
+
   it('widens selected lines when the API sets zero in select mode', () => {
     for (const value of [0, '0']) {
       const shapes = addShapes()
@@ -349,12 +427,17 @@ describe('zero stroke width guard for lines and paths', () => {
     expect(widened).toEqual([1])
   })
 
-  it.each(['0x10', '0b10', '0o10'])('does not widen base-prefixed width %s when creating a connector', async (raw) => {
+  it.each(['0x10', '0X10', ' 0x10', '0b10', '0o10'])('does not widen base-prefixed width %s when creating a connector', async (raw) => {
     const { connector, widened } = await startConnector(raw)
 
     expect(connector).not.toBeNull()
     expect(connector.getAttribute('stroke-width')).toBe(raw)
     expect(canvas.getStrokeWidth()).toBe(raw)
+    expect(widened).toEqual([])
+  })
+
+  it.each(['', ' ', 'invalid', '0.5'])('does not widen nonzero or invalid width %j when creating a connector', async (raw) => {
+    const { widened } = await startConnector(raw)
     expect(widened).toEqual([])
   })
 })

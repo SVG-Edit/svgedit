@@ -764,7 +764,7 @@ const setPaintMethod = (type, paint) => {
 
 /**
 * Sets the stroke width for the current selected elements.
-* A zero width is changed to 1 for lines and polylines, which it would hide.
+* A zero width is changed to 1 for lines, polylines and open unfilled paths.
 * Other selected shapes keep it.
 * @function module:elem-get-set.SvgCanvas#setStrokeWidth
 * @param {Float} val - A Float indicating the new stroke width value
@@ -797,7 +797,23 @@ const setStrokeWidthMethod = (val) => {
   }
 
   const isZero = isZeroStrokeWidth(val)
-  const lines = isZero ? elems.filter(e => ['line', 'polyline'].includes(e.nodeName)) : []
+  const isStrokeOnly = e => {
+    if (['line', 'polyline'].includes(e.nodeName)) return true
+    if (e.nodeName !== 'path') return false
+    const fill = window.getComputedStyle(e).fill || e.getAttribute('fill') || 'black'
+    if (fill !== 'none') return false
+    let open = false
+    for (const command of (e.getAttribute('d') || '').match(/[mMzZ]/g) || []) {
+      if (command.toLowerCase() === 'm') {
+        if (open) return true
+        open = true
+      } else {
+        open = false
+      }
+    }
+    return open
+  }
+  const lines = isZero ? elems.filter(isStrokeOnly) : []
   const others = elems.filter(e => !lines.includes(e))
   // The width for what comes next: widened when a line tool is active or when
   // only lines are selected, ignoring the text that describes a group.
