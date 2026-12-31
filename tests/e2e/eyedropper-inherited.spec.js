@@ -152,3 +152,17 @@ for (const pattern of ['none', '12 8']) {
     await expect(painted).toHaveCSS('stroke-dasharray', expected)
   })
 }
+
+test('undo restores an explicitly empty style after overriding a stylesheet dash', async ({ page }) => {
+  await setSvgSource(page, wrap(`<style>#painted { stroke-dasharray: 2px 4px }</style>${source}`))
+  const painted = page.locator('#painted')
+  await painted.evaluate(el => el.setAttribute('style', ''))
+  await expect(painted).toHaveCSS('stroke-dasharray', '2px, 4px')
+  await page.evaluate(() => window.svgEditor.svgCanvas.selectOnly([document.getElementById('sample')], true))
+  await page.locator('#tool_eyedropper').click()
+  await painted.click()
+  await expect(painted).toHaveCSS('stroke-dasharray', 'none')
+  await page.locator('#tool_undo').click()
+  await expect(painted).toHaveAttribute('style', '')
+  await expect(painted).toHaveCSS('stroke-dasharray', '2px, 4px')
+})
