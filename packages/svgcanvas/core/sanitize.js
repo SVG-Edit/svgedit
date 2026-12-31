@@ -738,7 +738,11 @@ const sanitizeNode = (node, context) => {
               const { style } = document.createElement('span')
               style.setProperty('d', value)
               const data = /^path\(["'](.+)["']\)$/.exec(style.getPropertyValue('d'))
-              if (!data) return
+              if (!data) {
+                // CSS d: none hides the fallback geometry without erasing it.
+                if (style.getPropertyValue('d') === 'none') node.style.setProperty('d', 'none', important ? 'important' : '')
+                return
+              }
               value = decodeCssEscapes(data[1])
             }
             node.setAttribute(name, value)

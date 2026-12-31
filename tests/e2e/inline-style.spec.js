@@ -182,3 +182,18 @@ test('a path edit overrides a competing stylesheet before and after saving', asy
   await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
   expect(await length()).toBeCloseTo(214)
 })
+
+test('inline d: none keeps fallback path geometry hidden across saves', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">
+    <path id="hiddenPath" d="M10 10H90V70Z" style="d: none"/>
+  </svg>`)
+  const path = page.locator('#svgcontent #hiddenPath')
+  const check = async () => {
+    await expect(path).toHaveCSS('d', 'none')
+    await expect(path).toHaveAttribute('d', /^m/i)
+  }
+  await check()
+  await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+  await check()
+})
