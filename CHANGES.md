@@ -4,6 +4,7 @@
 - Fix: opening or importing an older drawing removes invalid `NaN` opacity from shapes and style sheets while keeping valid opacity values.
 - Fix: when applying a gradient through the canvas API, an empty `href` takes precedence over `xlink:href`. Legacy links still work with any XLink prefix.
 - Fix: the zoom arrows keep fractional percentages and stop zooming out at 0.1%.
+- Fix: the disabled rectangle and ellipse tools stay inactive when clicked or chosen with R or E.
 - Fix: after opening a drawing, the zoom field and arrows start at the new drawing's zoom level.
 - Fix: importing an SVG keeps gradients referenced by percent-encoded URLs in attributes and style sheets.
 - Fix: opening and saving a drawing keeps the clip path and mask on a reused symbol.

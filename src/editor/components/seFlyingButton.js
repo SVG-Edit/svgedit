@@ -25,6 +25,12 @@ export class FlyingButton extends HTMLElement {
     // we retrieve all elements added in the slot (i.e. se-buttons)
     this.$elements = this.$menu.lastElementChild.assignedElements()
 
+    // Shortcuts click the slotted tool directly. Stop disabled clicks before
+    // either the tool or the flyout can change the active drawing mode.
+    this.addEventListener('click', e => {
+      if (this.disabled) e.stopImmediatePropagation()
+    }, { capture: true })
+
     // Closes opened menu on click
     document.addEventListener('click', e => {
       if (this.opened) {
