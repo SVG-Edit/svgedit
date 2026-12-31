@@ -693,10 +693,19 @@ const getLength = (elem, attr) => {
  * @param {SVGEllipseElement|SVGRectElement} elem
  * @returns {Float[]} The horizontal and the vertical radius
  */
-const getRadii = (elem) => [
-  getLength(elem, elem.hasAttribute('rx') ? 'rx' : 'ry'),
-  getLength(elem, elem.hasAttribute('ry') ? 'ry' : 'rx')
-]
+const getRadii = (elem) => {
+  const style = elem.isConnected && elem.localName === 'rect' && elem.rx ? getComputedStyle(elem) : null
+  const radius = name => {
+    const value = style?.getPropertyValue(name)
+    if (value === 'auto') return null
+    // Computed lengths include style sheet rules. Leave percentages to SVG.
+    if (value?.endsWith('px')) return parseFloat(value)
+    return elem.hasAttribute(name) ? getLength(elem, name) : null
+  }
+  const rx = radius('rx')
+  const ry = radius('ry')
+  return [rx ?? ry ?? 0, ry ?? rx ?? 0]
+}
 
 /**
  * Make a path 'd' attribute from a simple SVG element shape.
@@ -1084,9 +1093,8 @@ export const getBBoxWithTransform = (
         }
       } else if (elem.tagName === 'rect') {
         // Look for radius
-        const rx = Number(elem.getAttribute('rx'))
-        const ry = Number(elem.getAttribute('ry'))
-        if (rx || ry) {
+        const [rx, ry] = getRadii(elem)
+        if (rx && ry) {
           const roundedRectBox = getBBoxOfElementAsPath(
             elem,
             addSVGElementsFromJson,
