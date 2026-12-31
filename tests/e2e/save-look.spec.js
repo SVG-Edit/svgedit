@@ -49,6 +49,7 @@ for (const [name, content] of Object.entries({
   'in a use that is partly transparent': `<defs><symbol id="art">${plain}</symbol></defs><use href="#art" opacity="0.3"/>`,
   'that is a picture with sharp pixels': `<image id="shape" x="60" y="60" width="90" height="60" style="image-rendering:pixelated" href="${pixels}"/>`,
   'that is text explicitly inheriting a baseline shift': '<g baseline-shift="20"><text id="shape" x="60" y="90" font-size="24" baseline-shift="inherit">Label</text><text x="180" y="90">Sibling</text></g>',
+  'with a miter limit just above the cutoff for a right angle': '<polyline id="shape" points="50,50 150,50 150,150" fill="none" stroke="teal" stroke-width="40" stroke-miterlimit="1.4144"/>',
   'that is text with a shifted baseline': '<text id="shape" x="60" y="90" font-size="24" baseline-shift="20">Label</text>',
   'that is text raised above a path': `<path id="track" d="M20 100H280" stroke="teal"/>
     <text id="shape" font-size="24"><textPath href="#track" style="baseline-shift:12px">Station</textPath></text>`,
