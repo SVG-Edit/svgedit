@@ -2,6 +2,10 @@ name: Node CI
 
 on: [pull_request]
 
+concurrency:
+  group: node-ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
