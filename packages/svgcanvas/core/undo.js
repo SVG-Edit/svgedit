@@ -85,7 +85,9 @@ export const getUndoManager = (canvas = activeCanvas) => {
             }
           }
         }
-        const elems = cmd.elements()
+        // Undo can move XML comments along with the artwork. Only elements
+        // have references to restore and belong in the change event.
+        const elems = cmd.elements().filter(elem => elem.nodeType === 1)
         // An element can refer to a gradient or filter that saving took out in
         // the meantime. Anything that reacts to the change may look for it.
         elems.filter(elem => elem.isConnected).forEach(elem => canvas.restoreRefElements(elem))
