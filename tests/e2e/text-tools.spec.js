@@ -78,6 +78,19 @@ test.describe('Text tools', () => {
     await expect(label).toHaveCSS('text-decoration-line', 'underline')
   })
 
+  test('underline skips comments and missing components in nested colors', async ({ page }) => {
+    const color = 'rgb(none calc(10 + 10) 0)'
+    await setSvgSource(page, `<svg width="400" height="200" xmlns="http://www.w3.org/2000/svg">
+      <text id="label" x="80" y="100" font-size="32" text-decoration="none/**/ dotted ${color}">Label</text>
+    </svg>`)
+    const label = page.locator('#svgcontent #label')
+    await label.click()
+    await page.locator('#tool_text_decoration_underline').click()
+    await expect(label).toHaveCSS('text-decoration-line', 'underline')
+    await expect(label).toHaveCSS('text-decoration-style', 'dotted')
+    expect(await label.getAttribute('text-decoration')).toContain(color)
+  })
+
   test('redo brings back an added or removed text decoration', async ({ page }) => {
     await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
       <text id="decorated" x="200" y="200" text-decoration="overline">AB</text>
