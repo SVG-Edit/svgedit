@@ -1,3 +1,4 @@
+import { cssEscape, decodeEscape } from './css-escapes.js'
 import { getLocalHrefId } from './utilities.js'
 
 const CLIPBOARD_DATA_VERSION = 2
@@ -285,29 +286,24 @@ export const remapUrlReferences = (value, idMap) => {
   })
 }
 
+export const escapeCssChar = c => '\\' + c.codePointAt(0).toString(16) + ' '
+export const escapeCssId = id => id.replace(/^[\d-]|[^\w-]/gu, escapeCssChar)
+
 // Only rewrite hashes in rule selectors. The same token in a declaration
 // can be a color, and braces inside strings or comments are literal text.
-const cssEscape = /\\(?:[0-9a-f]{1,6}(?:\r\n|[ \t\r\n\f])?|[^\r\n\f])/gi
 const identifier = '((?:[\\w-]|[^\\0-\\x7f]|' + cssEscape.source + ')+)'
 // Match only exact ID and local href selectors. Other quoted values
 // (such as data-name="#fff") and substring matches must stay literal.
 const quotedValue = /(?<quote>["'])((?:\\[\s\S]|[^"'\\])*)\k<quote>/
 const exactAttribute = String.raw`(\[\s*(id|href|xlink\|href)\s*=\s*)(?:${quotedValue.source}|${identifier})\s*\]`
 const selectorTokens = new RegExp([cssLiteral.source, cssEscape.source, '[{};]', '#' + identifier, exactAttribute].join('|'), 'gi')
-const decodeEscape = escape => {
-  const value = escape.slice(1)
-  if (!/^[0-9a-f]/i.test(value)) return value
-  const code = parseInt(value, 16)
-  if (!code || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) return '\uFFFD'
-  return String.fromCodePoint(code)
-}
 
 const isSelector = prelude => {
   const rule = prelude.replace(/\/\*[\s\S]*?\*\//g, '').trimStart()
   return !rule.startsWith('@') || /^@scope\b/i.test(rule)
 }
 
-export const remapStyleSelectors = (css, idMap, hrefMap = idMap, xlinkMap) => {
+export const remapStyleSelectors = (css, idMap, hrefMap = idMap, xlinkMap, suffix = '') => {
   let result = ''
   let start = 0
   let pending = []
@@ -334,7 +330,13 @@ export const remapStyleSelectors = (css, idMap, hrefMap = idMap, xlinkMap) => {
         pending.push({ index, length: token.length, replacement: ':is(' + selectors.join(', ') + ')' })
       } else {
         const replacement = mapped instanceof Set ? mapped.values().next().value : mapped
-        if (replacement !== original) pending.push({ index: index + offset, length: raw.length, replacement })
+        if (replacement !== original || suffix) {
+          pending.push({
+            index: index + offset,
+            length: token.length - offset,
+            replacement: replacement + token.slice(offset + raw.length) + suffix
+          })
+        }
       }
     } else if (token === '{' || token === '}' || token === ';') {
       if (token === '{' && pending.length && isSelector(css.slice(start, index))) {
@@ -349,6 +351,48 @@ export const remapStyleSelectors = (css, idMap, hrefMap = idMap, xlinkMap) => {
     }
   }
   return result + css.slice(start)
+}
+
+// The roots of all canvases on a page have the ID svgcontent. This attribute
+// tells them apart, and exists only while a drawing is open.
+export const rootScopeAttribute = 'data-se-root-scope'
+const scopedRootId = new RegExp(String.raw`svgcontent(["']?\s*\]?):where\(\[${rootScopeAttribute}="[^"]*"\]\)`, 'g')
+
+/**
+ * Makes selectors with the document's root ID match the root of one canvas.
+ * @param {string} css
+ * @param {string} rootId - The document's own ID for its root
+ * @param {SVGSVGElement} svgContent
+ * @returns {string}
+ */
+export const scopeRootSelectors = (css, rootId, svgContent) => {
+  // :where() adds no specificity, so the same rules win as in the document.
+  const scope = `:where([${rootScopeAttribute}="${getClipboardDocumentId(svgContent)}"])`
+  return remapStyleSelectors(css, new Map([[rootId, 'svgcontent']]), null, null, scope)
+}
+
+/**
+ * Reverts scopeRootSelectors.
+ * @param {string} css
+ * @param {string} rootId
+ * @returns {string}
+ */
+export const restoreRootSelectors = (css, rootId) =>
+  css.replace(scopedRootId, (_, end) => escapeCssId(rootId) + end)
+
+/**
+ * Rewrites the style sheets in serialized SVG subtrees.
+ * @param {module:svgcanvas.SVGAsJSON[]} roots
+ * @param {(css: string) => string} rewrite
+ * @returns {void}
+ */
+export const rewriteJsonStyles = (roots, rewrite) => {
+  roots.forEach(root => walkJsonElements(root, node => {
+    if (node.element !== 'style' || !node.children?.every(child => typeof child === 'string')) return
+    const css = node.children.join('')
+    const updated = rewrite(css)
+    if (updated !== css) node.children = [updated]
+  }))
 }
 
 /**
@@ -535,6 +579,8 @@ export const createClipboardPayload = (svgCanvas, selectedElements) => {
     .map((element) => svgCanvas.getJsonFromSvgElements(element))
     .filter(Boolean)
   const dependencyIds = getJsonNodesById(dependencies)
+  const rootId = svgCanvas.getCurrentDrawing().getOutputRootId()
+  rewriteJsonStyles([...elements, ...dependencies], css => restoreRootSelectors(css, rootId))
 
   return {
     version: CLIPBOARD_DATA_VERSION,

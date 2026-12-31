@@ -1178,3 +1178,98 @@ test('dragging in either canvas draws in that canvas and records its own undo st
   await page.evaluate(() => window.drawings[0].undoMgr.undo())
   expect(await shapes()).toEqual([[], [[65, 35, 55, 45]]])
 })
+
+for (const order of [['a', 'b'], ['b', 'a']]) {
+  test(`root ID styles stay in their own canvas when ${order[0]} loads first`, async ({ page }) => {
+    const { colors, saved } = await page.evaluate(order => {
+      const drawings = { a: ['south', 'green'], b: ['north', 'blue'] }
+      const canvases = {}
+      for (const id of ['a', 'b']) canvases[id] = window.makeCanvas(id, [160, 100])
+      for (const id of order) {
+        const [rootId, color] = drawings[id]
+        canvases[id].setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" id="${rootId}" width="160" height="100">
+          <style>#${rootId} .edge { stroke: ${color} }</style>
+          <path class="edge" d="M10 20H90"/>
+        </svg>`)
+      }
+      const stroke = canvas => getComputedStyle(canvas.getSvgContent().querySelector('.edge')).stroke
+      return {
+        colors: [stroke(canvases.a), stroke(canvases.b)],
+        saved: [canvases.a.getSvgString(), canvases.b.getSvgString()]
+      }
+    }, order)
+    const expected = ['rgb(0, 128, 0)', 'rgb(0, 0, 255)']
+    expect(colors).toEqual(expected)
+
+    for (const [i, rootId] of ['south', 'north'].entries()) {
+      expect(saved[i]).toContain(`<style>#${rootId} .edge {`)
+      expect(saved[i]).not.toContain('svgcontent')
+      await page.setContent(saved[i])
+      await expect(page.locator(`svg#${rootId} .edge`)).toHaveCSS('stroke', expected[i])
+    }
+  })
+}
+
+test('canvases with the same root ID keep their own styles and copy, export and save the original ones', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const css = color => `#chart .edge { stroke: ${color} } .unused:not(#chart) { fill: red }
+      :is(#chart, .print) .dot { fill: ${color} }
+      [id="chart"] .node { fill: red } .${color} .node { fill: ${color} }
+      #chart { .label { fill: ${color} } }`
+    const open = (canvas, color) => canvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" id="chart" width="160" height="100">
+      <g class="${color}"><style>${css(color)}</style>
+        <path class="edge" d="M10 20H90"/><circle class="dot" r="5"/><rect class="node" width="9" height="9"/><text class="label">A</text>
+      </g>
+    </svg>`)
+    const a = window.makeCanvas('a', [160, 100])
+    const b = window.makeCanvas('b', [160, 100])
+    const paint = () => [a, b].map(canvas => {
+      const style = name => getComputedStyle([...canvas.getSvgContent().querySelectorAll(name)].pop())
+      return [...new Set([style('.edge').stroke, ...['.dot', '.node', '.label'].map(name => style(name).fill)])]
+    })
+    open(a, 'green')
+    open(b, 'blue')
+    const opened = paint()
+    open(a, 'teal')
+    const replaced = paint()
+    a.undoMgr.undo()
+    const undone = paint()
+    a.undoMgr.redo()
+    const redone = paint()
+
+    const art = a.getSvgContent().querySelector('.teal')
+    a.selectOnly([art])
+    a.copySelectedElements()
+    const png = await a.rasterExport('PNG')
+    URL.revokeObjectURL(png.bloburl)
+    const outputs = [a.getClipboardData(), png.svg, a.getSvgFragment([art]), a.getSvgString()]
+    await a.pasteElements('in_place')
+    const pasted = paint()
+    const source = a.getSvgString()
+    const styles = [...new DOMParser().parseFromString(source, 'image/svg+xml').querySelectorAll('style')]
+    a.clear()
+    return {
+      opened,
+      replaced,
+      undone,
+      redone,
+      pasted,
+      internal: [...outputs, source].map(text => /svgcontent|root-scope/.test(text)),
+      styles: styles.map(style => style.textContent === css('teal')),
+      cleared: a.getSvgString().includes('chart'),
+      other: getComputedStyle(b.getSvgContent().querySelector('.edge')).stroke
+    }
+  })
+  const [green, teal, blue] = [['rgb(0, 128, 0)'], ['rgb(0, 128, 128)'], ['rgb(0, 0, 255)']]
+  expect(result).toEqual({
+    opened: [green, blue],
+    replaced: [teal, blue],
+    undone: [green, blue],
+    redone: [teal, blue],
+    pasted: [teal, blue],
+    internal: [false, false, false, false, false],
+    styles: [true, true],
+    cleared: false,
+    other: blue[0]
+  })
+})

@@ -394,6 +394,52 @@ test.describe('Group transform preservation', () => {
     await expectUngrouped()
   })
 
+  test('undo and redo a rotation after entering the rotated group', async ({ page }) => {
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
+      <g class="layer"><title>Layer 1</title>
+        <g id="turnedGroup">
+          <rect id="wide" x="100" y="100" width="100" height="40" fill="red"/>
+          <rect id="square" x="250" y="100" width="40" height="40" fill="blue"/>
+        </g>
+      </g>
+    </svg>`)
+    const wide = page.locator('#wide')
+    const angle = () => wide.evaluate(element => {
+      const { a, b } = element.getCTM()
+      return Math.round(Math.atan2(b, a) * 180 / Math.PI)
+    })
+
+    await wide.click()
+    await page.locator('#angle').evaluate(el => {
+      const input = el.shadowRoot.querySelector('elix-number-spin-box')
+      input.value = '45'
+      input.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    await wide.dblclick()
+    await expect(page.locator('#cur_context_panel')).toContainText('turnedGroup')
+    expect(await page.locator('#turnedGroup').getAttribute('transform')).toBeNull()
+    expect(await angle()).toBe(45)
+
+    // The first Undo gives the rotation back to the group and leaves it
+    await page.locator('#tool_undo').click()
+    await expect(page.locator('#cur_context_panel')).toBeHidden()
+    expect(await page.locator('#turnedGroup').getAttribute('transform')).toMatch(/^rotate\(45\b/)
+    expect(await wide.getAttribute('transform')).toBeNull()
+    await page.locator('#tool_undo').click()
+    expect(await angle()).toBe(0)
+
+    await page.locator('#tool_redo').click()
+    expect(await angle()).toBe(45)
+    await page.locator('#tool_redo').click()
+    expect(await angle()).toBe(45)
+    expect(await page.locator('#turnedGroup').getAttribute('transform')).toBeNull()
+
+    await page.locator('#tool_undo').click()
+    await wide.click()
+    expect(await page.evaluate(() =>
+      window.svgEditor.svgCanvas.getSelectedElements().map(el => el.id))).toEqual(['turnedGroup'])
+  })
+
   test('ungroup keeps the rectangles in place and the arrow keys move them together', async ({ page }) => {
     await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480">
       <g id="testGroup" transform="translate(100,100)">

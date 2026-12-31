@@ -152,3 +152,51 @@ test.describe('Inline styles in a drawing with a style sheet', () => {
     expect(fill).toBe('linearGradient')
   })
 })
+
+test('inline CSS path data stays editable after opening and saving', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">
+    <path id="triangle" style="d: path('M10 10 H90 V70 Z'); fill: teal"/>
+  </svg>`)
+  const path = page.locator('#svgcontent #triangle')
+  const check = async () => {
+    await expect(path).toHaveAttribute('d', /^m/i)
+    expect(await path.evaluate(node => node.getTotalLength())).toBeCloseTo(240)
+  }
+  await check()
+  await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+  await check()
+})
+
+test('a path edit overrides a competing stylesheet before and after saving', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="100">
+    <style>#locked { d: path("M40 20H80") }</style>
+    <path id="locked" style="d: path('M40 20H230') !important; stroke: black"/>
+  </svg>`)
+  const path = page.locator('#svgcontent #locked')
+  const length = () => path.evaluate(node => node.getTotalLength())
+  expect(await length()).toBeCloseTo(190)
+  await path.evaluate(node => node.setAttribute('d', 'M40 20H254'))
+  await expect.poll(length).toBeCloseTo(214)
+  await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+  expect(await length()).toBeCloseTo(214)
+})
+
+test('inline d: none keeps fallback path geometry hidden across saves', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">
+    <path id="hiddenPath" d="M10 10H90V70Z" style="d: none"/>
+    <path id="uppercase" d="M20 20H80V60Z" style="d: NONE !important"/>
+  </svg>`)
+  const path = page.locator('#svgcontent #hiddenPath')
+  const check = async () => {
+    await expect(path).toHaveCSS('d', 'none')
+    await expect(page.locator('#svgcontent #uppercase')).toHaveCSS('d', 'none')
+    await expect(page.locator('#svgcontent #uppercase')).toHaveAttribute('d', /^m/i)
+    await expect(path).toHaveAttribute('d', /^m/i)
+  }
+  await check()
+  await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+  await check()
+})

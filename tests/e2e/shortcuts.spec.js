@@ -81,3 +81,61 @@ test.describe('on a Mac', () => {
     await expect(page.locator('#middle')).toHaveCount(0)
   })
 })
+
+test('holding G groups once and a second press ungroups', async ({ page }) => {
+  await open(page)
+  await page.keyboard.press('a')
+  const group = page.locator('#svgcontent g.layer > g')
+  await page.keyboard.down('g')
+  await page.keyboard.down('g')
+  await page.keyboard.up('g')
+  await expect(group).toHaveCount(1)
+  await expect(group.locator('rect')).toHaveCount(3)
+  await page.keyboard.press('g')
+  await expect(group).toHaveCount(0)
+})
+
+test('holding F toggles wireframe once per press', async ({ page }) => {
+  await open(page)
+  const area = page.locator('#workarea')
+  await page.keyboard.down('f')
+  await page.keyboard.down('f')
+  await page.keyboard.up('f')
+  await expect(area).toHaveClass(/wireframe/)
+  await page.keyboard.press('f')
+  await expect(area).not.toHaveClass(/wireframe/)
+})
+
+test('holding a formatting key applies the style once', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+    <text id="label" x="80" y="90" font-size="30">Label</text>
+  </svg>`)
+  await page.locator('#svgcontent #label').click()
+  for (const [key, button] of [['b', 'bold'], ['i', 'italic']]) {
+    await page.keyboard.down(key)
+    await page.keyboard.down(key)
+    await page.keyboard.up(key)
+    await expect(page.locator('#tool_' + button)).toHaveJSProperty('pressed', true)
+  }
+})
+
+test('moving Save in the main menu keeps a single shortcut listener', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  await page.locator('#tool_save').evaluate(item => {
+    window.saveClicks = 0
+    item.addEventListener('click', event => {
+      event.stopImmediatePropagation()
+      window.saveClicks++
+    }, true)
+    item.parentElement.append(item)
+  })
+  await page.keyboard.press('s')
+  expect.soft(await page.evaluate(() => window.saveClicks)).toBe(1)
+  await page.locator('#tool_save').evaluate(item => item.remove())
+  await page.keyboard.press('s')
+  expect(await page.evaluate(() => window.saveClicks)).toBe(1)
+  expect(errors).toEqual([])
+})
