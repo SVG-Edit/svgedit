@@ -27,7 +27,7 @@ import {
   assignAttributes,
   getFeGaussianBlur
 } from './utilities.js'
-import { convertToNum } from './units.js'
+import { convertToNum, parseOpacity } from './units.js'
 import {
   matrixMultiply,
   transformListToTransform,
@@ -168,8 +168,7 @@ const stackSelection = (canvas, direction) => {
  * @returns {BatchCommand|void} Batch command for the move
  */
 
-const moveOnCanvas = (svgCanvas, dx, dy, undoable = true) => {
-  const selectedElements = svgCanvas.getSelectedElements()
+const moveOnCanvas = (svgCanvas, dx, dy, undoable = true, elements = svgCanvas.getSelectedElements()) => {
   const zoom = svgCanvas.getZoom()
   // if undoable is not sent, default to true
   // if single values, scale them to the zoom
@@ -179,7 +178,7 @@ const moveOnCanvas = (svgCanvas, dx, dy, undoable = true) => {
   }
 
   const batchCmd = new BatchCommand('position')
-  selectedElements.forEach((selected, i) => {
+  elements.forEach((selected, i) => {
     if (selected) {
       // Store the existing transform before modifying
       const existingTransform = selected.getAttribute('transform') || ''
@@ -216,7 +215,7 @@ const moveOnCanvas = (svgCanvas, dx, dy, undoable = true) => {
       }
     }
   })
-  return finishMove(svgCanvas, selectedElements, batchCmd, undoable)
+  return finishMove(svgCanvas, svgCanvas.getSelectedElements(), batchCmd, undoable)
 }
 
 // Use the SVG transforms directly. A screen CTM can include the editor's
@@ -335,6 +334,20 @@ const finishMove = (canvas, selectedElements, batchCmd, undoable) => {
   return undefined
 }
 
+// Titles and descriptions are children of a link, but not extra shapes.
+const singleShape = link => {
+  const shapes = Array.from(link.children).filter(child => !child.matches('title, desc, metadata'))
+  return shapes.length === 1 ? shapes[0] : null
+}
+
+const preservePaint = (original, copy) => {
+  const before = getComputedStyle(original)
+  const after = getComputedStyle(copy)
+  for (const prop of ['color', 'fill', 'stroke', 'fill-opacity', 'stroke-opacity', 'stroke-width']) {
+    if (before[prop] !== after[prop]) copy.style.setProperty(prop, before[prop])
+  }
+}
+
 /**
  * Create deep DOM copies (clones) of all selected elements and move them slightly
  * from their originals.
@@ -347,7 +360,13 @@ const cloneSelectedElements = (svgCanvas, x, y) => {
   const batchCmd = new BatchCommand('Clone Elements')
   // A shape inside a link can be selected alongside a sibling of the link.
   // Their positions within their own parents don't tell us which paints first.
-  const originals = svgCanvas.getSelectedElements().filter(Boolean)
+  const currentGroup = svgCanvas.getCurrentGroup()
+  const originals = svgCanvas.getSelectedElements().filter(Boolean).map(element => {
+    const parent = element.parentNode
+    return parent?.localName === 'a' && parent !== currentGroup && singleShape(parent) === element
+      ? parent
+      : element
+  })
   originals.sort((a, b) => {
     if (a === b) return 0
     return a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1
@@ -355,7 +374,7 @@ const cloneSelectedElements = (svgCanvas, x, y) => {
   svgCanvas.clearSelection(true)
 
   const drawing = svgCanvas.getDrawing()
-  const parent = svgCanvas.getCurrentGroup() || drawing.getCurrentLayer()
+  const parent = currentGroup || drawing.getCurrentLayer()
   const zoom = svgCanvas.getZoom()
   const copies = copyNodes(originals, () => drawing.getNextId(), svgCanvas.getSvgContent(), instance => {
     // The target moves with the selection. Cancel that extra translation
@@ -364,14 +383,31 @@ const cloneSelectedElements = (svgCanvas, x, y) => {
     shift.setTranslate(-x / zoom, -y / zoom)
     getTransformList(instance).appendItem(shift)
   })
-  for (const copy of copies) {
+  for (const [index, copy] of copies.entries()) {
+    const original = originals[index]
     parent.append(copy)
+    if (original.localName === 'a' && original.id) {
+      // A fresh ID can stop a stylesheet rule from matching the link.
+      // Only carry over paint that the copy would otherwise lose.
+      const wireframe = original.closest('#workarea.wireframe')
+      try {
+        wireframe?.classList.remove('wireframe')
+        preservePaint(original, copy)
+        // A selector such as #link > rect applies only to the child.
+        // Compare it after inherited paint has been restored on the link.
+        const shape = singleShape(original)
+        if (shape) preservePaint(shape, singleShape(copy))
+      } finally {
+        wireframe?.classList.add('wireframe')
+      }
+    }
     batchCmd.addSubCommand(new InsertElementCommand(copy))
   }
 
   if (!batchCmd.isEmpty()) {
     svgCanvas.addToSelection(copies)
-    svgCanvas.moveSelectedElements(x, y, false)
+    // Move the link itself even when selection exposes its child.
+    moveOnCanvas(svgCanvas, x, y, false, copies)
     svgCanvas.addCommandToHistory(batchCmd)
   }
 }
@@ -1025,12 +1061,7 @@ const getPresentation = (elem, name) => elem.style?.getPropertyValue(name) || el
  * @param {Element} elem
  * @returns {Float} The element's own opacity, 1 if it has none
  */
-const getOpacityValue = elem => {
-  const value = getPresentation(elem, 'opacity')
-  const number = Number.parseFloat(value)
-  if (!Number.isFinite(number)) return 1
-  return Math.min(Math.max(value.endsWith('%') ? number / 100 : number, 0), 1)
-}
+const getOpacityValue = elem => parseOpacity(getPresentation(elem, 'opacity'))
 
 /**
  * @param {Element|null} filter
@@ -1078,7 +1109,7 @@ const pushOpacityAndFilter = (svgCanvas, g, batchCmd) => {
     if (isNotDrawn(elem) || isDefinition(elem)) continue
 
     if (opacity !== 1) {
-      setPresentation(elem, 'opacity', Math.round(getOpacityValue(elem) * opacity * 100) / 100)
+      setPresentation(elem, 'opacity', getOpacityValue(elem) * opacity)
     }
 
     if (groupFilter) {

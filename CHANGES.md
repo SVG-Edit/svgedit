@@ -2,6 +2,7 @@
 
 ## Unreleased
 - Fix: keep package manifests and the lockfile unchanged if npm fails during a release version bump.
+- Fix: when applying a gradient through the canvas API, an empty `href` takes precedence over `xlink:href`. Legacy links still work with any XLink prefix.
 - Fix: importing an SVG keeps gradients referenced by percent-encoded URLs in attributes and style sheets.
 - Fix: opening and saving a drawing keeps the clip path and mask on a reused symbol.
 - Fix: closing the editor warns about a text edit while the cursor is still in the label, even after cancelling an earlier close.
@@ -16,6 +17,7 @@
 - Fix: a setting turned off in the URL, such as `?showRulers=false`, stays off instead of being turned on.
 - Fix: a file that finishes opening late no longer replaces a newer drawing or its save destination.
 - Fix: opening a drawing keeps the inner circle (`fr`) and the color space (`color-interpolation`) of gradients.
+- Fix: saving an SVG sprite keeps named symbols that other files use.
 - Fix: gradients keep the color space inherited from `<defs>` when you open a drawing and edit the fill.
 - Fix: duplicating a layer or group keeps links to shapes inside the copy working after the original is deleted.
 - Fix: renaming a shape keeps its fill, stroke and other styles set by ID selectors in the drawing.
@@ -38,6 +40,7 @@
 - Fix: select and hide layers with identical titles independently, keeping their original titles when saving.
 - Fix: a drawing with a shape whose ID starts with `conn_` opens again.
 - Fix: use a layer's own title instead of a shape's tooltip and allow untitled layers to be renamed and restored with Undo.
+- Fix: editing a group dims layers with percentage opacity correctly, and ungrouping keeps faint shapes from rounding to zero opacity.
 - Fix: opening a drawing keeps CSS transforms with units, such as `style="transform: rotate(45deg)"`.
 - Fix: the shortcuts Ctrl+Shift+arrow, Ctrl+Shift+[, Ctrl+Shift+] and Ctrl+Shift+L work, and undo and redo use the Command key on a Mac.
 - Fix: opening a drawing keeps raised and lowered text in place, including labels aligned to a path.
@@ -46,6 +49,7 @@
 - Fix: opening a drawing keeps artwork visible outside a nested SVG when it specifies `overflow="visible"`.
 - Fix: copies of a nested SVG keep their position and size when its group is removed.
 - Fix: resizing a group, image or other shape that has a scale follows the pointer.
+- Fix: dragged shapes follow the pointer when layers have different scales or rotations.
 - Fix: touch screens use larger handles for resizing and rotating a selection.
 - Fix: a drawing inside a `switch`, such as one from Illustrator, can be moved and resized.
 - Fix: keep the fill, outline and clipping of artwork inside a switch.
@@ -105,6 +109,7 @@
 - Fix: shape tools and Paste from the canvas menu place artwork at the pointer when the current layer, a background layer or the group being edited is scaled or translated.
 - Fix: opening a drawing keeps the color space that blurs and other filters inherit from their container.
 - Fix: keep filter frequencies and transfer curves when rounding SVG coordinates.
+- Fix: changing a shape’s blur leaves other shapes using the same filter and unrelated definitions with matching IDs intact.
 - Fix: preserve spaces and line breaks in embedded HTML when opening and saving drawings.
 - Fix: importing an SVG keeps form labels connected to their own controls when the drawing already uses the same IDs.
 - Fix: duplicating a shape or layer keeps embedded HTML and connects copied labels to their own form controls.
@@ -121,6 +126,7 @@
 - Fix: bring a linked shape forward or send it backward along with its hyperlink.
 - Fix: Bring to Front, Send to Back, Move Up and Move Down act on the full selection and undo in one step.
 - Fix: cloning linked and unlinked shapes together keeps them in the same stacking order.
+- Fix: cloning a linked shape keeps its destination and the paint it inherits from the link.
 - Fix: keep undo and redo attached to the replacement when cloning a parent element.
 - Enhancement: open the fill and stroke pickers with Enter or Space, switch paint types with the arrow keys and cancel with Escape.
 - Fix: undo the color and opacity together after using the fill or stroke picker.

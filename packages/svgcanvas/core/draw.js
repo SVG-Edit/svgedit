@@ -9,6 +9,7 @@ import Layer from './layer.js'
 import HistoryRecordingService from './historyrecording.js'
 
 import { styleSheetMatcher } from './sanitize.js'
+import { parseOpacity } from './units.js'
 import { NS } from './namespaces.js'
 import { getElement, getHref, resolveHrefId } from './utilities.js'
 import { copyElem as utilCopyElem } from './copy-elem.js'
@@ -1367,6 +1368,18 @@ export const mergeAllLayers = (hrService, canvas = svgCanvas) => {
 }
 
 /**
+ * Restore just the opacity that group editing changed, on the live element
+ * or on a copy being exported while the group is still open.
+ * @param {SVGElement} elem
+ * @param {string|null|{value: string, priority: string}} original
+ */
+export const restoreOpacity = (elem, original) => {
+  if (original === null) elem.removeAttribute('opacity')
+  else if (typeof original === 'string') elem.setAttribute('opacity', original)
+  else elem.style.setProperty('opacity', original.value, original.priority)
+}
+
+/**
  * Return from a group context to the regular kind, make any previously
  * disabled elements enabled again.
  * @function module:draw.leaveContext
@@ -1381,11 +1394,7 @@ export const leaveContext = (canvas = svgCanvas) => {
     for (let i = 0; i < len; i++) {
       const elem = disabledElems[i]
       const orig = dataStorage.get(elem, 'orig_opac')
-      if (orig === null || orig === undefined) {
-        elem.removeAttribute('opacity')
-      } else {
-        elem.setAttribute('opacity', orig)
-      }
+      if (orig !== undefined) restoreOpacity(elem, orig)
       // Layer activation controls which layer takes pointer events.
       if (!Layer.isLayer(elem) || elem.parentNode !== canvas.getSvgContent()) {
         elem.style.setProperty('pointer-events', 'inherit')
@@ -1461,12 +1470,17 @@ export const setContext = (elem, canvas = svgCanvas) => {
   })
 
   siblings.forEach(function (curthis) {
-    // Store the original's opacity
-    const origOpacity = curthis.getAttribute('opacity')
-    dataStorage.put(curthis, 'orig_opac', origOpacity)
-    const parsedOpacity = Number.parseFloat(origOpacity)
-    const opac = Number.isFinite(parsedOpacity) ? parsedOpacity : 1
-    curthis.setAttribute('opacity', opac * 0.33)
+    // An inline declaration takes precedence over a presentation attribute.
+    const { style } = curthis
+    if (style.opacity) {
+      const priority = style.getPropertyPriority('opacity')
+      dataStorage.put(curthis, 'orig_opac', { value: style.opacity, priority })
+      style.setProperty('opacity', String(parseOpacity(getComputedStyle(curthis).opacity) * 0.33), priority)
+    } else {
+      const original = curthis.getAttribute('opacity')
+      dataStorage.put(curthis, 'orig_opac', original)
+      curthis.setAttribute('opacity', parseOpacity(original) * 0.33)
+    }
     curthis.style.setProperty('pointer-events', 'none')
   })
   disabledByCanvas.set(canvas, siblings)
