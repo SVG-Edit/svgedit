@@ -109,7 +109,9 @@ export default {
       let multi = 1
       intervals.some((num) => {
         multi = num
-        return rawM <= num
+        // Above the old 1000-unit limit, keep usable tiles (e.g. 96px
+        // for inches) instead of jumping straight to a 960px tile.
+        return rawM <= num || (num >= 1000 && num * uMulti >= 50)
       })
       const bigInt = multi * uMulti
 
