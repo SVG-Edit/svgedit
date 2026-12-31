@@ -115,3 +115,20 @@ for (const offset of ['-5', '0']) {
     expect(await position()).toBe(offset + 'px')
   })
 }
+
+test('dash position overrides CSS and undo restores the target style', async ({ page }) => {
+  const sample = `<g stroke="black" stroke-dasharray="12 8" stroke-dashoffset="4pt">${source}</g>`
+  await setSvgSource(page, wrap(sample).replace('<svg ', '<svg viewBox="0 0 480 360" '))
+  const painted = page.locator('#painted')
+  await painted.evaluate(el => { el.style.cssText = 'stroke-dashoffset: 7px !important; opacity: 0.8' })
+  const original = await painted.getAttribute('style')
+  const offset = await page.locator('#sample').evaluate(el => getComputedStyle(el).strokeDashoffset)
+  await page.evaluate(() => window.svgEditor.svgCanvas.selectOnly([document.getElementById('sample')], true))
+  await page.locator('#tool_eyedropper').click()
+  await painted.click()
+  await expect(painted).toHaveCSS('stroke-dashoffset', offset)
+  await page.locator('#tool_undo').click()
+  await expect(painted).toHaveAttribute('style', original)
+  await page.locator('#tool_redo').click()
+  await expect(painted).toHaveCSS('stroke-dashoffset', offset)
+})
