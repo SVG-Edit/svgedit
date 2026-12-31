@@ -25,6 +25,14 @@ describe('saving SVG attributes', function () {
     )
   })
 
+  it('keeps whitespace in the root viewBox with dynamic output', () => {
+    svgCanvas.setConfig({ dynamicOutput: true })
+    const viewBox = '0\t0\n640\r480'
+    svgCanvas.getSvgContent().setAttribute('viewBox', viewBox)
+    const saved = new DOMParser().parseFromString(svgCanvas.getSvgString(), 'image/svg+xml')
+    expect(saved.documentElement.getAttribute('viewBox')).toBe(viewBox)
+  })
+
   it('looks up the unescaped image URL only when embedding', function () {
     svgCanvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">
       <image width="10" height="10" href="photo.png?size=10&amp;scale=2"/>
@@ -86,7 +94,7 @@ describe('saving SVG attributes', function () {
         <g data-code="000123">
           <rect id="shape" x="22.222222" width="50" height="50" opacity="0.004"
             data-calibration="1.23456789" data-unit="02.340000${unit}"
-            data-hex="0x10" data-scientific="1e2" data-empty="" data-note="&lt;&amp;&quot;"/>
+            data-hex="0x10" data-scientific="1e2" data-empty="" data-table="a&#9;b&#13;&#10;c" data-note="&lt;&amp;&quot;"/>
         </g>
       </g>
     </svg>`)
@@ -98,6 +106,7 @@ describe('saving SVG attributes', function () {
       'data-hex': '0x10',
       'data-scientific': '1e2',
       'data-empty': '',
+      'data-table': 'a\tb\r\nc',
       'data-note': '<&"'
     }
 

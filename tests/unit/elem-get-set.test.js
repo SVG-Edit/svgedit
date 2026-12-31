@@ -442,6 +442,21 @@ describe('elem-get-set', () => {
     expect(localCanvas.contentH).toBe(150)
   })
 
+  it.each([
+    ['none', 'overline'],
+    ['dotted NONE red', 'dotted red overline'],
+    ['rgb(0 none 0)', 'rgb(0 none 0) overline']
+  ])('adds an overline to %s without changing the color', (original, expected) => {
+    const text = createSvgElement('text')
+    text.textContent = 'Hello'
+    text.setAttribute('text-decoration', original)
+    svgContent.append(text)
+    canvas.selectedElements = [text]
+    canvas.changeSelectedAttributeNoUndo = vi.fn()
+    canvas.addTextDecoration('overline')
+    expect(canvas.changeSelectedAttributeNoUndo).toHaveBeenCalledWith('text-decoration', expected, [text])
+  })
+
   it('setBold() emits changed only for modified text elements', () => {
     const text = createSvgElement('text')
     text.textContent = 'Hello'

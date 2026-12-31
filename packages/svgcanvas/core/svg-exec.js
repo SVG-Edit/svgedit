@@ -374,6 +374,11 @@ const createSvgCanvasToString = canvas => () => {
   return output
 }
 
+// XML normalizes literal tabs and line breaks in attributes to spaces on read.
+const preserveAttributeWhitespace = value => typeof value === 'string'
+  ? value.replace(/[\t\n\r]/g, char => '&#' + char.charCodeAt(0) + ';')
+  : value
+
 /**
  * Sub function ran on each SVG element to convert it to a string as desired.
  * @function module:svgcanvas.SvgCanvas#svgToString
@@ -420,7 +425,7 @@ const createSvgToString = canvas => (elem, indent) => {
         if (!vb) {
           vb = [0, 0, res.w, res.h].join(' ')
         }
-        out.push(` viewBox="${vb}" xmlns="${NS.SVG}"`)
+        out.push(` viewBox="${preserveAttributeWhitespace(vb)}" xmlns="${NS.SVG}"`)
       } else {
         // Without its origin, artwork outside 0,0 to width,height would be cut off.
         const { x, y } = canvas.getPageOrigin()
@@ -494,7 +499,7 @@ const createSvgToString = canvas => (elem, indent) => {
           out.push(' ')
           out.push(attr.nodeName)
           out.push('="')
-          out.push(attrVal)
+          out.push(preserveAttributeWhitespace(attrVal))
           out.push('"')
         }
       }
@@ -539,9 +544,6 @@ const createSvgToString = canvas => (elem, indent) => {
 
         // An empty language tag explicitly stops inheritance from the parent.
         if (attrVal !== '' || attr.localName === 'lang') {
-          if (attr.localName === 'class' && attrVal.startsWith('se_')) {
-            continue
-          }
           out.push(' ')
           if (attr.localName === 'd') {
             attrVal = canvas.pathActions.convertPath(elem, true, elemDigits)
@@ -581,7 +583,7 @@ const createSvgToString = canvas => (elem, indent) => {
           ) {
             out.push(attr.nodeName)
             out.push('="')
-            out.push(attrVal)
+            out.push(preserveAttributeWhitespace(attrVal))
             out.push('"')
           }
         } else {

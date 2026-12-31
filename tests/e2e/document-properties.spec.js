@@ -17,6 +17,16 @@ test.beforeEach(async ({ page }) => {
   await visitAndApproveStorage(page)
 })
 
+test('the document properties panel contains its floated fields', async ({ page }) => {
+  await open(page)
+  const panel = await page.locator('#svg_docprops_container').boundingBox()
+  const fields = await page.locator('#svg_docprops_docprops').boundingBox()
+  expect(panel).not.toBeNull()
+  expect(fields).not.toBeNull()
+  expect(panel.y + panel.height).toBeGreaterThanOrEqual(fields.y + fields.height)
+  await close(page, '#tool_docprops_cancel')
+})
+
 test('HD and square presets replace fit-to-content and save the chosen size', async ({ page }) => {
   await open(page)
   const preset = page.locator('#resolution')

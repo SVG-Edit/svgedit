@@ -1,4 +1,3 @@
-import 'elix/define/Input.js'
 import { t } from '../locale.js'
 
 const template = document.createElement('template')
@@ -21,16 +20,19 @@ template.innerHTML = `
     margin-right: 4px;
     color: #fff;
   }
-  elix-input {
+  input {
     background-color: var(--input-color);
     border-radius: 3px;
     height: 24px;
+    box-sizing: border-box;
+    font: inherit;
+    border: 1px solid #777;
   }
   </style>
   <div>
   <img alt="icon" width="12" height="12" />
   <span id="label">label</span>
-  <elix-input></elix-input>
+  <input type="text" />
   </div>
 `
 
@@ -51,7 +53,7 @@ export class SEInput extends HTMLElement {
     this.$img = this._shadowRoot.querySelector('img')
     this.$label = this.shadowRoot.getElementById('label')
     this.$event = new CustomEvent('change')
-    this.$input = this._shadowRoot.querySelector('elix-input')
+    this.$input = this._shadowRoot.querySelector('input')
   }
 
   /**
