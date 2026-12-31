@@ -373,11 +373,10 @@ class EditorStartup {
     // A release in another window never reaches the canvas.
     window.addEventListener('blur', () => {
       const mode = middleMode ?? spaceMode
-      if (mode === null) return
+      if (panning) this.enableToolCancel = true
       panning = false
-      this.enableToolCancel = true
       this.svgCanvas.spaceKey = keypan = false
-      if (this.svgCanvas.getMode() === 'ext-panning') this.svgCanvas.setMode(mode)
+      if (mode !== null && this.svgCanvas.getMode() === 'ext-panning') this.svgCanvas.setMode(mode)
       middleMode = spaceMode = null
     })
 
