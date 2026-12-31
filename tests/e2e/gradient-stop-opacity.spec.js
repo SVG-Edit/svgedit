@@ -15,6 +15,14 @@ test('gradient stop colors keep their opacity until the alpha value changes', as
   const handles = page.locator('#fill_color .jGraduate_StopSlider g path[stroke]')
   await expect(handles).toHaveCount(2)
   const picker = page.locator('#fill_color [id$="_jGraduate_stopPicker"]')
+  const apply = () => page.locator('#fill_color input[id$="_jGraduate_Ok"]').click()
+  const drawnStops = () => page.locator('#shape').evaluate(shape => {
+    const gradient = document.getElementById(shape.getAttribute('fill').slice(5, -1))
+    return Array.from(gradient.querySelectorAll('stop'), stop => {
+      const { stopColor, stopOpacity } = getComputedStyle(stop)
+      return [stopColor, stopOpacity]
+    })
+  })
   for (const [index, alpha] of ['00', '80'].entries()) {
     await handles.nth(index).dblclick()
     expect((await picker.locator('input.AHex').inputValue()).toLowerCase()).toBe(alpha)
@@ -23,15 +31,18 @@ test('gradient stop colors keep their opacity until the alpha value changes', as
     await picker.locator('input.Ok').click()
     await expect(handles.nth(index)).toHaveCSS('fill', 'rgb(0, 255, 0)')
   }
-  await handles.first().dblclick()
-  const percent = picker.locator('tr.Alpha input[type=text]')
-  await percent.fill('100')
-  await percent.press('End')
-  await picker.locator('input.Ok').click()
-  await page.locator('#fill_color input[id$="_jGraduate_Ok"]').click()
-  const opacity = await page.locator('#shape').evaluate(shape => {
-    const gradient = document.getElementById(shape.getAttribute('fill').slice(5, -1))
-    return Array.from(gradient.querySelectorAll('stop'), stop => getComputedStyle(stop).stopOpacity)
-  })
-  expect(opacity).toEqual(['1', '0.5'])
+  await apply()
+  const green = 'rgb(0, 255, 0)'
+  expect(await drawnStops()).toEqual([[green, '0'], [green, '0.5']])
+
+  await page.locator('#fill_color #picker').click()
+  for (const [index, alpha] of ['100', '0'].entries()) {
+    await handles.nth(index).dblclick()
+    const percent = picker.locator('tr.Alpha input[type=text]')
+    await percent.fill(alpha)
+    await percent.press('End')
+    await picker.locator('input.Ok').click()
+  }
+  await apply()
+  expect(await drawnStops()).toEqual([[green, '1'], [green, '0']])
 })
