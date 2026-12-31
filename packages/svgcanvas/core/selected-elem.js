@@ -39,6 +39,7 @@ import { copySelectionStyle } from './selection.js'
 import { copyNodes } from './copy-elem.js'
 import { createClipboardPayload } from './clipboard.js'
 import { getAutoSizes } from './coords.js'
+import { addLinkedChanges, cancelSourceMoves, findLinkedMoves, getOwnOffset } from './linked-moves.js'
 
 const {
   MoveElementCommand,
@@ -164,11 +165,12 @@ const stackSelection = (canvas, direction) => {
  * @param {Float} dx - Float with the distance to move on the x-axis
  * @param {Float} dy - Float with the distance to move on the y-axis
  * @param {boolean} undoable - Boolean indicating whether or not the action should be undoable
+ * @param {boolean} [linksAdjusted] - Whether the distances already account for elements that follow their source
  * @fires module:selected-elem.SvgCanvas#event:changed
  * @returns {BatchCommand|void} Batch command for the move
  */
 
-const moveOnCanvas = (svgCanvas, dx, dy, undoable = true, elements = svgCanvas.getSelectedElements()) => {
+const moveOnCanvas = (svgCanvas, dx, dy, undoable = true, elements = svgCanvas.getSelectedElements(), linksAdjusted = false) => {
   const zoom = svgCanvas.getZoom()
   // if undoable is not sent, default to true
   // if single values, scale them to the zoom
@@ -177,21 +179,31 @@ const moveOnCanvas = (svgCanvas, dx, dy, undoable = true, elements = svgCanvas.g
     dy /= zoom
   }
 
+  // dx and dy could be arrays
+  const offsets = new Map(elements.map((elem, i) => [
+    elem,
+    Array.isArray(dx) ? { x: dx[i], y: dy[i] } : { x: dx, y: dy }
+  ]))
+  const links = findLinkedMoves(svgCanvas, linksAdjusted ? [] : elements)
+
   const batchCmd = new BatchCommand('position')
-  elements.forEach((selected, i) => {
+  elements.forEach(selected => {
     if (selected) {
+      const offset = offsets.get(selected)
+      const follower = links.followers.get(selected)
+      const { x, y } = getOwnOffset(follower, offset, offsets.get(follower?.source))
       // Store the existing transform before modifying
       const existingTransform = selected.getAttribute('transform') || ''
+      if (follower && !x && !y) {
+        // It still changes its place, so whatever is attached to it has to follow on undo
+        if (offset.x || offset.y) batchCmd.addSubCommand(new ChangeElementCommand(selected, { transform: existingTransform }))
+        return
+      }
 
       const xform = svgCanvas.getSvgRoot().createSVGTransform()
       const tlist = getTransformList(selected)
 
-      // dx and dy could be arrays
-      if (Array.isArray(dx)) {
-        xform.setTranslate(dx[i], dy[i])
-      } else {
-        xform.setTranslate(dx, dy)
-      }
+      xform.setTranslate(x, y)
 
       if (tlist.numberOfItems) {
         tlist.insertItemBefore(xform, 0)
@@ -215,6 +227,8 @@ const moveOnCanvas = (svgCanvas, dx, dy, undoable = true, elements = svgCanvas.g
       }
     }
   })
+  cancelSourceMoves(links.nested, source => offsets.get(source))
+  addLinkedChanges(batchCmd, links)
   return finishMove(svgCanvas, svgCanvas.getSelectedElements(), batchCmd, undoable)
 }
 
@@ -226,7 +240,9 @@ const moveInDocument = (canvas, dx, dy, undoable) => {
   if (!selected.size) return
   const root = canvas.getSvgContent()
   const offsets = new Map([[root, { x: dx, y: dy }]])
-  const moves = []
+  const links = findLinkedMoves(canvas, [...selected])
+  const resting = []
+  const targets = new Map()
   // Resolve each parent once, before changing any selected element.
   for (const elem of selected) {
     if (elem === root || !elem.transform?.baseVal) return
@@ -262,6 +278,16 @@ const moveInDocument = (canvas, dx, dy, undoable) => {
         offset = { x: (d * x - c * y) / det, y: (a * y - b * x) / det }
       }
       offsets.set(parent, offset)
+    }
+    targets.set(elem, offset)
+  }
+  const moves = []
+  for (const [elem, target] of targets) {
+    const follower = links.followers.get(elem)
+    const offset = getOwnOffset(follower, target, targets.get(follower?.source) ?? { x: 0, y: 0 })
+    if (follower && !offset.x && !offset.y) {
+      resting.push(elem)
+      continue
     }
     // Coalesce consecutive moves and check the final SVG float before writing.
     const list = elem.transform.baseVal
@@ -311,6 +337,12 @@ const moveInDocument = (canvas, dx, dy, undoable) => {
       batch.addSubCommand(new ChangeElementCommand(elem, { transform }))
     }
   }
+  // These only move along with their source. Whatever is attached to them has to follow on undo.
+  for (const elem of resting) {
+    batch.addSubCommand(new ChangeElementCommand(elem, { transform: elem.getAttribute('transform') }))
+  }
+  cancelSourceMoves(links.nested, source => targets.get(source))
+  addLinkedChanges(batch, links)
   return finishMove(canvas, canvas.getSelectedElements(), batch, undoable)
 }
 
@@ -407,7 +439,7 @@ const cloneSelectedElements = (svgCanvas, x, y) => {
   if (!batchCmd.isEmpty()) {
     svgCanvas.addToSelection(copies)
     // Move the link itself even when selection exposes its child.
-    moveOnCanvas(svgCanvas, x, y, false, copies)
+    moveOnCanvas(svgCanvas, x, y, false, copies, true)
     svgCanvas.addCommandToHistory(batchCmd)
   }
 }

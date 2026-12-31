@@ -9,6 +9,7 @@ import * as draw from './draw.js'
 import * as hstry from './history.js'
 import { NS } from './namespaces.js'
 import { getCenterIfRotated, relocateRotationCenter } from './history.js'
+import { refreshTexts } from './linked-moves.js'
 import { alignTextLines, getTextValue, setTextValue } from './text-lines.js'
 import {
   getBBox as utilsGetBBox, getHref, setHref, getLocalHrefId, getRotationAngle, getStrokedBBoxDefaultVisible
@@ -88,6 +89,7 @@ export const getUndoManager = (canvas = activeCanvas) => {
         // Undo can move XML comments along with the artwork. Only elements
         // have references to restore and belong in the change event.
         const elems = cmd.elements().filter(elem => elem.nodeType === 1)
+        refreshTexts(cmd.movedTexts)
         // An element can refer to a gradient or filter that saving took out in
         // the meantime. Anything that reacts to the change may look for it.
         elems.filter(elem => elem.isConnected).forEach(elem => canvas.restoreRefElements(elem))
