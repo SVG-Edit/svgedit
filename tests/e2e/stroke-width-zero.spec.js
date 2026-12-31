@@ -198,7 +198,7 @@ test.describe('Zero stroke width', () => {
 
   for (const [name, step] of [
     ['the down arrow key', page => page.locator('#stroke_width input').press('ArrowDown')],
-    ['the down button', page => page.locator('#stroke_width').getByRole('button', { name: '▼' }).click()]
+    ['the down button', page => page.locator('#stroke_width').getByRole('button', { name: 'Decrease' }).click()]
   ]) {
     test(`keeps a line visible when ${name} reaches zero`, async ({ page }) => {
       await select(page, 'rule')
