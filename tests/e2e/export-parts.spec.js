@@ -171,6 +171,14 @@ test('a use keeps its source geometry without inheriting the source layer transf
   expect(pixels).toEqual([255, 0, false])
 })
 
+const exportBar = async (page, value) => {
+  await page.evaluate(() => window.svgEditor.svgCanvas.selectOnly([document.getElementById('bar')]))
+  const dialog = await openExport(page)
+  await dialog.locator('select').selectOption(value)
+  const { data } = await download(page, dialog)
+  return value === 'zip' ? strFromU8(unzipSync(data)['02-Artwork.svg']) : data.toString()
+}
+
 for (const [part, value] of [['selection', 'selection'], ['layer', '1'], ['ZIP', 'zip']]) {
   test(`${part} preserves paint, dashes and clipping supplied by a sibling selector`, async ({ page }) => {
     await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="60">
@@ -185,11 +193,7 @@ for (const [part, value] of [['selection', 'selection'], ['layer', '1'], ['ZIP',
       <g class="layer" id="back"><title>Background</title></g>
       <g class="layer" id="front"><title>Artwork</title><rect id="bar" width="100" height="40"/></g>
     </svg>`)
-    await page.evaluate(() => window.svgEditor.svgCanvas.selectOnly([document.getElementById('bar')]))
-    const dialog = await openExport(page)
-    await dialog.locator('select').selectOption(value)
-    const { data } = await download(page, dialog)
-    const svg = value === 'zip' ? strFromU8(unzipSync(data)['02-Artwork.svg']) : data.toString()
+    const svg = await exportBar(page, value)
     const pixels = await page.evaluate(async source => {
       const image = new Image()
       image.src = 'data:image/svg+xml,' + encodeURIComponent(source)
@@ -203,7 +207,47 @@ for (const [part, value] of [['selection', 'selection'], ['layer', '1'], ['ZIP',
     }, svg)
     expect(pixels).toEqual({ fill: [255, 0, 0, 255], outside: 0, blue: [255, 0, 255] })
   })
+
+  test(`${part} keeps an animated dash offset with a matching declaration`, async ({ page }) => {
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="60" height="20">
+      <style>
+        #back + #front #bar { stroke-dasharray: 10 10 }
+        #bar { stroke-dashoffset: 0; animation: travel 2s linear infinite }
+        @keyframes travel { from { stroke-dashoffset: 0 } to { stroke-dashoffset: 20 } }
+      </style>
+      <g class="layer" id="back"><title>Background</title></g>
+      <g class="layer" id="front"><title>Artwork</title><path id="bar" d="M0 10H60" stroke="blue"/></g>
+    </svg>`)
+    const svg = await exportBar(page, value)
+    await page.setContent(svg)
+    const offsets = await page.locator('#bar').evaluate(el => {
+      const [animation] = el.getAnimations()
+      animation.pause()
+      return [0, 500, 1000].map(time => {
+        animation.currentTime = time
+        return parseFloat(getComputedStyle(el).strokeDashoffset)
+      })
+    })
+    expect(offsets).toEqual([0, 5, 10])
+  })
 }
+
+test('the root and layer retain dashes from :has() when a branch is omitted', async ({ page }) => {
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="60" height="20">
+    <style>
+      svg:has(#back) { stroke-dasharray: 10 10 }
+      #front:has(#omit) { stroke-dashoffset: 4 }
+    </style>
+    <g class="layer" id="back"><title>Background</title></g>
+    <g class="layer" id="front"><title>Artwork</title>
+      <path id="line" d="M0 10H60" stroke="blue"/><rect id="omit" width="1" height="1"/>
+    </g>
+  </svg>`)
+  const svg = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgFragment([document.getElementById('line')]))
+  await page.setContent(svg)
+  await expect(page.locator('#line')).toHaveCSS('stroke-dasharray', '10px, 10px')
+  await expect(page.locator('#line')).toHaveCSS('stroke-dashoffset', '4px')
+})
 
 test('a referenced line inherits its dashes from the exported use', async ({ page }) => {
   await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="60" height="20">
@@ -213,6 +257,7 @@ test('a referenced line inherits its dashes from the exported use', async ({ pag
     <g class="layer" id="front"><title>Artwork</title><use id="copy" href="#line"/></g>
   </svg>`)
   const pixels = await page.evaluate(async () => {
+    delete CSSStyleSheet.prototype.replaceSync
     const svg = window.svgEditor.svgCanvas.getSvgFragment([document.getElementById('copy')])
     const image = new Image()
     image.src = 'data:image/svg+xml,' + encodeURIComponent(svg)

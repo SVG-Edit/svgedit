@@ -125,26 +125,46 @@ const copyWithoutDimming = canvas => {
 // and serialize in stylesheet order only after following all references.
 const fragmentStyles = styles => {
   const unmatched = new Set()
+  const candidates = new Map()
+  const strokeKeys = ['stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit']
   const references = new Map()
   const collect = rules => {
     for (const rule of rules) {
-      if (rule.selectorText) unmatched.add(rule)
-      else if (rule.cssRules) collect(rule.cssRules)
+      if (rule.selectorText) {
+        unmatched.add(rule)
+        candidates.set(rule, null)
+        if (/[+~]|:has\(|:(?:first|last|only|nth)-/i.test(rule.selectorText)) {
+          const keys = strokeKeys.filter(key => rule.style.getPropertyValue(key))
+          if (keys.length) candidates.set(rule, keys)
+        }
+      } else if (rule.cssRules) collect(rule.cssRules)
       else addUrlReferences(rule.cssText, references)
     }
   }
   for (const style of styles) {
     if (style.sheet) collect(style.sheet.cssRules)
   }
-  const include = el => {
-    for (const rule of unmatched) {
+  const include = (el, copy) => {
+    for (const [rule, keys] of candidates) {
+      let matches = false
       try {
-        if (!el.matches(rule.selectorText)) continue
+        matches = el.matches(rule.selectorText)
+        if (!matches) continue
       } catch {
         // Preserve selectors with namespace prefixes matches() cannot resolve.
       }
-      unmatched.delete(rule)
-      addUrlReferences(rule.cssText, references)
+      if (unmatched.delete(rule)) addUrlReferences(rule.cssText, references)
+      if (!matches || !keys) {
+        candidates.delete(rule)
+        continue
+      }
+      // Match every affected node, including the root. Leave unspecified
+      // strokes to <use> inheritance and normal declarations below animations.
+      const style = getComputedStyle(el)
+      for (const key of keys) {
+        const priority = copy.style.getPropertyPriority(key) || rule.style.getPropertyPriority(key)
+        copy.style.setProperty(key, style.getPropertyValue(key), priority)
+      }
     }
   }
   const serializeRule = rule => {
@@ -186,14 +206,13 @@ const getSvgFragment = (canvas, elements) => {
   const styles = [...source.querySelectorAll('style')]
   const cssRules = fragmentStyles(styles)
   const siblingRules = styles.some(style => /[+~]|:(?:first|last|only|nth)-/.test(style.textContent))
-  const isStyled = siblingRules && styleSheetMatcher(source)
   const copied = new Map()
   // Only clone selected branches and their ancestor shells. The SVG root
   // allows referenced shapes to be looked up lazily by ID.
   const clone = (el, deep) => {
     const node = el.cloneNode(false)
     copied.set(el, node)
-    cssRules.include(el)
+    cssRules.include(el, node)
     // Keep stylesheet text out of the unfiltered subtree reference scan.
     if (el.localName === 'style' && el.sheet) return node
     if (storage && el.hasAttribute('opacity')) {
@@ -210,10 +229,6 @@ const getSvgFragment = (canvas, elements) => {
     // Removing a sibling can change the paint matched by a CSS combinator.
     if (siblingRules && el instanceof SVGGraphicsElement && el !== source) {
       const style = getComputedStyle(el)
-      // A referenced shape must still inherit unspecified stroke styles from <use>.
-      for (const key of ['stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit']) {
-        if (isStyled(el, key)) node.style.setProperty(key, style.getPropertyValue(key), 'important')
-      }
       for (const key of ['fill', 'stroke', 'stroke-width', 'fill-opacity', 'stroke-opacity', 'color', 'clip-path', 'mask-image', 'filter']) {
         const value = style.getPropertyValue(key)
         // Filters and masks can have multiple URLs. Only copy computed
