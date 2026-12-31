@@ -7,7 +7,7 @@ const markup = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480"
     <line id="rule" x1="50" y1="180" x2="250" y2="180" stroke="black" stroke-width="5"/>
     <path id="open_path" d="M 50 260 L 100 300" fill="none" stroke="black" stroke-width="5"/>
     <path id="filled_path" d="M 130 260 L 180 300 L 200 260" fill="red" stroke="black" stroke-width="5"/>
-    <path id="closed_path" d="M 220 260 L 270 300 Z" fill="none" stroke="black" stroke-width="5"/>
+    <path id="closed_path" d="M 220 260 L 270 300 L 300 260 Z" fill="none" stroke="black" stroke-width="5"/>
     <g id="path_group" fill="none">
       <path id="inherited_open" d="M 50 330 L 100 370" stroke="black" stroke-width="5"/>
       <path id="group_filled" d="M 130 330 L 180 370 L 200 330" fill="red" stroke="black" stroke-width="5"/>
@@ -24,6 +24,10 @@ const markup = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480"
     </g>
     <polyline id="styled_polyline" points="330,10 390,10 390,50" stroke="blue" stroke-width="5"/>
     <style>#styled_polyline { fill: red; }</style>
+    <polyline id="straight_polyline" points="10,120 70,120" fill="red" stroke="blue" stroke-width="5"/>
+    <polyline id="default_polyline" points="90,120 150,120" stroke="blue" stroke-width="5"/>
+    <path id="straight_path" d="M 170 120 L 230 120" fill="red" stroke="blue" stroke-width="5"/>
+    <path id="straight_h" d="M 250 120 H 310" stroke="blue" stroke-width="5"/>
   </g>
 </svg>`
 
@@ -118,6 +122,28 @@ test.describe('Zero stroke width', () => {
     await expect(page.locator('#pair_path')).toHaveAttribute('stroke-width', '0')
   })
 
+  test('widens straight segments whatever the fill, after save and reopen', async ({ page }) => {
+    await select(page, 'straight_polyline', 'default_polyline', 'straight_path', 'straight_h', 'filled_polyline')
+    await enter(page, '0')
+    for (const id of ['straight_polyline', 'default_polyline', 'straight_path', 'straight_h']) {
+      await expect(page.locator(`#${id}`)).toHaveAttribute('stroke-width', '1')
+    }
+    await expect(page.locator('#filled_polyline')).toHaveAttribute('stroke-width', '0')
+    await page.locator('#tool_undo').click()
+    for (const id of ['straight_polyline', 'default_polyline', 'straight_path', 'straight_h', 'filled_polyline']) {
+      await expect(page.locator(`#${id}`)).toHaveAttribute('stroke-width', '5')
+    }
+
+    await select(page, 'straight_polyline', 'default_polyline', 'straight_path', 'straight_h', 'filled_polyline')
+    await enter(page, '0')
+    const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+    await setSvgSource(page, saved)
+    for (const id of ['straight_polyline', 'default_polyline', 'straight_path', 'straight_h']) {
+      await expect(page.locator(`#${id}`)).toHaveAttribute('stroke-width', '1')
+    }
+    await expect(page.locator('#filled_polyline')).toHaveAttribute('stroke-width', '0')
+  })
+
   test('widens an unfilled polyline and keeps zero on group and stylesheet filled polylines', async ({ page }) => {
     await select(page, 'unfilled_polyline', 'group_polyline', 'styled_polyline')
     await enter(page, '0')
@@ -128,11 +154,12 @@ test.describe('Zero stroke width', () => {
 
   test('reads polyline and path fills past the wireframe view', async ({ page }) => {
     await page.locator('#tool_wireframe').click()
-    await select(page, 'filled_polyline', 'pair_path', 'unfilled_polyline')
+    await select(page, 'filled_polyline', 'pair_path', 'unfilled_polyline', 'straight_polyline')
     await enter(page, '0')
     await expect(page.locator('#filled_polyline')).toHaveAttribute('stroke-width', '0')
     await expect(page.locator('#pair_path')).toHaveAttribute('stroke-width', '0')
     await expect(page.locator('#unfilled_polyline')).toHaveAttribute('stroke-width', '1')
+    await expect(page.locator('#straight_polyline')).toHaveAttribute('stroke-width', '1')
   })
 
   test('applies a unit-suffixed zero received from the field', async ({ page, browserName }) => {

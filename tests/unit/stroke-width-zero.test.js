@@ -286,7 +286,7 @@ describe('zero stroke width guard for lines and paths', () => {
     const shapes = [
       { id: 'open', d: 'M 10 10 L 50 50', style: 'fill:none' },
       { id: 'filled', d: 'M 10 10 L 50 50 L 70 10', style: 'fill:red' },
-      { id: 'closed', d: 'M 10 10 L 50 50 Z', style: 'fill:none' }
+      { id: 'closed', d: 'M 10 10 L 50 50 L 70 10 Z', style: 'fill:none' }
     ].map(attr => canvas.addSVGElementsFromJson({ element: 'path', attr: { ...attr, stroke: '#000', 'stroke-width': 5 } }))
     canvas.selectOnly(shapes)
     const steps = canvas.undoMgr.getUndoStackSize()
@@ -357,6 +357,77 @@ describe('zero stroke width guard for lines and paths', () => {
     canvas.setStrokeWidth('0')
 
     expect(widths([polyline, path])).toEqual(['0', '0'])
+  })
+
+  it('widens two point polylines whatever the fill, and keeps zero on a filled triangle', () => {
+    const shapes = [
+      { id: 'filled_two', points: '10,10 70,10', fill: 'red', stroke: 'blue' },
+      { id: 'default_two', points: '10,30 70,30', stroke: 'blue' },
+      { id: 'unfilled_two', points: '10,50 70,50', fill: 'none', stroke: 'blue' },
+      { id: 'filled_triangle', points: '10,70 70,70 70,110', fill: 'red', stroke: 'blue' }
+    ].map(attr => canvas.addSVGElementsFromJson({
+      element: 'polyline', attr: { ...attr, 'stroke-width': 5 }
+    }))
+    canvas.selectOnly(shapes)
+    const steps = canvas.undoMgr.getUndoStackSize()
+
+    canvas.setStrokeWidth('0')
+
+    expect(widths(shapes)).toEqual(['1', '1', '1', '0'])
+    expect(canvas.undoMgr.getUndoStackSize()).toBe(steps + 1)
+    canvas.undoMgr.undo()
+    expect(widths(shapes)).toEqual(['5', '5', '5', '5'])
+  })
+
+  it('widens a two point polyline filled by its parent group', () => {
+    const polyline = canvas.addSVGElementsFromJson({
+      element: 'polyline',
+      attr: { id: 'group_two', points: '10,10 70,10', stroke: 'blue', 'stroke-width': 5 }
+    })
+    const group = canvas.addSVGElementsFromJson({
+      element: 'g', attr: { id: 'filled_group_two', fill: 'red' }
+    })
+    group.append(polyline)
+    canvas.selectOnly([group])
+
+    canvas.setStrokeWidth('0')
+
+    expect(polyline.getAttribute('stroke-width')).toBe('1')
+  })
+
+  it('widens single straight segment paths whatever the fill', () => {
+    const segments = [
+      { id: 'seg_l', d: 'M 10 10 L 70 10', fill: 'red' },
+      { id: 'seg_h', d: 'M 10 30 H 70' },
+      { id: 'seg_v', d: 'M 10 50 V 110', fill: 'none' },
+      { id: 'seg_rel_l', d: 'm 90 10 l 60 0', fill: 'red' },
+      { id: 'seg_rel_h', d: 'm 90 30 h 60' },
+      { id: 'seg_rel_v', d: 'm 90 50 v 60', fill: 'red' },
+      { id: 'seg_implicit', d: 'M 170 10 230 10', fill: 'red' },
+      { id: 'seg_closed', d: 'M 170 30 L 230 30 Z', fill: 'red' },
+      { id: 'seg_compact', d: 'M10-20L70-20', fill: 'red' },
+      { id: 'seg_decimal', d: 'M.5.5L70.5 10', fill: 'red' }
+    ].map(attr => canvas.addSVGElementsFromJson({
+      element: 'path', attr: { ...attr, stroke: 'blue', 'stroke-width': 5 }
+    }))
+    const kept = [
+      { id: 'kept_curve', d: 'M 10 130 Q 40 100 70 130', fill: 'red' },
+      { id: 'kept_triangle', d: 'M 90 130 L 150 130 L 150 170', fill: 'red' },
+      { id: 'kept_multi', d: 'M 170 130 L 200 130 L 230 130', fill: 'red' },
+      { id: 'kept_closed', d: 'M 250 130 L 310 130 L 310 170 Z', fill: 'none' }
+    ].map(attr => canvas.addSVGElementsFromJson({
+      element: 'path', attr: { ...attr, stroke: 'blue', 'stroke-width': 5 }
+    }))
+    canvas.selectOnly([...segments, ...kept])
+    const steps = canvas.undoMgr.getUndoStackSize()
+
+    canvas.setStrokeWidth('0')
+
+    expect(widths(segments)).toEqual(segments.map(() => '1'))
+    expect(widths(kept)).toEqual(kept.map(() => '0'))
+    expect(canvas.undoMgr.getUndoStackSize()).toBe(steps + 1)
+    canvas.undoMgr.undo()
+    expect(widths([...segments, ...kept])).toEqual([...segments, ...kept].map(() => '5'))
   })
 
   it('does not widen a zero typed over a text into the text style', () => {

@@ -764,8 +764,9 @@ const setPaintMethod = (type, paint) => {
 
 /**
 * Sets the stroke width for the current selected elements.
-* A zero width is changed to 1 for lines, and for polylines and open paths
-* without a fill, which it would hide.
+* A zero width is changed to 1 for lines, two point polylines and single
+* straight segment paths, whose fill paints nothing, and for polylines and
+* open paths without a fill, which it would hide.
 * Other selected shapes keep it.
 * @function module:elem-get-set.SvgCanvas#setStrokeWidth
 * @param {Float} val - A Float indicating the new stroke width value
@@ -811,10 +812,44 @@ const setStrokeWidthMethod = (val) => {
       wireframe?.classList.add('wireframe')
     }
   }
+  // A fill paints nothing on a straight segment, so it cannot keep the
+  // shape visible the way a filled triangle does. Only the single segment
+  // forms are read here, with no general area detection.
+  const geometryTokens = value => {
+    const tokens = (value || '').match(/[a-zA-Z]|[-+]?(?:\d*\.\d+|\d+\.?)(?:[eE][-+]?\d+)?/g) || []
+    return (value || '').replace(/[a-zA-Z]|[-+]?(?:\d*\.\d+|\d+\.?)(?:[eE][-+]?\d+)?|[\s,]/g, '')
+      ? null
+      : tokens
+  }
+  const isNumber = token => token !== undefined && !/^[a-zA-Z]$/.test(token)
+  const isTwoPointPolyline = e => {
+    const tokens = geometryTokens(e.getAttribute('points'))
+    return tokens !== null && tokens.length > 0 && tokens.length <= 4 &&
+      tokens.length % 2 === 0 && tokens.every(isNumber)
+  }
+  const isSingleStraightSegment = e => {
+    const tokens = geometryTokens(e.getAttribute('d'))
+    if (!tokens || !/^[mM]$/.test(tokens[0] || '') ||
+      !isNumber(tokens[1]) || !isNumber(tokens[2])) return false
+    const rest = tokens.slice(3)
+    const closed = /^[zZ]$/.test(rest.at(-1) || '')
+    const body = closed ? rest.slice(0, -1) : rest
+    if (body.length === 2 && body.every(isNumber)) return true
+    if (/^[lL]$/.test(body[0] || '')) {
+      return body.length === 3 && body.slice(1).every(isNumber)
+    }
+    if (/^[hHvV]$/.test(body[0] || '')) {
+      return body.length === 2 && isNumber(body[1])
+    }
+    return false
+  }
   const isStrokeOnly = e => {
     if (e.nodeName === 'line') return true
-    if (e.nodeName === 'polyline') return computedFill(e) === 'none'
+    if (e.nodeName === 'polyline') {
+      return isTwoPointPolyline(e) || computedFill(e) === 'none'
+    }
     if (e.nodeName !== 'path') return false
+    if (isSingleStraightSegment(e)) return true
     if (computedFill(e) !== 'none') return false
     let open = false
     for (const command of (e.getAttribute('d') || '').match(/[mMzZ]/g) || []) {
