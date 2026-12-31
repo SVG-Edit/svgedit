@@ -544,9 +544,6 @@ const createSvgToString = canvas => (elem, indent) => {
 
         // An empty language tag explicitly stops inheritance from the parent.
         if (attrVal !== '' || attr.localName === 'lang') {
-          if (attr.localName === 'class' && attrVal.startsWith('se_')) {
-            continue
-          }
           out.push(' ')
           if (attr.localName === 'd') {
             attrVal = canvas.pathActions.convertPath(elem, true, elemDigits)
