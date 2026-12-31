@@ -157,3 +157,22 @@ it('keeps metadata nodes and their IDs when splitting and rejoining a line', () 
   expect(elem.firstElementChild).toBe(title)
   expect(title.nextElementSibling).toBe(desc)
 })
+
+it('restores the raw line break and accessible label after editing preformatted text', () => {
+  const elem = text('<title>Route</title><desc>Outbound</desc>Hello\nworld')
+  const [title, desc] = elem.children
+  const drawing = elem.ownerSVGElement
+  document.body.append(drawing)
+  try {
+    elem.style.whiteSpace = 'pre-line'
+    expect(getTextValue(elem)).toBe('Hello\nworld')
+    const before = getTextState(elem)
+    setTextValue(elem, 'Hello\nworld!')
+    setTextState(elem, before)
+    expect(elem.lastChild.data).toBe('Hello\nworld')
+    expect(elem.firstElementChild).toBe(title)
+    expect(title.nextElementSibling).toBe(desc)
+  } finally {
+    drawing.remove()
+  }
+})
