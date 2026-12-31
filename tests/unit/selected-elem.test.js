@@ -547,6 +547,7 @@ describe('selected-elem', () => {
     const changed = []
     svgCanvas.bind('changed', (_, elems) => changed.push(...elems))
     svgCanvas.undoMgr.undo()
+    expect(group.parentNode).toBe(parent)
     expect(group.firstChild).toBe(note)
     expect(note.nextSibling).toBe(rect)
     svgCanvas.undoMgr.redo()
