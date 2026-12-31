@@ -1,6 +1,7 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
+- Fix: moving a connected shape leaves space for arrowheads when CSS sets the markers or stroke width.
 - Fix: moving, aligning or pasting a shape together with a `use` of it, or a path together with its text, no longer moves the `use` or the text twice.
 - Fix: opening and saving an SVG keeps paths drawn with the inline CSS `d` property.
 - Fix: saving a drawing keeps styles applied through class names beginning with `se_`.

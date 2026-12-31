@@ -8,6 +8,9 @@
  *
  */
 
+import { strokeLength } from '@svgedit/svgcanvas/core/stroke-length.js'
+import { withoutWireframe } from '../../drawnStyle.js'
+
 const name = 'connector'
 
 const loadExtensionTranslation = async function (svgEditor) {
@@ -147,17 +150,13 @@ export default {
      * @param {Element} line - The line element to check for a marker.
      * @returns {Float} - Returns the calculated offset if a marker is present, otherwise returns 0.
      */
-    const getOffset = (side, line) => {
-      // Check for marker attribute on the given side ("marker-start" or "marker-end")
-      const hasMarker = line.getAttribute('marker-' + side)
-
-      // Calculate size based on stroke-width, multiplied by a constant factor (here, 5)
-      // TODO: This factor should ideally be based on the actual size of the marker.
-      const size = line.getAttribute('stroke-width') * 5
-
-      // Return calculated size if marker is present, otherwise return 0.
-      return hasMarker ? size : 0
-    }
+    const getOffset = (side, line) => withoutWireframe(line, () => {
+      const style = getComputedStyle(line)
+      const marker = style.getPropertyValue('marker-' + side)
+      if (!marker || marker === 'none') return 0
+      // Keep the existing allowance of five stroke widths for the marker.
+      return strokeLength(line, style.strokeWidth) * 5
+    })
 
     /**
      * showPanel

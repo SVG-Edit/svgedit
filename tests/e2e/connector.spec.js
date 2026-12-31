@@ -541,3 +541,26 @@ for (const [pair, both] of [['left&#9;right', true], ['left  right', false]]) {
     await expect(page.locator('#svgcontent polyline')).toHaveCount(1)
   })
 }
+
+test('moving a connector respects the displayed markers and stroke width', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  const marker = '<defs><marker id="arrow" markerWidth="5" markerHeight="5" refY="2.5"><path d="M0 0L5 2.5L0 5Z"/></marker></defs>'
+  await setSvgSource(page, diagram.replace('<g class=', marker + '<g class='))
+  const line = page.locator('#conn_line')
+  const ends = await line.evaluate(el => {
+    const canvas = window.svgEditor.svgCanvas
+    canvas.selectOnly([document.getElementById('right')])
+    const move = () => {
+      canvas.moveSelectedElementsInDocument(30, 0)
+      return [el.points[0].x, el.points[2].x]
+    }
+    el.setAttribute('stroke-width', '4px')
+    el.setAttribute('marker-end', 'url(#arrow)')
+    const first = move()
+    el.style.markerEnd = 'none'
+    el.style.markerStart = 'url(#arrow)'
+    el.style.strokeWidth = '2px'
+    return [first, move()]
+  })
+  expect(ends).toEqual([[100, 200], [105, 240]])
+})
