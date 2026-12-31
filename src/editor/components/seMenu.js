@@ -113,6 +113,15 @@ export class SeMenu extends HTMLElement {
   set src (value) {
     this.setAttribute('src', value)
   }
+
+  // Forward an explicit blur through the nested shadow roots so an embedding
+  // application can return keyboard control to the canvas in every browser.
+  blur () {
+    let active = this.shadowRoot.activeElement
+    while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement
+    if (active) active.blur()
+    else super.blur()
+  }
 }
 
 // Register

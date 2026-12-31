@@ -146,6 +146,22 @@ describe('se-spin-input', () => {
     expect(changes).toEqual(['10', '9.5'])
   })
 
+  it('keeps a manually typed percentage when the next full step exceeds the bound', async () => {
+    const spin = await createSpinInput({ value: '80', min: '0', max: '100', step: '5', percentage: '' })
+    const input = getTextInput(spin)
+    const changes = []
+    spin.addEventListener('change', () => changes.push(spin.value))
+
+    input.value = '97%'
+    input.dispatchEvent(new InputEvent('input', { bubbles: true }))
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }))
+    expect(changes).toEqual([])
+    expect(input.value).toBe('97%')
+
+    input.dispatchEvent(new FocusEvent('blur'))
+    expect(changes).toEqual(['97'])
+  })
+
   it('accepts SVG length units on commit', async () => {
     const spin = await createSpinInput({ value: '10', min: '0' })
     const input = getTextInput(spin)

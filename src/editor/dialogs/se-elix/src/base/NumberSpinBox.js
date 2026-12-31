@@ -66,10 +66,18 @@ class NumberSpinBox extends HTMLElement {
     const numeric = parseFloat(previous)
     const step = this.step
     const precision = Math.max(0, (String(step).split('.')[1] || '').length)
-    let next = (Number.isFinite(numeric) ? numeric : 0) + direction * step
-    if (this.min !== null) next = Math.max(this.min, next)
-    if (this.max !== null) next = Math.min(this.max, next)
-    const value = String(Number(next.toFixed(Math.min(precision, 12))))
+    let next = Number(((Number.isFinite(numeric) ? numeric : 0) + direction * step).toFixed(Math.min(precision, 12)))
+    // Match the previous stepping contract: reject a step beyond the bound
+    // in the direction of travel, instead of snapping to that bound.
+    // The outer input can still commit a valid manually typed value on blur.
+    if (direction > 0) {
+      if (this.min !== null) next = Math.max(this.min, next)
+      if (this.max !== null && next > this.max) return
+    } else {
+      if (this.max !== null) next = Math.min(this.max, next)
+      if (this.min !== null && next < this.min) return
+    }
+    const value = String(next)
     if (value === previous) return
     this.value = value
     this.dispatchEvent(new CustomEvent('change', { bubbles: true }))

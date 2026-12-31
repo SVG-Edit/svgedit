@@ -32,7 +32,13 @@ export default class ElixMenuButton extends HTMLElement {
       this.focusItem(event.key === 'ArrowDown' ? 0 : this.items.length - 1)
     })
     this.$popup.addEventListener('click', event => {
-      if (event.composedPath().some(node => node.localName === 'se-menu-item')) this.close()
+      if (!event.composedPath().some(node => node.localName === 'se-menu-item')) return
+      this.close()
+      // A pointer command returns control to the drawing. In particular a
+      // modal opened by this command must not restore focus to the button in
+      // Firefox and leave the editor's global shortcuts disabled.
+      // Keyboard activation retains the usual accessible menu focus.
+      if (event.detail > 0) this.$toggle.blur()
     }, true)
     this.$popup.addEventListener('keydown', event => this.onMenuKey(event))
     this.$popup.addEventListener('toggle', () => {
