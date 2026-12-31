@@ -1,6 +1,7 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
+- Enhancement: repeat a selection in rows and columns with adjustable spacing and a layout preview. Undo removes all copies in one step.
 - Fix: when applying a gradient through the canvas API, an empty `href` takes precedence over `xlink:href`. Legacy links still work with any XLink prefix.
 - Fix: importing an SVG keeps gradients referenced by percent-encoded URLs in attributes and style sheets.
 - Fix: opening and saving a drawing keeps the clip path and mask on a reused symbol.

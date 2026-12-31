@@ -6,6 +6,20 @@ When you open a drawing, SVG-Edit puts the inherited `color-interpolation`
 value on each gradient that uses it. This keeps the colors the same when
 you edit the fill and lets you add new gradients with their own color space.
 
+**How can I make a sheet of labels?**
+
+Select the artwork for one label and choose **Repeat Selection** in the
+main menu. For a sheet of twelve labels, enter 3 columns and 4 rows.
+The dark cell in the preview represents the original. The other eleven
+cells are editable copies. One Undo removes all eleven.
+
+The horizontal and vertical steps measure the distance between matching
+points on adjacent labels in SVG units. For a label 80 units wide with
+a gap of 5, set the horizontal step to 85. A negative step places copies
+to the left or above the original. The grid can contain up to 100 cells.
+For complex artwork, try fewer copies. Keep the selection in one unlocked
+layer or group, and avoid CSS transforms that override the grid positions.
+
 **How can I replace repeated labels?**
 
 Choose **Find and Replace Text** and enter a literal phrase. To replace

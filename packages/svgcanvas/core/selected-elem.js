@@ -37,6 +37,8 @@ import {
 import { determinant, keepsLengths, withGradientsInPlace, withStartTransform } from './recalculate.js'
 import { copySelectionStyle } from './selection.js'
 import { copyNodes } from './copy-elem.js'
+import { repeatCount } from './repeat.js'
+import { styleSheetMatcher } from './sanitize.js'
 import { createClipboardPayload } from './clipboard.js'
 import { getAutoSizes } from './coords.js'
 
@@ -64,6 +66,7 @@ export const init = canvas => {
   canvas.moveSelectedElements = moveOnCanvas.bind(null, canvas) // Moves selected elements on the X/Y axis.
   canvas.moveSelectedElementsInDocument = (dx, dy, undoable = true) => moveInDocument(canvas, dx, dy, undoable)
   canvas.cloneSelectedElements = cloneSelectedElements.bind(null, canvas) // Create deep DOM copies (clones) of all selected elements and move them slightly
+  canvas.repeatSelection = options => repeatSelection(canvas, options)
   canvas.alignSelectedElements = alignSelectedElements.bind(null, canvas) // Aligns selected elements.
   canvas.updateCanvas = createUpdateCanvas(canvas)
   canvas.cycleElement = cycleElement.bind(null, canvas) // Select the next/previous element within the current layer.
@@ -348,6 +351,39 @@ const preservePaint = (original, copy) => {
   }
 }
 
+// A selected shape inside a link can paint above a selected sibling of the link.
+const cloneOriginals = (selection, currentGroup) => selection.map(element => {
+  const parent = element.parentNode
+  return parent?.localName === 'a' && parent !== currentGroup && singleShape(parent) === element
+    ? parent
+    : element
+}).sort((a, b) => {
+  if (a === b) return 0
+  return a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1
+})
+
+const cloneCopies = (canvas, drawing, originals, onMovingTarget) =>
+  copyNodes(originals, () => drawing.getNextId(), canvas.getSvgContent(), onMovingTarget)
+
+const appendClone = (parent, original, copy, batchCmd) => {
+  parent.append(copy)
+  if (original.localName === 'a' && original.id) {
+    // A fresh ID can stop a stylesheet rule from matching the link.
+    // Only carry over paint that the copy would otherwise lose.
+    const wireframe = original.closest('#workarea.wireframe')
+    try {
+      wireframe?.classList.remove('wireframe')
+      preservePaint(original, copy)
+      // A selector such as #link > rect applies only to the child.
+      const shape = singleShape(original)
+      if (shape) preservePaint(shape, singleShape(copy))
+    } finally {
+      wireframe?.classList.add('wireframe')
+    }
+  }
+  batchCmd.addSubCommand(new InsertElementCommand(copy))
+}
+
 /**
  * Create deep DOM copies (clones) of all selected elements and move them slightly
  * from their originals.
@@ -358,51 +394,21 @@ const preservePaint = (original, copy) => {
  */
 const cloneSelectedElements = (svgCanvas, x, y) => {
   const batchCmd = new BatchCommand('Clone Elements')
-  // A shape inside a link can be selected alongside a sibling of the link.
-  // Their positions within their own parents don't tell us which paints first.
   const currentGroup = svgCanvas.getCurrentGroup()
-  const originals = svgCanvas.getSelectedElements().filter(Boolean).map(element => {
-    const parent = element.parentNode
-    return parent?.localName === 'a' && parent !== currentGroup && singleShape(parent) === element
-      ? parent
-      : element
-  })
-  originals.sort((a, b) => {
-    if (a === b) return 0
-    return a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1
-  })
+  const originals = cloneOriginals(svgCanvas.getSelectedElements().filter(Boolean), currentGroup)
   svgCanvas.clearSelection(true)
 
   const drawing = svgCanvas.getDrawing()
   const parent = currentGroup || drawing.getCurrentLayer()
   const zoom = svgCanvas.getZoom()
-  const copies = copyNodes(originals, () => drawing.getNextId(), svgCanvas.getSvgContent(), instance => {
+  const copies = cloneCopies(svgCanvas, drawing, originals, instance => {
     // The target moves with the selection. Cancel that extra translation
     // inside the instance's own transform, including when it is scaled.
     const shift = svgCanvas.getSvgRoot().createSVGTransform()
     shift.setTranslate(-x / zoom, -y / zoom)
     getTransformList(instance).appendItem(shift)
   })
-  for (const [index, copy] of copies.entries()) {
-    const original = originals[index]
-    parent.append(copy)
-    if (original.localName === 'a' && original.id) {
-      // A fresh ID can stop a stylesheet rule from matching the link.
-      // Only carry over paint that the copy would otherwise lose.
-      const wireframe = original.closest('#workarea.wireframe')
-      try {
-        wireframe?.classList.remove('wireframe')
-        preservePaint(original, copy)
-        // A selector such as #link > rect applies only to the child.
-        // Compare it after inherited paint has been restored on the link.
-        const shape = singleShape(original)
-        if (shape) preservePaint(shape, singleShape(copy))
-      } finally {
-        wireframe?.classList.add('wireframe')
-      }
-    }
-    batchCmd.addSubCommand(new InsertElementCommand(copy))
-  }
+  copies.forEach((copy, i) => appendClone(parent, originals[i], copy, batchCmd))
 
   if (!batchCmd.isEmpty()) {
     svgCanvas.addToSelection(copies)
@@ -411,6 +417,95 @@ const cloneSelectedElements = (svgCanvas, x, y) => {
     svgCanvas.addCommandToHistory(batchCmd)
   }
 }
+
+const hasCssTransform = isStyled => elem =>
+  ['transform', 'rotate', 'scale'].some(property => elem.style?.getPropertyValue(property) || isStyled(elem, property))
+
+const MAX_REPEAT_NODES = 5000
+
+const canRepeatNodes = (originals, count, hasOverride) => {
+  let remaining = Math.floor(MAX_REPEAT_NODES / count)
+  for (const original of originals) {
+    const walker = original.ownerDocument.createTreeWalker(original)
+    for (let node = original; node; node = walker.nextNode()) {
+      if (--remaining < 0) return false
+      // Independently moved references can get their own compensating transform.
+      if ((node === original || ['use', 'text'].includes(node.localName)) && hasOverride(node)) return false
+    }
+  }
+  return true
+}
+
+const offsetClone = (elem, x, y, before) => {
+  // Retain the copy's own geometry and avoid changing any shared definitions.
+  const offset = `matrix(1 0 0 1 ${x} ${y})`
+  const transform = elem.getAttribute('transform')
+  const transforms = before ? [offset, transform] : [transform, offset]
+  elem.setAttribute('transform', transforms.filter(Boolean).join(' '))
+}
+
+/**
+ * Repeat a selection in a grid within its current layer or group.
+ * @function module:selected-elem.SvgCanvas#repeatSelection
+ * @param {{ columns: number, rows: number, stepX: number, stepY: number }} options
+ * @returns {number} Number of cells created, excluding the original.
+ */
+const repeatSelection = (canvas, options) => {
+  const count = repeatCount(options)
+  const selection = canvas.getSelectedElements().filter(Boolean)
+  if (!count || !selection.length) return 0
+
+  const currentGroup = canvas.getCurrentGroup()
+  const drawing = canvas.getDrawing()
+  const parent = currentGroup || drawing.getCurrentLayer()
+  const originals = [...new Set(cloneOriginals(selection, currentGroup))]
+  const root = canvas.getSvgContent()
+  // A shared parent gives all shapes the same local drawing units and paint order.
+  if (!root.contains(parent) || drawing.isInLockedLayer(parent) ||
+    originals.some(elem => elem.parentNode !== parent || !elem.transform?.baseVal)) return 0
+  if (!canRepeatNodes(originals, count, hasCssTransform(styleSheetMatcher(root)))) return 0
+
+  const { columns, stepX, stepY } = options
+  const copies = []
+  const offsetNodes = new Set()
+  const batch = new BatchCommand('Repeat selection')
+  batch.notifySubcommands = false
+  let selecting = false
+  try {
+    // Clone each cell from the originals so sibling references cannot cross cells.
+    for (let cell = 1; cell <= count; cell++) {
+      const x = (cell % columns) * stepX
+      const y = Math.floor(cell / columns) * stepY
+      const cellCopies = cloneCopies(canvas, drawing, originals, instance => {
+        offsetClone(instance, -x, -y, false)
+        offsetNodes.add(instance)
+      })
+      copies.push(...cellCopies)
+      cellCopies.forEach(copy => {
+        offsetClone(copy, x, y, true)
+        offsetNodes.add(copy)
+      })
+    }
+    copies.forEach((copy, i) => appendClone(parent, originals[i % originals.length], copy, batch))
+    // Fresh IDs and a new sibling position can change which CSS rules apply.
+    if ([...offsetNodes].some(hasCssTransform(styleSheetMatcher(root)))) {
+      copies.forEach(copy => copy.remove())
+      return 0
+    }
+    selecting = true
+    canvas.selectOnly(copies, true)
+  } catch (err) {
+    copies.forEach(copy => copy.remove())
+    if (selecting) canvas.selectOnly(selection, true)
+    warn('Could not repeat the selection.', err, 'selected-elem')
+    return 0
+  }
+
+  canvas.addCommandToHistory(batch)
+  canvas.call('changed', copies)
+  return count
+}
+
 /**
  * Aligns selected elements.
  * @function module:selected-elem.SvgCanvas#alignSelectedElements

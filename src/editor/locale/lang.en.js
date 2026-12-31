@@ -131,6 +131,19 @@ export default {
     matches: 'Matching text runs',
     replace: 'Replace checked'
   },
+  repeat: {
+    name: 'Repeat Selection',
+    columns: 'Columns',
+    rows: 'Rows',
+    stepX: 'Horizontal step',
+    stepY: 'Vertical step',
+    help: 'Steps are in SVG units. Use negative values to repeat left or up. The dark cell is the original.',
+    copies: 'New copies',
+    invalid: 'Use 2 to 100 cells in total, including the original. Each active step must be nonzero.',
+    empty: 'Select one or more objects with the Select tool first.',
+    unavailable: 'Could not repeat this selection. Try fewer copies or select objects without CSS transforms in one unlocked layer or group.',
+    apply: 'Create copies'
+  },
   tools: {
     main_menu: 'Main Menu',
     bkgnd_color_opac: 'Change background color/opacity',

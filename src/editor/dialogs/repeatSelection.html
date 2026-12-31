@@ -1,0 +1,36 @@
+<style>
+  dialog { color: #172e38; background: white; font: 14px/1.45 system-ui, sans-serif; width: min(380px, 80vw); padding: 20px; border: 0; border-radius: 10px; box-shadow: 0 12px 50px #10213155 }
+  dialog::backdrop { background: #10213188 }
+  h2 { margin: 0 0 12px; font-size: 19px }
+  form { display: grid; gap: 12px }
+  .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px }
+  label { display: grid; gap: 4px }
+  input, button { font: inherit; color: inherit; background: white; border: 1px solid #879eaa; border-radius: 5px; padding: 7px 10px; min-width: 0 }
+  p { color: #506674; margin: 0 }
+  svg { display: block; width: 100%; height: 116px; box-sizing: border-box; padding: 8px; border-radius: 6px; background: #f2f6f8 }
+  rect { fill: #90bdde; stroke: #397299; vector-effect: non-scaling-stroke }
+  rect:first-child { fill: #193b57 }
+  footer { display: flex; justify-content: flex-end; gap: 8px }
+  button { cursor: pointer }
+  button[type=submit] { background: #145966; color: white }
+  :disabled { opacity: .55; cursor: default }
+  [hidden] { display: none }
+</style>
+<dialog aria-labelledby="heading">
+  <h2 id="heading" data-key="repeat.name"></h2>
+  <form>
+    <div class="fields">
+      <label><span data-key="repeat.columns"></span><input name="columns" type="number" required min="1" max="100" value="3" autofocus></label>
+      <label><span data-key="repeat.rows"></span><input name="rows" type="number" required min="1" max="100" value="2"></label>
+      <label><span data-key="repeat.stepX"></span><input name="stepX" type="number" required step="any"></label>
+      <label><span data-key="repeat.stepY"></span><input name="stepY" type="number" required step="any"></label>
+    </div>
+    <p data-key="repeat.help"></p>
+    <svg aria-hidden="true"></svg>
+    <output aria-live="polite"></output>
+    <footer>
+      <button type="button" data-key="common.cancel"></button>
+      <button type="submit" data-key="repeat.apply" disabled></button>
+    </footer>
+  </form>
+</dialog>

@@ -131,6 +131,19 @@ export default {
     matches: 'Passages trouvés',
     replace: 'Remplacer la sélection'
   },
+  repeat: {
+    name: 'Répéter la sélection',
+    columns: 'Colonnes',
+    rows: 'Lignes',
+    stepX: 'Pas horizontal',
+    stepY: 'Pas vertical',
+    help: 'Le pas est en unités SVG. Une valeur négative répète la sélection vers la gauche ou le haut. La case sombre représente l’original.',
+    copies: 'Nouvelles copies',
+    invalid: 'Utilisez 2 à 100 cases au total, original compris. Chaque pas actif doit être différent de zéro.',
+    empty: 'Choisissez d’abord un ou plusieurs objets avec l’outil de sélection.',
+    unavailable: 'Impossible de répéter la sélection. Réduisez le nombre de copies ou choisissez des objets sans transformation CSS dans un même calque ou groupe déverrouillé.',
+    apply: 'Créer les copies'
+  },
   tools: {
     main_menu: 'Menu principal',
     bkgnd_color_opac: "Changer la couleur d'arrière-plan/l'opacité",

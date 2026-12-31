@@ -233,6 +233,8 @@ export default class SvgCanvas {
   /** Resize the selected element from its top left corner. Returns whether the size changed. */
   setSelectedElementSize(width: number, height: number): boolean
   cloneSelectedElements(x: number, y: number): void
+  /** Grid dimensions include the original. Steps use local SVG units. Returns the number of copies. */
+  repeatSelection(options: { columns: number, rows: number, stepX: number, stepY: number }): number
   deleteSelectedElements(): void
   cutSelectedElements(): void
   copySelectedElements(): void
