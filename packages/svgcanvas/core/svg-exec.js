@@ -35,7 +35,15 @@ import { NS } from './namespaces.js'
 import * as draw from './draw.js'
 import { ungroupIntoBatch } from './selected-elem.js'
 import { inheritsGradientSpace, styleSheetMatcher, syncFormControlState } from './sanitize.js'
-import { addUrlReferences, getElementReferences, remapUrlReferences } from './clipboard.js'
+import {
+  addUrlReferences,
+  getClipboardDocumentId,
+  getElementReferences,
+  remapUrlReferences,
+  restoreRootSelectors,
+  rootScopeAttribute,
+  scopeRootSelectors
+} from './clipboard.js'
 import { getClosest } from '../common/util.js'
 
 const {
@@ -374,6 +382,11 @@ const createSvgCanvasToString = canvas => () => {
   return output
 }
 
+// XML normalizes literal tabs and line breaks in attributes to spaces on read.
+const preserveAttributeWhitespace = value => typeof value === 'string'
+  ? value.replace(/[\t\n\r]/g, char => '&#' + char.charCodeAt(0) + ';')
+  : value
+
 /**
  * Sub function ran on each SVG element to convert it to a string as desired.
  * @function module:svgcanvas.SvgCanvas#svgToString
@@ -420,7 +433,7 @@ const createSvgToString = canvas => (elem, indent) => {
         if (!vb) {
           vb = [0, 0, res.w, res.h].join(' ')
         }
-        out.push(` viewBox="${vb}" xmlns="${NS.SVG}"`)
+        out.push(` viewBox="${preserveAttributeWhitespace(vb)}" xmlns="${NS.SVG}"`)
       } else {
         // Without its origin, artwork outside 0,0 to width,height would be cut off.
         const { x, y } = canvas.getPageOrigin()
@@ -433,6 +446,9 @@ const createSvgToString = canvas => (elem, indent) => {
           ' width="' + res.w + '" height="' + res.h + '"' + vb + ' xmlns="' + NS.SVG + '"'
         )
       }
+
+      const rootId = canvas.getCurrentDrawing().getOutputRootId()
+      if (rootId) out.push(` id="${toXml(rootId)}"`)
 
       const nsuris = {}
 
@@ -474,7 +490,8 @@ const createSvgToString = canvas => (elem, indent) => {
         'y',
         'viewBox',
         'id',
-        'overflow'
+        'overflow',
+        rootScopeAttribute
       ]
       while (i--) {
         const attr = attrs[i]
@@ -494,7 +511,7 @@ const createSvgToString = canvas => (elem, indent) => {
           out.push(' ')
           out.push(attr.nodeName)
           out.push('="')
-          out.push(attrVal)
+          out.push(preserveAttributeWhitespace(attrVal))
           out.push('"')
         }
       }
@@ -539,9 +556,6 @@ const createSvgToString = canvas => (elem, indent) => {
 
         // An empty language tag explicitly stops inheritance from the parent.
         if (attrVal !== '' || attr.localName === 'lang') {
-          if (attr.localName === 'class' && attrVal.startsWith('se_')) {
-            continue
-          }
           out.push(' ')
           if (attr.localName === 'd') {
             attrVal = canvas.pathActions.convertPath(elem, true, elemDigits)
@@ -581,7 +595,7 @@ const createSvgToString = canvas => (elem, indent) => {
           ) {
             out.push(attr.nodeName)
             out.push('="')
-            out.push(attrVal)
+            out.push(preserveAttributeWhitespace(attrVal))
             out.push('"')
           }
         } else {
@@ -611,6 +625,14 @@ const createSvgToString = canvas => (elem, indent) => {
         parent && parent.namespaceURI !== elem.namespaceURI && !elem.hasAttribute('xmlns')
       ) {
         out.push(` xmlns="${elem.namespaceURI}"`)
+      }
+    }
+
+    if (elem.localName === 'style') {
+      const css = restoreRootSelectors(elem.textContent, canvas.getCurrentDrawing().getOutputRootId())
+      if (css !== elem.textContent) {
+        out.push('>', toXml(css), '</style>')
+        return out.join('')
       }
     }
 
@@ -917,6 +939,18 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
     // The editor assigns this ID to the root below. Remap only the colliding
     // element, including references to it from outside its own subtree.
     if (ids.has('svgcontent')) remapIds(canvas, content, 'svgcontent')
+
+    // Selectors with the document's root ID must match the editor's root ID
+    // until the drawing is saved.
+    if (content.id) {
+      for (const style of content.querySelectorAll('style')) {
+        const css = scopeRootSelectors(style.textContent, content.id, content)
+        if (css === style.textContent) continue
+        canvas.getCurrentDrawing().rootId = content.id
+        content.setAttribute(rootScopeAttribute, getClipboardDocumentId(content))
+        style.textContent = css
+      }
+    }
 
     // Keep the same ID on open across browsers that disagree on UTF-8
     // escapes. A literal ID wins if both spellings exist, as on import.
@@ -1453,6 +1487,17 @@ const sizeExportImage = (canvas, copy, { w, h }) => {
   return { width, height }
 }
 
+// The exported image is a document of its own, so it gets its own root ID back.
+const restoreRootId = (canvas, copy) => {
+  const rootId = canvas.getCurrentDrawing().getOutputRootId()
+  if (!rootId) return
+  copy.id = rootId
+  copy.removeAttribute(rootScopeAttribute)
+  for (const style of copy.querySelectorAll('style')) {
+    style.textContent = restoreRootSelectors(style.textContent, rootId)
+  }
+}
+
 const renderExportImage = async (svg, source, render) => {
   const hasHtml = svg.querySelector('foreignObject')
   const url = URL.createObjectURL(new Blob([source], { type: 'image/svg+xml;charset=utf-8' }))
@@ -1500,6 +1545,7 @@ const createRasterExport = svgCanvas => (
     const { issues, issueCodes } = getIssues(svgCanvas)
     const svgClone = copyWithoutDimming(svgCanvas)
     const { width, height } = sizeExportImage(svgCanvas, svgClone, svgCanvas.getResolution())
+    restoreRootId(svgCanvas, svgClone)
 
     convertImagesToBase64(svgClone, svgCanvas)
       .then(() => {
@@ -1578,6 +1624,7 @@ const createExportPDF = svgCanvas => (
     const unit = 'pt'
     const svgElement = copyWithoutDimming(svgCanvas)
     const { width, height } = sizeExportImage(svgCanvas, svgElement, res)
+    restoreRootId(svgCanvas, svgElement)
 
     convertImagesToBase64(svgElement, svgCanvas)
       .then(() => {

@@ -17,6 +17,7 @@ import {
 import { copySelectionStyle, getSelectionTarget } from './selection.js'
 import { widenZeroDrawingStroke } from './stroke-width.js'
 import { withStartTransform } from './recalculate.js'
+import { addLinkedChanges, cancelSourceMoves, findLinkedMoves, getOwnOffset, refreshTexts } from './linked-moves.js'
 import * as draw from './draw.js'
 import * as pathModule from './path.js'
 import * as hstry from './history.js'
@@ -302,8 +303,9 @@ const getDragDelta = (svgCanvas, parent, dx, dy) => {
 
 const beginDragTransform = (svgCanvas, svgRoot, selectedElements) => {
   svgCanvas.dragStartTransforms = new Map()
+  svgCanvas.dragLinks = findLinkedMoves(svgCanvas, selectedElements)
   for (const selectedElement of selectedElements) {
-    if (!selectedElement) { continue }
+    if (!selectedElement || svgCanvas.dragLinks.followers.get(selectedElement)?.rests) { continue }
     svgCanvas.dragStartTransforms.set(
       selectedElement,
       selectedElement.getAttribute('transform') || ''
@@ -417,14 +419,21 @@ const mouseMoveEvent = (evt, svgCanvas, snapToGrid) => {
           if (!svgCanvas.hasDragStartTransform) {
             beginDragTransform(svgCanvas, svgRoot, selectedElements)
           }
+          const { followers, nested, texts } = svgCanvas.dragLinks
+          // A link can wrap just one of the selected shapes and scale it again.
+          const deltas = new Map(selectedElements.filter(Boolean).map(el => [el, parent && el.parentElement !== parent
+            ? getDragDelta(svgCanvas, el.parentElement, dx, dy)
+            : selectionDelta]))
+          deltas.forEach((delta, el) => {
+            const follower = followers.get(el)
+            if (!delta || follower?.rests) return
+            const own = getOwnOffset(follower, delta, deltas.get(follower?.source) ?? { x: 0, y: 0 })
+            updateTransformList(svgRoot, el, own.x, own.y)
+          })
+          cancelSourceMoves(nested, source => deltas.get(source))
+          refreshTexts(texts)
           selectedElements.forEach((el) => {
             if (el) {
-              // A link can wrap just one of the selected shapes and scale it again.
-              const delta = parent && el.parentElement !== parent
-                ? getDragDelta(svgCanvas, el.parentElement, dx, dy)
-                : selectionDelta
-              if (!delta) return
-              updateTransformList(svgRoot, el, delta.x, delta.y)
               // update our internal bbox that we're tracking while dragging
               svgCanvas.selectorManager.requestSelector(el).resize()
             }
@@ -915,8 +924,14 @@ const mouseUpEvent = (evt, svgCanvas) => {
           const batchCmd = new BatchCommand('position')
           const changedElements = []
 
+          const links = svgCanvas.dragStartTransforms && svgCanvas.dragLinks
+          const resting = []
           selectedElements.forEach((elem) => {
             if (!elem) return
+            if (links?.followers.get(elem)?.rests) {
+              resting.push(elem)
+              return
+            }
 
             const tlist = getTransformList(elem)
             if (!tlist || tlist.numberOfItems === 0) return
@@ -947,9 +962,20 @@ const mouseUpEvent = (evt, svgCanvas) => {
               if (newTransform !== oldTransform) {
                 batchCmd.addSubCommand(new ChangeElementCommand(elem, { transform: oldTransform }))
                 changedElements.push(elem)
+              } else if (links?.followers.has(elem)) {
+                resting.push(elem)
               }
             }
           })
+
+          if (!batchCmd.isEmpty()) {
+            // These moved along with their source. Whatever is attached to them has to follow on undo.
+            for (const elem of resting) {
+              batchCmd.addSubCommand(new ChangeElementCommand(elem, { transform: elem.getAttribute('transform') }))
+              changedElements.push(elem)
+            }
+          }
+          if (links) addLinkedChanges(batchCmd, links)
 
           if (!batchCmd.isEmpty()) {
             svgCanvas.addCommandToHistory(batchCmd)
@@ -960,6 +986,7 @@ const mouseUpEvent = (evt, svgCanvas) => {
 
           // Clear the stored transforms AND reset the flag together
           svgCanvas.dragStartTransforms = null
+          svgCanvas.dragLinks = null
           svgCanvas.hasDragStartTransform = false
 
           const len = selectedElements.length
@@ -1141,6 +1168,7 @@ const mouseUpEvent = (evt, svgCanvas) => {
   // Reset drag flag after any mouseUp
   svgCanvas.hasDragStartTransform = false
   svgCanvas.dragStartTransforms = null
+  svgCanvas.dragLinks = null
 
   /**
 * The main (left) mouse button is released (anywhere).

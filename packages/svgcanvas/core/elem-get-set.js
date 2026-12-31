@@ -303,8 +303,8 @@ const createSetResolution = canvas => (x, y) => {
         if (el.localName === 'text' && (xs[i] || ys[i])) styled.push({ el, transform, matrix, i })
       })
       const cmd = shared
-        ? canvas.moveSelectedElements(xs, ys, false)
-        : canvas.moveSelectedElements(dx * zoom, dy * zoom, false)
+        ? canvas.moveSelectedElements(xs, ys, false, undefined, true)
+        : canvas.moveSelectedElements(dx * zoom, dy * zoom, false, undefined, true)
       if (cmd) batchCmd.addSubCommand(cmd)
       for (const { el, transform, matrix, i } of styled) {
         if (getComputedStyle(el).transform === transform) {
@@ -1004,7 +1004,15 @@ const createAddTextDecoration = canvas => (value) => {
     const oldValue = elem.getAttribute('text-decoration') || ''
     // Add the new text decoration value if it did not exist
     if (!oldValue.includes(value)) {
-      canvas.changeSelectedAttributeNoUndo('text-decoration', `${oldValue} ${value}`.trim(), [elem])
+      // The line keyword 'none' cannot coexist with underline, overline or line-through.
+      // Skip comments and function arguments, including missing color components.
+      let depth = 0
+      const base = oldValue.replace(/\/\*[\s\S]*?\*\/|[()]|[\w-]+\s*/g, token => {
+        if (token === '(') depth++
+        if (token === ')') depth--
+        return depth === 0 && token.trimEnd().toLowerCase() === 'none' ? '' : token
+      }).trim()
+      canvas.changeSelectedAttributeNoUndo('text-decoration', `${base} ${value}`.trim(), [elem])
       batchCmd.addSubCommand(new ChangeElementCommand(elem, { 'text-decoration': oldValue }))
     }
   })
