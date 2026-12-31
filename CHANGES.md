@@ -107,6 +107,7 @@
 - Fix: shape tools and Paste from the canvas menu place artwork at the pointer when the current layer, a background layer or the group being edited is scaled or translated.
 - Fix: opening a drawing keeps the color space that blurs and other filters inherit from their container.
 - Fix: keep filter frequencies and transfer curves when rounding SVG coordinates.
+- Fix: changing a shape’s blur leaves other shapes using the same filter and unrelated definitions with matching IDs intact.
 - Fix: preserve spaces and line breaks in embedded HTML when opening and saving drawings.
 - Fix: importing an SVG keeps form labels connected to their own controls when the drawing already uses the same IDs.
 - Fix: duplicating a shape or layer keeps embedded HTML and connects copied labels to their own form controls.
