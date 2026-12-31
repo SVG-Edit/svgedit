@@ -108,6 +108,7 @@
 - Fix: moving a shape keeps dimensions in `em` and `ex` relative to its own font, even in hidden groups.
 - Fix: the context menu of the canvas closes after choosing a command and with Escape.
 - Fix: arrow keys navigate the canvas menu without moving the artwork. Shift+F10 opens it for the selection.
+- Fix: editing preformatted SVG text with a title or description keeps its line breaks and accessible label through undo and redo.
 - Fix: opening a drawing keeps the spaces and line breaks of text with a `white-space` style, such as text from Inkscape.
 - Enhancement: while editing a path, Delete removes the selected nodes and the arrow keys move them.
 - Fix: titles and descriptions on multiline text no longer cause the text editor to join the lines.
