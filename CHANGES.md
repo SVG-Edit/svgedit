@@ -24,6 +24,7 @@
 - Fix: changing one arrowhead takes one Undo step and leaves shared arrowheads at the other end intact.
 - Compatibility fix: images with automatic width or height are visible and editable again in Chromium 158.
 - Fix: clicking a right-to-left letter places the cursor on the side you clicked.
+- Fix: releasing Space keeps the drawing tool after a tap or multiple pan drags, even if focus moved to a field.
 - Fix: a setting turned off in the URL, such as `?showRulers=false`, stays off instead of being turned on.
 - Fix: a file that finishes opening late no longer replaces a newer drawing or its save destination.
 - Fix: opening a drawing keeps the inner circle (`fr`) and the color space (`color-interpolation`) of gradients.
