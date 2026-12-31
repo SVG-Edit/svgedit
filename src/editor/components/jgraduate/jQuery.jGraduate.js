@@ -966,7 +966,7 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
     mkStop(0, 0, 0, 0, stops[i])
   }
 
-  spreadMethodOpt.setAttribute('value', curGradient.getAttribute('spreadMethod') || 'pad')
+  spreadMethodOpt.value = curGradient.getAttribute('spreadMethod') || 'pad'
 
   let offset
 
@@ -1280,8 +1280,7 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
           newGrad.appendChild(curS)
         })
         curGradient = newGrad
-        const sm = spreadMethodOpt.getAttribute('value')
-        curGradient.setAttribute('spreadMethod', sm)
+        curGradient.setAttribute('spreadMethod', spreadMethodOpt.value)
       }
       showFocus = type === 'rg' && curGradient.getAttribute('fx') !== null && !(cx === fx && cy === fy)
       const jQfocusCoord = $this.querySelectorAll('#' + id + '_jGraduate_focusCoord')

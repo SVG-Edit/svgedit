@@ -1,6 +1,7 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
+- Fix: the gradient picker shows the saved spread method and keeps your selection when switching gradient types.
 - Fix: moving, aligning or pasting a shape together with a `use` of it, or a path together with its text, no longer moves the `use` or the text twice.
 - Fix: opening and saving an SVG keeps paths drawn with the inline CSS `d` property.
 - Fix: saving a drawing keeps styles applied through class names beginning with `se_`.

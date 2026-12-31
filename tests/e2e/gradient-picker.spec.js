@@ -55,6 +55,23 @@ test.describe('opening and accepting the fill picker', () => {
     await page.locator('#fill_color input[id$="_jGraduate_Ok"]').click()
   }
 
+  test('shows the saved spread and applies a new choice across gradient tabs', async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, drawing(`<linearGradient id="paint" spreadMethod="reflect">${stops}</linearGradient>`))
+    await accept(page, async () => {
+      const spread = page.locator('#fill_color select.jGraduate_spreadMethod')
+      expect.soft(await spread.inputValue()).toBe('reflect')
+      await spread.selectOption('repeat')
+      await page.locator('#fill_color .jGraduate_tab_radgrad').click()
+      await expect(spread).toHaveValue('repeat')
+    })
+    const result = await page.locator('#shape').evaluate(el => {
+      const gradient = document.getElementById(el.getAttribute('fill').slice(5, -1))
+      return [gradient.localName, gradient.getAttribute('spreadMethod')]
+    })
+    expect(result).toEqual(['radialGradient', 'repeat'])
+  })
+
   // The colors that the shape shows, without its edges
   const pixels = page => page.evaluate(async () => {
     const { svgCanvas } = window.svgEditor
