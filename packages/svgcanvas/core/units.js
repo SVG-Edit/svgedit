@@ -235,10 +235,17 @@ const measureLength = (attr, val, container, elem) => {
   const setStyle = (name, value) => probe.style.setProperty(name, value, 'important')
   setStyle('all', 'initial')
   const computed = window.getComputedStyle(svg || elem)
+  parent.append(probe)
   // The probe is a sibling, so it misses variables declared on the shape itself.
   // An escape can spell part of the var() function name.
   if (/var\(|\\/i.test(val)) {
-    for (const name of computed) {
+    // Firefox omits guaranteed-invalid variables from the computed list.
+    // Clear any drawing rules that supply those variables on the probe alone.
+    const names = new Set(computed)
+    for (const name of Array.from(window.getComputedStyle(probe))) {
+      if (name.startsWith('--') && !names.has(name)) setStyle(name, 'initial')
+    }
+    for (const name of names) {
       if (!name.startsWith('--')) continue
       const value = computed.getPropertyValue(name)
       // setProperty with '' removes the override. A valid empty variable blocks
@@ -255,7 +262,6 @@ const measureLength = (attr, val, container, elem) => {
     setStyle('height', '1px')
   }
   setStyle(property, val)
-  parent.append(probe)
   // Not `baseVal`, because Chromium leaves out the percentages in a calc() there
   const box = probe.getBBox()
   probe.remove()
