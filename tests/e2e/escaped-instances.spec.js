@@ -59,24 +59,39 @@ test('definition cleanup checks literal UTF-8 IDs without searching the drawing 
     const root = canvas.getSvgContent()
     // A caller can also set an escaped URL after the drawing has loaded.
     canvas.setHref(root.querySelector('#other'), '#caf%C3%A9')
-    const query = root.querySelector
-    let searches = 0
-    root.querySelector = function (selector) {
-      if (selector.includes('%')) searches++
-      return query.call(this, selector)
+    // Catch encoded and decoded lookups, including searches on the outer SVG
+    // or document. Cleanup should index the drawing with one bulk scan.
+    const scopes = [root, canvas.getSvgRoot(), root.ownerDocument]
+    const searches = []
+    const scans = []
+    for (const scope of scopes) {
+      const query = scope.querySelector
+      const queryAll = scope.querySelectorAll
+      scope.querySelector = function (selector) {
+        searches.push(selector)
+        return query.call(this, selector)
+      }
+      scope.querySelectorAll = function (selector) {
+        scans.push(selector)
+        return queryAll.call(this, selector)
+      }
     }
     try {
       canvas.removeUnusedDefElems()
     } finally {
-      delete root.querySelector
+      for (const scope of scopes) {
+        delete scope.querySelector
+        delete scope.querySelectorAll
+      }
     }
     // Imported sprite symbols survive cleanup even without local references.
     // Nested SVG definitions still exercise reference-based pruning.
     return {
       searches,
+      scans,
       ids: Array.from(root.querySelectorAll('defs > svg'), svg => svg.id),
       symbols: Array.from(root.querySelectorAll('symbol'), symbol => symbol.id)
     }
   })
-  expect(result).toEqual({ searches: 0, ids: ['%CF%80', 'café'], symbols: ['sprite-icon'] })
+  expect(result).toEqual({ searches: [], scans: ['*'], ids: ['%CF%80', 'café'], symbols: ['sprite-icon'] })
 })
