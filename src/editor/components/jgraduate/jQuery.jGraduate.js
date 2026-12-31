@@ -618,11 +618,12 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
     path.addEventListener('dblclick', function () {
       $this.querySelector('#jGraduate_LightBox').style.display = 'block'
       const colorhandle = this
-      let stopOpacity = Number(stop.getAttribute('stop-opacity')) || 1
-      let stopColor = stop.getAttribute('stop-color') || 1
-      let thisAlpha = (Number.parseFloat(stopOpacity) * 255).toString(16)
-      while (thisAlpha.length < 2) { thisAlpha = '0' + thisAlpha }
-      colr = stopColor.substr(1) + thisAlpha
+      const { stopOpacity, stopColor } = getComputedStyle(stop)
+      const alpha = Math.round(Number(stopOpacity) * 255)
+      // The picker expects six hex digits even for named colors such as red.
+      const rgb = /^rgba?\((\d+), (\d+), (\d+)/.exec(stopColor)
+      const hex = rgb ? rgb.slice(1).map(channel => Number(channel).toString(16).padStart(2, '0')).join('') : '000000'
+      colr = hex + alpha.toString(16).padStart(2, '0')
       const jqPickerElem = $this.querySelector('#' + id + '_jGraduate_stopPicker')
       jqPickerElem.style.left = '100px'
       jqPickerElem.style.bottom = '15px'
@@ -631,12 +632,17 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
         images: { clientPath: $settings.images.clientPath },
         color: { active: colr, alphaSupport: true }
       }, function (clr) {
-        stopColor = clr.val('hex') ? ('#' + clr.val('hex')) : 'none'
-        stopOpacity = clr.val('a') !== null ? clr.val('a') / 256 : 1
-        colorhandle.setAttribute('fill', stopColor)
-        colorhandle.setAttribute('fill-opacity', stopOpacity)
-        stop.setAttribute('stop-color', stopColor)
-        stop.setAttribute('stop-opacity', stopOpacity)
+        const color = clr.val('hex') ? ('#' + clr.val('hex')) : 'none'
+        colorhandle.setAttribute('fill', color)
+        stop.setAttribute('stop-color', color)
+        if (stop.style.stopColor) stop.style.setProperty('stop-color', color, stop.style.getPropertyPriority('stop-color'))
+        // Preserve the original precision when only the color was edited.
+        const newAlpha = clr.val('a') ?? 255
+        if (newAlpha !== alpha) {
+          colorhandle.setAttribute('fill-opacity', newAlpha / 255)
+          stop.setAttribute('stop-opacity', newAlpha / 255)
+          if (stop.style.stopOpacity) stop.style.setProperty('stop-opacity', String(newAlpha / 255), stop.style.getPropertyPriority('stop-opacity'))
+        }
         $this.querySelector('#jGraduate_LightBox').style.display = 'none'
         $this.querySelector('#' + id + '_jGraduate_stopPicker').style.display = 'none'
       }, null, function () {
