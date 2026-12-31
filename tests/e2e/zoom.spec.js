@@ -125,6 +125,17 @@ test.describe('Zoom tool', () => {
     expect(await readZoom(page)).toBe(0.002)
   })
 
+  test('Alt+wheel zoom follows vertical movement only', async ({ page }) => {
+    const workarea = page.locator('#workarea')
+    const initial = await readZoom(page)
+    await workarea.dispatchEvent('wheel', { altKey: true, deltaX: 100, deltaY: 0 })
+    expect(await readZoom(page)).toBe(initial)
+    await workarea.dispatchEvent('wheel', { altKey: true, deltaY: -100 })
+    expect(await readZoom(page)).toBeCloseTo(initial * 1.1)
+    await workarea.dispatchEvent('wheel', { altKey: true, deltaY: 100 })
+    expect(await readZoom(page)).toBeCloseTo(initial * 1.1 * 0.9)
+  })
+
   test('wheel shortcuts cannot zoom out past a fitted 0.1% view or jump to 1%', async ({ page }) => {
     await page.evaluate(() => {
       const { svgCanvas, workarea } = window.svgEditor

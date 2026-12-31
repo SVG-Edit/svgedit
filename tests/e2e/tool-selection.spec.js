@@ -6,6 +6,21 @@ test.describe('Tool selection', () => {
     await visitAndApproveStorage(page)
   })
 
+  test('stepping a fractional angle up and back keeps the path rotation', async ({ page }) => {
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+      <path id="triangle" d="M50 50H150L100 130Z" transform="rotate(12.5 100 90)"/>
+    </svg>`)
+    const path = page.locator('#triangle')
+    await path.click()
+    const angle = page.locator('#angle input')
+    await expect(angle).toHaveValue('12.5')
+    const rotation = () => path.evaluate(el => el.transform.baseVal.getItem(0).angle)
+    await angle.press('ArrowUp')
+    expect(await rotation()).toBe(17.5)
+    await angle.press('ArrowDown')
+    expect(await rotation()).toBe(12.5)
+  })
+
   test('canvas drags draw without handing panning to the browser', async ({ page }) => {
     await page.locator('#tools_rect').click()
     const canvas = page.locator('#svgroot')

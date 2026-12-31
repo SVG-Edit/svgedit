@@ -119,3 +119,23 @@ test('holding a formatting key applies the style once', async ({ page }) => {
     await expect(page.locator('#tool_' + button)).toHaveJSProperty('pressed', true)
   }
 })
+
+test('moving Save in the main menu keeps a single shortcut listener', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  await page.locator('#tool_save').evaluate(item => {
+    window.saveClicks = 0
+    item.addEventListener('click', event => {
+      event.stopImmediatePropagation()
+      window.saveClicks++
+    }, true)
+    item.parentElement.append(item)
+  })
+  await page.keyboard.press('s')
+  expect.soft(await page.evaluate(() => window.saveClicks)).toBe(1)
+  await page.locator('#tool_save').evaluate(item => item.remove())
+  await page.keyboard.press('s')
+  expect(await page.evaluate(() => window.saveClicks)).toBe(1)
+  expect(errors).toEqual([])
+})
