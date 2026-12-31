@@ -106,6 +106,23 @@ export const getTypeMap = () => {
   return typeMap_
 }
 
+// SVG numbers can end in a decimal point, but CSS opacity needs a digit
+// after it. Use the same spelling for rendering and for editor calculations.
+export const normalizeOpacity = value =>
+  value.replace(/^([+-]?\d+)\.(?=(?:e[+-]?\d+)?%?$)/i, '$1.0')
+
+/**
+ * Read an SVG opacity as a fraction, including values written as percentages.
+ * @param {string|null|undefined} value
+ * @returns {number} Opacity between 0 and 1, defaulting to fully opaque.
+ */
+export const parseOpacity = value => {
+  const text = normalizeOpacity(value?.trim() ?? '')
+  if (!text || !/^[+-]?(?:\d*\.)?\d+(?:e[+-]?\d+)?%?$/i.test(text)) return 1
+  const number = Number.parseFloat(text)
+  return Math.min(Math.max(text.endsWith('%') ? number / 100 : number, 0), 1)
+}
+
 /**
 * @typedef {GenericArray} module:units.CompareNumbers
 * @property {Integer} length 2
@@ -218,6 +235,25 @@ const measureLength = (attr, val, container, elem) => {
   const setStyle = (name, value) => probe.style.setProperty(name, value, 'important')
   setStyle('all', 'initial')
   const computed = window.getComputedStyle(svg || elem)
+  parent.append(probe)
+  // The probe is a sibling, so it misses variables declared on the shape itself.
+  // An escape can spell part of the var() function name.
+  if (/var\(|\\/i.test(val)) {
+    // Firefox omits guaranteed-invalid variables from the computed list.
+    // Clear any drawing rules that supply those variables on the probe alone.
+    const names = new Set(computed)
+    for (const name of Array.from(window.getComputedStyle(probe))) {
+      if (name.startsWith('--') && !names.has(name)) setStyle(name, 'initial')
+    }
+    for (const name of names) {
+      if (!name.startsWith('--')) continue
+      const value = computed.getPropertyValue(name)
+      // setProperty with '' removes the override. A valid empty variable blocks
+      // the fallback, whereas a guaranteed-invalid one must allow it.
+      const invalid = !value && (svg || elem).computedStyleMap?.().has(name) === false
+      setStyle(name, value || (invalid ? 'initial' : ' '))
+    }
+  }
   for (const name of ['font-family', 'font-size', 'font-stretch', 'font-style', 'font-weight', 'line-height']) {
     setStyle(name, computed.getPropertyValue(name))
   }
@@ -226,7 +262,6 @@ const measureLength = (attr, val, container, elem) => {
     setStyle('height', '1px')
   }
   setStyle(property, val)
-  parent.append(probe)
   // Not `baseVal`, because Chromium leaves out the percentages in a calc() there
   const box = probe.getBBox()
   probe.remove()

@@ -9,6 +9,7 @@ import Layer from './layer.js'
 import HistoryRecordingService from './historyrecording.js'
 
 import { styleSheetMatcher } from './sanitize.js'
+import { parseOpacity } from './units.js'
 import { NS } from './namespaces.js'
 import { getElement, getHref, resolveHrefId } from './utilities.js'
 import { copyElem as utilCopyElem } from './copy-elem.js'
@@ -186,6 +187,13 @@ export class Drawing {
     this.idPrefix = optIdPrefix || 'svg_'
 
     /**
+     * The document's own ID for the root element, which has the ID svgcontent
+     * in the editor. Empty unless a style rule may depend on it.
+     * @type {string}
+     */
+    this.rootId = ''
+
+    /**
      * An array of released element ids to immediately reuse.
      * @type {Integer[]}
      */
@@ -252,6 +260,14 @@ export class Drawing {
    */
   getSvgElem () {
     return this.svgElem_
+  }
+
+  /**
+   * @returns {string} The root ID to save, or an empty string to omit it
+   */
+  getOutputRootId () {
+    // A shape may have taken the original ID while the editor used svgcontent.
+    return this.rootId && this.svgElem_.getElementById(this.rootId) ? 'svgcontent' : this.rootId
   }
 
   /**
@@ -908,6 +924,12 @@ export class Drawing {
     const layer = this.layer_map[layerName]
     if (layer) {
       layer.setOpacity(opacity)
+      // Group editing temporarily dims sibling layers. Restore the new value
+      // on exit (and export), rather than the one captured on entry.
+      const group = layer.getGroup()
+      if (disabledByCanvas.get(this.canvas)?.includes(group)) {
+        dimForContext(group, this.canvas.getDataStorage())
+      }
     }
   }
 
@@ -1367,6 +1389,18 @@ export const mergeAllLayers = (hrService, canvas = svgCanvas) => {
 }
 
 /**
+ * Restore just the opacity that group editing changed, on the live element
+ * or on a copy being exported while the group is still open.
+ * @param {SVGElement} elem
+ * @param {string|null|{value: string, priority: string}} original
+ */
+export const restoreOpacity = (elem, original) => {
+  if (original === null) elem.removeAttribute('opacity')
+  else if (typeof original === 'string') elem.setAttribute('opacity', original)
+  else elem.style.setProperty('opacity', original.value, original.priority)
+}
+
+/**
  * Return from a group context to the regular kind, make any previously
  * disabled elements enabled again.
  * @function module:draw.leaveContext
@@ -1381,11 +1415,7 @@ export const leaveContext = (canvas = svgCanvas) => {
     for (let i = 0; i < len; i++) {
       const elem = disabledElems[i]
       const orig = dataStorage.get(elem, 'orig_opac')
-      if (orig === null || orig === undefined) {
-        elem.removeAttribute('opacity')
-      } else {
-        elem.setAttribute('opacity', orig)
-      }
+      if (orig !== undefined) restoreOpacity(elem, orig)
       // Layer activation controls which layer takes pointer events.
       if (!Layer.isLayer(elem) || elem.parentNode !== canvas.getSvgContent()) {
         elem.style.setProperty('pointer-events', 'inherit')
@@ -1398,6 +1428,25 @@ export const leaveContext = (canvas = svgCanvas) => {
     canvas.clearSelection(true, canvas)
     canvas.setCurrentGroup(null)
     canvas.call('contextset', null)
+  }
+}
+
+const dimForContext = (elem, dataStorage) => {
+  const { style } = elem
+  const original = elem.getAttribute('opacity')
+  const opacity = () => getComputedStyle(elem).opacity
+  const faded = parseOpacity(opacity() || original) * 0.33
+  // Try a presentation attribute first. If the cascade or an animation
+  // overrides it, restore the attribute and override the computed opacity.
+  if (!style.opacity) elem.setAttribute('opacity', faded)
+  const actual = elem.getClientRects().length && opacity()
+  if (style.opacity || (actual && Math.abs(Number(actual) - faded) > 1e-6)) {
+    restoreOpacity(elem, original)
+    const priority = style.getPropertyPriority('opacity')
+    dataStorage.put(elem, 'orig_opac', { value: style.opacity, priority })
+    style.setProperty('opacity', String(faded), 'important')
+  } else {
+    dataStorage.put(elem, 'orig_opac', original)
   }
 }
 
@@ -1461,12 +1510,7 @@ export const setContext = (elem, canvas = svgCanvas) => {
   })
 
   siblings.forEach(function (curthis) {
-    // Store the original's opacity
-    const origOpacity = curthis.getAttribute('opacity')
-    dataStorage.put(curthis, 'orig_opac', origOpacity)
-    const parsedOpacity = Number.parseFloat(origOpacity)
-    const opac = Number.isFinite(parsedOpacity) ? parsedOpacity : 1
-    curthis.setAttribute('opacity', opac * 0.33)
+    dimForContext(curthis, dataStorage)
     curthis.style.setProperty('pointer-events', 'none')
   })
   disabledByCanvas.set(canvas, siblings)

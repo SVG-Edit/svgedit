@@ -178,6 +178,10 @@ class EditorStartup {
     this.svgCanvas.bind('selectionPaintChanged', () => this.bottomPanel.updateToolButtonState())
     this.svgCanvas.bind('transition', this.elementTransition.bind(this))
     this.svgCanvas.bind('changed', this.elementChanged.bind(this))
+    // A zero width was widened to draw a line, before there is a selection to read
+    this.svgCanvas.bind('strokeWidthWidened', (_win, width) => {
+      $id('stroke_width').value = width
+    })
     this.svgCanvas.bind('exported', this.exportHandler.bind(this))
     this.svgCanvas.bind('exportedPDF', function (win, data) {
       if (!data.output) { // Ignore Chrome
@@ -304,6 +308,7 @@ class EditorStartup {
     let lastX = null; let lastY = null
     let panning = false; let keypan = false
     let previousMode = 'select'
+    let spaceMode = null
 
     $id('svgcanvas').addEventListener('mouseup', (evt) => {
       if (panning === false) { return true }
@@ -339,7 +344,7 @@ class EditorStartup {
         // prDefault to avoid firing of browser's panning on mousewheel
         evt.preventDefault()
         panning = true
-        previousMode = this.svgCanvas.getMode()
+        if (evt.button === 1) previousMode = spaceMode ?? this.svgCanvas.getMode()
         this.svgCanvas.setMode('ext-panning')
         this.workarea.style.cursor = 'grab'
         lastX = evt.clientX
@@ -374,6 +379,8 @@ class EditorStartup {
     document.addEventListener('keydown', (e) => {
       if (e.target.nodeName !== 'BODY') return
       if (e.code.toLowerCase() === 'space') {
+        // Remember the tool once, even across key repeats and multiple drags.
+        spaceMode ??= this.svgCanvas.getMode()
         this.svgCanvas.spaceKey = keypan = true
         e.preventDefault()
       } else if ((e.key.toLowerCase() === 'shift') && (this.svgCanvas.getMode() === 'zoom')) {
@@ -384,7 +391,7 @@ class EditorStartup {
 
     // Add a new shortcut for zoom in/out : Alt + Wheels
     this.workarea.addEventListener('wheel', (e) => {
-      if (e.altKey) {
+      if (e.altKey && e.deltaY !== 0) {
         e.preventDefault()
         const factor = e.deltaY > 0 ? 0.9 : 1.1
         this.svgCanvas.setZoom(Math.max(0.001, this.svgCanvas.getZoom() * factor), true)
@@ -394,12 +401,13 @@ class EditorStartup {
     })
 
     document.addEventListener('keyup', (e) => {
-      if (e.target.nodeName !== 'BODY') return
-      if (e.code.toLowerCase() === 'space') {
+      // Focus can move to an input while Space is held.
+      if (e.code.toLowerCase() === 'space' && spaceMode !== null) {
         this.svgCanvas.spaceKey = keypan = false
-        this.svgCanvas.setMode(previousMode === 'ext-panning' ? 'select' : previousMode ?? 'select')
+        if (this.svgCanvas.getMode() === 'ext-panning') this.svgCanvas.setMode(spaceMode)
+        spaceMode = null
         e.preventDefault()
-      } else if ((e.key.toLowerCase() === 'shift') && (this.svgCanvas.getMode() === 'zoom')) {
+      } else if (e.target.nodeName === 'BODY' && e.key.toLowerCase() === 'shift' && this.svgCanvas.getMode() === 'zoom') {
         this.workarea.style.cursor = zoomInIcon
         e.preventDefault()
       }

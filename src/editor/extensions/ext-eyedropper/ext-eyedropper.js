@@ -7,9 +7,12 @@
  * @copyright 2021 OptimistikSAS
  *
  */
-import { getDrawnStyle } from '../../drawnStyle.js'
+import { getDrawnStyle, withoutWireframe } from '../../drawnStyle.js'
 
 const name = 'eyedropper'
+
+// Keep the computed unit (including percentages) when copying dash positions.
+const dashOffset = elem => withoutWireframe(elem, () => getComputedStyle(elem).strokeDashoffset)
 
 const loadExtensionTranslation = async function (svgEditor) {
   let translationModule
@@ -90,8 +93,10 @@ export default {
         currentStyle.strokeOpacity = getDrawnStyle(elem, 'stroke-opacity')
         currentStyle.strokeWidth = getDrawnStyle(elem, 'stroke-width')
         currentStyle.strokeDashArray = getDrawnStyle(elem, 'stroke-dasharray')
+        currentStyle.strokeDashOffset = dashOffset(elem)
         currentStyle.strokeLinecap = getDrawnStyle(elem, 'stroke-linecap')
         currentStyle.strokeLinejoin = getDrawnStyle(elem, 'stroke-linejoin')
+        currentStyle.miterLimit = getDrawnStyle(elem, 'stroke-miterlimit')
         currentStyle.opacity = getDrawnStyle(elem, 'opacity')
       }
     }
@@ -176,6 +181,16 @@ export default {
 
               if (currentStyle.strokeDashArray && currentStyle.strokeDashArray !== 'none') {
                 change(target, 'stroke-dasharray', currentStyle.strokeDashArray)
+                const offset = currentStyle.strokeDashOffset
+                if (offset !== dashOffset(target)) {
+                  change(target, 'stroke-dashoffset', offset)
+                  // A CSS declaration can override the presentation attribute.
+                  if (offset !== dashOffset(target)) {
+                    changes.style = target.getAttribute('style')
+                    target.style.setProperty('stroke-dashoffset', offset, target.style.getPropertyPriority('stroke-dashoffset'))
+                    if (offset !== dashOffset(target)) target.style.setProperty('stroke-dashoffset', offset, 'important')
+                  }
+                }
               } else {
                 if (target.hasAttribute('stroke-dasharray')) {
                   changes['stroke-dasharray'] = target.getAttribute('stroke-dasharray')
@@ -183,6 +198,17 @@ export default {
                 }
                 if (getDrawnStyle(target, 'stroke-dasharray') !== 'none') {
                   change(target, 'stroke-dasharray', 'none')
+                }
+              }
+
+              const limit = currentStyle.miterLimit
+              const miterLimit = () => getDrawnStyle(target, 'stroke-miterlimit')
+              if (limit && limit !== miterLimit()) {
+                change(target, 'stroke-miterlimit', limit)
+                if (miterLimit() !== limit) {
+                  // A dash override may already have saved the original style.
+                  if (!('style' in changes)) changes.style = target.getAttribute('style')
+                  target.style.setProperty('stroke-miterlimit', limit, 'important')
                 }
               }
 

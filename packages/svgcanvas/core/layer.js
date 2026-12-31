@@ -8,6 +8,7 @@
 
 import { NS } from './namespaces.js'
 import { walkTree } from './utilities.js'
+import { parseOpacity } from './units.js'
 
 /**
  * This class encapsulates the concept of a layer in the drawing. It can be constructed with
@@ -121,8 +122,9 @@ class Layer {
    * @returns {Float} Opacity value.
    */
   getOpacity () {
-    const opacity = this.group_.getAttribute('opacity')
-    return opacity ? Number.parseFloat(opacity) : 1
+    const group = this.group_
+    const computed = group.isConnected && getComputedStyle(group).opacity
+    return parseOpacity(computed || group.style.opacity || group.getAttribute('opacity'))
   }
 
   /**
@@ -133,7 +135,14 @@ class Layer {
    */
   setOpacity (opacity) {
     if (typeof opacity === 'number' && opacity >= 0.0 && opacity <= 1.0) {
-      this.group_.setAttribute('opacity', opacity)
+      const { style } = this.group_
+      if (style.opacity) style.setProperty('opacity', String(opacity), style.getPropertyPriority('opacity'))
+      else this.group_.setAttribute('opacity', opacity)
+      // A style sheet can override the attribute or an ordinary inline declaration.
+      if (this.group_.isConnected && Math.abs(this.getOpacity() - opacity) > 1e-6) {
+        style.opacity = String(opacity)
+        if (Math.abs(this.getOpacity() - opacity) > 1e-6) style.setProperty('opacity', String(opacity), 'important')
+      }
     }
   }
 

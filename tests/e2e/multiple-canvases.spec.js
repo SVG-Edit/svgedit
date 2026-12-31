@@ -257,6 +257,26 @@ test('fit to content is undoable even if only the position changes', async ({ pa
   expect(result.redone).toEqual(result.fitted)
 })
 
+test('another page can use symbols from both saved sprites', async ({ page }) => {
+  const sprites = await page.evaluate(() => {
+    const make = (id, width) => {
+      const canvas = window.makeCanvas(id, [100, 100])
+      canvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg">
+        <defs><symbol id="bar"><rect width="${width}" height="10"/></symbol></defs>
+      </svg>`)
+      return canvas
+    }
+    const a = make('a', 20)
+    const b = make('b', 40)
+    a.removeUnusedDefElems()
+    return [a.getSvgString(), b.getSvgString()]
+  })
+  await page.route('**/a.svg', route => route.fulfill({ contentType: 'image/svg+xml', body: sprites[0] }))
+  await page.route('**/b.svg', route => route.fulfill({ contentType: 'image/svg+xml', body: sprites[1] }))
+  await page.setContent('<svg><use href="/a.svg#bar"/><use href="/b.svg#bar"/></svg>')
+  await expect.poll(() => page.locator('use').evaluateAll(uses => uses.map(use => use.getBBox().width))).toEqual([20, 40])
+})
+
 test('saving one canvas uses its drawing and precision without ending a path edit on the other', async ({ page }) => {
   const result = await page.evaluate(() => {
     const make = (id, width, digits, unit) => {
@@ -313,6 +333,8 @@ test('saving an earlier canvas omits an unfinished path and temporary group dimm
     </svg>`)
     const root = a.getSvgContent()
     const group = root.querySelector('#group')
+    const circle = root.querySelector('circle')
+    circle.style.setProperty('opacity', '0.6', 'important')
     a.setContext(group)
     a.setCurrentMode('path')
     a.pathActions.mouseDown({ target: group }, group, 10, 10)
@@ -324,13 +346,15 @@ test('saving an earlier canvas omits an unfinished path and temporary group dimm
     return {
       opacity: saved.querySelector('#neighbor')?.getAttribute('opacity'),
       circleOpacity: saved.querySelector('circle')?.getAttribute('opacity'),
+      savedStyle: saved.querySelector('circle').style.opacity,
+      liveOpacity: Number(getComputedStyle(circle).opacity),
       pointerEvents: saved.querySelector('#neighbor').style.pointerEvents,
       paths: saved.querySelectorAll('path').length,
       editing: a.getCurrentGroup() === group && root.contains(draft) && a.getDrawnPath() === draft,
       dimmed: Number(dimmed) < 0.8 && neighbor.getAttribute('opacity') === dimmed
     }
   })
-  expect(result).toEqual({ opacity: '0.8', circleOpacity: null, pointerEvents: '', paths: 0, editing: true, dimmed: true })
+  expect(result).toEqual({ opacity: '0.8', circleOpacity: null, savedStyle: '0.6', liveOpacity: 0.198, pointerEvents: '', paths: 0, editing: true, dimmed: true })
 })
 
 test('saving a newer canvas keeps the selected path point on the first one', async ({ page }) => {
@@ -1153,4 +1177,99 @@ test('dragging in either canvas draws in that canvas and records its own undo st
   expect(await shapes()).toEqual([[[20, 30, 50, 40]], [[65, 35, 55, 45]]])
   await page.evaluate(() => window.drawings[0].undoMgr.undo())
   expect(await shapes()).toEqual([[], [[65, 35, 55, 45]]])
+})
+
+for (const order of [['a', 'b'], ['b', 'a']]) {
+  test(`root ID styles stay in their own canvas when ${order[0]} loads first`, async ({ page }) => {
+    const { colors, saved } = await page.evaluate(order => {
+      const drawings = { a: ['south', 'green'], b: ['north', 'blue'] }
+      const canvases = {}
+      for (const id of ['a', 'b']) canvases[id] = window.makeCanvas(id, [160, 100])
+      for (const id of order) {
+        const [rootId, color] = drawings[id]
+        canvases[id].setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" id="${rootId}" width="160" height="100">
+          <style>#${rootId} .edge { stroke: ${color} }</style>
+          <path class="edge" d="M10 20H90"/>
+        </svg>`)
+      }
+      const stroke = canvas => getComputedStyle(canvas.getSvgContent().querySelector('.edge')).stroke
+      return {
+        colors: [stroke(canvases.a), stroke(canvases.b)],
+        saved: [canvases.a.getSvgString(), canvases.b.getSvgString()]
+      }
+    }, order)
+    const expected = ['rgb(0, 128, 0)', 'rgb(0, 0, 255)']
+    expect(colors).toEqual(expected)
+
+    for (const [i, rootId] of ['south', 'north'].entries()) {
+      expect(saved[i]).toContain(`<style>#${rootId} .edge {`)
+      expect(saved[i]).not.toContain('svgcontent')
+      await page.setContent(saved[i])
+      await expect(page.locator(`svg#${rootId} .edge`)).toHaveCSS('stroke', expected[i])
+    }
+  })
+}
+
+test('canvases with the same root ID keep their own styles and copy, export and save the original ones', async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const css = color => `#chart .edge { stroke: ${color} } .unused:not(#chart) { fill: red }
+      :is(#chart, .print) .dot { fill: ${color} }
+      [id="chart"] .node { fill: red } .${color} .node { fill: ${color} }
+      #chart { .label { fill: ${color} } }`
+    const open = (canvas, color) => canvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" id="chart" width="160" height="100">
+      <g class="${color}"><style>${css(color)}</style>
+        <path class="edge" d="M10 20H90"/><circle class="dot" r="5"/><rect class="node" width="9" height="9"/><text class="label">A</text>
+      </g>
+    </svg>`)
+    const a = window.makeCanvas('a', [160, 100])
+    const b = window.makeCanvas('b', [160, 100])
+    const paint = () => [a, b].map(canvas => {
+      const style = name => getComputedStyle([...canvas.getSvgContent().querySelectorAll(name)].pop())
+      return [...new Set([style('.edge').stroke, ...['.dot', '.node', '.label'].map(name => style(name).fill)])]
+    })
+    open(a, 'green')
+    open(b, 'blue')
+    const opened = paint()
+    open(a, 'teal')
+    const replaced = paint()
+    a.undoMgr.undo()
+    const undone = paint()
+    a.undoMgr.redo()
+    const redone = paint()
+
+    const art = a.getSvgContent().querySelector('.teal')
+    a.selectOnly([art])
+    a.copySelectedElements()
+    const png = await a.rasterExport('PNG')
+    URL.revokeObjectURL(png.bloburl)
+    const outputs = [a.getClipboardData(), png.svg, a.getSvgFragment([art]), a.getSvgString()]
+    await a.pasteElements('in_place')
+    const pasted = paint()
+    const source = a.getSvgString()
+    const styles = [...new DOMParser().parseFromString(source, 'image/svg+xml').querySelectorAll('style')]
+    a.clear()
+    return {
+      opened,
+      replaced,
+      undone,
+      redone,
+      pasted,
+      internal: [...outputs, source].map(text => /svgcontent|root-scope/.test(text)),
+      styles: styles.map(style => style.textContent === css('teal')),
+      cleared: a.getSvgString().includes('chart'),
+      other: getComputedStyle(b.getSvgContent().querySelector('.edge')).stroke
+    }
+  })
+  const [green, teal, blue] = [['rgb(0, 128, 0)'], ['rgb(0, 128, 128)'], ['rgb(0, 0, 255)']]
+  expect(result).toEqual({
+    opened: [green, blue],
+    replaced: [teal, blue],
+    undone: [green, blue],
+    redone: [teal, blue],
+    pasted: [teal, blue],
+    internal: [false, false, false, false, false],
+    styles: [true, true],
+    cleared: false,
+    other: blue[0]
+  })
 })

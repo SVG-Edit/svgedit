@@ -53,6 +53,9 @@ Additional tip: you may try a version released on NPM using `unpkg`, for example
 
 If you want to host a local version of SVGEdit, please follow these instructions:
 
+Building the repository and running its tests require Node.js 26 or later.
+If you use nvm, run `nvm use` to select the version in `.nvmrc`.
+
 1. clone or copy the repository contents from github
 1. run `npm i` to install dependencies
 1. run `npm run build --workspace @svgedit/svgcanvas` to build the svgcanvas dependency locally

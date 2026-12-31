@@ -8,7 +8,12 @@
 
 import { getReverseNS, NS } from './namespaces.js'
 import { getHref, getRefElem, setHref, getUrlFromAttr } from './utilities.js'
+import { normalizeOpacity } from './units.js'
 import { warn } from '../common/logger.js'
+
+// Older SVG-Edit drawings can carry opacity="NaN". Browsers ignore it,
+// but Inkscape renders the affected shape fully transparent (issue #1107).
+const hasNaNOpacity = (name, value) => name === 'opacity' && value.trim() === 'NaN'
 
 const REVERSE_NS = getReverseNS()
 const FONT_ATTRIBUTES = ['font-family', 'font-size', 'font-stretch', 'font-style', 'font-variant', 'font-weight']
@@ -25,9 +30,10 @@ const TRANSFORM_PROPERTIES = ['transform-origin', 'transform-box']
 const BLENDING_PROPERTIES = ['isolation', 'mix-blend-mode']
 // Properties of text that stay in the style, because Chrome ignores them as attributes.
 // `xml:space` can't stand in for `white-space`: it turns line breaks into spaces.
+const FONT_RESETS = ['font-size-adjust', 'font-kerning', 'font-feature-settings', 'font-variation-settings', 'font-optical-sizing']
 const TEXT_STYLE_PROPERTIES = [
-  'font-size-adjust',
-  'white-space', 'font-feature-settings', 'font-kerning', 'font-variant-caps', 'font-variant-ligatures', 'font-variant-numeric', 'font-variation-settings', 'text-orientation',
+  ...FONT_RESETS,
+  'white-space', 'font-variant-caps', 'font-variant-ligatures', 'font-variant-numeric', 'text-orientation',
   'text-decoration-line', 'text-decoration-color', 'text-decoration-style', 'text-decoration-thickness', 'text-underline-offset',
   'text-shadow', 'text-transform'
 ]
@@ -290,6 +296,57 @@ const splitDeclarations = (style) => {
   return parts
 }
 
+// Keep the original rules and cascade. Rebuilding the sheet from CSSOM could
+// also drop declarations and at-rules the editor's browser doesn't support.
+const stripLegacyStylesheetOpacity = (css) => {
+  if (!css.includes('NaN')) return css
+  const comments = /\/\*[\s\S]*?\*\//g
+  const tokens = /\/\*[\s\S]*?(?:\*\/|$)|"(?:\\[\s\S]|[^"\\])*"?|'(?:\\[\s\S]|[^'\\])*'?|\\[\s\S]|[()[\]{};]/g
+  const closingTokens = []
+  let rules = 0
+  let statementStart = 0
+  let keepFrom = 0
+  let repaired = ''
+  for (const { 0: token, index } of css.matchAll(tokens)) {
+    if (token === '(' || token === '[') {
+      closingTokens.push(token === '(' ? ')' : ']')
+    } else if (token === '{') {
+      if (closingTokens.length) {
+        closingTokens.push('}')
+        continue
+      }
+      // Braces can also be part of a custom property's value.
+      const beforeBrace = css.slice(statementStart, index).replace(comments, ' ').trimStart()
+      if (rules && /^--(?:\\.|[^\\:\s])+\s*:/.test(beforeBrace)) {
+        closingTokens.push('}')
+      } else {
+        rules++
+        statementStart = index + 1
+      }
+    } else if (closingTokens.length) {
+      if (closingTokens.at(-1) === token) closingTokens.pop()
+    } else if (token === ';' || token === '}') {
+      if (rules) {
+        const raw = css.slice(statementStart, index)
+        const declaration = raw.replace(comments, ' ')
+        const colon = declaration.indexOf(':')
+        if (colon !== -1) {
+          const name = declaration.slice(0, colon).trim().toLowerCase()
+          const value = declaration.slice(colon + 1).trim().replace(/\s*!\s*important$/i, '')
+          if (hasNaNOpacity(name, value)) {
+            const leadingTrivia = raw.match(/^(?:\s+|\/\*[\s\S]*?\*\/)*/)[0]
+            repaired += css.slice(keepFrom, statementStart + leadingTrivia.length)
+            keepFrom = index + (token === ';' ? 1 : 0)
+          }
+        }
+        if (token === '}') rules--
+      }
+      statementStart = index + 1
+    }
+  }
+  return repaired + css.slice(keepFrom)
+}
+
 /**
  * SVG has no `font` attribute, so the shorthand is split into the attributes that exist.
  * @param {string} value
@@ -298,7 +355,7 @@ const splitDeclarations = (style) => {
 const splitFontShorthand = (value) => {
   const { style } = document.createElement('span')
   style.font = value
-  return FONT_ATTRIBUTES.map(name => [name, style.getPropertyValue(name)]).filter(([, longhand]) => longhand)
+  return [...FONT_ATTRIBUTES, ...FONT_RESETS].map(name => [name, style.getPropertyValue(name)]).filter(([, longhand]) => longhand)
 }
 
 /**
@@ -321,9 +378,12 @@ const SHORTHANDS = { font: splitFontShorthand, marker: splitMarkerShorthand }
  */
 const parseStyleDeclarations = (style) => {
   const isValid = (name, value) => globalThis.CSS?.supports?.(name, value) ?? true
+  const fontResets = FONT_RESETS
+  let importantFont = false
   const variants = ['font-variant-caps', 'font-variant-ligatures', 'font-variant-numeric']
   const declarations = new Map()
   const declare = (name, value, important) => {
+    if (importantFont && !important && fontResets.includes(name)) return
     const valid = isValid(name, value)
     // A later shorthand resets earlier inline variants before it becomes an attribute.
     if (name === 'font-variant' && valid) {
@@ -348,12 +408,16 @@ const parseStyleDeclarations = (style) => {
     const name = declaration.slice(0, colon).trim().toLowerCase()
     const rawValue = declaration.slice(colon + 1).trim()
     const value = rawValue.replace(/\s*!\s*important$/i, '')
-    if (!name || !value) return
+    if (!name || !value || hasNaNOpacity(name, value)) return
 
     const longhands = Object.hasOwn(SHORTHANDS, name) ? SHORTHANDS[name](value) : [[name, value]]
-    // The font shorthand also resets font-size-adjust, which has no SVG attribute.
-    if (name === 'font' && longhands.length && (value !== rawValue || !declarations.get('font-size-adjust')?.important)) {
-      declarations.delete('font-size-adjust')
+    // These properties are reset by font but have no corresponding SVG attribute.
+    if (name === 'font' && longhands.length) {
+      const important = value !== rawValue
+      importantFont ||= important
+      for (const prop of fontResets) {
+        if (important || !declarations.get(prop)?.important) declarations.delete(prop)
+      }
     }
     longhands.forEach(([longhand, longhandValue]) => declare(longhand, longhandValue, value !== rawValue))
   })
@@ -542,6 +606,18 @@ const sanitizeNode = (node, context) => {
   const allowedAttrsNS = svgWhiteListNS_[elementName]
   // if this element is supported, sanitize it
   if (typeof allowedAttrs !== 'undefined') {
+    // Remove invalid presentation opacity before inline style can replace it.
+    const opacity = node.getAttribute('opacity')
+    if (opacity !== null && hasNaNOpacity('opacity', opacity)) node.removeAttribute('opacity')
+    if (node.namespaceURI === NS.SVG && elementName === 'style') {
+      const type = node.getAttribute('type')?.trim().toLowerCase()
+      if (!type || type === 'text/css') {
+        const css = node.textContent
+        const repaired = stripLegacyStylesheetOpacity(css)
+        if (repaired !== css) node.textContent = repaired
+      }
+    }
+
     const seAttrs = []
     // The color of the page is a style, there is no attribute for it
     const pageColor = node === context.root && node.nodeName === 'svg' ? node.style.backgroundColor : ''
@@ -576,6 +652,12 @@ const sanitizeNode = (node, context) => {
             node.removeAttributeNS(attrNsURI, attrLocalName)
           }
         }
+      }
+
+      if (attrName === 'opacity' && node.namespaceURI === NS.SVG) {
+        const value = attr.value.trim()
+        const normalized = normalizeOpacity(value)
+        if (normalized !== value) attr.value = normalized
       }
 
       // For the style attribute, rewrite it in terms of XML presentational attributes
@@ -649,6 +731,19 @@ const sanitizeNode = (node, context) => {
                 node.style.setProperty(name, value, important ? 'important' : '')
                 if (isSameValue(name, node.getAttribute(name), value)) return
               }
+            }
+            // CSS wraps path data in path("..."), but the editable SVG attribute
+            // takes only the commands. Let the browser parse quotes and escapes.
+            if (name === 'd' && elementName === 'path' && valid) {
+              const { style } = document.createElement('span')
+              style.setProperty('d', value)
+              const data = /^path\(["'](.+)["']\)$/.exec(style.getPropertyValue('d'))
+              if (!data) {
+                // CSS d: none hides the fallback geometry without erasing it.
+                if (style.getPropertyValue('d').toLowerCase() === 'none') node.style.setProperty('d', 'none', important ? 'important' : '')
+                return
+              }
+              value = decodeCssEscapes(data[1])
             }
             node.setAttribute(name, value)
           }

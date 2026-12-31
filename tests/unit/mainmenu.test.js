@@ -185,13 +185,6 @@ describe('MainMenu', () => {
     expect(editor.svgCanvas.exportPDF).toHaveBeenLastCalledWith(undefined, undefined)
   })
 
-  it('distinguishes zero export quality from missing or invalid quality', async () => {
-    for (const [quality, expected] of [[0, 0], ['0', 0], [undefined, 1], ['', 1], [-5, 1], [105, 1], ['bad', 1]]) {
-      await menu.clickExport({ detail: { trigger: 'ok', imgType: 'JPEG', quality } })
-      expect(editor.svgCanvas.rasterExport).toHaveBeenLastCalledWith('JPEG', expected, editor.exportWindowName)
-    }
-  })
-
   it('reports raster export failures without rejecting the dialog event', async () => {
     const message = 'BMP export exceeds 64 MiB. Reduce the image dimensions.'
     editor.svgCanvas.rasterExport.mockRejectedValueOnce(new RangeError(message))
@@ -202,6 +195,13 @@ describe('MainMenu', () => {
     await menu.clickExport(event)
     expect(editor.svgCanvas.rasterExport).toHaveBeenCalledTimes(2)
     expect(globalThis.seAlert).toHaveBeenCalledTimes(1)
+  })
+
+  it('distinguishes zero export quality from missing or invalid quality', async () => {
+    for (const [quality, expected] of [[0, 0], ['0', 0], [undefined, 1], ['', 1], [-5, 1], [105, 1], ['bad', 1]]) {
+      await menu.clickExport({ detail: { trigger: 'ok', imgType: 'JPEG', quality } })
+      expect(editor.svgCanvas.rasterExport).toHaveBeenLastCalledWith('JPEG', expected, editor.exportWindowName)
+    }
   })
 
   it('creates menu entries and wires click handlers in init', () => {
