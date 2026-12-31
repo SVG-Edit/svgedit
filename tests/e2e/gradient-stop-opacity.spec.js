@@ -5,7 +5,7 @@ test('gradient stop colors keep their opacity until the alpha value changes', as
   await visitAndApproveStorage(page)
   await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">
     <defs><linearGradient id="paint">
-      <stop offset="0" stop-color="#ff0000" stop-opacity="0"/>
+      <stop offset="0" stop-color="red" stop-opacity="0"/>
       <stop offset="1" stop-color="#0000ff" stop-opacity="50%"/>
     </linearGradient></defs>
     <rect id="shape" x="20" y="20" width="160" height="60" fill="url(#paint)"/>
@@ -25,7 +25,8 @@ test('gradient stop colors keep their opacity until the alpha value changes', as
   })
   for (const [index, alpha] of ['00', '80'].entries()) {
     await handles.nth(index).dblclick()
-    expect((await picker.locator('input.AHex').inputValue()).toLowerCase()).toBe(alpha)
+    await expect(picker.locator('input.AHex')).toHaveValue(alpha)
+    if (index === 0) await expect(picker.locator('input.Hex')).toHaveValue(/^ff0000$/i)
     await picker.locator('input.Hex').fill('00ff00')
     await picker.locator('input.Hex').press('End')
     await picker.locator('input.Ok').click()

@@ -618,10 +618,12 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
     path.addEventListener('dblclick', function () {
       $this.querySelector('#jGraduate_LightBox').style.display = 'block'
       const colorhandle = this
-      const alpha = Math.round(Number(getComputedStyle(stop).stopOpacity) * 255)
-      const stopColor = stop.getAttribute('stop-color') || '#000000'
-      const hex = stopColor.replace(/^#([a-f\d])([a-f\d])([a-f\d])$/i, '#$1$1$2$2$3$3')
-      colr = hex.slice(1) + alpha.toString(16).padStart(2, '0')
+      const { stopOpacity, stopColor } = getComputedStyle(stop)
+      const alpha = Math.round(Number(stopOpacity) * 255)
+      // The picker expects six hex digits even for named colors such as red.
+      const rgb = /^rgba?\((\d+), (\d+), (\d+)/.exec(stopColor)
+      const hex = rgb ? rgb.slice(1).map(channel => Number(channel).toString(16).padStart(2, '0')).join('') : '000000'
+      colr = hex + alpha.toString(16).padStart(2, '0')
       const jqPickerElem = $this.querySelector('#' + id + '_jGraduate_stopPicker')
       jqPickerElem.style.left = '100px'
       jqPickerElem.style.bottom = '15px'
@@ -633,11 +635,13 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
         const color = clr.val('hex') ? ('#' + clr.val('hex')) : 'none'
         colorhandle.setAttribute('fill', color)
         stop.setAttribute('stop-color', color)
+        if (stop.style.stopColor) stop.style.setProperty('stop-color', color, stop.style.getPropertyPriority('stop-color'))
         // Preserve the original precision when only the color was edited.
         const newAlpha = clr.val('a') ?? 255
         if (newAlpha !== alpha) {
           colorhandle.setAttribute('fill-opacity', newAlpha / 255)
           stop.setAttribute('stop-opacity', newAlpha / 255)
+          if (stop.style.stopOpacity) stop.style.setProperty('stop-opacity', String(newAlpha / 255), stop.style.getPropertyPriority('stop-opacity'))
         }
         $this.querySelector('#jGraduate_LightBox').style.display = 'none'
         $this.querySelector('#' + id + '_jGraduate_stopPicker').style.display = 'none'
