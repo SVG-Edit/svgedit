@@ -387,7 +387,7 @@ class EditorStartup {
 
     // Add a new shortcut for zoom in/out : Alt + Wheels
     this.workarea.addEventListener('wheel', (e) => {
-      if (e.altKey) {
+      if (e.altKey && e.deltaY !== 0) {
         e.preventDefault()
         const factor = e.deltaY > 0 ? 0.9 : 1.1
         this.svgCanvas.setZoom(Math.max(0.001, this.svgCanvas.getZoom() * factor), true)
