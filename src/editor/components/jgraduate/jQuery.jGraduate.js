@@ -800,12 +800,15 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
     const { path, pathbg, stop } = drag
     path.setAttribute('transform', xfStr)
     pathbg.setAttribute('transform', xfStr)
-    const offset = (x - 10) / MAX
-    stop.setAttribute('offset', offset)
+    stop.setAttribute('offset', (x - 10) / MAX)
 
-    // A single mouse move can cross several stops, including percentage offsets.
-    const next = [...curGradient.querySelectorAll('stop')].find(other => other !== stop && other.offset.baseVal > offset)
-    if ((next ?? null) !== stop.nextElementSibling) curGradient.insertBefore(stop, next ?? null)
+    // Equal-offset stops form a hard edge; keep their existing document order.
+    const offset = stop.offset.baseVal
+    const stops = [...curGradient.querySelectorAll('stop')]
+    const index = stops.indexOf(stop)
+    const next = stops.find((other, i) =>
+      other.offset.baseVal > offset || (i > index && other.offset.baseVal === offset))
+    if (next !== stops[index + 1]) curGradient.insertBefore(stop, next ?? null)
   }
 
   const stopMakerSVG = mkElem('svg', {
