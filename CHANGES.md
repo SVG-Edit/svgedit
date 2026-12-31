@@ -39,6 +39,7 @@
 - Fix: select and hide layers with identical titles independently, keeping their original titles when saving.
 - Fix: a drawing with a shape whose ID starts with `conn_` opens again.
 - Fix: use a layer's own title instead of a shape's tooltip and allow untitled layers to be renamed and restored with Undo.
+- Fix: editing a group dims layers with percentage opacity correctly, and ungrouping keeps faint shapes from rounding to zero opacity.
 - Fix: opening a drawing keeps CSS transforms with units, such as `style="transform: rotate(45deg)"`.
 - Fix: the shortcuts Ctrl+Shift+arrow, Ctrl+Shift+[, Ctrl+Shift+] and Ctrl+Shift+L work, and undo and redo use the Command key on a Mac.
 - Fix: opening a drawing keeps raised and lowered text in place, including labels aligned to a path.
