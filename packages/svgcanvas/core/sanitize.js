@@ -26,9 +26,10 @@ const TRANSFORM_PROPERTIES = ['transform-origin', 'transform-box']
 const BLENDING_PROPERTIES = ['isolation', 'mix-blend-mode']
 // Properties of text that stay in the style, because Chrome ignores them as attributes.
 // `xml:space` can't stand in for `white-space`: it turns line breaks into spaces.
+const FONT_RESETS = ['font-size-adjust', 'font-kerning', 'font-feature-settings', 'font-variation-settings', 'font-optical-sizing']
 const TEXT_STYLE_PROPERTIES = [
-  'font-size-adjust',
-  'white-space', 'font-feature-settings', 'font-kerning', 'font-variant-caps', 'font-variant-ligatures', 'font-variant-numeric', 'font-variation-settings', 'text-orientation',
+  ...FONT_RESETS,
+  'white-space', 'font-variant-caps', 'font-variant-ligatures', 'font-variant-numeric', 'text-orientation',
   'text-decoration-line', 'text-decoration-color', 'text-decoration-style', 'text-decoration-thickness', 'text-underline-offset',
   'text-shadow', 'text-transform'
 ]
@@ -299,7 +300,7 @@ const splitDeclarations = (style) => {
 const splitFontShorthand = (value) => {
   const { style } = document.createElement('span')
   style.font = value
-  return FONT_ATTRIBUTES.map(name => [name, style.getPropertyValue(name)]).filter(([, longhand]) => longhand)
+  return [...FONT_ATTRIBUTES, ...FONT_RESETS].map(name => [name, style.getPropertyValue(name)]).filter(([, longhand]) => longhand)
 }
 
 /**
@@ -322,7 +323,7 @@ const SHORTHANDS = { font: splitFontShorthand, marker: splitMarkerShorthand }
  */
 const parseStyleDeclarations = (style) => {
   const isValid = (name, value) => globalThis.CSS?.supports?.(name, value) ?? true
-  const fontResets = ['font-size-adjust', 'font-kerning', 'font-feature-settings', 'font-variation-settings']
+  const fontResets = FONT_RESETS
   let importantFont = false
   const variants = ['font-variant-caps', 'font-variant-ligatures', 'font-variant-numeric']
   const declarations = new Map()

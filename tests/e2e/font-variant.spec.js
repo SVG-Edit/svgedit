@@ -35,7 +35,8 @@ for (const symbol of [false, true]) {
 test('a font shorthand resets earlier kerning and font settings when opening and saving', async ({ page }) => {
   await visitAndApproveStorage(page)
   await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="100">
-    <text id="label" x="10" y="50" style="font-kerning:none; font-feature-settings:'kern' 0; font-variation-settings:'wght' 900; font:40px serif">AVATAR</text>
+    <style>#label { font-feature-settings: 'kern' 0 !important }</style>
+    <text id="label" x="10" y="50" style="font-kerning:none; font-feature-settings:'kern' 0; font-variation-settings:'wght' 900; font:40px serif!important">AVATAR</text>
   </svg>`)
   const check = async () => {
     const settings = await page.locator('#svgcontent #label').evaluate(node => {
