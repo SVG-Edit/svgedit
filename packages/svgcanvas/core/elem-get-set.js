@@ -914,7 +914,15 @@ const createAddTextDecoration = canvas => (value) => {
     const oldValue = elem.getAttribute('text-decoration') || ''
     // Add the new text decoration value if it did not exist
     if (!oldValue.includes(value)) {
-      canvas.changeSelectedAttributeNoUndo('text-decoration', `${oldValue} ${value}`.trim(), [elem])
+      // The line keyword 'none' cannot coexist with underline, overline or line-through.
+      // Skip comments and function arguments, including missing color components.
+      let depth = 0
+      const base = oldValue.replace(/\/\*[\s\S]*?\*\/|[()]|[\w-]+\s*/g, token => {
+        if (token === '(') depth++
+        if (token === ')') depth--
+        return depth === 0 && token.trimEnd().toLowerCase() === 'none' ? '' : token
+      }).trim()
+      canvas.changeSelectedAttributeNoUndo('text-decoration', `${base} ${value}`.trim(), [elem])
       batchCmd.addSubCommand(new ChangeElementCommand(elem, { 'text-decoration': oldValue }))
     }
   })

@@ -4,6 +4,7 @@
 - Fix: opening and saving an SVG keeps paths drawn with the inline CSS `d` property.
 - Fix: saving a drawing keeps styles applied through class names beginning with `se_`.
 - Fix: opening or importing an older drawing removes invalid `NaN` opacity from shapes and style sheets while keeping valid opacity values.
+- Fix: adding an underline, overline or strikethrough works on labels with an explicit text-decoration of none.
 - Fix: when applying a gradient through the canvas API, an empty `href` takes precedence over `xlink:href`. Legacy links still work with any XLink prefix.
 - Fix: percentage gradient stops appear in the right place and can be dragged even without IDs.
 - Fix: the zoom arrows keep fractional percentages and stop zooming out at 0.1%.
