@@ -14,6 +14,7 @@
 - Fix: opening SVG text respects the font shorthand when it resets kerning, font features and variable font settings.
 - Fix: opening and saving a drawing keeps the clip path and mask on a reused symbol.
 - Fix: the eyedropper copies the position of the dashes along a dashed stroke.
+- Fix: the eyedropper can replace a dashed outline set by CSS with a solid or differently dashed one.
 - Fix: accepting a gradient stop without changing its color keeps the transparency in an RGBA color.
 - Fix: rounding coordinates on save keeps the lengths and positions of dashes measured relative to pathLength.
 - Fix: path nodes follow the pointer on scaled layers, and their handles line up inside nested SVGs in Firefox.

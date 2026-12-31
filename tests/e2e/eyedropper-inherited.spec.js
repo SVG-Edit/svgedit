@@ -132,3 +132,23 @@ test('dash position overrides CSS and undo restores the target style', async ({ 
   await page.locator('#tool_redo').click()
   await expect(painted).toHaveCSS('stroke-dashoffset', offset)
 })
+
+for (const pattern of ['none', '12 8']) {
+  test(`the eyedropper applies ${pattern} over a CSS dash pattern in one undo step`, async ({ page }) => {
+    const sample = `<g stroke="black" stroke-dasharray="${pattern}" stroke-dashoffset="3">${source}</g>`
+    await setSvgSource(page, wrap(sample))
+    const painted = page.locator('#painted')
+    await painted.evaluate(el => { el.style.cssText = 'stroke-dasharray: 2px 4px !important; stroke-dashoffset: 7px' })
+    const original = await painted.getAttribute('style')
+    const expected = await page.locator('#sample').evaluate(el => getComputedStyle(el).strokeDasharray)
+    await page.evaluate(() => window.svgEditor.svgCanvas.selectOnly([document.getElementById('sample')], true))
+    await page.locator('#tool_eyedropper').click()
+    await painted.click()
+    await expect(painted).toHaveCSS('stroke-dasharray', expected)
+    if (pattern !== 'none') await expect(painted).toHaveCSS('stroke-dashoffset', '3px')
+    await page.locator('#tool_undo').click()
+    await expect(painted).toHaveAttribute('style', original)
+    await page.locator('#tool_redo').click()
+    await expect(painted).toHaveCSS('stroke-dasharray', expected)
+  })
+}
