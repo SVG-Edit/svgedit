@@ -698,7 +698,13 @@ const getRadii = (elem) => {
   const radius = name => {
     const value = style?.getPropertyValue(name)
     if (value === 'auto') return null
-    // Computed lengths include style sheet rules. Leave percentages to SVG.
+    // A percentage is relative to the viewport, before clamping to half a side.
+    if (value?.endsWith('%')) {
+      const viewport = elem.ownerSVGElement
+      const dimension = name === 'rx' ? 'width' : 'height'
+      const size = viewport.viewBox.baseVal[dimension] || viewport[dimension].baseVal.value
+      return parseFloat(value) * size / 100
+    }
     if (value?.endsWith('px')) return parseFloat(value)
     return elem.hasAttribute(name) ? getLength(elem, name) : null
   }
