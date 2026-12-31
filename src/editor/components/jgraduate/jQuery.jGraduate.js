@@ -619,7 +619,18 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
       const alpha = Math.round(Number(stopOpacity) * 255)
       // The picker expects six hex digits even for named colors such as red.
       const rgb = /^rgba?\((\d+), (\d+), (\d+)/.exec(stopColor)
-      const hex = rgb ? rgb.slice(1).map(channel => Number(channel).toString(16).padStart(2, '0')).join('') : '000000'
+      let channels
+      if (rgb) {
+        channels = rgb.slice(1).map(Number)
+      } else {
+        // Convert modern CSS colors to the picker's sRGB without premultiplying alpha.
+        const ctx = document.createElement('canvas').getContext('2d')
+        ctx.fillStyle = stopColor
+        ctx.fillStyle = `rgb(from ${stopColor} r g b / 1)`
+        ctx.fillRect(0, 0, 1, 1)
+        channels = Array.from(ctx.getImageData(0, 0, 1, 1).data).slice(0, 3)
+      }
+      const hex = channels.map(channel => channel.toString(16).padStart(2, '0')).join('')
       colr = hex + alpha.toString(16).padStart(2, '0')
       const jqPickerElem = $this.querySelector('#' + id + '_jGraduate_stopPicker')
       jqPickerElem.style.left = '100px'
@@ -632,10 +643,10 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
         const color = clr.val('hex') ? ('#' + clr.val('hex')) : 'none'
         // The six-digit picker color omits any alpha in stop-color itself.
         if (color.toLowerCase() !== '#' + hex) {
-          colorhandle.setAttribute('fill', color)
           stop.setAttribute('stop-color', color)
           if (stop.style.stopColor) stop.style.setProperty('stop-color', color, stop.style.getPropertyPriority('stop-color'))
         }
+        colorhandle.setAttribute('fill', getComputedStyle(stop).stopColor)
         // Preserve the original precision when only the color was edited.
         const newAlpha = clr.val('a') ?? 255
         if (newAlpha !== alpha) {
