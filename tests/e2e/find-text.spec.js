@@ -240,6 +240,21 @@ test('zero vertical offsets do not split words in styled labels', async ({ page 
   await expect(page.locator('#route tspan')).toHaveText('s stop')
 })
 
+test('find keeps an animated vertical offset as a line break', async ({ page }) => {
+  await page.locator('#accent').evaluate(span => {
+    span.setAttribute('dy', '0')
+    const shift = document.createElementNS(span.namespaceURI, 'set')
+    shift.setAttribute('attributeName', 'dy')
+    shift.setAttribute('to', '20')
+    span.append(shift)
+  })
+  await expect.poll(() => page.locator('#accent').evaluate(span => span.dy.animVal[0].value)).toBe(20)
+  const dialog = await open(page)
+  await dialog.getByLabel('Find', { exact: true }).fill('Bus stop')
+  await expect(dialog.locator('output')).toHaveText(/0$/)
+  await expect(dialog.locator('#results label')).toHaveCount(0)
+})
+
 test('whole words keep partial matches out of the preview and the edit', async ({ page }) => {
   await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="500" height="200">
     <text id="labels" y="30">Business, Bu<tspan fill="red">s</tspan>, Minibus / BUS</text>

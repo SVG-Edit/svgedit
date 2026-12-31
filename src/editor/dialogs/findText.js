@@ -24,8 +24,8 @@ const textRuns = element => {
         const path = node.localName === 'textPath'
         const link = node.localName === 'a'
         // A single zero offset keeps the span on the same baseline.
-        const dy = node.dy?.baseVal
-        const shifted = node.hasAttribute('dy') && !(dy?.numberOfItems === 1 && dy[0].valueInSpecifiedUnits === 0)
+        const dy = node.dy?.animVal
+        const shifted = (node.hasAttribute('dy') || dy?.numberOfItems) && !(dy?.numberOfItems === 1 && dy[0].valueInSpecifiedUnits === 0)
         if (path || node.matches('[x], [y]') || shifted) startRun(true)
         else if (link) startRun(false)
         visit(node)
