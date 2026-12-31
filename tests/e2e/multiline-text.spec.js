@@ -234,6 +234,22 @@ test.describe('Text with several lines', () => {
     expect(await attributes()).toEqual(after)
   })
 
+  test('editing preformatted text with a title keeps its line breaks and metadata', async ({ page }) => {
+    await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
+      <text id="words" x="200" y="120" font-size="30" style="white-space: pre"><title id="name">Route</title><desc>Outbound</desc>Hello\nworld</text>
+    </svg>`)
+    await type(page, '!')
+    const words = page.locator('#words')
+    await expect(words.locator('tspan')).toHaveText(['Hello', 'world!'])
+    await page.locator('#tool_undo').click()
+    expect(await words.evaluate(el => el.lastChild.data)).toBe('Hello\nworld')
+    await expect(words.locator('title#name')).toHaveText('Route')
+    await expect(words.locator('desc')).toHaveText('Outbound')
+    await page.locator('#tool_redo').click()
+    await expect(words.locator('tspan')).toHaveText(['Hello', 'world!'])
+    await expect(words.locator('title#name')).toHaveText('Route')
+  })
+
   for (const space of ['pre', 'pre-line']) {
     test(`typing keeps the line breaks of a text with white-space: ${space}`, async ({ page }) => {
       await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">

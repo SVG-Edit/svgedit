@@ -24,6 +24,8 @@ const isLineAttribute = ({ name, value }) => ['x', 'dy', 'id'].includes(name) ||
 // A title or description labels the text but does not form a line.
 const isMetadata = node => node.nodeName === 'title' || node.nodeName === 'desc'
 
+const hasTextElements = elem => [...elem.children].some(child => !isMetadata(child))
+
 const replaceLines = (elem, lines) => {
   elem.replaceChildren(...[...elem.children].filter(isMetadata), ...lines)
 }
@@ -54,7 +56,7 @@ export const getTextLines = (elem) => {
  * such as styled parts or lines made in another program
  */
 const hasOwnElements = (elem) => elem?.tagName === 'text' &&
-  [...elem.children].some(child => !isMetadata(child)) && !getTextLines(elem)
+  hasTextElements(elem) && !getTextLines(elem)
 
 /**
  * @function module:text-lines.getTextValue
@@ -65,8 +67,11 @@ const hasOwnElements = (elem) => elem?.tagName === 'text' &&
 export const getTextValue = (elem) => {
   const lines = getTextLines(elem)
   if (lines) return lines.map((line) => line.textContent).join('\n')
-  const isPlain = elem.tagName !== 'text' || (!elem.firstElementChild && keepsLineBreaks(elem))
-  return isPlain ? elem.textContent : getVisibleText(elem)
+  if (elem.tagName !== 'text') return elem.textContent
+  if (!hasTextElements(elem) && keepsLineBreaks(elem)) {
+    return getTextNodes(elem).map(node => node.data).join('')
+  }
+  return getVisibleText(elem)
 }
 
 /**
@@ -169,7 +174,7 @@ export const setTextValue = (elem, value, caret) => {
 export const getTextState = (elem) => {
   const lines = getTextLines(elem)
   if (lines) return lines.map((line) => ({ line, text: line.textContent, dy: line.getAttribute('dy') }))
-  const isIndented = elem.tagName === 'text' && !elem.firstElementChild && /[\t\r\n]/.test(elem.textContent)
+  const isIndented = elem.tagName === 'text' && [...elem.childNodes].some(node => /[\t\r\n]/.test(node.data ?? ''))
   return isIndented || hasOwnElements(elem) ? getTextNodes(elem).map(({ data }) => data) : getTextValue(elem)
 }
 
@@ -214,7 +219,7 @@ export const setTextState = (elem, state) => {
       nodes.forEach((node, i) => { node.data = state[i] ?? '' })
     }
   } else {
-    elem.textContent = state.join('')
+    replaceLines(elem, [state.join('')])
   }
 }
 
