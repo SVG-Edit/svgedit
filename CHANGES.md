@@ -213,6 +213,7 @@
 - Fix: a failed image URL no longer deletes the selected shape, and a slow response no longer overwrites a newer image size.
 - Fix: flipping an image works again, and a mirrored image stays mirrored when it is moved.
 - Fix: converting a shape to a path keeps its visibility, language and accessibility information.
+- Fix: double-clicking into a rotated group is an undo step, so undoing the rotation afterwards works and redoing it no longer rotates the shapes twice.
 - Fix: converting a shape to a path keeps its opacity, class, title and other styles, and the rounded corners of a rectangle.
 - Fix: Convert to Path keeps the fill and outline set by rules that match the original shape type.
 - Fix: converting a dashed circle, ellipse or rounded rectangle to a path keeps its dashes in place.
