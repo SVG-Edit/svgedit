@@ -31,12 +31,12 @@ export class FlyingButton extends HTMLElement {
       if (this.disabled) e.stopImmediatePropagation()
     }, { capture: true })
 
-    // Closes opened menu on click
+    // Dismiss on outside clicks before a disabled tool can stop propagation.
     document.addEventListener('click', e => {
-      if (this.opened) {
+      if (this.opened && !e.composedPath().includes(this)) {
         this.opened = false
       }
-    })
+    }, { capture: true })
   }
 
   /**

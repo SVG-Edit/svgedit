@@ -252,7 +252,10 @@ test('rectangle and ellipse tools cannot draw invisible shapes without fill or s
   for (const [button, key] of [['rect', 'r'], ['ellipse', 'e']]) {
     const group = page.locator('#tools_' + button)
     await expect(group).toHaveAttribute('disabled', 'true')
+    const other = page.locator(button === 'rect' ? '#tools_ellipse' : '#tools_rect')
+    await other.evaluate(tool => { tool.opened = true })
     await group.click()
+    await expect(other).not.toHaveAttribute('opened')
     expect.soft(await mode()).toBe('select')
     await page.locator('body').press(key)
     expect.soft(await mode()).toBe('select')
