@@ -740,7 +740,7 @@ const sanitizeNode = (node, context) => {
               const data = /^path\(["'](.+)["']\)$/.exec(style.getPropertyValue('d'))
               if (!data) {
                 // CSS d: none hides the fallback geometry without erasing it.
-                if (style.getPropertyValue('d') === 'none') node.style.setProperty('d', 'none', important ? 'important' : '')
+                if (style.getPropertyValue('d').toLowerCase() === 'none') node.style.setProperty('d', 'none', important ? 'important' : '')
                 return
               }
               value = decodeCssEscapes(data[1])
