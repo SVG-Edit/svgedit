@@ -183,6 +183,17 @@ describe('se-spin-input', () => {
     expect(changes).toEqual(['100'])
   })
 
+  it.each([
+    [{ 'data-attr': 'cx' }, '-1'],
+    [{ 'data-attr': 'x2' }, '-1'],
+    [{ 'data-attr': 'x', min: '0' }, '0'],
+    [{ 'data-attr': 'width', value: '1' }, '1']
+  ])('respects the lower bound for %o', async (attrs, expected) => {
+    const spin = await createSpinInput({ value: '0', ...attrs })
+    spin.shadowRoot.querySelector('elix-number-spin-box').stepDown()
+    expect(spin.value).toBe(expected)
+  })
+
   it('accepts SVG length units on commit', async () => {
     const spin = await createSpinInput({ value: '10', min: '0' })
     const input = getTextInput(spin)
