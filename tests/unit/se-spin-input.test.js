@@ -146,20 +146,27 @@ describe('se-spin-input', () => {
     expect(changes).toEqual(['10', '9.5'])
   })
 
-  it('keeps a manually typed percentage when the next full step exceeds the bound', async () => {
-    const spin = await createSpinInput({ value: '80', min: '0', max: '100', step: '5', percentage: '' })
-    const input = getTextInput(spin)
+  it('rejects a full step past either bound without snapping to the bound', async () => {
+    const spin = await createSpinInput({ value: '97%', min: '0', max: '100', step: '5', percentage: '' })
+    const spinBox = spin.shadowRoot.querySelector('elix-number-spin-box')
     const changes = []
     spin.addEventListener('change', () => changes.push(spin.value))
 
-    input.value = '97%'
-    input.dispatchEvent(new InputEvent('input', { bubbles: true }))
-    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }))
+    // Test the stepping contract directly. The browser tests cover typing,
+    // ArrowUp and committing the pending percentage when focus leaves.
+    spinBox.stepUp()
+    expect(spinBox.value).toBe('97%')
     expect(changes).toEqual([])
-    expect(input.value).toBe('97%')
 
-    input.dispatchEvent(new FocusEvent('blur'))
-    expect(changes).toEqual(['97'])
+    spin.value = '3'
+    spinBox.stepDown()
+    expect(spinBox.value).toBe('3')
+    expect(changes).toEqual([])
+
+    spin.value = '95'
+    spinBox.stepUp()
+    expect(spinBox.value).toBe('100')
+    expect(changes).toEqual(['100'])
   })
 
   it('accepts SVG length units on commit', async () => {
