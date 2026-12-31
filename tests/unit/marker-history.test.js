@@ -78,6 +78,39 @@ it.each(['rightarrow', 'rightarrow_o'])('remembers the first stroke of a new %s 
   }
 })
 
+it.each(['#ff0000', 'none'])('updates both selected shapes’ own end markers after reopening with stroke %s', initial => {
+  const getStyle = drawnStyle.getDrawnStyle
+  const spy = vi.spyOn(drawnStyle, 'getDrawnStyle').mockImplementation((el, prop) =>
+    prop === 'stroke' && el.getAttribute(prop) === 'none' ? 'none' : getStyle(el, prop))
+  try {
+    const ids = ['one', 'two']
+    reset(svgSource(ids.map(id => line(id, initial)).join('')))
+    for (const id of ids) {
+      select(id)
+      marker('end', 'rightarrow')
+    }
+    reset(canvas.getSvgString())
+    select(...ids)
+    canvas.setColor('stroke', '#00f')
+    const check = expected => {
+      const saved = new DOMParser().parseFromString(canvas.getSvgString(), 'image/svg+xml')
+      for (const id of ids) {
+        expect(drawnStyle.getDrawnStyle(canvas.getElement(id), 'stroke')).toBe(expected)
+        const child = saved.getElementById('mkr_end_' + id).firstElementChild
+        expect(child.getAttribute('fill')).toBe(expected)
+        expect(child.getAttribute('stroke')).toBe(expected)
+      }
+    }
+    check('#0000ff')
+    undo()
+    check(initial)
+    redo()
+    check('#0000ff')
+  } finally {
+    spy.mockRestore()
+  }
+})
+
 it('undo keeps the color of a shared marker whose id starts with the other line’s number', () => {
   reset(svgSource(line('shape', '#00f', 'marker-end="url(#mkr_end_2_shape)"') + line('2_shape', '#ff0000', 'marker-end="url(#mkr_end_2_shape)"'), defs('mkr_end_2_shape')))
   expect(attr('2_shape', 'marker-end')).toBe('url(#mkr_end_2_shape)')

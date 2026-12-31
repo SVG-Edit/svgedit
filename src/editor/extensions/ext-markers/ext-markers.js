@@ -396,15 +396,13 @@ export default {
       },
       elementChanged (opts) {
         if (settingMarker) return
-        const elem = opts.elems[0]
-        if (elem && (
-          elem.getAttribute('marker-start') ||
-          elem.getAttribute('marker-mid') ||
-          elem.getAttribute('marker-end')
-        )) {
-          updateReferences(elem)
+        opts.elems.forEach((elem, index) => {
+          if (!elem || !(elem.getAttribute('marker-start') ||
+            elem.getAttribute('marker-mid') || elem.getAttribute('marker-end'))) return
+          // Reference updates can change the selection. Don't repeat them for a batch.
+          if (index === 0) updateReferences(elem)
           colorChanged(elem)
-        }
+        })
       }
     }
   }

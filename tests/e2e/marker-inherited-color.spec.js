@@ -12,6 +12,14 @@ const open = async (page, content) => {
   </svg>`)
 }
 
+const clickLine = async (page) => {
+  const { x, y } = await page.locator('#shape').evaluate(line => {
+    const point = line.getPointAtLength(20).matrixTransform(line.getScreenCTM())
+    return { x: point.x, y: point.y }
+  })
+  await page.mouse.click(x, y)
+}
+
 const addArrowhead = async (page) => {
   await page.locator('#end_marker_list_opts').click()
   await page.locator('#mkr_end_rightarrow').click()
@@ -19,7 +27,7 @@ const addArrowhead = async (page) => {
 
 test('an arrowhead takes the color its line gets from a style sheet', async ({ page }) => {
   await open(page, '<line id="shape" class="lime" x1="100" y1="100" x2="200" y2="100"/>')
-  await page.locator('#shape').click({ force: true, position: { x: 20, y: 0 } })
+  await clickLine(page)
   await addArrowhead(page)
 
   const arrow = page.locator('#mkr_end_shape path')
@@ -34,7 +42,7 @@ for (const [source, attributes, color] of [
   test(`undoing line deletion keeps the arrowhead color from ${source}`, async ({ page }) => {
     await open(page, `<line id="shape" ${attributes} x1="100" y1="100" x2="200" y2="100"/>`)
     const line = page.locator('#shape')
-    await line.click({ force: true, position: { x: 20, y: 0 } })
+    await clickLine(page)
     await addArrowhead(page)
     const arrow = page.locator('#mkr_end_shape path')
     const checkColor = async () => {
