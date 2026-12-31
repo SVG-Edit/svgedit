@@ -98,5 +98,6 @@ test('moving Save in the main menu keeps a single shortcut listener', async ({ p
   expect.soft(await page.evaluate(() => window.saveClicks)).toBe(1)
   await page.locator('#tool_save').evaluate(item => item.remove())
   await page.keyboard.press('s')
+  expect(await page.evaluate(() => window.saveClicks)).toBe(1)
   expect(errors).toEqual([])
 })
