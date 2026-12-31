@@ -446,3 +446,19 @@ test('opening and saving preserves spacing inherited from SVG groups', async ({ 
   await expect(page.locator('#labels')).toHaveAttribute('xml:space', 'preserve')
   await expect(page.locator('#reset')).toHaveAttribute('xml:space', 'default')
 })
+
+test('the underline button toggles a mixed-case line without editing its color variable', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg width="400" height="200" xmlns="http://www.w3.org/2000/svg">
+    <text id="label" x="80" y="100" font-size="32" text-decoration="var(--underline-color, red) Underline overline">Label</text>
+  </svg>`)
+  const label = page.locator('#svgcontent #label')
+  await label.click()
+  await page.locator('#tool_text_decoration_underline').click()
+  await expect(label).toHaveAttribute('text-decoration', 'var(--underline-color, red) overline')
+  await expect(label).toHaveCSS('text-decoration-line', 'overline')
+  await expect(label).toHaveCSS('text-decoration-color', 'rgb(255, 0, 0)')
+  await page.locator('#tool_text_decoration_underline').click()
+  await expect(label).toHaveCSS('text-decoration-line', 'underline overline')
+  await expect(label).toHaveCSS('text-decoration-color', 'rgb(255, 0, 0)')
+})

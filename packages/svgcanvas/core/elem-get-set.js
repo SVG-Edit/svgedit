@@ -891,13 +891,27 @@ const createSetBold = canvas => (b) => {
   applyTextStyle(canvas, 'font-weight', b ? 'bold' : 'normal')
 }
 
+// Match line keywords only at the top level. A color variable, comment or
+// function argument can also contain a word like 'underline' or 'none'.
+const withoutDecoration = (decoration, value) => {
+  let depth = 0
+  return decoration.replace(/\/\*[\s\S]*?\*\/|[()]|[\w-]+\s*/g, token => {
+    if (token === '(') depth++
+    if (token === ')') depth--
+    return depth === 0 && token.trimEnd().toLowerCase() === value.toLowerCase() ? '' : token
+  })
+}
+
 /**
  * Check if all selected text elements have the given text decoration value or not.
  * @returns {boolean} Indicates whether or not elements have the text decoration value
  */
 const createHasTextDecoration = canvas => (value) => {
   const textElements = getSelectedTextElements(canvas)
-  return textElements.every(el => (el.getAttribute('text-decoration') || '').includes(value))
+  return textElements.every(el => {
+    const decoration = el.getAttribute('text-decoration') || ''
+    return withoutDecoration(decoration, value) !== decoration
+  })
 }
 
 /**
@@ -913,15 +927,8 @@ const createAddTextDecoration = canvas => (value) => {
   textElements.forEach(elem => {
     const oldValue = elem.getAttribute('text-decoration') || ''
     // Add the new text decoration value if it did not exist
-    if (!oldValue.includes(value)) {
-      // The line keyword 'none' cannot coexist with underline, overline or line-through.
-      // Skip comments and function arguments, including missing color components.
-      let depth = 0
-      const base = oldValue.replace(/\/\*[\s\S]*?\*\/|[()]|[\w-]+\s*/g, token => {
-        if (token === '(') depth++
-        if (token === ')') depth--
-        return depth === 0 && token.trimEnd().toLowerCase() === 'none' ? '' : token
-      }).trim()
+    if (withoutDecoration(oldValue, value) === oldValue) {
+      const base = withoutDecoration(oldValue, 'none').trim()
       canvas.changeSelectedAttributeNoUndo('text-decoration', `${base} ${value}`.trim(), [elem])
       batchCmd.addSubCommand(new ChangeElementCommand(elem, { 'text-decoration': oldValue }))
     }
@@ -945,7 +952,9 @@ const createRemoveTextDecoration = canvas => (value) => {
   const batchCmd = new BatchCommand()
   textElements.forEach(elem => {
     const actualValues = elem.getAttribute('text-decoration') || ''
-    canvas.changeSelectedAttributeNoUndo('text-decoration', actualValues.replace(value, '').trim(), [elem])
+    const remaining = withoutDecoration(actualValues, value)
+    if (remaining === actualValues) return
+    canvas.changeSelectedAttributeNoUndo('text-decoration', remaining.trim(), [elem])
     batchCmd.addSubCommand(new ChangeElementCommand(elem, { 'text-decoration': actualValues }))
   })
   if (!batchCmd.isEmpty()) {
