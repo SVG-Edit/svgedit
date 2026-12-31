@@ -284,3 +284,28 @@ test('releasing Space during a middle-button pan restores the drawing tool', asy
   await page.mouse.up({ button: 'middle' })
   expect(await page.evaluate(() => window.svgEditor.svgCanvas.getMode())).toBe('rect')
 })
+
+test('a middle click outside the canvas leaves the drawing tool alone', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await page.locator('#tools_rect').click()
+  await page.locator('#zoom input').click({ button: 'middle' })
+  expect(await page.evaluate(() => window.svgEditor.svgCanvas.getMode())).toBe('rect')
+})
+
+test('losing window focus during a Space pan releases the canvas for drawing', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await page.locator('#tools_rect').click()
+  const box = await page.locator('#canvasBackground > rect').boundingBox()
+  await page.mouse.move(box.x + 100, box.y + 100)
+  await page.keyboard.down('Space')
+  await page.mouse.down()
+  await page.mouse.move(box.x + 125, box.y + 125)
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+  await page.mouse.up()
+  expect(await page.evaluate(() => window.svgEditor.svgCanvas.spaceKey)).toBe(false)
+  expect(await page.evaluate(() => window.svgEditor.svgCanvas.getMode())).toBe('rect')
+  await page.mouse.down()
+  await page.mouse.move(box.x + 175, box.y + 175)
+  await page.mouse.up()
+  await expect(page.locator('#svgcontent g rect')).toHaveCount(1)
+})

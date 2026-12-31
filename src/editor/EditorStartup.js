@@ -303,7 +303,7 @@ class EditorStartup {
 
     let lastX = null; let lastY = null
     let panning = false; let keypan = false
-    let previousMode = 'select'
+    let middleMode = null
     let spaceMode = null
 
     $id('svgcanvas').addEventListener('mouseup', (evt) => {
@@ -340,7 +340,7 @@ class EditorStartup {
         // prDefault to avoid firing of browser's panning on mousewheel
         evt.preventDefault()
         panning = true
-        if (evt.button === 1) previousMode = spaceMode ?? this.svgCanvas.getMode()
+        if (evt.button === 1) middleMode = spaceMode ?? this.svgCanvas.getMode()
         this.svgCanvas.setMode('ext-panning')
         this.workarea.style.cursor = 'grab'
         lastX = evt.clientX
@@ -359,10 +359,22 @@ class EditorStartup {
 
     window.addEventListener('mouseup', (evt) => {
       this.enableToolCancel = true
-      if (evt.button === 1) {
-        this.svgCanvas.setMode(previousMode ?? 'select')
+      if (evt.button === 1 && middleMode !== null) {
+        this.svgCanvas.setMode(middleMode)
+        middleMode = null
       }
       panning = false
+    })
+
+    // A release in another window never reaches the canvas.
+    window.addEventListener('blur', () => {
+      const mode = middleMode ?? spaceMode
+      if (mode === null) return
+      panning = false
+      this.enableToolCancel = true
+      this.svgCanvas.spaceKey = keypan = false
+      if (this.svgCanvas.getMode() === 'ext-panning') this.svgCanvas.setMode(mode)
+      middleMode = spaceMode = null
     })
 
     // Allows quick change to the select mode while panning mode is active
@@ -376,7 +388,7 @@ class EditorStartup {
       if (e.target.nodeName !== 'BODY') return
       if (e.code.toLowerCase() === 'space') {
         // Remember the tool once, even across key repeats and multiple drags.
-        spaceMode ??= this.svgCanvas.getMode()
+        spaceMode ??= middleMode ?? this.svgCanvas.getMode()
         this.svgCanvas.spaceKey = keypan = true
         e.preventDefault()
       } else if ((e.key.toLowerCase() === 'shift') && (this.svgCanvas.getMode() === 'zoom')) {
