@@ -187,6 +187,13 @@ export class Drawing {
     this.idPrefix = optIdPrefix || 'svg_'
 
     /**
+     * The document's own ID for the root element, which has the ID svgcontent
+     * in the editor. Empty unless a style rule may depend on it.
+     * @type {string}
+     */
+    this.rootId = ''
+
+    /**
      * An array of released element ids to immediately reuse.
      * @type {Integer[]}
      */
@@ -253,6 +260,14 @@ export class Drawing {
    */
   getSvgElem () {
     return this.svgElem_
+  }
+
+  /**
+   * @returns {string} The root ID to save, or an empty string to omit it
+   */
+  getOutputRootId () {
+    // A shape may have taken the original ID while the editor used svgcontent.
+    return this.rootId && this.svgElem_.getElementById(this.rootId) ? 'svgcontent' : this.rootId
   }
 
   /**

@@ -1,31 +1,41 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
+- Fix: a stroke width of 0 no longer hides lines, two point polylines, single straight segment paths, or polylines and open paths without a fill, including those in a group or a multiple selection; filled shapes with an area and closed paths still take 0.
+- Fix: moving, aligning or pasting a shape together with a `use` of it, or a path together with its text, no longer moves the `use` or the text twice.
 - Fix: opening and saving an SVG keeps paths drawn with the inline CSS `d` property.
+- Fix: opening and saving an SVG keeps paths hidden by inline `d: none` without losing their geometry.
 - Fix: saving a drawing keeps styles applied through class names beginning with `se_`.
 - Fix: opening or importing an older drawing removes invalid `NaN` opacity from shapes and style sheets while keeping valid opacity values.
 - Fix: adding an underline, overline or strikethrough works on labels with an explicit text-decoration of none.
 - Fix: when applying a gradient through the canvas API, an empty `href` takes precedence over `xlink:href`. Legacy links still work with any XLink prefix.
 - Fix: percentage gradient stops appear in the right place and can be dragged even without IDs.
+- Fix: gradient handles show their starting positions and follow edits to the coordinate fields.
 - Fix: the zoom arrows keep fractional percentages and stop zooming out at 0.1%.
 - Fix: the disabled rectangle and ellipse tools stay inactive when clicked or chosen with R or E.
+- Fix: scrolling sideways with Alt held no longer zooms in on the drawing.
 - Fix: after opening a drawing, the zoom field and arrows start at the new drawing's zoom level.
 - Fix: importing an SVG keeps gradients referenced by percent-encoded URLs in attributes and style sheets.
 - Fix: opening SVG text respects the font shorthand when it resets kerning, font features and variable font settings.
 - Fix: opening and saving a drawing keeps the clip path and mask on a reused symbol.
+- Fix: the eyedropper copies the position of the dashes along a dashed stroke.
+- Fix: Find and Replace recognizes whole words across styled spans with a zero vertical offset.
 - Fix: accepting a gradient stop without changing its color keeps the transparency in an RGBA color.
 - Fix: rounding coordinates on save keeps the lengths and positions of dashes measured relative to pathLength.
 - Fix: path nodes follow the pointer on scaled layers, and their handles line up inside nested SVGs in Firefox.
+- Fix: moving a shape keeps its position relative to the pointer when its coordinates use CSS variables defined on the shape.
 - Fix: closing the editor warns about a text edit while the cursor is still in the label, even after cancelling an earlier close.
 - Fix: editing gradient stops keeps transparent and partially transparent colors at their original opacity.
 - Fix: the rotation angle shown in the top bar adds up every rotation of a shape, such as `rotate(30) rotate(20)`, as the drawing does.
 - Fix: saving preserves tabs and line breaks in SVG attributes, including custom data used by style sheets.
 - Fix: Undo works after ungrouping or importing shapes that include XML comments.
+- Fix: aligning a rotated rectangle accounts for rounded corners specified with units or a CSS pixel radius.
 - Fix: fitting the page keeps text on a path in place when the same label also has separately positioned words.
 - Fix: changing a star's points keeps it in place, even on a rotated star or a copy reduced to one tip.
 - Fix: opening a drawing preserves small capitals, ligatures and number styles set with CSS font variant properties.
 - Fix: double-clicking a word while editing text selects the whole word, including accented letters and non-Latin scripts.
 - Fix: typing and replacing styled text keep emoji and accented letters intact when saving and reopening the drawing.
+- Fix: rounding coordinates on save keeps sharp stroke corners from turning into bevels.
 - Fix: changing one arrowhead takes one Undo step and leaves shared arrowheads at the other end intact.
 - Compatibility fix: images with automatic width or height are visible and editable again in Chromium 158.
 - Fix: clicking a right-to-left letter places the cursor on the side you clicked.
@@ -59,6 +69,7 @@
 - Fix: use a layer's own title instead of a shape's tooltip and allow untitled layers to be renamed and restored with Undo.
 - Fix: editing a group dims layers with percentage opacity correctly, and ungrouping keeps faint shapes from rounding to zero opacity.
 - Fix: opening a drawing keeps CSS transforms with units, such as `style="transform: rotate(45deg)"`.
+- Fix: moving a main menu item no longer duplicates its keyboard shortcut, and removing it releases the shortcut.
 - Fix: the shortcuts Ctrl+Shift+arrow, Ctrl+Shift+[, Ctrl+Shift+] and Ctrl+Shift+L work, and undo and redo use the Command key on a Mac.
 - Fix: opening a drawing keeps raised and lowered text in place, including labels aligned to a path.
 - Fix: opening a drawing keeps text on the right side of a path, and text with a path of its own.
@@ -241,6 +252,7 @@
 - Fix: keep styled parts, and lines made in another program, when their text is edited.
 - Fix: Find and Replace keeps text on a path and inside links separate from the surrounding label.
 - Fix: keep the first letters when typing right after adding a text.
+- Fix: opening and saving a diagram keeps lines and colors set by style rules that use the ID of the outer SVG.
 - Fix: undo and redo adding a sub-path without changing the rest of the drawing.
 - Fix: undo and redo text edits, one step for each time a text is edited.
 - Fix: warn about unsaved changes after a text was edited.
