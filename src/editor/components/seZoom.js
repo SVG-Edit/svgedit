@@ -333,7 +333,7 @@ class SeZoom extends HTMLElement {
    * @returns {void}
    */
   increment () {
-    this.value = parseInt(this.value) + 10
+    this.value = (Number(this.value) + 10).toFixed(1)
   }
 
   /**
@@ -341,11 +341,7 @@ class SeZoom extends HTMLElement {
    * @returns {void}
    */
   decrement () {
-    if (this.value - 10 <= 0) {
-      this.value = 10
-    } else {
-      this.value = parseInt(this.value) - 10
-    }
+    this.value = Math.max(0.1, Number(this.value) - 10).toFixed(1)
   }
 
   /**
