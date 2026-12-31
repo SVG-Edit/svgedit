@@ -186,6 +186,7 @@ const getSvgFragment = (canvas, elements) => {
   const styles = [...source.querySelectorAll('style')]
   const cssRules = fragmentStyles(styles)
   const siblingRules = styles.some(style => /[+~]|:(?:first|last|only|nth)-/.test(style.textContent))
+  const isStyled = siblingRules && styleSheetMatcher(source)
   const copied = new Map()
   // Only clone selected branches and their ancestor shells. The SVG root
   // allows referenced shapes to be looked up lazily by ID.
@@ -209,6 +210,10 @@ const getSvgFragment = (canvas, elements) => {
     // Removing a sibling can change the paint matched by a CSS combinator.
     if (siblingRules && el instanceof SVGGraphicsElement && el !== source) {
       const style = getComputedStyle(el)
+      // A referenced shape must still inherit unspecified stroke styles from <use>.
+      for (const key of ['stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit']) {
+        if (isStyled(el, key)) node.style.setProperty(key, style.getPropertyValue(key), 'important')
+      }
       for (const key of ['fill', 'stroke', 'stroke-width', 'fill-opacity', 'stroke-opacity', 'color', 'clip-path', 'mask-image', 'filter']) {
         const value = style.getPropertyValue(key)
         // Filters and masks can have multiple URLs. Only copy computed

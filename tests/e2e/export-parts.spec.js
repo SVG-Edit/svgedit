@@ -172,13 +172,16 @@ test('a use keeps its source geometry without inheriting the source layer transf
 })
 
 for (const [part, value] of [['selection', 'selection'], ['layer', '1'], ['ZIP', 'zip']]) {
-  test(`${part} preserves paint and clipping supplied by a sibling selector`, async ({ page }) => {
+  test(`${part} preserves paint, dashes and clipping supplied by a sibling selector`, async ({ page }) => {
     await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="60">
       <defs>
         <linearGradient id="ink"><stop stop-color="red"/><stop offset="1" stop-color="red"/></linearGradient>
         <clipPath id="cut"><rect width="30" height="40"/></clipPath>
       </defs>
-      <style>#back + #front #bar { fill: url(#ink); clip-path: url(#cut) }</style>
+      <style>#back + #front #bar {
+        fill: url(#ink); clip-path: url(#cut); stroke: blue; stroke-width: 6;
+        stroke-dasharray: 10 10; stroke-dashoffset: 5; stroke-linecap: square;
+      }</style>
       <g class="layer" id="back"><title>Background</title></g>
       <g class="layer" id="front"><title>Artwork</title><rect id="bar" width="100" height="40"/></g>
     </svg>`)
@@ -193,11 +196,33 @@ for (const [part, value] of [['selection', 'selection'], ['layer', '1'], ['ZIP',
       await image.decode()
       const ctx = document.createElement('canvas').getContext('2d')
       ctx.drawImage(image, 0, 0)
-      return [[...ctx.getImageData(15, 10, 1, 1).data], ctx.getImageData(45, 10, 1, 1).data[3]]
+      const pixel = (x, y) => [...ctx.getImageData(x, y, 1, 1).data]
+      // Sample the square cap, the gap and the next dash along the top edge.
+      const blue = [6, 9, 16].map(x => pixel(x, 1)[2])
+      return { fill: pixel(15, 10), outside: pixel(45, 10)[3], blue }
     }, svg)
-    expect(pixels).toEqual([[255, 0, 0, 255], 0])
+    expect(pixels).toEqual({ fill: [255, 0, 0, 255], outside: 0, blue: [255, 0, 255] })
   })
 }
+
+test('a referenced line inherits its dashes from the exported use', async ({ page }) => {
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="60" height="20">
+    <defs><path id="line" d="M0 10H60" stroke="blue" stroke-width="6"/></defs>
+    <style>#back + #front use { stroke-dasharray: 10 10 }</style>
+    <g class="layer" id="back"><title>Background</title></g>
+    <g class="layer" id="front"><title>Artwork</title><use id="copy" href="#line"/></g>
+  </svg>`)
+  const pixels = await page.evaluate(async () => {
+    const svg = window.svgEditor.svgCanvas.getSvgFragment([document.getElementById('copy')])
+    const image = new Image()
+    image.src = 'data:image/svg+xml,' + encodeURIComponent(svg)
+    await image.decode()
+    const ctx = document.createElement('canvas').getContext('2d')
+    ctx.drawImage(image, 0, 0)
+    return [5, 15].map(x => ctx.getImageData(x, 10, 1, 1).data[3])
+  })
+  expect(pixels).toEqual([255, 0])
+})
 
 test('exporting an ungrouped image before it loads keeps its natural size and scale', async ({ page }) => {
   const url = 'https://pictures.example/pending.svg'
