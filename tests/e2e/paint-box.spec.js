@@ -22,6 +22,7 @@ test.beforeEach(async ({ page }) => {
 // Content with a shape #painted, and its paint: color, opacity
 const paints = {
   'a color name': [`<rect id="painted" ${size} fill="red"/>`, '#ff0000', '1'],
+  'a missing paint server fallback': [`<rect id="painted" ${size} fill="url(#missing) red" fill-opacity="0.5"/>`, '#ff0000', '0.5'],
   'an rgb() color': [`<rect id="painted" ${size} fill="rgb(255, 0, 0)"/>`, '#ff0000', '1'],
   'a short hex color': [`<rect id="painted" ${size} fill="#f00"/>`, '#ff0000', '1'],
   'a translucent color': [`<rect id="painted" ${size} fill="rgba(255, 0, 0, 0.5)" fill-opacity="0.5"/>`, '#ff0000', '0.25'],
