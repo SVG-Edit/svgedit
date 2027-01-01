@@ -156,10 +156,17 @@ export class SEPalette extends HTMLElement {
       this.hidePopUp()
     )
 
-    this.popUp.addEventListener('focusout', e => {
+    this._shadowRoot.addEventListener('focusout', e => {
       if (e.relatedTarget !== this.expand_btn && !this.popUp.contains(e.relatedTarget)) this.hidePopUp()
     })
     this.popUp.addEventListener('keydown', e => {
+      // Start forward Tab at the toggle. Chromium can otherwise cycle back
+      // to it from a programmatically focused swatch with tabindex=-1.
+      if (e.key === 'Tab' && !e.shiftKey) {
+        this.expand_btn.focus()
+        this.hidePopUp()
+        return
+      }
       if (e.key === 'Escape') {
         e.preventDefault()
         this.expand_btn.focus()
