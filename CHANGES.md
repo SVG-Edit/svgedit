@@ -4,7 +4,6 @@
 - Fix: clearing the gradient opacity field or entering an invalid percentage keeps the last valid opacity.
 - Fix: exported selections and layers keep markers applied by CSS selectors that depend on omitted siblings.
 - Fix: adding a middle marker keeps the line color and avoids a fill even with important CSS rules for polylines.
-- Fix: setting ellipticity back to zero restores a circular radial gradient.
 - Fix: linked SVG imports keep styles scoped to the original root ID, including selectors such as `svg#logo`.
 - Fix: the color picker shows the fallback color when a referenced gradient is missing.
 
@@ -19,6 +18,7 @@
 - Fix: the eyedropper copies the miter limit so sharp stroke joins keep their shape.
 - Fix: a stroke width of 0 no longer hides lines, two point polylines, single straight segment paths, or polylines and open paths without a fill, including those in a group or a multiple selection; filled shapes with an area and closed paths still take 0.
 - Fix: moving a connected shape leaves space for arrowheads when CSS sets the markers or stroke width.
+- Fix: setting ellipticity back to zero restores a circular radial gradient.
 - Fix: moving, aligning or pasting a shape together with a `use` of it, or a path together with its text, no longer moves the `use` or the text twice.
 - Fix: opening and saving an SVG keeps paths drawn with the inline CSS `d` property.
 - Fix: opening and saving an SVG keeps paths hidden by inline `d: none` without losing their geometry.
