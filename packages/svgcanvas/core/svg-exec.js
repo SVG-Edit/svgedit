@@ -147,7 +147,10 @@ const copyWithoutDimming = canvas => {
 const fragmentStyles = styles => {
   const unmatched = new Set()
   const candidates = new Map()
-  const strokeKeys = ['stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit']
+  const strokeKeys = [
+    'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit',
+    'marker-start', 'marker-mid', 'marker-end'
+  ]
   const references = new Map()
   const collect = rules => {
     for (const rule of rules) {
@@ -183,8 +186,11 @@ const fragmentStyles = styles => {
       // strokes to <use> inheritance and normal declarations below animations.
       const style = getComputedStyle(el)
       for (const key of keys) {
+        const value = style.getPropertyValue(key)
+        // Only carry marker references local to the exported drawing.
+        if (/url\((?!["']?#)/i.test(value)) continue
         const priority = copy.style.getPropertyPriority(key) || rule.style.getPropertyPriority(key)
-        copy.style.setProperty(key, style.getPropertyValue(key), priority)
+        copy.style.setProperty(key, value, priority)
       }
     }
   }
