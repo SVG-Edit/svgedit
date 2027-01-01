@@ -340,17 +340,28 @@ test('whole words recheck the text next to a link before applying the preview', 
   expect(await undoSize(page)).toBe(size)
 })
 
-test('a layer locked after preview cancels the entire replacement', async ({ page }) => {
-  const dialog = await open(page)
-  await dialog.getByLabel('Find', { exact: true }).fill('Bus')
-  await dialog.getByLabel('Replace with').fill('Rail')
-  await expect(dialog.locator('#results label')).toHaveCount(3)
-  await page.evaluate(() => window.svgEditor.svgCanvas.getCurrentDrawing().setLayerLocked('Labels', true))
-  const size = await undoSize(page)
-  await dialog.getByRole('button', { name: 'Replace checked' }).click()
-  await expect(dialog).toBeHidden()
-  expect(await page.locator('#fare').textContent()).toBe('BUS $1.50 Bus $1.50')
-  expect(await page.locator('#other').textContent()).toBe('Bus')
-  expect(await page.locator('#accent').textContent()).toBe('s stop')
-  expect(await undoSize(page)).toBe(size)
-})
+for (const [name, replacement, lockOnSelection] of [
+  ['a layer locked after preview', 'Rail', false],
+  ['a locked match with identical replacement text', 'Bus', false],
+  ['a layer locked by a selection listener', 'Rail', true]
+]) {
+  test(`${name} cancels the entire replacement`, async ({ page }) => {
+    const dialog = await open(page)
+    await dialog.getByLabel('Find', { exact: true }).fill('Bus')
+    await dialog.getByLabel('Replace with').fill(replacement)
+    await expect(dialog.locator('#results label')).toHaveCount(3)
+    await page.evaluate(lockOnSelection => {
+      const canvas = window.svgEditor.svgCanvas
+      const lock = () => canvas.getCurrentDrawing().setLayerLocked('Labels', true)
+      if (lockOnSelection) canvas.bind('selected', lock)
+      else lock()
+    }, lockOnSelection)
+    const size = await undoSize(page)
+    await dialog.getByRole('button', { name: 'Replace checked' }).click()
+    await expect(dialog).toBeHidden()
+    expect(await page.locator('#fare').textContent()).toBe('BUS $1.50 Bus $1.50')
+    expect(await page.locator('#other').textContent()).toBe('Bus')
+    expect(await page.locator('#sign').textContent()).toBe('BusBus stop')
+    expect(await undoSize(page)).toBe(size)
+  })
+}

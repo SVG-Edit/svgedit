@@ -242,18 +242,26 @@ export const showFindText = async editor => {
   root.querySelector('[type=button]').onclick = () => dialog.close()
   form.onsubmit = event => {
     event.preventDefault()
-    const edits = changes.filter(({ nodes, before, after }) => before !== after && !skipped.has(nodes))
+    const checked = changes.filter(({ nodes }) => !skipped.has(nodes))
+    const edits = checked.filter(({ before, after }) => before !== after)
     if (!edits.length) return
     const elements = [...new Set(edits.map(edit => edit.element))]
-    if (elements.some(element => !canvas.getSvgContent().contains(element) ||
-      drawing.isInLockedLayer(element) ||
-      (words.checked && previewedLabels.get(element) !== element.innerHTML)) ||
-      edits.some(({ element, nodes, before }) =>
-        nodes.some(node => !element.contains(node)) || nodes.map(node => node.data).join('') !== before)) {
+    const checkedElements = [...new Set(checked.map(match => match.element))]
+    const matchesAreCurrent = () => checkedElements.every(element =>
+      canvas.getSvgContent().contains(element) && !drawing.isInLockedLayer(element)) &&
+      elements.every(element => !words.checked || previewedLabels.get(element) === element.innerHTML) &&
+      edits.every(({ element, nodes, before }) =>
+        nodes.every(node => element.contains(node)) && nodes.map(node => node.data).join('') === before)
+    if (!matchesAreCurrent()) {
       dialog.close()
       return
     }
     canvas.clearSelection()
+    // Selection listeners can change the drawing or lock a checked layer.
+    if (!matchesAreCurrent()) {
+      dialog.close()
+      return
+    }
     canvas.undoMgr.beginUndoableChange('#text', elements)
     // Empty tspans do not advance the baseline. Update each multiline
     // label once so the editor can carry that spacing to the next line.
