@@ -263,8 +263,11 @@ class TopPanel {
       // The field shows the summed angle (or the single rotate() as written)
       $id('angle').value = getDisplayedRotationAngle(getTransformList(elem))
 
-      const blurval = this.editor.svgCanvas.getBlur(elem) * 10
-      $id('blur').value = blurval
+      // Replacing a pending edit also resets the value restored on Escape
+      // or invalid input, even if the field still has focus.
+      const blur = $id('blur')
+      blur.manualEdit = false
+      blur.value = this.editor.svgCanvas.getBlur(elem) * 10
 
       if (
         this.editor.svgCanvas.addedNew &&

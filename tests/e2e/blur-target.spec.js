@@ -112,3 +112,20 @@ test('invalid blur units leave the current filter and history intact', async ({ 
   await page.locator('#tool_undo').click()
   await expect(badge).toHaveAttribute('filter', 'url(#badge_blur)')
 })
+
+test('a rejected edit after selection changes restores the new shape’s blur', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg width="400" height="200" xmlns="http://www.w3.org/2000/svg">
+    <defs><filter id="badge_blur"><feGaussianBlur stdDeviation="2"/></filter></defs>
+    <rect id="badge" x="140" y="30" width="50" height="50" filter="url(#badge_blur)"/>
+    <rect id="other" x="20" y="30" width="50" height="50"/>
+  </svg>`)
+  await page.locator('#badge').click()
+  const field = page.locator('#blur input')
+  await field.fill('15')
+  await page.evaluate(() => window.svgEditor.svgCanvas.selectOnly([document.getElementById('other')], true))
+  await field.fill('5px')
+  await field.press('Enter')
+  expect(await field.inputValue()).toBe('0')
+  await expect(page.locator('#other')).not.toHaveAttribute('filter')
+})
