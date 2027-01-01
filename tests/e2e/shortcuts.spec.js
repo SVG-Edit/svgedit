@@ -95,6 +95,26 @@ test('holding G groups once and a second press ungroups', async ({ page }) => {
   await expect(group).toHaveCount(0)
 })
 
+test('moving a toolbar button keeps one shortcut until the button is removed', async ({ page }) => {
+  await open(page)
+  const button = page.locator('#tool_wireframe')
+  const area = page.locator('#workarea')
+  await button.evaluate(el => {
+    window.wireClicks = 0
+    el.addEventListener('click', () => { window.wireClicks++ })
+    el.parentElement.append(el)
+  })
+  await page.keyboard.press('f')
+  expect(await page.evaluate(() => window.wireClicks)).toBe(1)
+  expect(await area.evaluate(el => el.classList.contains('wireframe'))).toBe(true)
+  await button.evaluate(el => el.remove())
+  const prevented = await page.evaluate(() => !document.body.dispatchEvent(
+    new KeyboardEvent('keydown', { key: 'f', bubbles: true, cancelable: true })
+  ))
+  expect(prevented).toBe(false)
+  await expect(area).toHaveClass(/wireframe/)
+})
+
 test('holding F toggles wireframe once per press', async ({ page }) => {
   await open(page)
   const area = page.locator('#workarea')
@@ -171,4 +191,21 @@ test('disabled and hidden menu commands do not run their shortcuts', async ({ pa
   await expect(save.locator('button')).toBeEnabled()
   await page.keyboard.press('s')
   expect(await page.evaluate(() => window.saveClicks)).toBe(1)
+})
+
+test('holding S issues one Save command per physical press', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await page.locator('#tool_save').evaluate(item => {
+    window.saveClicks = 0
+    item.addEventListener('click', event => {
+      event.stopImmediatePropagation()
+      window.saveClicks++
+    }, true)
+  })
+  await page.keyboard.down('s')
+  await page.keyboard.down('s')
+  await page.keyboard.up('s')
+  expect(await page.evaluate(() => window.saveClicks)).toBe(1)
+  await page.keyboard.press('s')
+  expect(await page.evaluate(() => window.saveClicks)).toBe(2)
 })
