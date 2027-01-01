@@ -1311,9 +1311,24 @@ export const isVisibleArtwork = element => {
   return style.visibility === 'visible'
 }
 
-// Include the layer's own CSS or SVG transform when mapping screen coordinates
-// back to the page.
+export const hasLayerTransform = (layer, style = getComputedStyle(layer)) =>
+  layer.hasAttribute('transform') || [layer.style.transform, style.transform, style.scale, style.rotate, style.translate]
+    .some(value => value && value !== 'none')
+
+// Measure from the outer SVG. The layer's computed transform can omit both
+// individual CSS transforms and SVG transforms in WebKit. A requested zoom
+// may not have been drawn yet, so use the rendered viewport and viewBox.
 export const screenToPage = layer => {
+  const page = layer.ownerSVGElement
+  const root = page.ownerSVGElement?.getScreenCTM?.()
+  if (root && page.viewBox.baseVal.width > 0) {
+    const { x, y, width } = page.viewBox.baseVal
+    const zoom = page.width.baseVal.value / width
+    if (!zoom || root.a * root.d === root.b * root.c) return null
+    return new DOMMatrix().multiply(root).translate(page.x.baseVal.value, page.y.baseVal.value)
+      .scale(zoom).translate(-x, -y).inverse()
+  }
+
   // A nested SVG's screen matrix may describe the viewport rather than
   // its content. Compare the children to their own layer instead.
   const screen = layer.getScreenCTM()
@@ -1411,7 +1426,8 @@ export const getVisibleElements = (parentElement, canvas = svgCanvas) => {
       // Move the whole layer if shifting just its children would leave
       // a transform, clipping path, mask or filter behind.
       const style = getComputedStyle(element)
-      if ([style.transform, style.clipPath, style.maskImage, style.filter].some(value => value && value !== 'none')) return [element]
+      if (hasLayerTransform(element, style) ||
+        [style.clipPath, style.maskImage, style.filter].some(value => value && value !== 'none')) return [element]
       return getVisibleElements(element, canvas).filter(isVisibleArtwork)
     })
   }

@@ -20,6 +20,8 @@ import {
   resolveHrefId,
   getVisibleElements,
   isVisibleArtwork,
+  hasLayerTransform,
+  screenToPage,
   findDefs,
   getRefElem,
   getBBox as utilsGetBBox,
@@ -480,18 +482,9 @@ const alignSelectedElements = (svgCanvas, type, relativeTo, undoable = true) => 
     if (!frames.has(parent)) {
       const layer = parent.closest('g.layer')
       let frame
-      const style = layer && getComputedStyle(layer)
-      if (layer && (parent !== layer || [style.transform, style.scale, style.rotate, style.translate].some(value => value && value !== 'none'))) {
-        if (!page) {
-          // The transform property omits individual CSS transforms. Map the
-          // page through the outer SVG so the layer matrix includes them all.
-          const root = svgCanvas.getSvgRoot().getScreenCTM()
-          if (!root || root.a * root.d === root.b * root.c) return
-          const offset = svgCanvas.getOffset()
-          const origin = svgCanvas.getPageOrigin()
-          page = new DOMMatrix().multiply(root).translate(offset.x, offset.y)
-            .scale(svgCanvas.getZoom()).translate(-origin.x, -origin.y).inverse()
-        }
+      if (layer && (parent !== layer || hasLayerTransform(layer))) {
+        page ??= screenToPage(layer)
+        if (!page) return
         const screen = parent.getScreenCTM()
         if (!screen) return
         const matrix = page.multiply(screen)

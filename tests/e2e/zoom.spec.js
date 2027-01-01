@@ -272,3 +272,27 @@ test('the grid keeps space between lines when zoomed out to 0.1%', async ({ page
   await expect.poll(() => readZoom(page)).toBeCloseTo(0.001, 4)
   await expect(page.locator('#gridpattern')).toHaveAttribute('width', '96')
 })
+
+test('fitting artwork includes individual CSS scale at 150% zoom and a nonzero page origin', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="30 10 800 600">
+    <style>#front { scale: 2 }</style>
+    <g class="layer" id="front"><title>Art</title>
+      <rect id="badge" x="40" y="20" width="100" height="60"/>
+    </g>
+  </svg>`)
+  const boxes = await page.locator('#badge').evaluate(rect => {
+    const editor = window.svgEditor
+    const canvas = editor.svgCanvas
+    canvas.setZoom(1.5)
+    editor.updateCanvas(true)
+    canvas.selectOnly([rect], true)
+    return ['selection', 'layer', 'content'].map(mode => canvas.setBBoxZoom(mode, 800, 600).bbox)
+  })
+  for (const box of boxes) {
+    expect(box.width).toBeCloseTo(200)
+    expect(box.height).toBeCloseTo(120)
+    expect(box.x).toBeCloseTo(80)
+    expect(box.y).toBeCloseTo(40)
+  }
+})
