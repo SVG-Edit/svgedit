@@ -97,6 +97,15 @@ test('ZIP includes one standalone file per visible layer with safe names', async
   expect(strFromU8(files[1][1])).not.toContain('Other artwork')
 })
 
+test('ZIP filenames preserve a Unicode character at the layer name limit', async ({ page }) => {
+  const name = 'a'.repeat(59) + '🌍'
+  await page.evaluate(name => window.svgEditor.svgCanvas.renameCurrentLayer(name + '🌍'.repeat(10000)), name)
+  const dialog = await openExport(page)
+  await dialog.locator('select').selectOption('zip')
+  const { data } = await download(page, dialog)
+  expect(Object.keys(unzipSync(data))).toContain(`03-${name}.svg`)
+})
+
 test('a navigation link does not include unrelated artwork in the export', async ({ page }) => {
   const result = await page.evaluate(() => {
     const canvas = window.svgEditor.svgCanvas

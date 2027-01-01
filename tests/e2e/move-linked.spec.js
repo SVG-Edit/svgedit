@@ -65,6 +65,32 @@ test.beforeEach(async ({ page }) => {
   await page.evaluate(() => window.svgEditor.setConfig({ gridSnapping: false }))
 })
 
+test('one undo removes an Alt-dragged source and its copied instance', async ({ page }) => {
+  await open(page, drawings['an instance'])
+  const [x, y] = await grab(page)
+  const coords = () => page.locator('#svgcontent .layer > :is(rect, use)').evaluateAll(elems => {
+    const origin = elems[0].getBoundingClientRect()
+    return elems.map(el => {
+      const r = el.getBoundingClientRect()
+      return [Math.round(r.x - origin.x), Math.round(r.y - origin.y)]
+    })
+  })
+  const before = [[0, 0], [80, 0]]
+  const after = [...before, [40, 80], [120, 80]]
+  await expect.poll(coords).toEqual(before)
+  await page.keyboard.down('Alt')
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + 40, y + 80, { steps: 2 })
+  await page.mouse.up()
+  await page.keyboard.up('Alt')
+  await expect.poll(coords).toEqual(after)
+  await page.locator('#tool_undo').click()
+  await expect.poll(coords).toEqual(before)
+  await page.locator('#tool_redo').click()
+  await expect.poll(coords).toEqual(after)
+})
+
 for (const [name, content] of Object.entries(drawings)) {
   test(`dragging everything keeps ${name} next to its source`, async ({ page }) => {
     await open(page, content)

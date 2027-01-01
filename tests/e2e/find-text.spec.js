@@ -349,6 +349,7 @@ test('a layer locked after preview cancels the entire replacement', async ({ pag
   const size = await undoSize(page)
   await dialog.getByRole('button', { name: 'Replace checked' }).click()
   await expect(dialog).toBeHidden()
+  expect(await page.locator('#fare').textContent()).toBe('BUS $1.50 Bus $1.50')
   expect(await page.locator('#other').textContent()).toBe('Bus')
   expect(await page.locator('#accent').textContent()).toBe('s stop')
   expect(await undoSize(page)).toBe(size)
