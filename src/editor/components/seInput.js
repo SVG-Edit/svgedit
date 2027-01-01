@@ -54,6 +54,17 @@ export class SEInput extends HTMLElement {
     this.$label = this.shadowRoot.getElementById('label')
     this.$event = new CustomEvent('change')
     this.$input = this._shadowRoot.querySelector('input')
+    this.committedValue = this.value
+    this.$input.addEventListener('change', () => this.#commitInput())
+    this.$input.addEventListener('keydown', event => {
+      // The final IME keydown can come after compositionend.
+      if (!this.hasAttribute('commit') || event.key !== 'Enter' || event.isComposing || event.keyCode === 229) return
+      event.preventDefault()
+      this.#commitInput()
+    })
+    this.$input.addEventListener('keyup', () => {
+      if (!this.hasAttribute('commit')) this.dispatchEvent(this.$event)
+    })
   }
 
   /**
@@ -89,7 +100,7 @@ export class SEInput extends HTMLElement {
         this.$img.remove()
         break
       case 'value':
-        this.$input.value = newValue
+        this.value = newValue
         break
       default:
         console.error(`unknown attribute: ${name}`)
@@ -143,6 +154,7 @@ export class SEInput extends HTMLElement {
    */
   set value (value) {
     this.$input.value = value
+    this.committedValue = this.value
   }
 
   /**
@@ -177,24 +189,10 @@ export class SEInput extends HTMLElement {
     this.setAttribute('size', value)
   }
 
-  /**
-   * @function connectedCallback
-   * @returns {void}
-   */
-  connectedCallback () {
-    this.$input.addEventListener('change', (e) => {
-      e.preventDefault()
-      this.value = e.target.value
-      this.dispatchEvent(this.$event)
-    })
-    this.$input.addEventListener('keyup', (e) => {
-      // A half typed value is of no use to some fields. They wait for the change
-      // event, which comes once, with Enter or when the field loses the focus.
-      if (this.hasAttribute('commit')) return
-      e.preventDefault()
-      this.value = e.target.value
-      this.dispatchEvent(this.$event)
-    })
+  #commitInput () {
+    if (this.hasAttribute('commit') && this.value === this.committedValue) return
+    this.committedValue = this.value
+    this.dispatchEvent(this.$event)
   }
 }
 // Register

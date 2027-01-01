@@ -10,6 +10,7 @@ import { NS } from './namespaces.js'
 import { remapArcEllipse } from './coords.js'
 import { shortFloat } from './units.js'
 import { ChangeElementCommand, InsertElementCommand, BatchCommand } from './history.js'
+import { widenZeroDrawingStroke } from './stroke-width.js'
 import {
   transformPoint, snapToAngle, rectsIntersect,
   transformListToTransform, getTransformList
@@ -409,6 +410,7 @@ class PathActions {
       const drawnPath = svgCanvas.getDrawnPath()
       if (!drawnPath) {
         const dAttr = `M${x},${y} `
+        widenZeroDrawingStroke(svgCanvas)
         /* drawnPath = */ svgCanvas.setDrawnPath(svgCanvas.addSVGElementsFromJson({
           element: 'path',
           curStyles: true,

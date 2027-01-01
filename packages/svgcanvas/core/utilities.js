@@ -6,6 +6,7 @@
  * @copyright 2010 Alexis Deveria, 2010 Jeff Schiller
  */
 
+import { strokeLength } from './stroke-length.js'
 import { NS } from './namespaces.js'
 import { setUnitAttr, getTypeMap, shortFloat } from './units.js'
 import {
@@ -693,10 +694,25 @@ const getLength = (elem, attr) => {
  * @param {SVGEllipseElement|SVGRectElement} elem
  * @returns {Float[]} The horizontal and the vertical radius
  */
-const getRadii = (elem) => [
-  getLength(elem, elem.hasAttribute('rx') ? 'rx' : 'ry'),
-  getLength(elem, elem.hasAttribute('ry') ? 'ry' : 'rx')
-]
+const getRadii = (elem) => {
+  const style = elem.isConnected && elem.localName === 'rect' && elem.rx ? getComputedStyle(elem) : null
+  const radius = name => {
+    const value = style?.getPropertyValue(name)
+    if (value === 'auto') return null
+    // A percentage is relative to the viewport, before clamping to half a side.
+    if (value?.endsWith('%')) {
+      const viewport = elem.ownerSVGElement
+      const dimension = name === 'rx' ? 'width' : 'height'
+      const size = viewport.viewBox.baseVal[dimension] || viewport[dimension].baseVal.value
+      return parseFloat(value) * size / 100
+    }
+    if (value?.endsWith('px')) return parseFloat(value)
+    return elem.hasAttribute(name) ? getLength(elem, name) : null
+  }
+  const rx = radius('rx')
+  const ry = radius('ry')
+  return [rx ?? ry ?? 0, ry ?? rx ?? 0]
+}
 
 /**
  * Make a path 'd' attribute from a simple SVG element shape.
@@ -1084,9 +1100,8 @@ export const getBBoxWithTransform = (
         }
       } else if (elem.tagName === 'rect') {
         // Look for radius
-        const rx = Number(elem.getAttribute('rx'))
-        const ry = Number(elem.getAttribute('ry'))
-        if (rx || ry) {
+        const [rx, ry] = getRadii(elem)
+        if (rx && ry) {
           const roundedRectBox = getBBoxOfElementAsPath(
             elem,
             addSVGElementsFromJson,
@@ -1108,19 +1123,6 @@ export const getBBoxWithTransform = (
 }
 
 const noStroke = ['image', 'foreignObject', 'title', 'desc', 'metadata', 'defs']
-
-// Percentage widths use the normalized diagonal of the nearest SVG viewport
-// in user units. Its screen size also includes the editor's zoom.
-const strokeLength = (elem, width) => {
-  if (!width.endsWith('%')) return parseFloat(width)
-  const svg = elem.ownerSVGElement
-  if (!svg) return 0
-  const box = svg.viewBox?.baseVal
-  const diagonal = box?.width && box.height
-    ? Math.hypot(box.width, box.height)
-    : Math.hypot(svg.width.baseVal.value, svg.height.baseVal.value)
-  return parseFloat(width) / 100 * diagonal / Math.SQRT2
-}
 
 /**
  * The width of the outline that an element is drawn with. A group doesn't draw its
