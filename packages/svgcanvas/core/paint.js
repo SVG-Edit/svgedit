@@ -1,5 +1,5 @@
 import { NS } from './namespaces.js'
-import { getHref } from './utilities.js'
+import { getHref, getLocalHrefId } from './utilities.js'
 
 /**
  *
@@ -25,7 +25,7 @@ export default class Paint {
     if (!hrefAttr) return null
     const href = String(hrefAttr).trim()
     if (!href) return null
-    if (href.startsWith('#')) return href.slice(1)
+    if (href.startsWith('#')) return getLocalHrefId(href) ?? href.slice(1)
     const urlMatch = href.match(/url\(\s*['"]?#([^'")\s]+)['"]?\s*\)/)
     if (urlMatch?.[1]) return urlMatch[1]
     const hashIndex = href.lastIndexOf('#')
