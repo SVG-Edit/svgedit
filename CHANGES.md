@@ -1,6 +1,7 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
+- Fix: zoom arrows step from the percentage just typed, even before leaving the field.
 - Fix: clearing the gradient opacity field or entering an invalid percentage keeps the last valid opacity.
 - Fix: exported selections and layers keep markers applied by CSS selectors that depend on omitted siblings.
 - Fix: adding a middle marker keeps the line color and avoids a fill even with important CSS rules for polylines.
