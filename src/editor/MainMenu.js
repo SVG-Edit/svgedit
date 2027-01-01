@@ -162,11 +162,15 @@ class MainMenu {
       if (!this.editor.customExportImage) {
         openExportWindow()
       }
-      /* const results = */ await this.editor.svgCanvas.rasterExport(
-        imgType,
-        quality,
-        this.editor.exportWindowName
-      )
+      try {
+        await this.editor.svgCanvas.rasterExport(
+          imgType,
+          quality,
+          this.editor.exportWindowName
+        )
+      } catch (error) {
+        seAlert(error instanceof Error ? error.message : String(error))
+      }
     }
   }
 

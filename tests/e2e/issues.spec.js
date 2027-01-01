@@ -295,8 +295,8 @@ test.describe('Regression issues', () => {
     expect(Number(widthPx)).toBeGreaterThan(0)
   })
 
-  const checkGroupResize = async (page, { link = false, group = 'translate(30 20) scale(2 1.5)', background = '', layer = '', css = '', preview = true } = {}) => {
-    const rect = '<rect id="box" x="50" y="50" width="60" height="40" fill="blue"/>'
+  const checkGroupResize = async (page, { link = false, child = '', group = 'translate(30 20) scale(2 1.5)', background = '', layer = '', css = '', preview = true } = {}) => {
+    const rect = `<rect id="box" x="50" y="50" width="60" height="40" fill="blue"${child && ` transform="${child}"`}/>`
     await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
       ${css && `<style>#box { ${css} }</style>`}
       ${background && `<g class="layer" transform="${background}"><title>Other</title><rect width="10" height="10"/></g>`}
@@ -354,6 +354,17 @@ test.describe('Regression issues', () => {
   ]) {
     test(`issue 462: the grip follows the pointer inside a group with a ${name}`, async ({ page }) => {
       await checkGroupResize(page, { group })
+    })
+  }
+
+  for (const [child, group] of [
+    ['translate(10 12)', 'scale(2 1.5)'],
+    ['matrix(1.2 0 0 1.5 10 12)', 'scale(2 1.5)'],
+    ['matrix(-1 0 0 1 150 0)', 'scale(2 1.5)'],
+    ['scale(1.2)', 'matrix(0 1.5 -2 0 250 20)']
+  ]) {
+    test(`issue 462: resizing a transformed child (${child}) inside ${group}`, async ({ page }) => {
+      await checkGroupResize(page, { child, group })
     })
   }
 

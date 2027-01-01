@@ -264,6 +264,7 @@ export default class SvgCanvas {
     linkControlPoints: (linkPoints: boolean) => void
     clonePathNode: () => void
     deletePathNode: () => void
+    moveSelectedNodes: (dx: number, dy: number) => void
     smoothPolylineIntoPath: () => void
     setSegType: (type: number) => void
     moveNode: (attr: string, newValue: number) => void

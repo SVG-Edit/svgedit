@@ -15,7 +15,9 @@ import {
   transformPoint, hasMatrixTransform, getMatrix, snapToAngle, getTransformList, NEAR_ZERO
 } from './math.js'
 import { copySelectionStyle, getSelectionTarget } from './selection.js'
+import { widenZeroDrawingStroke } from './stroke-width.js'
 import { withStartTransform } from './recalculate.js'
+import { addLinkedChanges, cancelSourceMoves, findLinkedMoves, getOwnOffset, refreshTexts } from './linked-moves.js'
 import * as draw from './draw.js'
 import * as pathModule from './path.js'
 import * as hstry from './history.js'
@@ -33,16 +35,20 @@ const {
   ChangeElementCommand
 } = hstry
 
-// Only an untransformed child can use its parent's axes for the grip delta.
-// Capture them before adding the temporary resize transforms. A link wrapper
-// may contribute its own scale between the edited group and the child.
+// Capture the child's axes before adding the temporary resize transforms.
+// Include any transforms on the child, its link wrapper and the edited group.
 const getGroupResizeMatrix = (canvas, target) => {
-  if (!canvas.getCurrentGroup?.() || canvas.getStartTransform()) return null
-  const { transform, translate, rotate, scale } = getComputedStyle(target)
-  if ([transform, translate, rotate, scale].some(value => value && value !== 'none')) return null
-  const parentCTM = target.parentElement.getScreenCTM()
-  if (!parentCTM) return null
-  const m = canvas.getrootSctm().multiply(parentCTM)
+  if (!canvas.getCurrentGroup?.()) return null
+  const { transform, translate, rotate, scale, transformOrigin } = getComputedStyle(target)
+  if ([translate, rotate, scale].some(value => value && value !== 'none')) return null
+  if (canvas.getStartTransform()) {
+    const { b, c } = getMatrix(target)
+    if (b || c || getRotationAngle(target)) return null
+    if (transformOrigin !== '0px 0px' || hasGeometryStyle(target, ['transform'])) return null
+  } else if (transform && transform !== 'none') return null
+  const ctm = target.getScreenCTM()
+  if (!ctm) return null
+  const m = canvas.getrootSctm().multiply(ctm)
   const { a, b, c, d } = m
   if (!(a * d - b * c)) return null
   // With a quarter turn the horizontal grip changes the child's height.
@@ -301,8 +307,9 @@ const getDragDelta = (svgCanvas, parent, dx, dy) => {
 
 const beginDragTransform = (svgCanvas, svgRoot, selectedElements) => {
   svgCanvas.dragStartTransforms = new Map()
+  svgCanvas.dragLinks = findLinkedMoves(svgCanvas, selectedElements)
   for (const selectedElement of selectedElements) {
-    if (!selectedElement) { continue }
+    if (!selectedElement || svgCanvas.dragLinks.followers.get(selectedElement)?.rests) { continue }
     svgCanvas.dragStartTransforms.set(
       selectedElement,
       selectedElement.getAttribute('transform') || ''
@@ -416,14 +423,21 @@ const mouseMoveEvent = (evt, svgCanvas, snapToGrid) => {
           if (!svgCanvas.hasDragStartTransform) {
             beginDragTransform(svgCanvas, svgRoot, selectedElements)
           }
+          const { followers, nested, texts } = svgCanvas.dragLinks
+          // A link can wrap just one of the selected shapes and scale it again.
+          const deltas = new Map(selectedElements.filter(Boolean).map(el => [el, parent && el.parentElement !== parent
+            ? getDragDelta(svgCanvas, el.parentElement, dx, dy)
+            : selectionDelta]))
+          deltas.forEach((delta, el) => {
+            const follower = followers.get(el)
+            if (!delta || follower?.rests) return
+            const own = getOwnOffset(follower, delta, deltas.get(follower?.source) ?? { x: 0, y: 0 })
+            updateTransformList(svgRoot, el, own.x, own.y)
+          })
+          cancelSourceMoves(nested, source => deltas.get(source))
+          refreshTexts(texts)
           selectedElements.forEach((el) => {
             if (el) {
-              // A link can wrap just one of the selected shapes and scale it again.
-              const delta = parent && el.parentElement !== parent
-                ? getDragDelta(svgCanvas, el.parentElement, dx, dy)
-                : selectionDelta
-              if (!delta) return
-              updateTransformList(svgRoot, el, delta.x, delta.y)
               // update our internal bbox that we're tracking while dragging
               svgCanvas.selectorManager.requestSelector(el).resize()
             }
@@ -470,9 +484,10 @@ const mouseMoveEvent = (evt, svgCanvas, snapToGrid) => {
       // the shape's coordinates
       tlist = getTransformList(selected)
       if (!tlist) { break }
-      const hasMatrix = hasMatrixTransform(tlist)
       const local = svgCanvas.scaledRectResize
-      box = local?.box ?? (hasMatrix ? svgCanvas.getInitBbox() : getBBox(selected))
+      const matrix = !local && svgCanvas.resizeMatrix
+      const prepend = !matrix && hasMatrixTransform(tlist)
+      box = local?.box ?? (prepend ? svgCanvas.getInitBbox() : getBBox(selected))
       let left = box.x
       let top = box.y
       let { width, height } = box
@@ -490,7 +505,6 @@ const mouseMoveEvent = (evt, svgCanvas, snapToGrid) => {
         }
       }
 
-      const matrix = !local && !hasMatrix && svgCanvas.resizeMatrix
       if (local) {
         dx /= local.scale.a
         dy /= local.scale.d
@@ -558,7 +572,7 @@ const mouseMoveEvent = (evt, svgCanvas, snapToGrid) => {
       translateBack.setTranslate(left + tx, top + ty)
       if (local) {
         local.update(sx, sy, left + tx, top + ty)
-      } else if (hasMatrix) {
+      } else if (prepend) {
         const diff = angle ? 1 : 0
         tlist.replaceItem(translateOrigin, 2 + diff)
         tlist.replaceItem(scale, 1 + diff)
@@ -914,8 +928,14 @@ const mouseUpEvent = (evt, svgCanvas) => {
           const batchCmd = new BatchCommand('position')
           const changedElements = []
 
+          const links = svgCanvas.dragStartTransforms && svgCanvas.dragLinks
+          const resting = []
           selectedElements.forEach((elem) => {
             if (!elem) return
+            if (links?.followers.get(elem)?.rests) {
+              resting.push(elem)
+              return
+            }
 
             const tlist = getTransformList(elem)
             if (!tlist || tlist.numberOfItems === 0) return
@@ -946,9 +966,20 @@ const mouseUpEvent = (evt, svgCanvas) => {
               if (newTransform !== oldTransform) {
                 batchCmd.addSubCommand(new ChangeElementCommand(elem, { transform: oldTransform }))
                 changedElements.push(elem)
+              } else if (links?.followers.has(elem)) {
+                resting.push(elem)
               }
             }
           })
+
+          if (!batchCmd.isEmpty()) {
+            // These moved along with their source. Whatever is attached to them has to follow on undo.
+            for (const elem of resting) {
+              batchCmd.addSubCommand(new ChangeElementCommand(elem, { transform: elem.getAttribute('transform') }))
+              changedElements.push(elem)
+            }
+          }
+          if (links) addLinkedChanges(batchCmd, links)
 
           if (!batchCmd.isEmpty()) {
             svgCanvas.addCommandToHistory(batchCmd)
@@ -959,6 +990,7 @@ const mouseUpEvent = (evt, svgCanvas) => {
 
           // Clear the stored transforms AND reset the flag together
           svgCanvas.dragStartTransforms = null
+          svgCanvas.dragLinks = null
           svgCanvas.hasDragStartTransform = false
 
           const len = selectedElements.length
@@ -1140,6 +1172,7 @@ const mouseUpEvent = (evt, svgCanvas) => {
   // Reset drag flag after any mouseUp
   svgCanvas.hasDragStartTransform = false
   svgCanvas.dragStartTransforms = null
+  svgCanvas.dragLinks = null
 
   /**
 * The main (left) mouse button is released (anywhere).
@@ -1253,7 +1286,8 @@ const dblClickEvent = (evt, canvas) => {
     // this (similar to editing rotated paths)
 
     // Ungroup and regroup
-    canvas.pushGroupProperties(mouseTarget)
+    const cmd = canvas.pushGroupProperties(mouseTarget)
+    if (cmd) canvas.addCommandToHistory(cmd)
     mouseTarget = selectedElements[0]
     canvas.clearSelection(true)
   }
@@ -1294,14 +1328,16 @@ const mouseDownEvent = (evt, svgCanvas, snapToGrid) => {
   const rightClick = (evt.button === 2)
 
   let mouseTarget = getSelectionTarget(svgCanvas.getMouseTarget(evt))
-  // A transformed background must not change the threshold or grid for
-  // dragging artwork. Grips and other tools still use their own coordinates.
+  // A transformed background must not change the threshold or grid for dragging artwork.
   const drag = !rightClick && svgCanvas.getCurrentMode() === 'select' &&
     mouseTarget !== svgRoot && mouseTarget !== svgCanvas.selectorManager.selectorParentGroup
+  // Path grips are in drawing coordinates. getPointFromGrip already inverts
+  // the transforms of the path and its ancestors.
+  const editingPath = !rightClick && svgCanvas.getCurrentMode() === 'pathedit'
   const svgContent = svgCanvas.getSvgContent()
   const placingArtwork = rightClick || shapeTools.has(svgCanvas.getCurrentMode())
   let screenCTM
-  if (drag) {
+  if (drag || editingPath) {
     // Browsers disagree on whether the nested SVG's screen matrix includes
     // its viewBox. Map the drawing through the outer canvas instead.
     const offset = svgCanvas.getOffset()
@@ -1458,16 +1494,16 @@ const mouseDownEvent = (evt, svgCanvas, snapToGrid) => {
       previewResizeStroke(svgCanvas, mouseTarget)
       if (svgCanvas.scaledRectResize) break
 
-      // append three dummy transforms to the tlist so that
-      // we can translate,scale,translate in mousemove
-      const pos = getRotationAngle(mouseTarget) ? 1 : 0
-
-      if (hasMatrixTransform(tlist)) {
+      // Append the temporary resize in the child's own coordinates when
+      // we can map the drag there, even if the child uses matrix().
+      svgCanvas.resizeMatrix = getGroupResizeMatrix(svgCanvas, mouseTarget)
+      if (!svgCanvas.resizeMatrix && hasMatrixTransform(tlist)) {
+        const pos = getRotationAngle(mouseTarget) ? 1 : 0
         tlist.insertItemBefore(svgRoot.createSVGTransform(), pos)
         tlist.insertItemBefore(svgRoot.createSVGTransform(), pos)
         tlist.insertItemBefore(svgRoot.createSVGTransform(), pos)
       } else {
-        svgCanvas.resizeMatrix = getGroupResizeMatrix(svgCanvas, mouseTarget) ?? getResizeMatrix(svgCanvas, mouseTarget, tlist)
+        svgCanvas.resizeMatrix ??= getResizeMatrix(svgCanvas, mouseTarget, tlist)
         tlist.appendItem(svgRoot.createSVGTransform())
         tlist.appendItem(svgRoot.createSVGTransform())
         tlist.appendItem(svgRoot.createSVGTransform())
@@ -1477,6 +1513,8 @@ const mouseDownEvent = (evt, svgCanvas, snapToGrid) => {
     case 'fhellipse':
     case 'fhrect':
     case 'fhpath':
+      // The other freehand tools keep a zero width, as their shapes may have it
+      if (svgCanvas.getCurrentMode() === 'fhpath') widenZeroDrawingStroke(svgCanvas)
       svgCanvas.setStart({ x: realX, y: realY })
       svgCanvas.setControllPoint1('x', 0)
       svgCanvas.setControllPoint1('y', 0)
@@ -1484,8 +1522,6 @@ const mouseDownEvent = (evt, svgCanvas, snapToGrid) => {
       svgCanvas.setControllPoint2('y', 0)
       svgCanvas.setStarted(true)
       svgCanvas.setDAttr(realX + ',' + realY + ' ')
-      // Commented out as doing nothing now:
-      // strokeW = parseFloat(curShape.stroke_width) === 0 ? 1 : curShape.stroke_width;
       svgCanvas.addSVGElementsFromJson({
         element: 'polyline',
         curStyles: true,
@@ -1543,7 +1579,7 @@ const mouseDownEvent = (evt, svgCanvas, snapToGrid) => {
       break
     case 'line': {
       svgCanvas.setStarted(true)
-      const strokeW = Number(curShape.stroke_width) === 0 ? 1 : curShape.stroke_width
+      widenZeroDrawingStroke(svgCanvas)
       svgCanvas.addSVGElementsFromJson({
         element: 'line',
         curStyles: true,
@@ -1554,7 +1590,7 @@ const mouseDownEvent = (evt, svgCanvas, snapToGrid) => {
           y2: y,
           id: svgCanvas.getNextId(),
           stroke: curShape.stroke,
-          'stroke-width': strokeW,
+          'stroke-width': curShape.stroke_width,
           'stroke-dasharray': curShape.stroke_dasharray,
           'stroke-linejoin': curShape.stroke_linejoin,
           'stroke-linecap': curShape.stroke_linecap,
