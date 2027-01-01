@@ -67,7 +67,7 @@ test.describe('opening and accepting the fill picker', () => {
       await page.mouse.move(bar.x + bar.width / 2 - 1, bar.y + bar.height / 2)
       await page.mouse.up()
       displayed = Number(await page.locator('#fill_color .jGraduate_OpacField input').inputValue()) / 100
-      expect(displayed).toBeCloseTo(0.5, 1)
+      expect(displayed).toBe(0.5)
       const preview = page.locator('#fill_color [id$="_jgraduate_rect"]')
       expect.soft(Number(await preview.getAttribute('fill-opacity'))).toBe(displayed)
     })
