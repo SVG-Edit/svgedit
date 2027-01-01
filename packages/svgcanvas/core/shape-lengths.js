@@ -1,3 +1,5 @@
+import { convertToNum } from './units.js'
+
 /**
  * @param {SVGElement} elem
  * @param {string} attr - Name of a length attribute, such as `cx`
@@ -27,6 +29,7 @@ export const getRadii = (elem) => {
       return parseFloat(value) * size / 100
     }
     if (value?.endsWith('px')) return parseFloat(value)
+    if (value) return convertToNum(name, value, undefined, elem)
     return elem.hasAttribute(name) ? getLength(elem, name) : null
   }
   const rx = radius('rx')
