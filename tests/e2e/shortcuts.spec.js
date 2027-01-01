@@ -172,3 +172,20 @@ test('disabled and hidden menu commands do not run their shortcuts', async ({ pa
   await page.keyboard.press('s')
   expect(await page.evaluate(() => window.saveClicks)).toBe(1)
 })
+
+test('holding S issues one Save command per physical press', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await page.locator('#tool_save').evaluate(item => {
+    window.saveClicks = 0
+    item.addEventListener('click', event => {
+      event.stopImmediatePropagation()
+      window.saveClicks++
+    }, true)
+  })
+  await page.keyboard.down('s')
+  await page.keyboard.down('s')
+  await page.keyboard.up('s')
+  expect(await page.evaluate(() => window.saveClicks)).toBe(1)
+  await page.keyboard.press('s')
+  expect(await page.evaluate(() => window.saveClicks)).toBe(2)
+})
