@@ -228,6 +228,7 @@
 - Fix: changing the grid color or hiding the rulers in the editor preferences works, and cancelled changes are forgotten.
 - Fix: saving a drawing keeps embedded HTML visible when it is in a `<body>` or another unsupported element.
 - Fix: the eyedropper copies the paint a shape takes from its group or layer, and removes a stroke the source does not have.
+- Fix: applying sampled paint with the eyedropper overrides CSS on the target and restores the original style on undo.
 - Fix: applying a gradient distinguishes stop colors set by styles and CSS classes when checking for an existing fill.
 - Fix: applying a radial gradient keeps a zero center distinct from the default, and reuses a gradient whose coordinates are equal but written differently.
 - Fix: saving a drawing keeps the positions of gradient stops even when coordinates are rounded.
