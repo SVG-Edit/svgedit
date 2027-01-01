@@ -28,6 +28,10 @@ const drawings = {
   </svg>`
 }
 
+// The same place, in the words of a label that does not depend on the direction of the text
+drawings['draw.io with logical properties'] = drawings['draw.io']
+  .replace('margin-left', 'margin-inline-start').replace('padding-top', 'padding-block-start')
+
 const look = page => page.locator('#svgcontent').evaluate(svg => {
   const label = svg.querySelector('.label')
   const range = document.createRange()
@@ -46,8 +50,13 @@ const look = page => page.locator('#svgcontent').evaluate(svg => {
 for (const [program, source] of Object.entries(drawings)) {
   test(`labels from ${program} keep their place and look when opening and saving`, async ({ page }) => {
     await visitAndApproveStorage(page)
-    await setSvgSource(page, source)
+    await setSvgSource(page, source.replace('<rect', '<g id="group">$&').replace(/<\/svg>$/, '</g>$&'))
     const expected = { centered: true, color: 'rgb(255, 0, 0)', size: program === 'Mermaid' ? '16px' : '12px' }
+    expect(await look(page)).toEqual(expected)
+
+    // A click on a group removes the styles that the editor added to its elements
+    await page.locator('#svgcontent #box').click({ position: { x: 5, y: 5 }, force: true })
+    expect(await page.evaluate(() => window.svgEditor.svgCanvas.getSelectedElements().map(elem => elem.id))).toEqual(['group'])
     expect(await look(page)).toEqual(expected)
 
     const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
@@ -74,12 +83,21 @@ const openAndReopen = async (page, source, check) => {
   await check()
 }
 
-test('labels request no file, not even through a variable', async ({ page }) => {
+// Opens a drawing and returns the files that its labels request
+const openAndListRequests = async (page, labels, sheet, content = '') => {
   const requests = []
-  await page.route('https://example.com/**', route => {
+  await page.route(/outside/, route => {
     requests.push(route.request().url())
     return route.abort()
   })
+  await openAndReopen(page, drawing(labels, `<style>${sheet}</style>${content}`), async () => {
+    await expect(page.locator('#svgcontent foreignObject > div')).toHaveCount(labels.length)
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  })
+  return requests
+}
+
+test('labels request no file that they name', async ({ page }) => {
   await visitAndApproveStorage(page)
   // Every property that this browser knows, so the test also finds the ones that a list forgets
   const names = await page.evaluate(() => {
@@ -91,16 +109,39 @@ test('labels request no file, not even through a variable', async ({ page }) => 
     return names
   })
   expect(names).toEqual(expect.arrayContaining(['background', 'background-image', 'border-image', 'content', 'list-style']))
-  const labels = names.flatMap(name => [`${name}: var(--file)`, `${name}: url(https://example.com/${name}.png)`])
-  // The style sheet shows this variable as a picture
-  const pictures = ['url(https://example.com/a.png)', String.raw`u\72l(https://example.com/b.png)`, "image-set('https://example.com/c.png' 1x)"]
-  labels.push(...pictures.map(value => `--picture: ${value}`))
-  const sheet = '<style>:root { --file: url(https://example.com/file.png) } div { background-image: var(--picture) }</style>'
-  await openAndReopen(page, drawing(labels, sheet), async () => {
-    await expect(page.locator('#svgcontent foreignObject > div')).toHaveCount(labels.length)
-    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
-  })
+  const pictures = ['url(https://example.com/outside-a.png)', String.raw`u\72l(https://example.com/outside-b.png)`, "image-set('https://example.com/outside-c.png' 1x)"]
+  const labels = [
+    ...names.map(name => `${name}: url(https://example.com/outside-${name}.png)`),
+    ...pictures.map(value => `--picture: ${value}`)
+  ]
+  expect(await openAndListRequests(page, labels, 'div { background-image: var(--picture) }')).toEqual([])
+  // Here the style sheet names the file
+  expect(await openAndListRequests(page, names.map(name => `${name}: var(--file)`), ':root { --file: url(https://example.com/outside.png) }')).toEqual([])
+})
+
+test('labels do not make a style sheet request a file', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  const requests = await openAndListRequests(page, [
+    '--picture: var(--file)', "--string: 'outside-string.png'", '--size: 1x',
+    'font-family: Outside', 'font: 12px Arial, outside', String.raw`font-family: '\4f utside'`, 'font-family: var(--name)', '--font: Outside',
+    'font-family: Outside, Arial'
+  ], `
+    :root { --file: url(https://example.com/outside-variable.png); --name: Outside }
+    @font-face { font-family: Outside; src: url(https://example.com/outside.woff2) }
+    div { background-image: var(--picture); font-family: var(--font) }
+    div::before { content: image-set(var(--string) 1x) }
+    div::after { content: image-set(url(https://example.com/outside-size.png) var(--size)) }
+  `, `<foreignObject x="50" y="150" width="100" height="50"><font ${xhtml} face="Arial, Outside">Label</font></foreignObject>`)
   expect(requests).toEqual([])
+  await expect(page.locator('#svgcontent foreignObject > div').last()).toHaveCSS('font-family', 'Arial')
+})
+
+test('labels keep a margin that differs on one side', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  // A browser cannot write the other three sides one by one
+  await openAndReopen(page, drawing(['--gap: 10px; margin: var(--gap); margin-left: 41px']), async () => {
+    await expect(page.locator('#svgcontent foreignObject > div')).toHaveCSS('margin', '10px 10px 10px 41px')
+  })
 })
 
 test('labels stay on the canvas and do not cover the editor', async ({ page }) => {
