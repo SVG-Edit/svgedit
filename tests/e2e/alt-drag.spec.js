@@ -41,8 +41,16 @@ test('dragging a shape with Alt drags a copy of that shape', async ({ page }) =>
 test('dragging with Alt copies all selected shapes', async ({ page }) => {
   await page.locator('#first').click()
   await page.locator('#second').click({ modifiers: ['Shift'] })
+  const originals = await places(page)
+  const copied = ['blue 150 250', 'blue 150 50', 'red 50 250', 'red 50 50']
   await press(page, [80, 80], [80, 280])
-  await expect.poll(() => places(page)).toEqual(['blue 150 250', 'blue 150 50', 'red 50 250', 'red 50 50'])
+  await expect.poll(() => places(page)).toEqual(copied)
+
+  // Count the shapes too: moving a copy back on top of its original hides it.
+  await page.locator('#tool_undo').click()
+  await expect.poll(() => places(page)).toEqual(originals)
+  await page.locator('#tool_redo').click()
+  await expect.poll(() => places(page)).toEqual(copied)
 })
 
 test('drawing with Alt does not copy the selected shape', async ({ page }) => {

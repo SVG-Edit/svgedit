@@ -390,6 +390,12 @@ const preservePaint = (original, copy) => {
  * @returns {void}
  */
 const cloneSelectedElements = (svgCanvas, x, y) => {
+  const batch = cloneSelection(svgCanvas, x, y)
+  if (batch) svgCanvas.addCommandToHistory(batch)
+}
+
+// Leave the caller to record the copies, alone or with the rest of a drag.
+export const cloneSelection = (svgCanvas, x, y) => {
   const batchCmd = new BatchCommand('Clone Elements')
   // A shape inside a link can be selected alongside a sibling of the link.
   // Their positions within their own parents don't tell us which paints first.
@@ -441,7 +447,7 @@ const cloneSelectedElements = (svgCanvas, x, y) => {
     svgCanvas.addToSelection(copies)
     // Move the link itself even when selection exposes its child.
     moveOnCanvas(svgCanvas, x, y, false, copies, true)
-    svgCanvas.addCommandToHistory(batchCmd)
+    return batchCmd
   }
 }
 /**
