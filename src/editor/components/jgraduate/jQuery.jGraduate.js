@@ -1140,6 +1140,14 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
           break
 
         case 'opacity':
+          val = /^\s*(?:\d+\.?\d*|\.\d+)%?\s*$/.test(this.value)
+            ? parseFloat(this.value)
+            : NaN
+          if (!Number.isFinite(val) || val > 100) {
+            this.value = $this.paint.alpha
+            return
+          }
+          this.value = val
           $this.paint.alpha = val
           previewRect.setAttribute('fill-opacity', val / 100)
           xpos = val * (SLIDERW / 100)

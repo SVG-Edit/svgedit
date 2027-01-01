@@ -1,6 +1,7 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
+- Fix: clearing the gradient opacity field or entering an invalid percentage keeps the last valid opacity.
 - Fix: Cut Preview follows path data set by CSS, including paths hidden with `d: none`.
 - Fix: the gradient picker shows the saved spread method and keeps your selection when switching gradient types.
 - Fix: the eyedropper copies the miter limit so sharp stroke joins keep their shape.
