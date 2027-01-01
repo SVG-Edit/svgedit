@@ -603,11 +603,10 @@ class TopPanel {
    */
   changeRotationAngle (e) {
     this.editor.svgCanvas.setRotationAngle(e.target.value)
-    if (Number.parseInt(e.target.value) === 0) {
-      $id('tool_reorient').classList.add('disabled')
-    } else {
-      $id('tool_reorient').classList.remove('disabled')
-    }
+    const button = $id('tool_reorient')
+    const disabled = this.editor.svgCanvas.getRotationAngle(this.editor.selectedElement) === 0
+    button.disabled = disabled
+    button.classList.toggle('disabled', disabled)
   }
 
   /**

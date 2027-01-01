@@ -7,6 +7,7 @@
 - Fix: adding a middle marker keeps the line color and avoids a fill even with important CSS rules for polylines.
 - Fix: flipping a shape keeps the fallback color following its gradient URL.
 - Fix: linked SVG imports keep styles scoped to the original root ID, including selectors such as `svg#logo`.
+- Fix: typing a rotation smaller than one degree keeps Reorient Path available.
 - Fix: a zero stroke width keeps single line segments visible when CSS supplies the path geometry.
 - Fix: the color picker shows the fallback color when a referenced gradient is missing.
 - Fix: changing stroke dashes, caps or joins overrides CSS and restores the original styling on Undo.
