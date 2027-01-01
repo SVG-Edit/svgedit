@@ -468,7 +468,15 @@ class LayersPanel {
         const layer = drawing.getLayerByName(name)
         const opacity = getComputedStyle(layer).opacity * 0.5
         // An animation leaves the attributes alone, so the fade is never saved with the drawing
-        this.layerFades.push(layer.animate({ opacity: [opacity, opacity] }, { duration: 1, fill: 'forwards' }))
+        const options = { duration: 1, fill: 'forwards' }
+        let fade = layer.animate({ opacity: [opacity, opacity] }, options)
+        // Important opacity wins over animations. Append a filter in that
+        // case so existing filters and the saved drawing stay unchanged.
+        if (Number(getComputedStyle(layer).opacity) > opacity + 1e-6) {
+          fade.cancel()
+          fade = layer.animate({ filter: ['opacity(0.5)', 'opacity(0.5)'] }, { ...options, composite: 'add' })
+        }
+        this.layerFades.push(fade)
       }
     }
   }

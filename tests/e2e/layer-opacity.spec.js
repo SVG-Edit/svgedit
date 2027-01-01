@@ -148,3 +148,20 @@ test('group editing works with imported opacity in a live SVG style sheet', asyn
   await page.evaluate(() => window.svgEditor.svgCanvas.leaveContext())
   await expect(layer).toHaveCSS('opacity', '0.5')
 })
+
+test('layer highlighting dims important opacity without replacing a filter', async ({ page }) => {
+  const back = page.locator('#back')
+  await back.evaluate(el => {
+    el.style.cssText = 'opacity: 0.4 !important; filter: blur(1px)'
+  })
+  const original = await back.getAttribute('style')
+  await page.locator('#layerlist td.layername', { hasText: 'Front' }).click()
+  const faded = await back.evaluate(el => {
+    const { filter, opacity } = getComputedStyle(el)
+    return [filter, opacity]
+  })
+  expect(faded).toEqual(['blur(1px) opacity(0.5)', '0.4'])
+  await expect(back).toHaveAttribute('style', original)
+  await page.mouse.move(400, 300)
+  await expect(back).toHaveCSS('filter', 'blur(1px)')
+})
