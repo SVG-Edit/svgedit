@@ -113,15 +113,21 @@ describe('text lines', () => {
 
   it('makes lines of the line breaks that the style keeps', () => {
     const elem = text('Hello\n world')
-    elem.style.whiteSpace = 'pre'
-    expect(getTextValue(elem)).toBe('Hello\n world')
-    const state = getTextState(elem)
-    setTextValue(elem, 'Hello\n world!')
-    expect(elem.innerHTML).toBe('<tspan x="40">Hello</tspan><tspan x="40" dy="1.2em"> world!</tspan>')
-    setTextState(elem, state)
-    expect(elem.innerHTML).toBe('Hello\n world')
-    elem.setAttributeNS(NS.XML, 'xml:space', 'preserve')
-    expect(getTextValue(elem)).toBe('Hello  world')
+    const drawing = elem.ownerSVGElement
+    document.body.append(drawing)
+    try {
+      elem.style.whiteSpace = 'pre'
+      expect(getTextValue(elem)).toBe('Hello\n world')
+      const state = getTextState(elem)
+      setTextValue(elem, 'Hello\n world!')
+      expect(elem.innerHTML).toBe('<tspan x="40">Hello</tspan><tspan x="40" dy="1.2em"> world!</tspan>')
+      setTextState(elem, state)
+      expect(elem.innerHTML).toBe('Hello\n world')
+      elem.setAttributeNS(NS.XML, 'xml:space', 'preserve')
+      expect(getTextValue(elem)).toBe('Hello  world')
+    } finally {
+      drawing.remove()
+    }
   })
 
   it('moves the lines along with the text', () => {
@@ -150,4 +156,23 @@ it('keeps metadata nodes and their IDs when splitting and rejoining a line', () 
   expect(getTextValue(elem)).toBe('Next\ntrain')
   expect(elem.firstElementChild).toBe(title)
   expect(title.nextElementSibling).toBe(desc)
+})
+
+it('restores the raw line break and accessible label after editing preformatted text', () => {
+  const elem = text('<title>Route</title><desc>Outbound</desc>Hello\nworld')
+  const [title, desc] = elem.children
+  const drawing = elem.ownerSVGElement
+  document.body.append(drawing)
+  try {
+    elem.style.whiteSpace = 'pre-line'
+    expect(getTextValue(elem)).toBe('Hello\nworld')
+    const before = getTextState(elem)
+    setTextValue(elem, 'Hello\nworld!')
+    setTextState(elem, before)
+    expect(elem.lastChild.data).toBe('Hello\nworld')
+    expect(elem.firstElementChild).toBe(title)
+    expect(title.nextElementSibling).toBe(desc)
+  } finally {
+    drawing.remove()
+  }
 })

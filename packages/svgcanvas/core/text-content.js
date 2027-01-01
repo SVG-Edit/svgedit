@@ -7,6 +7,27 @@
 
 import { NS } from './namespaces.js'
 
+const segmenter = Intl.Segmenter && new Intl.Segmenter()
+
+/**
+ * SVG and the text input use UTF-16 offsets. Return the nearest legal caret
+ * positions on both sides of an offset, or the offset itself at a boundary.
+ * @param {string} text
+ * @returns {function(Integer): {start: Integer, end: Integer}}
+ */
+export const getGraphemeBounds = text => {
+  const parts = segmenter?.segment(text)
+  return index => {
+    const part = parts?.containing(index)
+    if (part && part.index < index) {
+      return { start: part.index, end: part.index + part.segment.length }
+    }
+    // Older browsers can still keep surrogate pairs intact.
+    if (!parts && text.codePointAt(index - 1) > 0xFFFF) return { start: index - 1, end: index + 1 }
+    return { start: index, end: index }
+  }
+}
+
 /**
  * @function module:text-content.getTextNodes
  * @param {Element} elem
@@ -137,6 +158,12 @@ export const setVisibleText = (elem, text, caret = 0) => {
   while (tail < Math.min(shorter, text.length - caret) && old.at(-1 - tail) === text.at(-1 - tail)) tail++
   let start = 0
   while (start < shorter - tail && old[start] === text[start]) start++
+
+  // Keep a replacement character in one text node. Even different emoji
+  // can share a trailing modifier or half of a UTF-16 surrogate pair.
+  const bounds = getGraphemeBounds(text)
+  start = bounds(start).start
+  tail = text.length - bounds(text.length - tail).end
 
   const removed = chars.slice(start, old.length - tail)
   const added = text.slice(start, text.length - tail)

@@ -87,6 +87,16 @@ for (const transform of ['scaleX(-1)', 'rotate(180deg)', 'scale(-1, 1)', 'matrix
   })
 }
 
+test('a style rule that transforms the root by its ID keeps the drawing on the page', async ({ page }) => {
+  const bar = '<rect id="bar" x="40" y="30" width="60" height="40"/>'
+  await setSvgSource(page, wrap(bar))
+  const position = await page.locator('#bar').boundingBox()
+  for (const rule of ['transform: rotate(-90deg) !important', 'rotate: 90deg', 'scale: 2', 'translate: 40px']) {
+    await setSvgSource(page, wrap(`<style>#ring { ${rule} }</style>${bar}`).replace('<svg ', '<svg id="ring" '))
+    expect(await page.locator('#bar').boundingBox()).toEqual(position)
+  }
+})
+
 test('a CSS transform that leaves the plane is not flattened', async ({ page }) => {
   await setSvgSource(page, wrap(`<g id="tilted" transform="rotate(10)" style="transform: rotateX(30deg)"><path d="M40 30h60v40"/></g>
     <g id="raised" transform="rotate(10)" style="transform: translateZ(10px)"><path d="M40 30h60v40"/></g>`))

@@ -171,7 +171,7 @@ test.describe('Regression issues', () => {
         }, { once: true })
       })
       await page.mouse.up()
-      await page.keyboard.press('Control+z')
+      await page.keyboard.press('ControlOrMeta+z')
       const release = await page.evaluate(() => window.onRelease)
       expect(release).toMatchObject({ undo: 1, mode: 'select', selected: 'rect' })
       expect(release.xml).not.toContain('<animate')
@@ -295,11 +295,12 @@ test.describe('Regression issues', () => {
     expect(Number(widthPx)).toBeGreaterThan(0)
   })
 
-  const checkGroupResize = async (page, { link = false, group = 'translate(30 20) scale(2 1.5)', css = '', preview = true } = {}) => {
-    const rect = '<rect id="box" x="50" y="50" width="60" height="40" fill="blue"/>'
+  const checkGroupResize = async (page, { link = false, child = '', group = 'translate(30 20) scale(2 1.5)', background = '', layer = '', css = '', preview = true } = {}) => {
+    const rect = `<rect id="box" x="50" y="50" width="60" height="40" fill="blue"${child && ` transform="${child}"`}/>`
     await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
       ${css && `<style>#box { ${css} }</style>`}
-      <g class="layer"><title>Layer 1</title><g id="edited" transform="${group}">
+      ${background && `<g class="layer" transform="${background}"><title>Other</title><rect width="10" height="10"/></g>`}
+      <g class="layer" ${layer && `transform="${layer}"`}><title>Layer 1</title><g id="edited" transform="${group}">
         ${link ? `<a transform="scale(1.25 0.75)">${rect}</a>` : rect}
       </g></g>
     </svg>`)
@@ -340,6 +341,39 @@ test.describe('Regression issues', () => {
 
   test('issue 462: a resize inside a scaled group follows the grip at zoom', async ({ page }) => {
     await checkGroupResize(page)
+  })
+
+  for (const [name, group] of [
+    ['horizontal reflection', 'translate(300 20) scale(-2 1.5)'],
+    ['reflection on both axes', 'translate(300 200) scale(-2 -1.5)'],
+    ['skew and scale', 'matrix(1.5 0 0.5 1 30 20)'],
+    // Keep the rotation on the parent. An explicit rotate() can be
+    // flattened onto the child, in which case its grips turn with it.
+    ['clockwise quarter turn', 'matrix(0 1.5 -2 0 250 20)'],
+    ['counterclockwise quarter turn', 'matrix(0 -1.5 2 0 30 240)']
+  ]) {
+    test(`issue 462: the grip follows the pointer inside a group with a ${name}`, async ({ page }) => {
+      await checkGroupResize(page, { group })
+    })
+  }
+
+  for (const [child, group] of [
+    ['translate(10 12)', 'scale(2 1.5)'],
+    ['matrix(1.2 0 0 1.5 10 12)', 'scale(2 1.5)'],
+    ['matrix(-1 0 0 1 150 0)', 'scale(2 1.5)'],
+    ['scale(1.2)', 'matrix(0 1.5 -2 0 250 20)']
+  ]) {
+    test(`issue 462: resizing a transformed child (${child}) inside ${group}`, async ({ page }) => {
+      await checkGroupResize(page, { child, group })
+    })
+  }
+
+  test('issue 462: mirroring the background leaves the edited group’s resize handles alone', async ({ page }) => {
+    await checkGroupResize(page, { background: 'matrix(-1 0 0 1 350 0)', group: 'translate(300 20) scale(-2 1.5)' })
+  })
+
+  test('issue 462: the edited group inherits the quarter turn of its layer', async ({ page }) => {
+    await checkGroupResize(page, { layer: 'matrix(0 1 -1 0 250 0)' })
   })
 
   test('issue 462: resizing a linked child accounts for the link scale', async ({ page }) => {

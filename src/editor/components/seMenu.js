@@ -1,5 +1,4 @@
 /* globals svgEditor */
-import 'elix/define/MenuItem.js'
 import './sePlainMenuButton.js'
 
 const template = document.createElement('template')
@@ -43,7 +42,7 @@ export class SeMenu extends HTMLElement {
     this._shadowRoot = this.attachShadow({ mode: 'open' })
     this._shadowRoot.append(template.content.cloneNode(true))
     this.$menu = this._shadowRoot.querySelector('elix-menu-button')
-    this.$label = this.$menu.shadowRoot.querySelector('#popupToggle').shadowRoot
+    this.$label = this.$menu.shadowRoot.querySelector('#buttonLabel')
     this.imgPath = svgEditor.configObj.curConfig.imgPath
   }
 
@@ -71,10 +70,11 @@ export class SeMenu extends HTMLElement {
         image.width = 24
         image.height = 24
         image.alt = 'logo'
+        this.$label.querySelector('img')?.remove()
         this.$label.prepend(image)
         break
       case 'label':
-        this.$label.prepend(newValue)
+        this.$label.querySelector('#menuLabelText').textContent = newValue
         break
       default:
         console.error(`unknown attribute: ${name}`)
@@ -112,6 +112,15 @@ export class SeMenu extends HTMLElement {
    */
   set src (value) {
     this.setAttribute('src', value)
+  }
+
+  // Forward an explicit blur through the nested shadow roots so an embedding
+  // application can return keyboard control to the canvas in every browser.
+  blur () {
+    let active = this.shadowRoot.activeElement
+    while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement
+    if (active) active.blur()
+    else super.blur()
   }
 }
 

@@ -171,12 +171,8 @@ export default {
     }
 
     /**
-     * Listen for unloading: If and only if opted in by the user, set the content
-     *   document and preferences into storage:
-     * 1. Prevent save warnings (since we're automatically saving unsaved
-     *       content into storage)
-     * 2. Use localStorage to set SVG contents (potentially too large to allow in cookies)
-     * 3. Use localStorage (where available) or cookies to set preferences.
+     * Store only the preferences and content the user opted to keep.
+     * Leave the warning setting alone in case the user cancels navigation.
      * @returns {void}
      */
     const setupBeforeUnloadListener = () => {
@@ -215,7 +211,6 @@ export default {
                 '; expires=Fri, 31 Dec 9999 23:59:59 GMT'
             }
           })
-          svgEditor.setConfig({ no_save_warning: true })
         } catch (error) {
           if (error.name !== 'QuotaExceededError' && error.name !== 'SecurityError') throw error
         }

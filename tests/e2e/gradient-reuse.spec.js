@@ -13,10 +13,10 @@ const applyGradient = (page, attributes) => page.evaluate((attributes) => {
   svgCanvas.setPaint('fill', { type: 'linearGradient', linearGradient, alpha: 100 })
 }, attributes)
 
-const load = async (page, attribute) => {
+const load = async (page, attribute, defs = '') => {
   await visitAndApproveStorage(page)
   await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
-    <defs>
+    <defs${defs}>
       <linearGradient id="existing" x1="0" y1="0" x2="1" y2="0" ${attribute}>
         <stop offset="0" stop-color="#ff0000" />
         <stop offset="1" stop-color="#0000ff" />
@@ -29,6 +29,14 @@ const load = async (page, attribute) => {
     </g>
   </svg>`)
 }
+
+test('does not reuse a gradient in linear light inherited from defs for a new sRGB fill', async ({ page }) => {
+  await load(page, '', ' color-interpolation="linearRGB"')
+  await applyGradient(page, {})
+  await expect(page.locator('#shape')).toHaveAttribute('fill', /^url\(#/)
+  await expect(page.locator('#shape')).not.toHaveAttribute('fill', 'url(#existing)')
+  await expect(page.locator('#svgcontent linearGradient')).toHaveCount(2)
+})
 
 for (const attribute of ['gradientTransform="rotate(90)"', 'spreadMethod="reflect"', 'color-interpolation="linearRGB"']) {
   test(`does not reuse a gradient that has ${attribute}`, async ({ page }) => {
