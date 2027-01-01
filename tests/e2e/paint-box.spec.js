@@ -31,6 +31,8 @@ const paints = {
   'the fill of its group': [`<g fill="red" fill-opacity="0.5"><rect id="painted" ${size}/></g>`, '#ff0000', '0.5'],
   'the current color': [`<g color="red"><rect id="painted" ${size} fill="currentColor"/></g>`, '#ff0000', '1'],
   'the fill of a style sheet': [`<rect id="painted" class="sheet" ${size} fill="#0000ff"/>`, '#ff0000', '0.5'],
+  'a gradient with parentheses in its ID': [`<defs><linearGradient id="ink(1)"><stop stop-color="lime"/><stop offset="1" stop-color="purple"/></linearGradient></defs>
+    <rect id="painted" ${size} fill='url("#ink(1)")'/>`, 'url(#gradbox_fill)', '1'],
   'a gradient in quotes': [`<rect id="painted" ${size} fill='url("#ink")'/>`, 'url(#gradbox_fill)', '1'],
   'a gradient after a space': [`<rect id="painted" ${size} fill="url( #ink )"/>`, 'url(#gradbox_fill)', '1'],
   'the gradient of its group': [`<g fill="url(#ink)"><rect id="painted" ${size}/></g>`, 'url(#gradbox_fill)', '1']

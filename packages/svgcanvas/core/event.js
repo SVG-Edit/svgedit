@@ -15,6 +15,7 @@ import {
   transformPoint, hasMatrixTransform, getMatrix, snapToAngle, getTransformList, NEAR_ZERO
 } from './math.js'
 import { copySelectionStyle, getSelectionTarget } from './selection.js'
+import { cloneSelection } from './selected-elem.js'
 import { widenZeroDrawingStroke } from './stroke-width.js'
 import { withStartTransform } from './recalculate.js'
 import { addLinkedChanges, cancelSourceMoves, findLinkedMoves, getOwnOffset, refreshTexts } from './linked-moves.js'
@@ -305,6 +306,18 @@ const getDragDelta = (svgCanvas, parent, dx, dy) => {
   }
 }
 
+// Record the copies immediately in case the pointer is released outside the canvas.
+const beginDragCopy = (svgCanvas) => {
+  const copies = cloneSelection(svgCanvas, 0, 0)
+  if (!copies) return
+  // A linked instance can move with its source without a drag transform of its own.
+  const selection = new Set(svgCanvas.getSelectedElements())
+  const { undoMgr } = svgCanvas
+  svgCanvas.addCommandToHistory(copies)
+  return (move, elements) => svgCanvas.undoMgr === undoMgr &&
+    elements.every(elem => selection.has(elem)) && undoMgr.appendToLastBatch(copies, move)
+}
+
 const beginDragTransform = (svgCanvas, svgRoot, selectedElements) => {
   svgCanvas.dragStartTransforms = new Map()
   svgCanvas.dragLinks = findLinkedMoves(svgCanvas, selectedElements)
@@ -415,13 +428,16 @@ const mouseMoveEvent = (evt, svgCanvas, snapToGrid) => {
           selectionDelta = getDragDelta(svgCanvas, parent, dx, dy)
           if (!selectionDelta) { return }
           svgCanvas.moveSelectionThresholdReached = true
+          let finishClone
           if (svgCanvas.cloneOnDrag) {
             svgCanvas.cloneOnDrag = false
-            svgCanvas.cloneSelectedElements(0, 0)
+            finishClone = beginDragCopy(svgCanvas)
             selectedElements = svgCanvas.getSelectedElements()
           }
-          if (!svgCanvas.hasDragStartTransform) {
+          // Fresh copies need their own transforms even if the previous drag missed mouseup.
+          if (finishClone || !svgCanvas.hasDragStartTransform) {
             beginDragTransform(svgCanvas, svgRoot, selectedElements)
+            if (finishClone) svgCanvas.getDataStorage().put(svgCanvas.dragStartTransforms, 'finishClone', finishClone)
           }
           const { followers, nested, texts } = svgCanvas.dragLinks
           // A link can wrap just one of the selected shapes and scale it again.
@@ -982,16 +998,15 @@ const mouseUpEvent = (evt, svgCanvas) => {
           if (links) addLinkedChanges(batchCmd, links)
 
           if (!batchCmd.isEmpty()) {
-            svgCanvas.addCommandToHistory(batchCmd)
+            const start = svgCanvas.dragStartTransforms
+            const finishClone = mouseUpMode === 'select' && start && svgCanvas.getDataStorage().get(start, 'finishClone')
+            if (!finishClone || !finishClone(batchCmd, changedElements)) {
+              svgCanvas.addCommandToHistory(batchCmd)
+            }
           }
           if (changedElements.length) {
             svgCanvas.call('changed', changedElements)
           }
-
-          // Clear the stored transforms AND reset the flag together
-          svgCanvas.dragStartTransforms = null
-          svgCanvas.dragLinks = null
-          svgCanvas.hasDragStartTransform = false
 
           const len = selectedElements.length
           for (let i = 0; i < len; ++i) {
@@ -1024,6 +1039,10 @@ const mouseUpEvent = (evt, svgCanvas) => {
           })
         }
       }
+      // Undo can clear the selection before the pointer is released.
+      svgCanvas.dragStartTransforms = null
+      svgCanvas.dragLinks = null
+      svgCanvas.hasDragStartTransform = false
       if (mouseUpMode === 'multiselect' && selectedElements.some(Boolean)) {
         svgCanvas.call('selected', selectedElements)
       }
@@ -1325,6 +1344,8 @@ const mouseDownEvent = (evt, svgCanvas, snapToGrid) => {
 
   if (svgCanvas.spaceKey || evt.button === 1) { return }
 
+  // A release outside the canvas can leave the previous drag unfinished.
+  if (svgCanvas.dragStartTransforms) dataStorage.remove(svgCanvas.dragStartTransforms, 'finishClone')
   const rightClick = (evt.button === 2)
 
   let mouseTarget = getSelectionTarget(svgCanvas.getMouseTarget(evt))

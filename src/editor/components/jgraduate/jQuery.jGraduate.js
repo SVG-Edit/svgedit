@@ -19,6 +19,7 @@
  * @example $.jGraduate.Paint({hex: '#rrggbb', linearGradient: o}); // throws an exception?
 */
 import SvgCanvas from '@svgedit/svgcanvas'
+import { strokeLength } from '@svgedit/svgcanvas/core/stroke-length.js'
 import { jPickerDefaults, jPickerMethod } from './jQuery.jPicker.js'
 import { centerRadialTransform } from './radialTransform.js'
 import { findPos } from '@svgedit/svgcanvas/common/util.js'
@@ -1027,6 +1028,23 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
     stops = curGradient.getElementsByTagNameNS(ns.svg, 'stop')
   }
 
+  // Paint resolves linked gradients before opening the picker. Like stroke
+  // widths, user-space radii use the viewport's normalized diagonal for 100%.
+  const absoluteRadius = () => inUserSpace() && !((curGradient.getAttribute('r') || '50%').trim().endsWith('%'))
+  const radiusScale = () => {
+    if (!absoluteRadius()) return 1
+    const shape = svgEditor.svgCanvas.getSelectedElements().find(el => el?.ownerSVGElement)
+    return (shape && strokeLength(shape, '100%')) || MAX
+  }
+  const setRadius = percent => {
+    const value = inUserSpace() && !absoluteRadius() ? percent + '%' : percent / 100 * radiusScale()
+    curGradient.setAttribute('r', value)
+  }
+  const radiusPercent = () => {
+    const radius = curGradient.getAttribute('r')?.trim()
+    if (radius?.endsWith('%')) return parseFloat(radius)
+    return read('r', 0.5) / radiusScale() * 100
+  }
   let slider
 
   const setSlider = function (e) {
@@ -1043,7 +1061,7 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
         x = (x * 2) ** 2.5
         if (x > 0.98 && x < 1.02) x = 1
         if (x <= 0.01) x = 0.01
-        curGradient.setAttribute('r', x)
+        setRadius(x * 100)
         break
       case 'opacity':
         $this.paint.alpha = Number.parseInt(x * 100)
@@ -1086,7 +1104,7 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
     radius: {
       handle: '#' + id + '_jGraduate_RadiusArrows',
       input: '#' + id + '_jGraduate_RadiusInput',
-      val: (curGradient.getAttribute('r') || 0.5) * 100
+      val: radiusPercent()
     },
     opacity: {
       handle: '#' + id + '_jGraduate_OpacArrows',
@@ -1127,7 +1145,13 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
       let xpos = 0
       switch (type) {
         case 'radius':
-          if (isRad && !isOpening) curGradient.setAttribute('r', val / 100)
+          val = Number(this.value.trim().replace(/%$/, '') || NaN)
+          if (!Number.isFinite(val) || val < 0) {
+            this.value = radiusPercent()
+            return
+          }
+          this.value = val
+          if (isRad && !isOpening) setRadius(val)
           xpos = (((val / 100) ** (1 / 2.5)) / 2) * SLIDERW
           break
 

@@ -77,18 +77,21 @@ class NumberSpinBox extends HTMLElement {
     let next = Number(((Number.isFinite(numeric) ? numeric : 0) + direction * step).toFixed(Math.min(precision, 12)))
     // Match the previous stepping contract: reject a step beyond the bound
     // in the direction of travel, instead of snapping to that bound.
-    // The outer input can still commit a valid manually typed value on blur.
+    // Let the outer field finish a pending edit before the selection can change.
     if (direction > 0) {
       if (this.min !== null) next = Math.max(this.min, next)
-      if (this.max !== null && next > this.max) return
     } else {
       if (this.max !== null) next = Math.min(this.max, next)
-      if (this.min !== null && next < this.min) return
+    }
+    if ((direction > 0 && this.max !== null && next > this.max) ||
+      (direction < 0 && this.min !== null && next < this.min)) {
+      this.dispatchEvent(new CustomEvent('step-rejected'))
+      return
     }
     const value = String(next) + unit
     if (value === previous) return
     this.value = value
-    this.dispatchEvent(new CustomEvent('change', { bubbles: true }))
+    this.dispatchEvent(new CustomEvent('change', { bubbles: true, detail: { stepped: true } }))
   }
 }
 

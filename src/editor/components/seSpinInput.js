@@ -139,27 +139,23 @@ export class SESpinInput extends HTMLElement {
       } else if (e.key === 'Escape') {
         e.preventDefault()
         this.#revertValue()
-      } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-        this.manualEdit = false
       }
     }, true)
     inputRoot.addEventListener('blur', (e) => {
       const input = e.target
       if (input?.id !== 'input') return
-      // An arrow key at the limit ends the manual edit without a change
       if (this.manualEdit || (defersInput() && input.value !== this.committedValue)) {
         this.#commitValue(input.value)
       }
     }, true)
 
-    inputRoot.addEventListener('mousedown', (e) => {
-      if (e.target?.id === 'upButton' || e.target?.id === 'downButton') {
-        this.manualEdit = false
-      }
-    }, { capture: true })
-
+    this.$input.addEventListener('step-rejected', () => {
+      // A new selection may replace the field before it loses focus.
+      if (this.manualEdit) this.#commitValue(this.$input.value)
+    })
     this.$input.addEventListener('change', (e) => {
       e.preventDefault()
+      if (e.detail?.stepped) this.manualEdit = false
       if (this.manualEdit) {
         return
       }
