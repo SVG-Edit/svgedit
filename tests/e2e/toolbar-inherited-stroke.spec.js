@@ -78,6 +78,36 @@ test('the opacity of a new shape is shown while it fades in', async ({ page }) =
   await expect(page.locator('#opacity')).toHaveJSProperty('value', '100')
 })
 
+test('a solid stroke overrides a dashed class and one undo restores it', async ({ page }) => {
+  await select(page, 'styled')
+  const shape = page.locator('#styled')
+  await page.locator('#stroke_style select').selectOption('none')
+  await expect(shape).toHaveCSS('stroke-dasharray', 'none')
+  await page.locator('#tool_undo').click()
+  await expect(shape).toHaveCSS('stroke-dasharray', '5px, 5px')
+  await expect(shape).not.toHaveAttribute('stroke-dasharray')
+  await page.locator('#tool_redo').click()
+  await expect(shape).toHaveCSS('stroke-dasharray', 'none')
+})
+
+test('line caps and joins respect edits over important rules', async ({ page }) => {
+  await page.locator('#styled').evaluate(shape => {
+    shape.style.setProperty('stroke-linecap', 'square', 'important')
+    shape.style.setProperty('stroke-linejoin', 'round', 'important')
+  })
+  await select(page, 'styled')
+  await page.evaluate(() => {
+    window.svgEditor.svgCanvas.setStrokeAttr('stroke-linecap', 'butt')
+    window.svgEditor.svgCanvas.setStrokeAttr('stroke-linejoin', 'bevel')
+  })
+  const shape = page.locator('#styled')
+  await expect(shape).toHaveCSS('stroke-linecap', 'butt')
+  await expect(shape).toHaveCSS('stroke-linejoin', 'bevel')
+  await page.locator('#tool_undo').click()
+  await expect(shape).toHaveCSS('stroke-linejoin', 'round')
+  await expect(shape).toHaveCSS('stroke-linecap', 'butt')
+})
+
 test('the stroke width shows what a shape takes from its group', async ({ page }) => {
   await select(page, 'inside')
   await expect(page.locator('#stroke_width')).toHaveJSProperty('value', '9')
