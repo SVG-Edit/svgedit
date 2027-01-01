@@ -193,7 +193,7 @@ export const remapElement = (selected, changes, m, svgCanvas = defaultCanvas) =>
   // Handle gradients and patterns
   ;['fill', 'stroke'].forEach(type => {
     const attrVal = selected.getAttribute(type)
-    if (attrVal?.startsWith('url(') && (m.a < 0 || m.d < 0)) {
+    if (m.a < 0 || m.d < 0) {
       const root = svgCanvas.getSvgRoot?.()
       const grad = getRefElem(attrVal, root)
       if (!grad) return

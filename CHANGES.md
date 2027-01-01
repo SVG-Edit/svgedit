@@ -203,6 +203,7 @@
 - Fix: the document properties keep the choice between embedded pictures and file references, forget cancelled changes, and mark the height when it is not valid.
 - Fix: horizontal and vertical flips follow the page axes in rotated or skewed layers and groups.
 - Fix: undoing a flip also brings back the gradient of the shape.
+- Fix: flipping a shape mirrors gradients referenced with uppercase URL() or leading whitespace.
 - Fix: drawing still works after undoing a new layer with the Layers panel open.
 - Fix: Merge Down and Merge All no longer hide shapes when gradients or a title come right before a layer, and the merged shapes can be clicked right away.
 - Fix: an invalid grid step no longer stops or reverses arrow-key movement or produces invalid drawing coordinates.
