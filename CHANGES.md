@@ -100,6 +100,7 @@
 - Fix: the layer opacity API reads and changes opacity set by style sheets without affecting other layers.
 - Fix: merging layers keeps their transforms, opacity, inherited paint and ID references on the original artwork.
 - Fix: Merge Down and Merge All leave layers in place if merging would move artwork behind an intervening `<switch>`.
+- Fix: merging layers keeps each layer’s description with its own artwork.
 - Fix: dragging with Alt copies the shape under the pointer or all selected shapes, and drawing with Alt no longer leaves copies of the selected shape behind.
 - Fix: a new star or polygon uses the dashes, line joins and opacity that are set, like other shapes do.
 - Fix: clicking a shape with its own pointer events on a locked or inactive layer no longer throws an error.
