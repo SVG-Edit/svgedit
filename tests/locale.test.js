@@ -145,6 +145,7 @@ describe('locale loader', () => {
       'ext-layer_view',
       'ext-markers',
       'ext-opensave',
+      'ext-image-trace',
       'ext-panning',
       'ext-polystar',
       'ext-shapes',

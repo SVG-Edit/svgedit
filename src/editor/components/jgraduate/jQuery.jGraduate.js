@@ -1146,7 +1146,7 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
       evt.preventDefault()
     })
     sInput.value = data.val
-    sInput.addEventListener('change', function () {
+    const updateSliderInput = function (event) {
       const isRad = curType === 'radialGradient'
       let val = Number(this.value)
       let xpos = 0
@@ -1167,10 +1167,10 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
             ? parseFloat(this.value)
             : NaN
           if (!Number.isFinite(val) || val > 100) {
-            this.value = $this.paint.alpha
+            if (event.type === 'change') this.value = $this.paint.alpha
             return
           }
-          this.value = val
+          if (event.type === 'change') this.value = val
           $this.paint.alpha = val
           previewRect.setAttribute('fill-opacity', val / 100)
           xpos = val * (SLIDERW / 100)
@@ -1206,7 +1206,9 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
         xpos = 0
       }
       handle.style.marginLeft = (xpos - 5) + 'px'
-    })
+    }
+    sInput.addEventListener('change', updateSliderInput)
+    if (type === 'opacity') sInput.addEventListener('input', updateSliderInput)
     sInput.dispatchEvent(new Event('change'))
   }
   ;({ scaleX, scaleY, angle } = imported)

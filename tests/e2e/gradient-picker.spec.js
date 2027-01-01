@@ -60,7 +60,12 @@ test.describe('opening and accepting the fill picker', () => {
     await setSvgSource(page, drawing(`<linearGradient id="paint">${stops}</linearGradient>`))
     await accept(page, async () => {
       const opacity = page.locator('#fill_color input[id$="_jGraduate_OpacInput"]')
-      for (const value of ['40%', '', 'abc', '-5', '101']) {
+      await opacity.fill('40%')
+      await opacity.fill('')
+      await opacity.blur()
+      await expect(opacity).toHaveValue('40')
+      await expect(page.locator('#fill_color rect[id$="_jgraduate_rect"]')).toHaveAttribute('fill-opacity', '0.4')
+      for (const value of ['abc', '-5', '101']) {
         await opacity.fill(value)
         await opacity.blur()
         await expect(opacity).toHaveValue('40')
