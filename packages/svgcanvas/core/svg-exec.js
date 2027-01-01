@@ -941,7 +941,7 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
 
     // The editor assigns this ID to the root below. Remap only the colliding
     // element, including references to it from outside its own subtree.
-    if (ids.has('svgcontent')) remapIds(canvas, content, 'svgcontent')
+    if (ids.has('svgcontent')) remapIds(canvas, content, n => n !== content && n.id === 'svgcontent')
 
     // Selectors with the document's root ID must match the editor's root ID
     // until the drawing is saved.
@@ -1762,7 +1762,7 @@ const renameIdSelectors = (css, newIds, groupId) => {
  */
 const createUniquifyElems = canvas => g => remapIds(canvas, g)
 
-const remapIds = (canvas, g, onlyId, groupId) => {
+export const remapIds = (canvas, g, shouldRemap, groupId) => {
   const ids = Object.create(null)
   const urlAttrs = [...canvas.getrefAttrs(), 'style']
   const urlRefs = []
@@ -1783,7 +1783,7 @@ const remapIds = (canvas, g, onlyId, groupId) => {
     // if it's an element node
     if (n.nodeType === 1) {
       // and the element has an ID
-      if (n.id && (!onlyId || (n !== g && n.id === onlyId))) {
+      if (n.id && (!shouldRemap || shouldRemap(n))) {
         // and we haven't tracked this ID yet
         if (!(n.id in ids)) {
           // add this id to our map
