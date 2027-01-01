@@ -21,13 +21,17 @@ class Dropdown extends HTMLElement {
     this.$input = this.shadowRoot.getElementById('input')
     this.$button = this.shadowRoot.querySelector('button')
     this.$options = this.shadowRoot.getElementById('options')
+    this.committedValue = this.value
     this.$button.addEventListener('click', () => this.$options.hidden ? this.open() : this.close())
     this.$input.addEventListener('change', event => {
       event.stopPropagation()
-      this.emitChange()
+      this.#commitInput()
     })
+    this.$input.shadowRoot.addEventListener('change', () => this.#commitInput())
     this.$input.shadowRoot.addEventListener('keydown', event => {
-      if (event.key === 'Enter') this.emitChange()
+      if (event.key !== 'Enter' || event.isComposing) return
+      event.preventDefault()
+      this.#commitInput()
     })
     this.$options.addEventListener('click', event => {
       const option = event.composedPath().find(node => node.hasAttribute?.('value'))
@@ -53,7 +57,16 @@ class Dropdown extends HTMLElement {
   get inputsize () { return this.$input.shadowRoot.getElementById('input').style.width }
   set inputsize (value) { this.$input.shadowRoot.getElementById('input').style.width = value }
   get value () { return this.$input.value }
-  set value (value) { this.$input.value = value }
+  set value (value) {
+    this.$input.value = value
+    this.committedValue = this.value
+  }
+
+  #commitInput () {
+    if (this.value === this.committedValue) return
+    this.committedValue = this.value
+    this.emitChange()
+  }
 
   emitChange () {
     this.dispatchEvent(new CustomEvent('change', { detail: { value: this.value } }))

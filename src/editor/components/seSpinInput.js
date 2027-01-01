@@ -163,9 +163,7 @@ export class SESpinInput extends HTMLElement {
       if (this.manualEdit) {
         return
       }
-      this.value = e.target.value
-      this.committedValue = String(this.value)
-      this.#dispatchChange()
+      this.#commitValue(e.target.value)
     })
   }
 
