@@ -466,3 +466,64 @@ for (const [part, value] of [['selection', 'selection'], ['layer', '1'], ['ZIP',
     expect(pixel).toEqual([255, 0, 0, 255])
   })
 }
+
+test('selection and layer exports keep markers matched through an omitted sibling', async ({ page }) => {
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="60">
+    <defs><marker id="dot" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="5" refY="5">
+      <circle cx="5" cy="5" r="5" fill="red"/>
+    </marker></defs>
+    <style>#back + #front #route { marker-start: url(#dot); marker-mid: url(#dot); marker-end: url(#dot) }</style>
+    <g class="layer" id="back"><title>Background</title></g>
+    <g class="layer" id="front"><title>Artwork</title><path id="route" d="M20 30H60H100" stroke="black"/></g>
+  </svg>`)
+  const pixels = await page.evaluate(async () => {
+    const canvas = window.svgEditor.svgCanvas
+    const path = document.getElementById('route')
+    const sample = async svg => {
+      const image = new Image()
+      image.src = 'data:image/svg+xml,' + encodeURIComponent(svg)
+      await image.decode()
+      const ctx = document.createElement('canvas').getContext('2d')
+      ctx.drawImage(image, 0, 0)
+      return [20, 60, 100].map(x => ctx.getImageData(x, 32, 1, 1).data[3])
+    }
+    return [
+      await sample(canvas.getSvgString()),
+      await sample(canvas.getSvgFragment([path])),
+      await sample(canvas.getSvgFragment([path.parentElement]))
+    ]
+  })
+  expect(pixels).toEqual([[255, 255, 255], [255, 255, 255], [255, 255, 255]])
+})
+
+for (const [name, rule, alpha = 255] of [
+  ['namespaced', '@namespace svg url(http://www.w3.org/2000/svg); #back + #front svg|path { marker-end: url(#dot) }'],
+  ['higher specificity', '@media (max-width: 300px) { #back + #front path { marker-end: url(#dot) } } #route { marker-end: none }'],
+  ['lower specificity', '@media (max-width: 300px) { #back + path, .layer + .layer :is(path, line) { marker-end: url(#dot) } } #route { marker-end: none }', 0],
+  ['conditional', '@media (max-width: 300px) { #back + #front path { marker-end: url(#dot) } }']
+]) {
+  test(`a ${name} marker survives removing its sibling when exported`, async ({ page }) => {
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="60">
+      <defs><marker id="dot" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="5" refY="5">
+        <circle cx="5" cy="5" r="5" fill="red"/>
+      </marker></defs>
+      <style>${rule}</style>
+      <g class="layer" id="back"><title>Background</title></g>
+      <g class="layer" id="front"><title>Artwork</title><path id="route" d="M20 30H100" stroke="black"/></g>
+    </svg>`)
+    const pixels = await page.evaluate(async () => {
+      const canvas = window.svgEditor.svgCanvas
+      const sample = async svg => {
+        const image = new Image()
+        image.src = 'data:image/svg+xml,' + encodeURIComponent(svg)
+        await image.decode()
+        const ctx = document.createElement('canvas').getContext('2d')
+        ctx.drawImage(image, 0, 0)
+        return ctx.getImageData(100, 32, 1, 1).data[3]
+      }
+      const path = document.getElementById('route')
+      return [await sample(canvas.getSvgString()), await sample(canvas.getSvgFragment([path])), await sample(canvas.getSvgFragment([path.parentElement]))]
+    })
+    expect(pixels).toEqual([alpha, alpha, alpha])
+  })
+}
