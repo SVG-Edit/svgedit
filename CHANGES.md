@@ -347,6 +347,7 @@
 - Fix: moving a scaled shape keeps its stroke width, dashes, rounded corners and ellipse shape (#1211).
 - Fix: apply the chosen gradient instead of reusing one with a different transform or spread.
 - Fix: changing the size or position of a shape that is rotated around another point, such as a clock hand, no longer makes it jump, and undo restores it.
+- Fix: importing malformed XML or a standalone shape no longer inserts an empty linked image or adds an undo step.
 - Fix: importing distinct SVG files keeps each drawing's own shapes and styles.
 - Fix (opensave): preserve the canvas's configured coordinate precision when saving an SVG.
 - Fix: pasted groups keep their colors when a style sheet inside the group selects shapes by ID.
