@@ -180,9 +180,9 @@ const setMetadataText = (canvas, parent, tag, value, command) => {
       replacement.textContent = value
       parent.insertBefore(replacement, nextSibling)
       batch.addSubCommand(new InsertElementCommand(replacement))
-    } else {
-      removeLabelReferences(content, [node], batch)
     }
+    // The replacement keeps its own ID, but loses any IDs inside the old label.
+    removeLabelReferences(content, [node], batch)
   }
   canvas.addCommandToHistory(batch)
 }

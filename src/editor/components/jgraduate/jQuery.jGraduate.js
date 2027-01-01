@@ -19,6 +19,7 @@
  * @example $.jGraduate.Paint({hex: '#rrggbb', linearGradient: o}); // throws an exception?
 */
 import SvgCanvas from '@svgedit/svgcanvas'
+import { strokeLength } from '@svgedit/svgcanvas/core/stroke-length.js'
 import { jPickerDefaults, jPickerMethod } from './jQuery.jPicker.js'
 import { centerRadialTransform } from './radialTransform.js'
 import { findPos } from '@svgedit/svgcanvas/common/util.js'
@@ -521,6 +522,7 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
         // The ellipse and angle stay centered on the center
         cX = coordinate(attrInput.cx.value)
         cY = coordinate(attrInput.cy.value)
+        updateFocus()
         xform()
       }
     }
@@ -918,6 +920,7 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
         grd.setAttribute('cy', fracy)
         cX = fracx
         cY = fracy
+        updateFocus()
         xform()
         break
       case 'focus':
@@ -960,9 +963,6 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
 
   let offset
 
-  // No match, so show focus point
-  showFocus = false
-
   previewRect.setAttribute('fill-opacity', gradalpha / 100)
 
   const JQGradCoords = $this.querySelectorAll('#' + id + ' div.grad_coord')
@@ -986,44 +986,44 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
   })
   svgEditor.$click($this.querySelector('#' + id + '_jGraduate_Cancel'), cancelClicked)
 
-  if (curType === 'radialGradient') {
-    if (showFocus) {
-      focusCoord.style.display = 'block'
-    } else {
-      focusCoord.style.display = 'none'
-      attrInput.fx.value = ''
-      attrInput.fy.value = ''
+  const matchCenter = $this.querySelector('#' + id + '_jGraduate_match_ctr')
+  const updateFocus = () => {
+    const radial = curType === 'radialGradient'
+    showFocus = radial && (curGradient.hasAttribute('fx') || curGradient.hasAttribute('fy'))
+    matchCenter.checked = !showFocus
+    focusCoord.style.display = showFocus ? 'block' : 'none'
+    if (!radial) return
+    for (const axis of ['x', 'y']) {
+      const name = 'f' + axis
+      const center = attrInput['c' + axis].value
+      const saved = curGradient.getAttribute(name)
+      const value = saved !== null && Number.isFinite(coordinate(saved)) ? saved : center
+      const position = coordinate(value)
+      attrInput[name].value = showFocus ? (inUserSpace() ? value : position) : ''
+      focusCoord.style[axis === 'x' ? 'left' : 'top'] = (inUserSpace() ? position : position * MAX) + 'px'
     }
   }
+  updateFocus()
 
-  $this.querySelector('#' + id + '_jGraduate_match_ctr').checked = !showFocus
-
-  let lastfx; let lastfy
-  const onMatchCtrHandler = (e) => {
-    showFocus = !e.target.checked
-    if (showFocus) {
-      focusCoord.style.display = 'block'
+  // A missing focus coordinate follows the center on just that axis.
+  let previousFocus
+  matchCenter.addEventListener('change', () => {
+    if (matchCenter.checked) {
+      previousFocus = [curGradient.getAttribute('fx'), curGradient.getAttribute('fy')]
+      curGradient.removeAttribute('fx')
+      curGradient.removeAttribute('fy')
     } else {
-      focusCoord.style.display = 'none'
+      const [x, y] = previousFocus ?? [null, null]
+      if (x === null && y === null) {
+        curGradient.setAttribute('fx', attrInput.cx.value)
+        curGradient.setAttribute('fy', attrInput.cy.value)
+      } else {
+        if (x !== null) curGradient.setAttribute('fx', x)
+        if (y !== null) curGradient.setAttribute('fy', y)
+      }
     }
-    attrInput.fx.value = ''
-    attrInput.fy.value = ''
-    const grd = curGradient
-    if (!showFocus) {
-      lastfx = grd.getAttribute('fx')
-      lastfy = grd.getAttribute('fy')
-      grd.removeAttribute('fx')
-      grd.removeAttribute('fy')
-    } else {
-      const fX = lastfx || 0.5
-      const fY = lastfy || 0.5
-      grd.setAttribute('fx', fX)
-      grd.setAttribute('fy', fY)
-      attrInput.fx.value = fX
-      attrInput.fy.value = fY
-    }
-  }
-  $this.querySelector('#' + id + '_jGraduate_match_ctr').addEventListener('change', onMatchCtrHandler)
+    updateFocus()
+  })
   stops = curGradient.getElementsByTagNameNS(ns.svg, 'stop')
   numstops = stops.length
   // if there are not at least two stops, then
@@ -1035,6 +1035,23 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
     stops = curGradient.getElementsByTagNameNS(ns.svg, 'stop')
   }
 
+  // Paint resolves linked gradients before opening the picker. Like stroke
+  // widths, user-space radii use the viewport's normalized diagonal for 100%.
+  const absoluteRadius = () => inUserSpace() && !((curGradient.getAttribute('r') || '50%').trim().endsWith('%'))
+  const radiusScale = () => {
+    if (!absoluteRadius()) return 1
+    const shape = svgEditor.svgCanvas.getSelectedElements().find(el => el?.ownerSVGElement)
+    return (shape && strokeLength(shape, '100%')) || MAX
+  }
+  const setRadius = percent => {
+    const value = inUserSpace() && !absoluteRadius() ? percent + '%' : percent / 100 * radiusScale()
+    curGradient.setAttribute('r', value)
+  }
+  const radiusPercent = () => {
+    const radius = curGradient.getAttribute('r')?.trim()
+    if (radius?.endsWith('%')) return parseFloat(radius)
+    return read('r', 0.5) / radiusScale() * 100
+  }
   let slider
 
   const setSlider = function (e) {
@@ -1051,7 +1068,7 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
         x = (x * 2) ** 2.5
         if (x > 0.98 && x < 1.02) x = 1
         if (x <= 0.01) x = 0.01
-        curGradient.setAttribute('r', x)
+        setRadius(x * 100)
         break
       case 'opacity':
         $this.paint.alpha = Number.parseInt(x * 100)
@@ -1094,7 +1111,7 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
     radius: {
       handle: '#' + id + '_jGraduate_RadiusArrows',
       input: '#' + id + '_jGraduate_RadiusInput',
-      val: (curGradient.getAttribute('r') || 0.5) * 100
+      val: radiusPercent()
     },
     opacity: {
       handle: '#' + id + '_jGraduate_OpacArrows',
@@ -1135,7 +1152,13 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
       let xpos = 0
       switch (type) {
         case 'radius':
-          if (isRad && !isOpening) curGradient.setAttribute('r', val / 100)
+          val = Number(this.value.trim().replace(/%$/, '') || NaN)
+          if (!Number.isFinite(val) || val < 0) {
+            this.value = radiusPercent()
+            return
+          }
+          this.value = val
+          if (isRad && !isOpening) setRadius(val)
           xpos = (((val / 100) ** (1 / 2.5)) / 2) * SLIDERW
           break
 
@@ -1272,16 +1295,7 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
         curGradient = newGrad
         curGradient.setAttribute('spreadMethod', spreadMethodOpt.value)
       }
-      showFocus = type === 'rg' && curGradient.getAttribute('fx') !== null && !(cx === fx && cy === fy)
-      const jQfocusCoord = $this.querySelectorAll('#' + id + '_jGraduate_focusCoord')
-      if (jQfocusCoord[0].style.display === 'none') {
-        jQfocusCoord[0].style.display = 'block'
-      } else {
-        jQfocusCoord[0].style.display = 'none'
-      }
-      if (showFocus) {
-        $this.querySelectorAll('#' + id + '_jGraduate_match_ctr')[0].checked = false
-      }
+      updateFocus()
     } else {
       gradPicker.style.display = 'none'
       colPicker.style.display = 'block'

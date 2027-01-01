@@ -6,6 +6,7 @@
  * @copyright 2010 Alexis Deveria, 2010 Jeff Schiller
  */
 
+import { getLength, getRadii } from './shape-lengths.js'
 import { strokeLength } from './stroke-length.js'
 import { NS } from './namespaces.js'
 import { setUnitAttr, getTypeMap, shortFloat } from './units.js'
@@ -679,42 +680,6 @@ const startsAfterCorner = (rect, x, rx) => {
 }
 
 /**
- * @param {SVGElement} elem
- * @param {string} attr - Name of a length attribute, such as `cx`
- * @returns {Float} The length in user units, 0 when the attribute is missing
- */
-const getLength = (elem, attr) => {
-  const value = elem.getAttribute(attr) ?? 0
-  // Let the browser convert units and percentages
-  return isNaN(value) ? elem[attr].baseVal.value : Number(value)
-}
-
-/**
- * A missing radius takes the value of the other one.
- * @param {SVGEllipseElement|SVGRectElement} elem
- * @returns {Float[]} The horizontal and the vertical radius
- */
-const getRadii = (elem) => {
-  const style = elem.isConnected && elem.localName === 'rect' && elem.rx ? getComputedStyle(elem) : null
-  const radius = name => {
-    const value = style?.getPropertyValue(name)
-    if (value === 'auto') return null
-    // A percentage is relative to the viewport, before clamping to half a side.
-    if (value?.endsWith('%')) {
-      const viewport = elem.ownerSVGElement
-      const dimension = name === 'rx' ? 'width' : 'height'
-      const size = viewport.viewBox.baseVal[dimension] || viewport[dimension].baseVal.value
-      return parseFloat(value) * size / 100
-    }
-    if (value?.endsWith('px')) return parseFloat(value)
-    return elem.hasAttribute(name) ? getLength(elem, name) : null
-  }
-  const rx = radius('rx')
-  const ry = radius('ry')
-  return [rx ?? ry ?? 0, ry ?? rx ?? 0]
-}
-
-/**
  * Make a path 'd' attribute from a simple SVG element shape.
  * @function module:utilities.getPathDFromElement
  * @param {Element} elem - The element to be converted
@@ -1311,17 +1276,29 @@ export const isVisibleArtwork = element => {
   return style.visibility === 'visible'
 }
 
-// Include the layer's own CSS or SVG transform when mapping screen coordinates
-// back to the page.
+export const hasLayerTransform = (layer, style = getComputedStyle(layer)) =>
+  layer.hasAttribute('transform') || [layer.style.transform, style.transform, style.scale, style.rotate, style.translate]
+    .some(value => value && value !== 'none')
+
+// A nested SVG's own screen matrix can describe its viewport in Firefox.
+// An untransformed child includes the rendered viewBox, preserveAspectRatio
+// and page transforms, but leaves the layer's transform in the artwork.
 export const screenToPage = layer => {
-  // A nested SVG's screen matrix may describe the viewport rather than
-  // its content. Compare the children to their own layer instead.
-  const screen = layer.getScreenCTM()
+  let screen
+  if (layer.parentNode !== layer.ownerSVGElement || hasLayerTransform(layer)) {
+    const reference = layer.ownerDocument.createElementNS(NS.SVG, 'g')
+    reference.style.setProperty('all', 'initial', 'important')
+    layer.ownerSVGElement.append(reference)
+    try {
+      screen = reference.getScreenCTM()
+    } finally {
+      reference.remove()
+    }
+  } else {
+    screen = layer.getScreenCTM()
+  }
   if (!screen || screen.a * screen.d === screen.b * screen.c) return null
-  const style = getComputedStyle(layer)
-  const [x, y] = style.transformOrigin.split(' ').map(parseFloat)
-  const transform = style.transform === 'none' ? new DOMMatrix() : new DOMMatrix(style.transform)
-  return new DOMMatrix().translate(x, y).multiply(transform).translate(-x, -y).multiply(screen.inverse())
+  return new DOMMatrix().multiply(screen).inverse()
 }
 
 // Native group bounds include hidden geometry. Measure the visible shapes in
@@ -1411,7 +1388,8 @@ export const getVisibleElements = (parentElement, canvas = svgCanvas) => {
       // Move the whole layer if shifting just its children would leave
       // a transform, clipping path, mask or filter behind.
       const style = getComputedStyle(element)
-      if ([style.transform, style.clipPath, style.maskImage, style.filter].some(value => value && value !== 'none')) return [element]
+      if (hasLayerTransform(element, style) ||
+        [style.clipPath, style.maskImage, style.filter].some(value => value && value !== 'none')) return [element]
       return getVisibleElements(element, canvas).filter(isVisibleArtwork)
     })
   }
