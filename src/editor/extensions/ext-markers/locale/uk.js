@@ -17,7 +17,7 @@ export default {
     { id: 'rightarrow_o', title: 'Пуста Права Стрілка' },
     { id: 'box_o', title: 'Пуста Коробка' },
     { id: 'star_o', title: 'Пуста Зірка' },
-    { id: 'triangle_o', title: 'Пустий Трикутний' },
+    { id: 'triangle_o', title: 'Пустий Трикутник' },
     { id: 'mcircle_o', title: 'Пусте Коло' }
   ],
   contextTools: [
@@ -26,7 +26,7 @@ export default {
       label: 's'
     },
     {
-      title: 'Оберіть тип початковий маркеру'
+      title: 'Оберіть тип початкового маркеру'
     },
     {
       title: 'Середній маркер',
