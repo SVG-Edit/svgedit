@@ -1178,10 +1178,6 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
 
         case 'ellip':
           scaleX = scaleY = 1
-          if (val === 0) {
-            xpos = SLIDERW * 0.5
-            break
-          }
           if (val > 99.5) val = 99.5
           if (val > 0) {
             scaleY = 1 - (val / 100)
