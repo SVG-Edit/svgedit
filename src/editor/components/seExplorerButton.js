@@ -23,7 +23,7 @@ export class ExplorerButton extends HTMLElement {
     this.$handle = this._shadowRoot.querySelector('.handle')
     this.$lib = this._shadowRoot.querySelector('.image-lib')
     this.files = []
-    this.request = new XMLHttpRequest()
+    this.libraryRequest = 0
     this.imgPath = svgEditor.configObj.curConfig.imgPath
 
     // Closes opened (pressed) lib menu on click on the canvas
@@ -181,8 +181,10 @@ export class ExplorerButton extends HTMLElement {
         break
       case 'lib':
         try {
+          const request = ++this.libraryRequest
           const response = await fetch(`${newValue}index.json`)
           const json = await response.json()
+          if (request !== this.libraryRequest) return
           const { lib } = json
           this.$menu.innerHTML = lib.map((menu, i) => (
           `<div data-menu="${menu}" class="menu-item ${(i === 0) ? 'pressed' : ''} ">${menu}</div>`
@@ -312,10 +314,14 @@ export class ExplorerButton extends HTMLElement {
    */
   async updateLib (lib) {
     const libDir = this.getAttribute('lib')
+    const request = ++this.libraryRequest
+    this.$lib.replaceChildren()
     try {
       // initialize buttons for all shapes defined for this library
       const response = await fetch(`${libDir}${lib}.json`)
       const json = await response.json()
+      // A slower category must not replace a more recent selection.
+      if (request !== this.libraryRequest) return
       this.data = json.data
       const size = json.size ?? 300
       const fill = json.fill ? '#333' : 'none'
