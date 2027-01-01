@@ -27,6 +27,24 @@ test('the document properties panel contains its floated fields', async ({ page 
   await close(page, '#tool_docprops_cancel')
 })
 
+test('leaving fit-to-content restores the dimensions entered before choosing it', async ({ page }) => {
+  await open(page)
+  const preset = page.locator('#resolution')
+  const width = page.locator('#canvas_width')
+  const height = page.locator('#canvas_height')
+  await width.fill('825.5')
+  await height.fill('300')
+  await preset.selectOption('content')
+  await expect(width).toBeDisabled()
+  await preset.selectOption({ index: 0 })
+  await expect(width).toBeEditable()
+  await expect(height).toBeEditable()
+  await expect(width).toHaveValue('825.5')
+  await expect(height).toHaveValue('300')
+  await close(page, '#tool_docprops_save')
+  expect(await page.evaluate(() => window.svgEditor.svgCanvas.getResolution())).toMatchObject({ w: 825.5, h: 300 })
+})
+
 test('HD and square presets replace fit-to-content and save the chosen size', async ({ page }) => {
   await open(page)
   const preset = page.locator('#resolution')

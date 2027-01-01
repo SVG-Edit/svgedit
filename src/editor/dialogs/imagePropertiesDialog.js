@@ -281,15 +281,18 @@ export class SeImgPropDialog extends HTMLElement {
    * @returns {void}
    */
   connectedCallback () {
+    let widthBeforeFit, heightBeforeFit
     const onChangeHandler = (ev) => {
       if (!ev.target.selectedIndex) {
-        if (this.$canvasWidth.value === 'fit') {
+        if (this.$canvasWidth.disabled) {
           this.$canvasWidth.removeAttribute('disabled')
-          this.$canvasWidth.value = 100
+          this.$canvasWidth.value = widthBeforeFit
           this.$canvasHeight.removeAttribute('disabled')
-          this.$canvasHeight.value = 100
+          this.$canvasHeight.value = heightBeforeFit
         }
       } else if (ev.target.value === 'content') {
+        widthBeforeFit = this.$canvasWidth.value
+        heightBeforeFit = this.$canvasHeight.value
         this.$canvasWidth.setAttribute('disabled', 'disabled')
         this.$canvasWidth.value = 'fit'
         this.$canvasHeight.setAttribute('disabled', 'disabled')
