@@ -252,56 +252,63 @@ describe('styles, zoom, links and blur on one of several canvases', () => {
     expect(pathA.pathSegList.getItem(1).pathSegType).toBe(6)
   })
 
-  // b was created last, so it owns the editing tools and saves its live drawing.
   for (const [name, reference] of [
     ['a plain', 'url(#rect-b_blur)'],
     ['a percent-encoded', 'url(#rect-b%5Fblur)']
   ]) {
-    it(`keeps a blur filter that another canvas uses through ${name} reference`, () => {
-      a.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100">
+    it.each([true, false])(`keeps a blur filter with ${name} reference from another canvas (owner first: %s)`, ownerFirst => {
+      const [owner, consumer] = ownerFirst ? [a, b] : [b, a]
+      consumer.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100">
         <g class="layer"><title>Layer 1</title><rect id="rect-a" width="40" height="20" filter="${reference}"/></g>
       </svg>`)
-      b.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100">
+      owner.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100">
         <defs><filter id="rect-b_blur"><feGaussianBlur stdDeviation="2"/></filter></defs>
         <g class="layer"><title>Layer 1</title><rect id="rect-b" width="40" height="20" filter="url(#rect-b_blur)"/></g>
       </svg>`)
-      a.undoMgr.resetUndoStack()
-      b.undoMgr.resetUndoStack()
+      consumer.undoMgr.resetUndoStack()
+      owner.undoMgr.resetUndoStack()
 
-      const rectA = a.getSvgContent().querySelector('#rect-a')
-      const rectB = b.getSvgContent().querySelector('#rect-b')
-      const shared = b.getSvgContent().querySelector('#rect-b_blur')
+      const rectA = consumer.getSvgContent().querySelector('#rect-a')
+      const rectB = owner.getSvgContent().querySelector('#rect-b')
+      const shared = owner.getSvgContent().querySelector('#rect-b_blur')
       const sharedDeviation = () => shared.querySelector('feGaussianBlur').getAttribute('stdDeviation')
 
-      b.selectOnly([rectB], true)
-      b.setBlur(4, false)
+      owner.selectOnly([rectB], true)
+      owner.setBlur(4, false)
       expect(sharedDeviation()).toBe('2')
-      b.setBlurNoUndo(7)
+      owner.setBlurNoUndo(7)
       expect(sharedDeviation()).toBe('2')
-      b.setBlur(7, true)
+      owner.setBlur(7, true)
 
       expect(rectB.getAttribute('filter')).toBe('url(#rect-b_blur_1)')
-      expect(b.getBlur(rectB)).toBe('7')
+      expect(owner.getBlur(rectB)).toBe('7')
       expect(rectA.getAttribute('filter')).toBe(reference)
       expect(sharedDeviation()).toBe('2')
       expect(shared.hasAttribute('x')).toBe(false)
-      expect(a.undoMgr.getUndoStackSize()).toBe(0)
+      expect(consumer.undoMgr.getUndoStackSize()).toBe(0)
 
-      // Saving b must not take the filter a still uses out of the live document.
-      const saved = b.getSvgString()
+      // Saving the owner must preserve the filter that the other canvas uses.
+      const saved = owner.getSvgString()
       expect(shared.isConnected).toBe(true)
       expect(document.getElementById('rect-b_blur')).toBe(shared)
       expect(sharedDeviation()).toBe('2')
       expect(saved).toContain('id="rect-b_blur_1"')
+      expect(saved).toContain('id="rect-b_blur"')
 
-      b.undoMgr.undo()
+      owner.undoMgr.undo()
       expect(rectB.getAttribute('filter')).toBe('url(#rect-b_blur)')
-      expect(b.getBlur(rectB)).toBe('2')
+      expect(owner.getBlur(rectB)).toBe('2')
       expect(rectA.getAttribute('filter')).toBe(reference)
-      b.undoMgr.redo()
-      expect(b.getBlur(rectB)).toBe('7')
+      owner.undoMgr.redo()
+      expect(owner.getBlur(rectB)).toBe('7')
       expect(sharedDeviation()).toBe('2')
-      expect(a.undoMgr.getUndoStackSize()).toBe(0)
+      expect(consumer.undoMgr.getUndoStackSize()).toBe(0)
+
+      owner.setSvgString(owner.getSvgString())
+      const reloaded = owner.getSvgContent().querySelector('#rect-b_blur feGaussianBlur')
+      expect(reloaded?.getAttribute('stdDeviation')).toBe('2')
+      expect(rectA.getAttribute('filter')).toBe(reference)
+      expect(consumer.undoMgr.getUndoStackSize()).toBe(0)
     })
   }
 

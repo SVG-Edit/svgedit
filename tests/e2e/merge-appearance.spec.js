@@ -202,3 +202,29 @@ for (const [fragment, decoded] of [['st%61tion', 'station'], ['caf%C3%A9', 'cafÃ
     expect(await destination('after.svg', merged)).toBe(await destination('before.svg', original))
   })
 }
+
+for (const action of ['mergeLayer', 'mergeAllLayers']) {
+  test(`${action} keeps layer descriptions with the artwork they describe`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">
+      <g class="layer"><title>Map</title><desc>Roads</desc><rect id="road" width="50" height="5"/></g>
+      <g class="layer"><title>Stops</title><desc>Bus stops</desc><circle id="stop" r="12"/></g>
+    </svg>`)
+    const check = async count => {
+      await expect(page.locator('#svgcontent g.layer')).toHaveCount(count)
+      for (const [id, description] of [['road', 'Roads'], ['stop', 'Bus stops']]) {
+        const parent = page.locator('#' + id).locator('..')
+        expect(await parent.locator(':scope > desc').allTextContents()).toEqual([description])
+      }
+    }
+    await check(2)
+    await page.evaluate(action => window.svgEditor.svgCanvas[action](), action)
+    await check(1)
+    await page.locator('#tool_undo').click()
+    await check(2)
+    await page.locator('#tool_redo').click()
+    await check(1)
+    await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+    await check(1)
+  })
+}

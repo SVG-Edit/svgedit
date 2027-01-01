@@ -1201,6 +1201,11 @@ const createImportSvgString = (svgCanvas, asShapes = false) => (xmlString, prese
       // convert string into XML document
       const newDoc = text2xml(xmlString)
 
+      // DOMParser returns a document even for malformed XML. Reject it before
+      // allocating IDs or creating a linked instance in the current drawing.
+      const root = newDoc.documentElement
+      if (root?.localName !== 'svg' || root.namespaceURI !== NS.SVG) return null
+
       svgCanvas.prepareSvg(newDoc)
       const newContent = newDoc.documentElement
       if (/transform-/i.test(xmlString)) applyTransformOrigins(newContent)
@@ -1944,14 +1949,19 @@ const removeUnusedDefElems = (canvas, svgContent, symbols = canvas.getSvgContent
       }
     }
   }
-  // Another canvas in the same document or shadow tree resolves url(#id)
-  // against these IDs too. Removing a definition it still uses from the
-  // live drawing would change that canvas.
-  if (svgContent === canvas.getSvgContent()) {
-    const root = svgContent.getRootNode?.() ?? svgContent
+  const definitionSelector = 'linearGradient, radialGradient, filter, marker, svg, symbol'
+  const liveContent = canvas.getSvgContent()
+  const hasUnusedDefinition = elements.some(el => el.id && !references.has(el.id) &&
+    !containers.has(el) && el.matches(definitionSelector) && el.closest('defs'))
+
+  // Other canvases in the same document or shadow tree can still use a
+  // definition. Read their references from the live tree even when saving
+  // a detached copy of this drawing.
+  if (hasUnusedDefinition) {
+    const root = liveContent.getRootNode?.() ?? liveContent
     const selector = [...canvas.getrefAttrs().map(name => `[${name}]`), '[style*="url" i]', 'style'].join(', ')
     for (const el of root.querySelectorAll(selector)) {
-      if (svgContent.contains(el)) continue
+      if (liveContent.contains(el)) continue
       for (const name of attrs) addUrlReferences(el.getAttribute(name), references)
       if (el.localName === 'style') addUrlReferences(el.textContent, references)
     }
@@ -1969,9 +1979,7 @@ const removeUnusedDefElems = (canvas, svgContent, symbols = canvas.getSvgContent
   }
 
   Array.prototype.forEach.call(defs, (def, i) => {
-    const defelems = def.querySelectorAll(
-      'linearGradient, radialGradient, filter, marker, svg, symbol'
-    )
+    const defelems = def.querySelectorAll(definitionSelector)
     i = defelems.length
     while (i--) {
       const defelem = defelems[i]
@@ -1982,7 +1990,7 @@ const removeUnusedDefElems = (canvas, svgContent, symbols = canvas.getSvgContent
         // or symbol can paint a shape elsewhere in the drawing.
         if (defelem.querySelector('linearGradient, radialGradient')) continue
         // Only live definitions belong in the undo cache.
-        if (svgContent === canvas.getSvgContent()) canvas.setRemovedElements(id, defelem)
+        if (svgContent === liveContent) canvas.setRemovedElements(id, defelem)
         defelem.remove()
         numRemoved++
       }
