@@ -92,3 +92,27 @@ test('the stroke width of a group is the one its shapes have in common', async (
   await select(page, 'group')
   await expect(page.locator('#stroke_width')).toHaveJSProperty('value', '')
 })
+
+test('group controls ignore hidden shapes and clear mixed use styles', async ({ page }) => {
+  await page.locator('#other').evaluate(node => {
+    node.classList.add('dashed')
+    node.style.display = 'none'
+  })
+  await select(page, 'group')
+  await expect(page.locator('#stroke_style')).toHaveJSProperty('value', 'none')
+  await expect(page.locator('#stroke_linecap')).toHaveAttribute('value', 'butt')
+  await select(page, 'styled')
+  await page.locator('#group').evaluate(group => {
+    const use = document.createElementNS(group.namespaceURI, 'use')
+    use.setAttribute('href', '#plain')
+    use.setAttribute('class', 'dashed')
+    group.append(use)
+  })
+  await select(page, 'group')
+  for (const id of ['stroke_linecap', 'stroke_linejoin']) {
+    const control = page.locator('#' + id)
+    await expect(control).toHaveAttribute('value', '')
+    await expect(control.locator('.current')).toHaveCount(0)
+    await expect(control.locator('#selected-value img')).toHaveCount(0)
+  }
+})

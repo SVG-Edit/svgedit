@@ -142,7 +142,11 @@ class TopPanel {
         default: {
           this.editor.bottomPanel.updateColorpickers(false)
           const selected = this.selectedElement
-          const shapes = ['g', 'a'].includes(selected.tagName) ? getDrawnShapes(selected) : [selected]
+          const grouped = ['g', 'a'].includes(selected.tagName)
+          const shapes = grouped
+            ? [...getDrawnShapes(selected), ...selected.querySelectorAll('use')]
+                .filter(shape => shape.getClientRects().length && getComputedStyle(shape).visibility === 'visible')
+            : [selected]
           const common = (name, fallback) => {
             if (!shapes.length) return ''
             const value = getDrawnStyle(shapes[0], name) || fallback
@@ -161,9 +165,10 @@ class TopPanel {
 
           for (const [name, value] of [['linejoin', join], ['linecap', cap]]) {
             const option = $id(name + '_' + value)
-            if (!option) continue
-            this.setStrokeOpt(option)
-            $id('stroke_' + name).setAttribute('value', value)
+            const control = $id('stroke_' + name)
+            if (option) this.setStrokeOpt(option)
+            else control.querySelector('.current')?.classList.remove('current')
+            control.setAttribute('value', option ? value : '')
           }
         }
       }
