@@ -590,6 +590,12 @@ class TopPanel {
     const { baseUnit } = this.editor.configObj.curConfig
     const canvas = this.editor.svgCanvas
     const value = String(e.target.value).trim()
+    // This control sets a single length for both axes. A percentage
+    // would resolve to two different radii on a non-square page.
+    if (value.endsWith('%') || !isValidUnit('rx', value)) {
+      this.updateContextPanel()
+      return
+    }
     const radius = isNaN(value)
       ? canvas.convertToNum('rx', value, canvas, this.selectedElement)
       : Number(value) * getTypeMap()[baseUnit]
