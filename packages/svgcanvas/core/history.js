@@ -725,6 +725,18 @@ export class UndoManager {
   }
 
   /**
+   * Complete a gesture only while its first change is still the latest edit.
+   * @param {BatchCommand} batch - The original batch
+   * @param {Command} change - The final change
+   * @returns {boolean} Whether the change was appended
+   */
+  appendToLastBatch (batch, change) {
+    if (this.getRedoStackSize() || this.undoStack[this.undoStackPointer - 1] !== batch) return false
+    batch.addSubCommand(change)
+    return true
+  }
+
+  /**
    * Reserve one undo step for a batch that will finish asynchronously.
    * An empty reservation must not discard Redo if the request fails.
    * @param {BatchCommand} batch

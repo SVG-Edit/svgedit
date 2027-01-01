@@ -18,6 +18,7 @@
 - Fix: percentage gradient stops appear in the right place and can be dragged even without IDs.
 - Fix: gradient handles show their starting positions and follow edits to the coordinate fields.
 - Fix: the zoom arrows keep fractional percentages and stop zooming out at 0.1%.
+- Fix: clearing the zoom field or typing an invalid percentage no longer jumps to 10%.
 - Fix: the grid stays visible as separate lines when zooming out to 0.1% on large drawings.
 - Fix: the disabled rectangle and ellipse tools stay inactive when clicked or chosen with R or E.
 - Fix: scrolling sideways with Alt held no longer zooms in on the drawing.
@@ -100,6 +101,7 @@
 - Fix: the layer opacity API reads and changes opacity set by style sheets without affecting other layers.
 - Fix: merging layers keeps their transforms, opacity, inherited paint and ID references on the original artwork.
 - Fix: Merge Down and Merge All leave layers in place if merging would move artwork behind an intervening `<switch>`.
+- Fix: one Undo removes all copies made by dragging with Alt.
 - Fix: dragging with Alt copies the shape under the pointer or all selected shapes, and drawing with Alt no longer leaves copies of the selected shape behind.
 - Fix: a new star or polygon uses the dashes, line joins and opacity that are set, like other shapes do.
 - Fix: clicking a shape with its own pointer events on a locked or inactive layer no longer throws an error.
