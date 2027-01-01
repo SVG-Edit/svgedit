@@ -77,6 +77,7 @@ export class SeList extends HTMLElement {
   }
 
   updateSelectedValue = (newValue) => {
+    if (newValue === '') this.$selection.replaceChildren()
     Array.from(this.items).forEach((element) => {
       if (element.getAttribute('value') === newValue) {
         element.setAttribute('selected', true)

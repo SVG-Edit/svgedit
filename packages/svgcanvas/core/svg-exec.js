@@ -125,6 +125,7 @@ export const init = canvas => {
 // Editing a group dims everything outside it. Copy the drawing with its real
 // opacities and leave the group open.
 const copyWithoutDimming = canvas => {
+  canvas.getDataStorage().get(canvas, 'clearLayerHighlight')?.()
   const content = canvas.getSvgContent()
   const copy = content.cloneNode(true)
   if (canvas.getCurrentGroup()) {
@@ -289,6 +290,7 @@ const fragmentStyles = styles => {
  * @returns {string} Empty for a missing or detached selection
  */
 const getSvgFragment = (canvas, elements) => {
+  canvas.getDataStorage().get(canvas, 'clearLayerHighlight')?.()
   const source = canvas.getSvgContent()
   const draft = canvas.getDrawnPath()
   const selected = new Set(elements.filter(el => el && el !== draft && el !== source && source.contains(el)))
@@ -400,6 +402,7 @@ const getSvgFragment = (canvas, elements) => {
  * @returns {string} The SVG image for output
  */
 const createSvgCanvasToString = canvas => () => {
+  canvas.getDataStorage().get(canvas, 'clearLayerHighlight')?.()
   // Live form-control edits exist only as properties; write them into the
   // attributes before any copy for saving is made from them.
   syncFormControlState(canvas.getSvgContent())
