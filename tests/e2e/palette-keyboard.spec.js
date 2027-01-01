@@ -63,6 +63,8 @@ test('tabbing backwards out of the palette dismisses the popup', async ({ page }
   await expect(popup.locator('[data-rgb="none"]')).toBeFocused()
   await page.keyboard.press('Shift+Tab')
   await expect(toggle).toBeFocused()
+  await expect(popup).toBeVisible()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
   await page.keyboard.press('Shift+Tab')
   await expect(toggle).not.toBeFocused()
   await expect(popup).toBeHidden()
