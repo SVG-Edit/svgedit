@@ -1315,28 +1315,25 @@ export const hasLayerTransform = (layer, style = getComputedStyle(layer)) =>
   layer.hasAttribute('transform') || [layer.style.transform, style.transform, style.scale, style.rotate, style.translate]
     .some(value => value && value !== 'none')
 
-// Measure from the outer SVG. The layer's computed transform can omit both
-// individual CSS transforms and SVG transforms in WebKit. A requested zoom
-// may not have been drawn yet, so use the rendered viewport and viewBox.
+// A nested SVG's own screen matrix can describe its viewport in Firefox.
+// An untransformed child includes the rendered viewBox, preserveAspectRatio
+// and page transforms, but leaves the layer's transform in the artwork.
 export const screenToPage = layer => {
-  const page = layer.ownerSVGElement
-  const root = page.ownerSVGElement?.getScreenCTM?.()
-  if (root && page.viewBox.baseVal.width > 0) {
-    const { x, y, width } = page.viewBox.baseVal
-    const zoom = page.width.baseVal.value / width
-    if (!zoom || root.a * root.d === root.b * root.c) return null
-    return new DOMMatrix().multiply(root).translate(page.x.baseVal.value, page.y.baseVal.value)
-      .scale(zoom).translate(-x, -y).inverse()
+  let screen
+  if (layer.parentNode !== layer.ownerSVGElement || hasLayerTransform(layer)) {
+    const reference = layer.ownerDocument.createElementNS(NS.SVG, 'g')
+    reference.style.setProperty('all', 'initial', 'important')
+    layer.ownerSVGElement.append(reference)
+    try {
+      screen = reference.getScreenCTM()
+    } finally {
+      reference.remove()
+    }
+  } else {
+    screen = layer.getScreenCTM()
   }
-
-  // A nested SVG's screen matrix may describe the viewport rather than
-  // its content. Compare the children to their own layer instead.
-  const screen = layer.getScreenCTM()
   if (!screen || screen.a * screen.d === screen.b * screen.c) return null
-  const style = getComputedStyle(layer)
-  const [x, y] = style.transformOrigin.split(' ').map(parseFloat)
-  const transform = style.transform === 'none' ? new DOMMatrix() : new DOMMatrix(style.transform)
-  return new DOMMatrix().translate(x, y).multiply(transform).translate(-x, -y).multiply(screen.inverse())
+  return new DOMMatrix().multiply(screen).inverse()
 }
 
 // Native group bounds include hidden geometry. Measure the visible shapes in
