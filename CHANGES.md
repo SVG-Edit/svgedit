@@ -15,6 +15,7 @@
 - Fix: the gradient picker displays percentage radii as numbers and preserves user-space percentages on edits.
 - Fix: Cut Preview uses the displayed position, size and corner radii of rectangles styled with CSS.
 - Fix: the rulers show `0` instead of `0K` at the origin when their numbers have decimals, as in inches.
+- Fix: moving toolbar buttons keeps a single keyboard shortcut and removing them releases the shortcut.
 - Fix: Cut Preview follows path data set by CSS, including paths hidden with `d: none`.
 - Fix: the gradient picker shows the saved spread method and keeps your selection when switching gradient types.
 - Fix: the eyedropper copies the miter limit so sharp stroke joins keep their shape.

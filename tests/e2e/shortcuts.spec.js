@@ -95,6 +95,21 @@ test('holding G groups once and a second press ungroups', async ({ page }) => {
   await expect(group).toHaveCount(0)
 })
 
+test('moving a toolbar button keeps one shortcut until the button is removed', async ({ page }) => {
+  await open(page)
+  const button = page.locator('#tool_wireframe')
+  const area = page.locator('#workarea')
+  await button.evaluate(el => el.parentElement.append(el))
+  await page.keyboard.press('f')
+  expect(await area.evaluate(el => el.classList.contains('wireframe'))).toBe(true)
+  await button.evaluate(el => el.remove())
+  const prevented = await page.evaluate(() => !document.body.dispatchEvent(
+    new KeyboardEvent('keydown', { key: 'f', bubbles: true, cancelable: true })
+  ))
+  expect(prevented).toBe(false)
+  await expect(area).toHaveClass(/wireframe/)
+})
+
 test('holding F toggles wireframe once per press', async ({ page }) => {
   await open(page)
   const area = page.locator('#workarea')
