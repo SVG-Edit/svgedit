@@ -228,6 +228,20 @@ test.describe('opening and accepting the fill picker', () => {
     expect(saved).toEqual([null, '0.625'])
   })
 
+  test('editing an inherited focus leaves the referenced gradient alone', async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, drawing(`<radialGradient id="base" fx="25%">${stops}</radialGradient>
+      <radialGradient id="paint" href="#base"/>`))
+    await accept(page, async () => {
+      await expect(page.locator('#fill_color input[id$="_jGraduate_match_ctr"]')).not.toBeChecked()
+      await expect(page.locator('#fill_color [data-coord="focus"]')).toHaveCSS('left', '64px')
+      await fill(page, 'fx', '0.375')
+    })
+    await expect(page.locator('#svgcontent #base')).toHaveAttribute('fx', '25%')
+    const fx = await page.locator('#shape').evaluate(el => document.getElementById(el.getAttribute('fill').slice(5, -1)).getAttribute('fx'))
+    expect(fx).toBe('0.375')
+  })
+
   test('moves an ellipse to the center that is typed in', async ({ page }) => {
     await visitAndApproveStorage(page)
     await setSvgSource(page, drawing(`<radialGradient id="paint" gradientTransform="translate(0 .25) scale(1 .5)">${stops}</radialGradient>`))
