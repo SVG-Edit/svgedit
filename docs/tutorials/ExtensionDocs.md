@@ -42,18 +42,22 @@ stroke width attributes.
 Choose **SVG-Edit → Trace image** and select a PNG, JPEG or WebP file.
 Try a logo, a flat illustration or a scan of a pen drawing. The original and
 vector preview appear side by side. Tracing runs in a local web worker.
-The extension does not upload or embed the source file.
+The extension does not upload or embed the source file. Use images up to
+16 megapixels, 8,192 pixels per side and 32 MiB. For large images, the browser
+is asked to resize during decoding. Changing or clearing the drawing closes
+the preview to prevent inserting artwork into a different document.
 
 - **Color** limits the palette to 2–12 colors. Choose a swatch below the
   controls to recolor every region of that color. **Remove background**
-  hides regions of the most common border color connected to the frame.
+  hides regions of the most common opaque border color connected to the frame.
   Enclosed regions of the same color remain.
 - **Black and white** traces dark pixels as ink on a transparent background.
   Adjust the threshold or choose **Trace light areas** for a dark background.
 - **Detail** limits the longest side to 160, 320 or 640 pixels. **Smooth and
   simplify** reduces nodes and rounds gentle bends. Set it to zero to keep
   pixel edges. Turn off **Ignore tiny shapes** to keep regions smaller than
-  four sampled pixels.
+  four sampled pixels. When filtering is on, adjacent colors absorb these
+  specks. Transparent holes remain transparent.
 
 The preview reports the path count, outline points and approximate SVG size before
 import. **Insert paths** centers the result on the page and selects the
@@ -62,7 +66,8 @@ leaves the drawing unchanged.
 
 The trace uses solid fills. Pixels below half opacity become transparent.
 Detailed photographs can produce too many paths. If the preview exceeds
-1,500 paths or 40,000 points, reduce the detail or number of colors.
+1,500 paths, 40,000 points or the processing budget for complex edges,
+reduce the detail or number of colors.
 Embedded editors that customize the extension list can load
 `ext-image-trace` alongside `ext-opensave`.
 

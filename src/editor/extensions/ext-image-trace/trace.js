@@ -76,7 +76,9 @@ function classify (data, labels, { colors, monochrome, threshold, invert }) {
 
 function borderColor (labels, width, height) {
   const counts = new Map()
-  const add = key => counts.set(key, (counts.get(key) || 0) + 1)
+  const add = key => {
+    if (key !== -1) counts.set(key, (counts.get(key) || 0) + 1)
+  }
   for (let i = 0; i < width; i++) {
     add(labels[i])
     if (height > 1) add(labels[labels.length - width + i])
@@ -85,17 +87,68 @@ function borderColor (labels, width, height) {
     add(labels[i])
     if (width > 1) add(labels[i + width - 1])
   }
-  return [...counts].sort((a, b) => b[1] - a[1])[0][0]
+  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? -1
+}
+
+// Classify components before generating either side of a shared boundary.
+// Grow retained regions into discarded specks, without filling transparent
+// pixels. Specks with no retained neighbors disappear.
+function absorbSpecks (labels, width, minArea, seen, queue) {
+  function neighbors (p, visit) {
+    if (p >= width) visit(p - width)
+    if (p % width) visit(p - 1)
+    if (p % width !== width - 1) visit(p + 1)
+    if (p + width < labels.length) visit(p + width)
+  }
+  const speck = -2
+  for (let i = 0; i < labels.length; i++) {
+    const color = labels[i]
+    if (color < 0 || seen[i]) continue
+    let count = 1
+    queue[0] = i
+    seen[i] = 1
+    const add = p => {
+      if (!seen[p] && labels[p] === color) {
+        seen[p] = 1
+        queue[count++] = p
+      }
+    }
+    for (let j = 0; j < count; j++) neighbors(queue[j], add)
+    if (count < minArea) {
+      for (let j = 0; j < count; j++) labels[queue[j]] = speck
+    }
+  }
+  let end = 0
+  for (let i = 0; i < labels.length; i++) {
+    if (labels[i] >= 0) queue[end++] = i
+  }
+  for (let j = 0; j < end; j++) {
+    const source = queue[j]
+    neighbors(source, p => {
+      if (labels[p] === speck) {
+        labels[p] = labels[source]
+        queue[end++] = p
+      }
+    })
+  }
+  for (let i = 0; i < labels.length; i++) {
+    if (labels[i] === speck) labels[i] = -1
+  }
+  seen.fill(0)
 }
 
 // Iterative Douglas-Peucker. Start with coincident endpoints so the first
 // split divides the closed loop into two arcs, even for very long contours.
-function simplify (points, tolerance) {
+function simplify (points, tolerance, budget) {
   if (!tolerance || points.length <= 4) return points
   const keep = new Set([0])
   const stack = [[0, points.length]]
   while (stack.length) {
     const [start, end] = stack.pop()
+    // Charge the entire scan before doing it. Very uneven splits can
+    // otherwise revisit the same points a quadratic number of times.
+    budget.scans -= end - start - 1
+    if (budget.scans < 0) throw new RangeError('Trace too complex')
     const [x, y] = points[start]
     const [u, v] = points[end % points.length]
     const dx = u - x
@@ -149,7 +202,7 @@ function pathData (points, smooth) {
 
 // Follow directed pixel edges with the filled pixel on the right. At a
 // shared corner, turn right first to avoid joining diagonal islands.
-function contours (edges, stride, smoothing) {
+function contours (edges, stride, smoothing, budget) {
   const delta = [1, stride, -1, -stride]
   let d = ''
   let nodes = 0
@@ -170,7 +223,9 @@ function contours (edges, stride, smoothing) {
       else edges.delete(vertex)
       vertex += delta[direction]
     } while (vertex !== start)
-    const points = simplify(corners, smoothing)
+    const points = simplify(corners, smoothing, budget)
+    budget.points -= points.length
+    if (budget.points < 0) throw new RangeError('Trace too complex')
     nodes += points.length
     d += pathData(points, smoothing > 0)
   }
@@ -183,10 +238,12 @@ export function trace ({ data, width, height }, {
 } = {}) {
   const labels = new Int32Array(width * height).fill(-1)
   const palette = classify(data, labels, { colors, monochrome, threshold, invert })
-  const background = removeBackground && !monochrome ? borderColor(labels, width, height) : -1
   const stride = width + 1
   const seen = new Uint8Array(labels.length)
   const queue = new Int32Array(labels.length)
+  if (minArea > 1) absorbSpecks(labels, width, minArea, seen, queue)
+  const background = removeBackground && !monochrome ? borderColor(labels, width, height) : -1
+  const budget = { edges: 160000, scans: 3000000, points: 40000 }
   const paths = []
   let nodes = 0
   for (let i = 0; i < labels.length; i++) {
@@ -200,8 +257,10 @@ export function trace ({ data, width, height }, {
     // Flood one component, recording only the edges that face another color.
     const visit = (neighbor, vertex, bit) => {
       if (neighbor === -1) touchesFrame = true
-      if (labels[neighbor] !== color) edges.set(vertex, (edges.get(vertex) || 0) | bit)
-      else if (!seen[neighbor]) {
+      if (labels[neighbor] !== color) {
+        if (--budget.edges < 0) throw new RangeError('Trace too complex')
+        edges.set(vertex, (edges.get(vertex) || 0) | bit)
+      } else if (!seen[neighbor]) {
         seen[neighbor] = 1
         queue[size++] = neighbor
       }
@@ -215,10 +274,10 @@ export function trace ({ data, width, height }, {
       visit(p >= labels.length - width ? -1 : p + width, vertex + stride + 1, 4)
       visit(x === 0 ? -1 : p - 1, vertex + stride, 8)
     }
-    if (size < minArea || (touchesFrame && color === background)) continue
-    const outline = contours(edges, stride, smoothing)
+    if (touchesFrame && color === background) continue
+    if (paths.length >= 1500) throw new RangeError('Trace too complex')
+    const outline = contours(edges, stride, smoothing, budget)
     nodes += outline.nodes
-    if (nodes > 40000 || paths.length >= 1500) throw new RangeError('Trace too complex')
     paths.push({ color, d: outline.d })
   }
   return { width, height, palette, paths, nodes }

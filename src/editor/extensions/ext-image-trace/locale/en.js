@@ -24,6 +24,7 @@ export default {
   cancel: 'Cancel',
   insert: 'Insert paths',
   busy: 'Tracing…',
+  tooLarge: 'Image too large. Use up to 16 megapixels, 8192 pixels per side and 32 MiB.',
   invalid: 'Choose a valid PNG, JPEG or WebP image.',
   empty: 'No shapes found. Try different settings or another image.',
   complex: 'Too many details. Reduce detail or colors, or try a simpler image.',

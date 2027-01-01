@@ -24,6 +24,7 @@ export default {
   cancel: '取消',
   insert: '插入路徑',
   busy: '描圖中…',
+  tooLarge: '影像過大。請使用不超過 1600 萬像素、每邊 8192 像素及 32 MiB 的影像。',
   invalid: '請選擇有效的 PNG、JPEG 或 WebP 影像。',
   empty: '找不到形狀。請調整設定或選擇其他影像。',
   complex: '細節過多。請減少細節或顏色數，或選擇較簡單的影像。',

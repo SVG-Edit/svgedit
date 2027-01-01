@@ -95,10 +95,57 @@ test('a new trace replaces a pending preview and retains palette edits', async (
   await chooseLogo(dialog, 'image/webp')
   await expect(dialog.locator('svg path').first()).toBeVisible()
   await dialog.locator('input[type=color]').first().fill('#0abbcc')
+  const first = dialog.locator('svg path').first()
+  await first.evaluate(node => node.setAttribute('data-old', 'yes'))
   await dialog.getByLabel('Detail').selectOption('160')
+  await expect(dialog.locator('svg [data-old]')).toHaveCount(0)
+  await expect(first).toHaveAttribute('fill', '#0abbcc')
+  await first.evaluate(node => node.setAttribute('data-old', 'yes'))
   await dialog.getByLabel('Smooth and simplify').fill('0')
+  await expect(dialog.locator('svg [data-old]')).toHaveCount(0)
   await expect(dialog.locator('svg path').first()).toHaveAttribute('fill', '#0abbcc')
   await dialog.getByText('Cancel').click()
   await expect(dialog).toHaveCount(0)
   await expect(page.locator('#svgcontent .layer > path')).toHaveCount(0)
+})
+
+test('clearing a drawing in place invalidates the trace before insertion', async ({ page }) => {
+  const dialog = await openTrace(page)
+  await chooseLogo(dialog)
+  await expect(dialog.getByText('Insert paths')).toBeEnabled()
+  await dialog.evaluate(node => {
+    window.svgEditor.svgCanvas.clear()
+    node.querySelector('#insert').click()
+  })
+  await expect(page.locator('#svgcontent .layer > path')).toHaveCount(0)
+  await expect(dialog).toHaveCount(0)
+})
+
+test('oversized headers are rejected before decode and large inputs request a scaled bitmap', async ({ page }) => {
+  const dialog = await openTrace(page)
+  const base64 = await page.evaluate(() => {
+    const decode = window.createImageBitmap
+    window.sizes = []
+    window.createImageBitmap = (file, options) => {
+      window.sizes.push(options)
+      return decode(file, options)
+    }
+    const source = document.createElement('canvas')
+    source.width = 1280
+    source.height = 720
+    source.getContext('2d').fillRect(0, 0, 1280, 720)
+    return source.toDataURL().split(',')[1]
+  })
+  const png = Buffer.from(base64, 'base64')
+  const file = dialog.locator('input[type=file]')
+  const oversized = Buffer.from(png)
+  oversized.writeUInt32BE(100000, 16)
+  await file.setInputFiles({ name: 'huge.png', mimeType: 'image/png', buffer: oversized })
+  await expect(dialog.getByRole('status')).toContainText('too large')
+  expect(await page.evaluate(() => window.sizes)).toEqual([])
+  await file.setInputFiles({ name: 'wide.png', mimeType: 'image/png', buffer: png })
+  await expect(dialog.getByText('Insert paths')).toBeEnabled()
+  expect(await page.evaluate(() => window.sizes[0].resizeWidth)).toBe(640)
+  await expect(dialog.locator('#source')).toContainText('1280 × 720')
+  await expect(dialog.locator('svg')).toHaveAttribute('viewBox', '0 0 320 180')
 })

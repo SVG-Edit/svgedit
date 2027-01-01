@@ -2,18 +2,7 @@ import template from './dialog.html'
 import en from './locale/en.js'
 import tw from './locale/zh-TW.js'
 import hk from './locale/zh-HK.js'
-
-// Check the file itself before decoding. In particular, never load SVG markup
-// from a file renamed to .png.
-async function decode (file) {
-  const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer())
-  const startsWith = (...signature) => signature.every((byte, i) => byte === bytes[i])
-  const png = startsWith(137, 80, 78, 71, 13, 10, 26, 10)
-  const jpeg = startsWith(255, 216, 255)
-  const webp = startsWith(82, 73, 70, 70) && String.fromCharCode(...bytes.slice(8)) === 'WEBP'
-  if (!png && !jpeg && !webp) throw new Error('Unsupported image')
-  return createImageBitmap(file)
-}
+import { decode } from './decode.js'
 
 function sample (canvas, image, limit) {
   const scale = Math.min(1, limit / Math.max(image.width, image.height))
@@ -146,14 +135,15 @@ function showTrace (editor, labels) {
     find('#source').textContent = ''
     let bitmap
     try {
-      bitmap = await decode(selected)
+      const decoded = await decode(selected)
+      bitmap = decoded.bitmap
       if (revision !== current) return
       sample(original, bitmap, 640)
-      find('#source').textContent = `${bitmap.width} × ${bitmap.height} · ${kilobytes(selected.size)}`
+      find('#source').textContent = `${decoded.width} × ${decoded.height} · ${kilobytes(selected.size)}`
       ready = true
       update()
-    } catch {
-      if (revision === current) reset(labels.invalid)
+    } catch (error) {
+      if (revision === current) reset(error instanceof RangeError ? labels.tooLarge : labels.invalid)
     } finally {
       bitmap?.close()
     }
@@ -161,8 +151,14 @@ function showTrace (editor, labels) {
   find('fieldset').oninput = event => {
     if (!palette.contains(event.target)) update()
   }
+  // clear() reuses the root element. Observe its contents too, and check
+  // for synchronous mutations before the observer callback can run.
+  const observer = new MutationObserver(() => dialog.close())
+  observer.observe(content, { subtree: true, childList: true, attributes: true, characterData: true })
   insert.onclick = () => {
-    if (canvas.getSvgContent() !== content) return dialog.close()
+    if (!dialog.open || !content.isConnected || canvas.getSvgContent() !== content || observer.takeRecords().length) {
+      return dialog.close()
+    }
     const drawing = canvas.getCurrentDrawing()
     if (drawing.isInLockedLayer(drawing.getCurrentLayer())) {
       status.textContent = labels.locked
@@ -175,6 +171,7 @@ function showTrace (editor, labels) {
   find('#close').onclick = find('#cancel').onclick = () => dialog.close()
   dialog.onkeydown = dialog.onkeyup = event => event.stopPropagation()
   dialog.onclose = () => {
+    observer.disconnect()
     revision++
     reset('')
     host.remove()

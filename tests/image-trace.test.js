@@ -25,7 +25,9 @@ test('a ring is one editable path with a hole, diagonal neighbors are separate',
 test('background removal keeps enclosed islands and respects an already transparent frame', () => {
   const { paths, palette } = trace(image('wwwww', 'wxxxw', 'wxwxw', 'wxxxw', 'wwwww'), { removeBackground: true })
   expect(paths.map(path => palette[path.color])).toEqual(['#000000', '#ffffff'])
-  expect(trace(image('...', 'xx.', '...'), { removeBackground: true }).paths).toHaveLength(1)
+  expect(trace(image('...', '.x.', '...'), { removeBackground: true }).paths).toHaveLength(1)
+  const mixed = trace(image('..w..', '.wxw.', '..w..'), { removeBackground: true })
+  expect(mixed.paths.map(path => mixed.palette[path.color])).toEqual(['#ffffff', '#000000', '#ffffff'])
   expect(trace(image('wwxww'), { removeBackground: true }).paths[0].d).toBe('M2,0L3,0L3,1L2,1Z')
   expect(trace(image('...', '...')).paths).toEqual([])
 })
@@ -53,7 +55,8 @@ test('simplification reduces staircase nodes and preserves small rectangles', ()
   const source = image('x....', 'xx...', 'xxx..', 'xxxx.', 'xxxxx')
   const simplified = trace(source, { smoothing: 1 })
   expect(simplified.nodes).toBeLessThan(trace(source).nodes)
-  expect(simplified.nodes).toBeGreaterThanOrEqual(3)
+  // The diagonal should remain within one pixel of every original step.
+  expect(simplified.paths[0].d).toBe('M0,0L5,5L0,5Z')
   expect(trace(image('x'), { smoothing: 3 }).nodes).toBe(4)
 })
 
@@ -90,4 +93,22 @@ test('smooth mode rounds gentle bends without rounding square corners', () => {
   expect(trace(source, { smoothing: 0.8 }).paths[0].d).toContain('Q')
   expect(trace(source).paths[0].d).not.toContain('Q')
   expect(trace(image('xxx', 'xxx'), { smoothing: 1 }).paths[0].d).toBe('M0,0L3,0L3,2L0,2Z')
+})
+
+test('filtering an opaque speck fills its hole while a real transparent hole remains', () => {
+  const solid = trace(image('xxx', 'xwx', 'xxx'), { minArea: 2 })
+  expect(solid.paths).toEqual([{ color: 0, d: 'M0,0L3,0L3,3L0,3Z' }])
+  const ring = trace(image('xxx', 'x.x', 'xxx'), { minArea: 2 })
+  expect(ring.paths[0].d.match(/M/g)).toHaveLength(2)
+})
+
+test('a single highly irregular region has a bounded contour budget before simplification', () => {
+  const rows = Array.from({ length: 640 }, (_, i) =>
+    i % 2 ? 'x.'.repeat(320) : 'x'.repeat(640))
+  expect(() => trace(image(...rows), { smoothing: 3 })).toThrow(RangeError)
+})
+
+test('an island unattached to a retained color is removed and cannot fill transparency', () => {
+  const result = trace(image('xx..w', 'xx...'), { minArea: 2 })
+  expect(result.paths.map(path => path.d)).toEqual(['M0,0L2,0L2,2L0,2Z'])
 })
