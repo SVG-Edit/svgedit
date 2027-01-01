@@ -99,3 +99,11 @@ test('the fill box looks past the wireframe view and keeps its color when the sh
   await expect(page.locator('#painted')).toHaveCount(0)
   await expectBox(page, 'fill', '#ff0000', '1')
 })
+
+test('accepting a solid fill keeps its fractional opacity', async ({ page }) => {
+  await setSvgSource(page, drawing(`<rect id="painted" ${size} fill="#ff0000" fill-opacity="0.375"/>`))
+  await select(page, 'painted')
+  await page.locator('#fill_color #picker').click()
+  await page.locator('#fill_color input.Ok').click()
+  await expect(page.locator('#painted')).toHaveCSS('fill-opacity', '0.375')
+})
