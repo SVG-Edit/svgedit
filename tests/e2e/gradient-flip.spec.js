@@ -54,3 +54,18 @@ test('undoing a flip brings back the gradients of a shape', async ({ page }) => 
   await expect(shape).toHaveAttribute('stroke', stroke)
   await expect(gradients).toHaveCount(4)
 })
+
+test('flipping a shared gradient keeps stop IDs unique through undo and redo', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">
+    <defs><linearGradient id="ink"><stop id="startColor" stop-color="red"/><stop offset="1" stop-color="blue"/></linearGradient></defs>
+    <rect id="shape" x="20" y="20" width="60" height="60" fill="url(#ink)"/>
+    <rect x="120" y="20" width="60" height="60" fill="url(#ink)"/>
+  </svg>`)
+  await page.locator('#shape').click()
+  for (const action of ['flip_h', 'undo', 'redo']) {
+    await page.locator('#tool_' + action).click()
+    expect(await page.locator('#svgcontent [id="startColor"]').count()).toBe(1)
+  }
+  await expect(page.locator('#svgcontent linearGradient:not(#ink)')).toHaveAttribute('href', '#ink')
+})

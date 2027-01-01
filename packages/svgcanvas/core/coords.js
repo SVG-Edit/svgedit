@@ -12,6 +12,7 @@ import {
   getBBox,
   getRefElem,
   getHref,
+  setHref,
   findDefs
 } from './utilities.js'
 import {
@@ -204,7 +205,9 @@ export const remapElement = (selected, changes, m, svgCanvas = defaultCanvas) =>
       // userSpaceOnUse gradients do not need object-bounding-box correction.
       if (getGradientAttribute(grad, 'gradientUnits', root) === 'userSpaceOnUse') return
 
-      const newgrad = grad.cloneNode(true)
+      // Share stops with the original so their IDs and CSS selectors stay valid.
+      const newgrad = grad.cloneNode(false)
+      if (grad.childElementCount) setHref(newgrad, `#${grad.id}`)
       const transform = getGradientAttribute(grad, 'gradientTransform', root)
       if (transform) {
         // The transform applies to the coordinates, so flip its result
