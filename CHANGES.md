@@ -92,6 +92,7 @@
 - Fix: opening a drawing keeps artwork visible outside a nested SVG when it specifies `overflow="visible"`.
 - Fix: copies of a nested SVG keep their position and size when its group is removed.
 - Fix: resizing a group, image or other shape that has a scale follows the pointer.
+- Fix: when editing a scaled group, resizing a translated, scaled or mirrored shape keeps the opposite corner in place.
 - Fix: dragged shapes follow the pointer when layers have different scales or rotations.
 - Fix: touch screens use larger handles for resizing and rotating a selection.
 - Fix: a drawing inside a `switch`, such as one from Illustrator, can be moved and resized.
