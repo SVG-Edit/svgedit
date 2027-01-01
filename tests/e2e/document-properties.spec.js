@@ -200,3 +200,26 @@ test('editing the title in inches preserves the exact page size', async ({ page 
   })
   expect(size).toEqual([640, 480, 'Map'])
 })
+
+test('replacing a formatted description removes only references to lost descendants', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180" aria-describedby="summary detail">
+    <desc id="summary"><tspan id="detail">London</tspan></desc>
+    <rect id="park" width="20" height="20" aria-labelledby="detail" />
+  </svg>`)
+  const read = () => page.locator('#svgcontent').evaluate(root => [
+    root.getAttribute('aria-describedby'), root.querySelector('#park').getAttribute('aria-labelledby'),
+    root.querySelector('#summary').textContent, root.querySelector('#detail')?.textContent ?? null
+  ])
+  const before = ['summary detail', 'detail', 'London', 'London']
+  const after = ['summary', null, 'New map', null]
+  expect(await read()).toEqual(before)
+  await page.evaluate(() => window.svgEditor.svgCanvas.setDocumentDescription('New map'))
+  expect(await read()).toEqual(after)
+  await page.locator('#tool_undo').click()
+  expect(await read()).toEqual(before)
+  await page.locator('#tool_redo').click()
+  expect(await read()).toEqual(after)
+  await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+  expect(await read()).toEqual(after)
+})
