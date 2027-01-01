@@ -32,6 +32,7 @@
 - Fix: the eyedropper copies the position of the dashes along a dashed stroke.
 - Fix: the eyedropper can replace a dashed outline set by CSS with a solid or differently dashed one.
 - Fix: Find and Replace recognizes whole words across styled spans with a zero vertical offset.
+- Fix: Find and Replace cancels the edit if a checked result is on a layer locked after preview.
 - Fix: accepting a gradient stop without changing its color keeps the transparency in an RGBA color.
 - Fix: accepting a gradient with zero fill opacity keeps it transparent.
 - Fix: rounding coordinates on save keeps the lengths and positions of dashes measured relative to pathLength.
