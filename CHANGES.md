@@ -180,6 +180,7 @@
 - Feature: add or edit the SVG description in Document Properties.
 - Fix: keep the role, accessible name and description of SVG drawings and preserve `aria-hidden` on decorative icons.
 - Fix: deleting or cutting text, artwork or a layer removes broken references to its labels and descriptions.
+- Fix: replacing a formatted title or description removes references to its deleted parts while keeping references to the label itself.
 - Fix: keep the language of multilingual text when opening and saving SVGs.
 - Fix: bring a linked shape forward or send it backward along with its hyperlink.
 - Fix: Bring to Front, Send to Back, Move Up and Move Down act on the full selection and undo in one step.
