@@ -4,6 +4,7 @@
  * @copyright 2011 Jeff Schiller
  */
 
+import { cssEscape, decodeEscape } from './css-escapes.js'
 import Paint from './paint.js'
 import { removeLabelReferences } from './label-references.js'
 import { remapStyleSelectors } from './clipboard.js'
@@ -18,6 +19,8 @@ import {
 import { getParents } from '../common/util.js'
 import { getTextNodes, keepsSpaces } from './text-content.js'
 import { getTextValue } from './text-lines.js'
+import { BatchCommand } from './history.js'
+import { isZeroStrokeWidth } from './stroke-width.js'
 
 let svgCanvas = null
 
@@ -301,8 +304,8 @@ const createSetResolution = canvas => (x, y) => {
         if (el.localName === 'text' && (xs[i] || ys[i])) styled.push({ el, transform, matrix, i })
       })
       const cmd = shared
-        ? canvas.moveSelectedElements(xs, ys, false)
-        : canvas.moveSelectedElements(dx * zoom, dy * zoom, false)
+        ? canvas.moveSelectedElements(xs, ys, false, undefined, true)
+        : canvas.moveSelectedElements(dx * zoom, dy * zoom, false, undefined, true)
       if (cmd) batchCmd.addSubCommand(cmd)
       for (const { el, transform, matrix, i } of styled) {
         if (getComputedStyle(el).transform === transform) {
@@ -762,7 +765,10 @@ const setPaintMethod = (type, paint) => {
 
 /**
 * Sets the stroke width for the current selected elements.
-* When attempting to set a line's width to 0, this changes it to 1 instead.
+* A zero width is changed to 1 for lines, two point polylines and single
+* straight segment paths, whose fill paints nothing, and for polylines and
+* open paths without a fill, which it would hide.
+* Other selected shapes keep it.
 * @function module:elem-get-set.SvgCanvas#setStrokeWidth
 * @param {Float} val - A Float indicating the new stroke width value
 * @fires module:elem-get-set.SvgCanvas#event:changed
@@ -770,12 +776,6 @@ const setPaintMethod = (type, paint) => {
 */
 const setStrokeWidthMethod = (val) => {
   const selectedElements = svgCanvas.getSelectedElements()
-  if (val === 0 && ['line', 'path'].includes(svgCanvas.getMode())) {
-    svgCanvas.setStrokeWidth(1)
-    return
-  }
-  svgCanvas.setCurProperties('stroke_width', val)
-
   const elems = []
   /**
 *
@@ -798,10 +798,101 @@ const setStrokeWidthMethod = (val) => {
       }
     }
   }
-  if (elems.length > 0) {
-    svgCanvas.changeSelectedAttribute('stroke-width', val, elems)
-    svgCanvas.call('changed', selectedElements)
+
+  const isZero = isZeroStrokeWidth(val)
+  // The fill can come from the attribute, the style, a style sheet, an
+  // ancestor, or the SVG default. Only the computed style covers all of
+  // them. The wireframe view forces fill none on every shape, so lift its
+  // class while reading, as the drawn style helpers do.
+  const computedFill = (e) => {
+    const wireframe = e.closest?.('#workarea.wireframe')
+    wireframe?.classList.remove('wireframe')
+    try {
+      return window.getComputedStyle(e).fill || e.getAttribute('fill') || 'black'
+    } finally {
+      wireframe?.classList.add('wireframe')
+    }
   }
+  // A fill paints nothing on a straight segment, so it cannot keep the
+  // shape visible the way a filled triangle does. Only the single segment
+  // forms are read here, with no general area detection.
+  const geometryTokens = value => {
+    const tokens = (value || '').match(/[a-zA-Z]|[-+]?(?:\d*\.\d+|\d+\.?)(?:[eE][-+]?\d+)?/g) || []
+    return (value || '').replace(/[a-zA-Z]|[-+]?(?:\d*\.\d+|\d+\.?)(?:[eE][-+]?\d+)?|[\s,]/g, '')
+      ? null
+      : tokens
+  }
+  const isNumber = token => token !== undefined && !/^[a-zA-Z]$/.test(token)
+  const isTwoPointPolyline = e => {
+    const tokens = geometryTokens(e.getAttribute('points'))
+    return tokens !== null && tokens.length > 0 && tokens.length <= 4 &&
+      tokens.length % 2 === 0 && tokens.every(isNumber)
+  }
+  const isSingleStraightSegment = e => {
+    const tokens = geometryTokens(e.getAttribute('d'))
+    if (!tokens || !/^[mM]$/.test(tokens[0] || '') ||
+      !isNumber(tokens[1]) || !isNumber(tokens[2])) return false
+    const rest = tokens.slice(3)
+    const closed = /^[zZ]$/.test(rest.at(-1) || '')
+    const body = closed ? rest.slice(0, -1) : rest
+    if (body.length === 2 && body.every(isNumber)) return true
+    if (/^[lL]$/.test(body[0] || '')) {
+      return body.length === 3 && body.slice(1).every(isNumber)
+    }
+    if (/^[hHvV]$/.test(body[0] || '')) {
+      return body.length === 2 && isNumber(body[1])
+    }
+    return false
+  }
+  const isStrokeOnly = e => {
+    if (e.nodeName === 'line') return true
+    if (e.nodeName === 'polyline') {
+      return isTwoPointPolyline(e) || computedFill(e) === 'none'
+    }
+    if (e.nodeName !== 'path') return false
+    if (isSingleStraightSegment(e)) return true
+    if (computedFill(e) !== 'none') return false
+    let open = false
+    for (const command of (e.getAttribute('d') || '').match(/[mMzZ]/g) || []) {
+      if (command.toLowerCase() === 'm') {
+        if (open) return true
+        open = true
+      } else {
+        open = false
+      }
+    }
+    return open
+  }
+  const lines = isZero ? elems.filter(isStrokeOnly) : []
+  const others = elems.filter(e => !lines.includes(e))
+  // The width for what comes next: widened when a line tool is active or when
+  // only lines are selected, ignoring the text that describes a group.
+  const onlyLines = lines.length > 0 &&
+    others.every(e => ['title', 'desc', 'metadata'].includes(e.nodeName))
+  const lineTool = ['line', 'path', 'fhpath', 'connector'].includes(svgCanvas.getMode())
+  // With a text selected, the current properties are the text style, and a
+  // widened zero stored there would outline the next text. The shape style
+  // is widened when drawing starts instead.
+  const textStyleCurrent = svgCanvas.curProperties === svgCanvas.curText
+  svgCanvas.setCurProperties('stroke_width',
+    isZero && (lineTool || onlyLines) && !textStyleCurrent ? 1 : val)
+
+  if (!elems.length) return
+  if (!lines.length) {
+    svgCanvas.changeSelectedAttribute('stroke-width', val, elems)
+  } else {
+    // Two widths, still one step to undo
+    const batchCmd = new BatchCommand('Change stroke-width')
+    for (const [width, group] of [[1, lines], [val, others]]) {
+      if (!group.length) continue
+      svgCanvas.undoMgr.beginUndoableChange('stroke-width', group)
+      svgCanvas.changeSelectedAttributeNoUndo('stroke-width', width, group)
+      const cmd = svgCanvas.undoMgr.finishUndoableChange()
+      if (!cmd.isEmpty()) batchCmd.addSubCommand(cmd)
+    }
+    if (!batchCmd.isEmpty()) svgCanvas.addCommandToHistory(batchCmd)
+  }
+  svgCanvas.call('changed', selectedElements)
 }
 
 /**
@@ -891,13 +982,32 @@ const createSetBold = canvas => (b) => {
   applyTextStyle(canvas, 'font-weight', b ? 'bold' : 'normal')
 }
 
+// Consume even unterminated comments and strings in one pass. Quoted
+// parentheses must not change the nesting depth of function arguments.
+const literal = /\/\*[\s\S]*?(?:\*\/|$)|"(?:\\[\s\S]|[^"\\])*(?:"|$)|'(?:\\[\s\S]|[^'\\])*(?:'|$)/
+const word = '(?:[\\w-]|[^\\0-\\x7f]|' + cssEscape.source + ')+'
+const decorationTokens = new RegExp([literal.source, '[()]', '(' + word + ')\\s*'].join('|'), 'gi')
+
+const withoutDecoration = (decoration, value) => {
+  let depth = 0
+  return decoration.replace(decorationTokens, (token, name) => {
+    if (token === '(') depth++
+    if (token === ')') depth--
+    if (depth || !name) return token
+    return name.replace(cssEscape, decodeEscape).toLowerCase() === value.toLowerCase() ? '' : token
+  })
+}
+
 /**
  * Check if all selected text elements have the given text decoration value or not.
  * @returns {boolean} Indicates whether or not elements have the text decoration value
  */
 const createHasTextDecoration = canvas => (value) => {
   const textElements = getSelectedTextElements(canvas)
-  return textElements.every(el => (el.getAttribute('text-decoration') || '').includes(value))
+  return textElements.every(el => {
+    const decoration = el.getAttribute('text-decoration') || ''
+    return withoutDecoration(decoration, value) !== decoration
+  })
 }
 
 /**
@@ -913,8 +1023,9 @@ const createAddTextDecoration = canvas => (value) => {
   textElements.forEach(elem => {
     const oldValue = elem.getAttribute('text-decoration') || ''
     // Add the new text decoration value if it did not exist
-    if (!oldValue.includes(value)) {
-      canvas.changeSelectedAttributeNoUndo('text-decoration', `${oldValue} ${value}`.trim(), [elem])
+    if (withoutDecoration(oldValue, value) === oldValue) {
+      const base = withoutDecoration(oldValue, 'none').trim()
+      canvas.changeSelectedAttributeNoUndo('text-decoration', `${base} ${value}`.trim(), [elem])
       batchCmd.addSubCommand(new ChangeElementCommand(elem, { 'text-decoration': oldValue }))
     }
   })
@@ -937,7 +1048,9 @@ const createRemoveTextDecoration = canvas => (value) => {
   const batchCmd = new BatchCommand()
   textElements.forEach(elem => {
     const actualValues = elem.getAttribute('text-decoration') || ''
-    canvas.changeSelectedAttributeNoUndo('text-decoration', actualValues.replace(value, '').trim(), [elem])
+    const remaining = withoutDecoration(actualValues, value)
+    if (remaining === actualValues) return
+    canvas.changeSelectedAttributeNoUndo('text-decoration', remaining.trim(), [elem])
     batchCmd.addSubCommand(new ChangeElementCommand(elem, { 'text-decoration': actualValues }))
   })
   if (!batchCmd.isEmpty()) {

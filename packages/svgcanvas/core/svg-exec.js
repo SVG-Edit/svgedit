@@ -35,7 +35,16 @@ import { NS } from './namespaces.js'
 import * as draw from './draw.js'
 import { ungroupIntoBatch } from './selected-elem.js'
 import { inheritsGradientSpace, styleSheetMatcher, syncFormControlState } from './sanitize.js'
-import { addUrlReferences, getElementReferences, remapUrlReferences } from './clipboard.js'
+import {
+  addLabelReferences,
+  addUrlReferences,
+  getClipboardDocumentId,
+  getElementReferences,
+  remapUrlReferences,
+  restoreRootSelectors,
+  rootScopeAttribute,
+  scopeRootSelectors
+} from './clipboard.js'
 import { getClosest } from '../common/util.js'
 
 const {
@@ -58,6 +67,18 @@ const filterParameters = new Set([
 // Rounding an ID like "001" to "1" can point a <use> at a different shape.
 const nameAttributes = new Set(['id', 'class', 'href', 'target', 'viewTarget', 'in', 'in2', 'result'])
 const opacityAttributes = new Set(['opacity', 'fill-opacity', 'stroke-opacity', 'stop-opacity', 'flood-opacity'])
+
+// A matching stylesheet can force the editor to retain an inline d override.
+// Path tools and undo edit the attribute, so mirror it before the next paint.
+const syncPathStyle = path => {
+  const data = path.getAttribute('d')
+  if (data && path.style.getPropertyValue('d').startsWith('path(')) {
+    path.style.setProperty('d', 'path(' + JSON.stringify(data) + ')', path.style.getPropertyPriority('d'))
+  }
+}
+
+// Dashes can be inherited and measured in fractions of a descendant's pathLength.
+const dashAttributes = new Set(['pathLength', 'stroke-dasharray', 'stroke-dashoffset'])
 
 // A sprite can be referenced entirely from other documents. Track source nodes
 // so temporary symbols created by Import can still be removed.
@@ -125,26 +146,46 @@ const copyWithoutDimming = canvas => {
 // and serialize in stylesheet order only after following all references.
 const fragmentStyles = styles => {
   const unmatched = new Set()
+  const candidates = new Map()
+  const strokeKeys = ['stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit']
   const references = new Map()
   const collect = rules => {
     for (const rule of rules) {
-      if (rule.selectorText) unmatched.add(rule)
-      else if (rule.cssRules) collect(rule.cssRules)
+      if (rule.selectorText) {
+        unmatched.add(rule)
+        candidates.set(rule, null)
+        if (/[+~]|:has\(|:(?:first|last|only|nth)-/i.test(rule.selectorText)) {
+          const keys = strokeKeys.filter(key => rule.style.getPropertyValue(key))
+          if (keys.length) candidates.set(rule, keys)
+        }
+      } else if (rule.cssRules) collect(rule.cssRules)
       else addUrlReferences(rule.cssText, references)
     }
   }
   for (const style of styles) {
     if (style.sheet) collect(style.sheet.cssRules)
   }
-  const include = el => {
-    for (const rule of unmatched) {
+  const include = (el, copy) => {
+    for (const [rule, keys] of candidates) {
+      let matches = false
       try {
-        if (!el.matches(rule.selectorText)) continue
+        matches = el.matches(rule.selectorText)
+        if (!matches) continue
       } catch {
         // Preserve selectors with namespace prefixes matches() cannot resolve.
       }
-      unmatched.delete(rule)
-      addUrlReferences(rule.cssText, references)
+      if (unmatched.delete(rule)) addUrlReferences(rule.cssText, references)
+      if (!matches || !keys) {
+        candidates.delete(rule)
+        continue
+      }
+      // Match every affected node, including the root. Leave unspecified
+      // strokes to <use> inheritance and normal declarations below animations.
+      const style = getComputedStyle(el)
+      for (const key of keys) {
+        const priority = copy.style.getPropertyPriority(key) || rule.style.getPropertyPriority(key)
+        copy.style.setProperty(key, style.getPropertyValue(key), priority)
+      }
     }
   }
   const serializeRule = rule => {
@@ -192,13 +233,12 @@ const getSvgFragment = (canvas, elements) => {
   const clone = (el, deep) => {
     const node = el.cloneNode(false)
     copied.set(el, node)
-    cssRules.include(el)
+    cssRules.include(el, node)
     // Keep stylesheet text out of the unfiltered subtree reference scan.
     if (el.localName === 'style' && el.sheet) return node
-    if (storage && el.hasAttribute('opacity')) {
+    if (storage) {
       const original = storage.get(el, 'orig_opac')
-      if (original === null) node.removeAttribute('opacity')
-      else if (original !== undefined) node.setAttribute('opacity', original)
+      if (original !== undefined) draw.restoreOpacity(node, original)
     }
     if (selected.has(el) && canvas.isLayer(el)) {
       node.removeAttribute('display')
@@ -342,6 +382,11 @@ const createSvgCanvasToString = canvas => () => {
   return output
 }
 
+// XML normalizes literal tabs and line breaks in attributes to spaces on read.
+const preserveAttributeWhitespace = value => typeof value === 'string'
+  ? value.replace(/[\t\n\r]/g, char => '&#' + char.charCodeAt(0) + ';')
+  : value
+
 /**
  * Sub function ran on each SVG element to convert it to a string as desired.
  * @function module:svgcanvas.SvgCanvas#svgToString
@@ -388,7 +433,7 @@ const createSvgToString = canvas => (elem, indent) => {
         if (!vb) {
           vb = [0, 0, res.w, res.h].join(' ')
         }
-        out.push(` viewBox="${vb}" xmlns="${NS.SVG}"`)
+        out.push(` viewBox="${preserveAttributeWhitespace(vb)}" xmlns="${NS.SVG}"`)
       } else {
         // Without its origin, artwork outside 0,0 to width,height would be cut off.
         const { x, y } = canvas.getPageOrigin()
@@ -401,6 +446,9 @@ const createSvgToString = canvas => (elem, indent) => {
           ' width="' + res.w + '" height="' + res.h + '"' + vb + ' xmlns="' + NS.SVG + '"'
         )
       }
+
+      const rootId = canvas.getCurrentDrawing().getOutputRootId()
+      if (rootId) out.push(` id="${toXml(rootId)}"`)
 
       const nsuris = {}
 
@@ -442,7 +490,8 @@ const createSvgToString = canvas => (elem, indent) => {
         'y',
         'viewBox',
         'id',
-        'overflow'
+        'overflow',
+        rootScopeAttribute
       ]
       while (i--) {
         const attr = attrs[i]
@@ -455,14 +504,14 @@ const createSvgToString = canvas => (elem, indent) => {
 
         // only serialize attributes we don't use internally
         if (
-          (attrVal !== '' || attr.localName === 'lang') &&
+          (attrVal !== '' || attr.localName === 'lang' || /^data-/i.test(attr.localName)) &&
           !attrNames.includes(attr.localName) &&
           (!attr.namespaceURI || nsMap[attr.namespaceURI])
         ) {
           out.push(' ')
           out.push(attr.nodeName)
           out.push('="')
-          out.push(attrVal)
+          out.push(preserveAttributeWhitespace(attrVal))
           out.push('"')
         }
       }
@@ -472,6 +521,8 @@ const createSvgToString = canvas => (elem, indent) => {
         return ''
       }
 
+      // Saving can run synchronously before the mutation observer.
+      if (elem.localName === 'path' && elem.hasAttribute('style')) syncPathStyle(elem)
       const elemDigits = getElementDigits(elem, digits)
       const mozAttrs = ['-moz-math-font-style', '_moz-math-font-style']
       // Do not iterate attributes in reverse order!
@@ -505,9 +556,6 @@ const createSvgToString = canvas => (elem, indent) => {
 
         // An empty language tag explicitly stops inheritance from the parent.
         if (attrVal !== '' || attr.localName === 'lang') {
-          if (attr.localName === 'class' && attrVal.startsWith('se_')) {
-            continue
-          }
           out.push(' ')
           if (attr.localName === 'd') {
             attrVal = canvas.pathActions.convertPath(elem, true, elemDigits)
@@ -515,7 +563,8 @@ const createSvgToString = canvas => (elem, indent) => {
           // Coordinate rounding can make a shape transparent or collapse adjacent gradient stops.
           const preserveValue = isDataAttr || elem.namespaceURI === NS.HTML ||
             nameAttributes.has(attr.localName) || attr.localName.startsWith('aria-') ||
-            opacityAttributes.has(attr.localName) ||
+            opacityAttributes.has(attr.localName) || dashAttributes.has(attr.localName) ||
+            attr.localName === 'stroke-miterlimit' ||
             (elem.localName.startsWith('fe') && filterParameters.has(attr.localName)) ||
             (elem.localName === 'stop' && attr.localName === 'offset')
           if (!preserveValue && !isNaN(attrVal) && !isNaN(parseFloat(attrVal))) {
@@ -547,7 +596,7 @@ const createSvgToString = canvas => (elem, indent) => {
           ) {
             out.push(attr.nodeName)
             out.push('="')
-            out.push(attrVal)
+            out.push(preserveAttributeWhitespace(attrVal))
             out.push('"')
           }
         } else {
@@ -577,6 +626,14 @@ const createSvgToString = canvas => (elem, indent) => {
         parent && parent.namespaceURI !== elem.namespaceURI && !elem.hasAttribute('xmlns')
       ) {
         out.push(` xmlns="${elem.namespaceURI}"`)
+      }
+    }
+
+    if (elem.localName === 'style') {
+      const css = restoreRootSelectors(elem.textContent, canvas.getCurrentDrawing().getOutputRootId())
+      if (css !== elem.textContent) {
+        out.push('>', toXml(css), '</style>')
+        return out.join('')
       }
     }
 
@@ -823,6 +880,12 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
     canvas.getSvgRoot().append(canvas.getSvgContent())
     const content = canvas.getSvgContent()
 
+    for (const path of content.querySelectorAll('path[style][d]')) {
+      if (!path.style.getPropertyValue('d').startsWith('path(')) continue
+      const observer = new MutationObserver(() => syncPathStyle(path))
+      observer.observe(path, { attributeFilter: ['d'] })
+    }
+
     // Resolve variables on the original container before Firefox moves the
     // gradient or the picker copies it. New fills must not inherit the fallback.
     if (deferredSpaces.size || (/color-interpolation\s*:/i.test(xmlString) && content.querySelector('style'))) {
@@ -877,6 +940,18 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
     // The editor assigns this ID to the root below. Remap only the colliding
     // element, including references to it from outside its own subtree.
     if (ids.has('svgcontent')) remapIds(canvas, content, 'svgcontent')
+
+    // Selectors with the document's root ID must match the editor's root ID
+    // until the drawing is saved.
+    if (content.id) {
+      for (const style of content.querySelectorAll('style')) {
+        const css = scopeRootSelectors(style.textContent, content.id, content)
+        if (css === style.textContent) continue
+        canvas.getCurrentDrawing().rootId = content.id
+        content.setAttribute(rootScopeAttribute, getClipboardDocumentId(content))
+        style.textContent = css
+      }
+    }
 
     // Keep the same ID on open across browsers that disagree on UTF-8
     // escapes. A literal ID wins if both spellings exist, as on import.
@@ -1413,6 +1488,17 @@ const sizeExportImage = (canvas, copy, { w, h }) => {
   return { width, height }
 }
 
+// The exported image is a document of its own, so it gets its own root ID back.
+const restoreRootId = (canvas, copy) => {
+  const rootId = canvas.getCurrentDrawing().getOutputRootId()
+  if (!rootId) return
+  copy.id = rootId
+  copy.removeAttribute(rootScopeAttribute)
+  for (const style of copy.querySelectorAll('style')) {
+    style.textContent = restoreRootSelectors(style.textContent, rootId)
+  }
+}
+
 const renderExportImage = async (svg, source, render) => {
   const hasHtml = svg.querySelector('foreignObject')
   const url = URL.createObjectURL(new Blob([source], { type: 'image/svg+xml;charset=utf-8' }))
@@ -1440,6 +1526,48 @@ const renderExportImage = async (svg, source, render) => {
   render(image)
 }
 
+// Check before creating a canvas. The RGBA pixels, padded BMP rows and
+// data URL can all be in memory at once, even with a native BMP encoder.
+const bitmapLayout = (width, height) => {
+  const stride = Math.ceil(width * 3 / 4) * 4
+  const offset = 14 + 40 // BITMAPFILEHEADER and BITMAPINFOHEADER
+  const size = offset + stride * height
+  if (!(width > 0 && height > 0)) throw new RangeError('Invalid bitmap size')
+  if (size > 64 * 1024 * 1024) throw new RangeError('BMP export exceeds 64 MiB. Reduce the image dimensions.')
+  return { stride, offset, size }
+}
+
+// Canvas falls back to PNG when its encoder does not support BMP. The
+// image has already been composited on white, so 24-bit BGR is sufficient.
+const bitmapBlob = (ctx, { stride, offset, size }) => {
+  const { width, height } = ctx.canvas
+  const bytes = new Uint8Array(size)
+  const header = new DataView(bytes.buffer)
+  header.setUint16(0, 0x424d) // BM
+  header.setUint32(2, size, true)
+  header.setUint32(10, offset, true)
+  header.setUint32(14, 40, true)
+  header.setUint32(18, width, true)
+  header.setUint32(22, height, true)
+  header.setUint16(26, 1, true)
+  header.setUint16(28, 24, true)
+  header.setUint32(34, stride * height, true)
+
+  // Rows start at the bottom and are padded to a multiple of four bytes.
+  const { data } = ctx.getImageData(0, 0, width, height)
+  let src = 0
+  for (let row = height - 1; row >= 0; row--) {
+    let dest = offset + row * stride
+    for (let x = 0; x < width; x++) {
+      bytes[dest++] = data[src + 2]
+      bytes[dest++] = data[src + 1]
+      bytes[dest++] = data[src]
+      src += 4
+    }
+  }
+  return new Blob([bytes], { type: 'image/bmp' })
+}
+
 /**
  * Generates a raster image (PNG, JPEG, etc.) from the SVG content.
  * @param {string} [imgType='PNG'] - The image type to generate.
@@ -1460,9 +1588,14 @@ const createRasterExport = svgCanvas => (
     const { issues, issueCodes } = getIssues(svgCanvas)
     const svgClone = copyWithoutDimming(svgCanvas)
     const { width, height } = sizeExportImage(svgCanvas, svgClone, svgCanvas.getResolution())
+    restoreRootId(svgCanvas, svgClone)
 
     convertImagesToBase64(svgClone, svgCanvas)
       .then(() => {
+        // Canvas dimensions are whole pixels, even for fractional SVG sizes.
+        const bitmap = imgType.toUpperCase() === 'BMP'
+          ? bitmapLayout(Math.trunc(width), Math.trunc(height))
+          : null
         const svgData = new XMLSerializer().serializeToString(svgClone)
         const canvas = document.createElement('canvas')
         const ctx = canvas.getContext('2d')
@@ -1483,12 +1616,12 @@ const createRasterExport = svgCanvas => (
           }
           ctx.drawImage(img, 0, 0, width, height)
 
-          const datauri = canvas.toDataURL(mimeType, quality)
+          const datauri = bitmap ? null : canvas.toDataURL(mimeType, quality)
 
-          const onExportComplete = blobUrl => {
+          const onExportComplete = (blob, url) => {
             const exportObj = {
-              datauri,
-              bloburl: blobUrl,
+              datauri: url,
+              bloburl: URL.createObjectURL(blob),
               svg: svgData,
               issues,
               issueCodes,
@@ -1509,7 +1642,20 @@ const createRasterExport = svgCanvas => (
                 reject(new Error('Failed to encode the exported image'))
                 return
               }
-              onExportComplete(URL.createObjectURL(blob))
+              if (!bitmap) {
+                onExportComplete(blob, datauri)
+                return
+              }
+              // Both URLs must contain the same bitmap, including on Chromium.
+              try {
+                if (blob.type !== mimeType) blob = bitmapBlob(ctx, bitmap)
+                const reader = new FileReader()
+                reader.onerror = () => reject(reader.error)
+                reader.onload = () => onExportComplete(blob, reader.result)
+                reader.readAsDataURL(blob)
+              } catch (err) {
+                reject(err)
+              }
             },
             mimeType,
             quality
@@ -1538,6 +1684,7 @@ const createExportPDF = svgCanvas => (
     const unit = 'pt'
     const svgElement = copyWithoutDimming(svgCanvas)
     const { width, height } = sizeExportImage(svgCanvas, svgElement, res)
+    restoreRootId(svgCanvas, svgElement)
 
     convertImagesToBase64(svgElement, svgCanvas)
       .then(() => {
@@ -1764,16 +1911,38 @@ const removeUnusedDefElems = (canvas, svgContent, symbols = canvas.getSvgContent
     if (symbol.id && sourceSymbols.has(symbol)) references.set(symbol.id, 'visual')
   }
   const attrs = [...canvas.getrefAttrs(), 'style']
+  const containers = new Set()
   const elements = [svgContent, ...svgContent.querySelectorAll('*')]
-  const ids = new Set()
+  const targets = new Map()
   for (const el of elements) {
-    if (el.id) ids.add(el.id)
+    if (el.id) targets.set(el.id, el)
   }
+  const ids = new Set(targets.keys())
+  const local = new Map()
   for (const el of elements) {
+    local.clear()
+    if (el === svgContent) {
+      for (const symbol of symbols) {
+        if (symbol.id && sourceSymbols.has(symbol)) local.set(symbol.id, 'visual')
+      }
+    }
     const href = getHref(el)
-    if (href?.startsWith('#')) references.set(resolveHrefId(href, ids), 'visual')
-    for (const name of attrs) addUrlReferences(el.getAttribute(name), references)
-    if (el.localName === 'style') addUrlReferences(el.textContent, references)
+    if (href?.startsWith('#')) local.set(resolveHrefId(href, ids), 'visual')
+    for (const name of attrs) addUrlReferences(el.getAttribute(name), local)
+    if (el.localName === 'style') addUrlReferences(el.textContent, local)
+    for (const name of ['aria-labelledby', 'aria-describedby']) {
+      addLabelReferences(local, name, el.getAttribute(name))
+    }
+    for (const [id, kind] of local) {
+      references.set(id, kind)
+      // Removing the container would also remove the target. A reference
+      // inside that same container doesn't require keeping the container.
+      let parent = targets.get(id)?.parentElement
+      while (parent && parent !== svgContent && !parent.contains(el)) {
+        containers.add(parent)
+        parent = parent.parentElement
+      }
+    }
   }
   let numRemoved = 0
 
@@ -1796,7 +1965,7 @@ const removeUnusedDefElems = (canvas, svgContent, symbols = canvas.getSvgContent
       const defelem = defelems[i]
       const { id } = defelem
       if (defelem.localName === 'svg' && hasReferencedAncestor(defelem)) continue
-      if (!references.has(id)) {
+      if (!references.has(id) && !containers.has(defelem)) {
         // We visit children first. A gradient still inside an unused marker
         // or symbol can paint a shape elsewhere in the drawing.
         if (defelem.querySelector('linearGradient, radialGradient')) continue

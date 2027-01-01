@@ -39,14 +39,17 @@ const plain = '<rect id="shape" x="60" y="60" width="90" height="60" fill="teal"
 const defaults = `<polyline id="shape" points="60,60 150,60 150,150" fill="gold" stroke="red" stroke-width="1"
   stroke-dasharray="none" stroke-linecap="butt" stroke-linejoin="miter" stroke-opacity="1" fill-opacity="1"/>`
 for (const [name, content] of Object.entries({
+  'styled by a class list starting with se_': '<style>.se_region.active { fill: teal }</style><rect id="shape" class="se_region active" width="90" height="60"/>',
   'without an outline in a group with one': `<g stroke="blue" stroke-width="12">${plain}</g>`,
   'without an outline in a group with one from a style sheet': `<style>.lined { stroke: blue; stroke-width: 12px }</style><g class="lined">${plain}</g>`,
   'without an outline in a symbol with an outlined use': `<defs><symbol id="art">${plain}</symbol></defs><use href="#art" stroke="blue" stroke-width="12"/>`,
   'inside a nested SVG with visible overflow': '<svg x="60" y="60" width="50" height="50" overflow="visible"><circle id="shape" r="40" fill="teal"/></svg>',
   'inside a nested SVG with overflow set by a style': '<svg x="60" y="60" width="50" height="50" style="overflow:visible"><circle id="shape" r="40" fill="teal"/></svg>',
+  'styled by an attribute containing a tab': '<style>[data-key="a\\9 b"] { fill: teal }</style><rect id="shape" data-key="a&#9;b" width="90" height="60"/>',
   'in a use that is partly transparent': `<defs><symbol id="art">${plain}</symbol></defs><use href="#art" opacity="0.3"/>`,
   'that is a picture with sharp pixels': `<image id="shape" x="60" y="60" width="90" height="60" style="image-rendering:pixelated" href="${pixels}"/>`,
   'that is text explicitly inheriting a baseline shift': '<g baseline-shift="20"><text id="shape" x="60" y="90" font-size="24" baseline-shift="inherit">Label</text><text x="180" y="90">Sibling</text></g>',
+  'with a miter limit just above the cutoff for a right angle': '<polyline id="shape" points="50,50 150,50 150,150" fill="none" stroke="teal" stroke-width="40" stroke-miterlimit="1.4144"/>',
   'that is text with a shifted baseline': '<text id="shape" x="60" y="90" font-size="24" baseline-shift="20">Label</text>',
   'that is text raised above a path': `<path id="track" d="M20 100H280" stroke="teal"/>
     <text id="shape" font-size="24"><textPath href="#track" style="baseline-shift:12px">Station</textPath></text>`,

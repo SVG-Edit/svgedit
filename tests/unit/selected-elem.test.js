@@ -535,6 +535,28 @@ describe('selected-elem', () => {
     expect(svgCanvas.getSvgContent().querySelector('#use-no-href')).toBeTruthy()
   })
 
+  it('moves comments back on undo without reporting them as changed shapes', () => {
+    const group = svgCanvas.addSVGElementsFromJson({ element: 'g', attr: { id: 'art' } })
+    const parent = group.parentNode
+    const note = document.createComment('Drawing credit')
+    const rect = document.createElementNS(NS.SVG, 'rect')
+    group.append(note, rect)
+    svgCanvas.selectOnly([group], true)
+    svgCanvas.ungroupSelectedElement()
+
+    const changed = []
+    svgCanvas.bind('changed', (_, elems) => changed.push(...elems))
+    svgCanvas.undoMgr.undo()
+    expect(group.parentNode).toBe(parent)
+    expect(group.firstChild).toBe(note)
+    expect(note.nextSibling).toBe(rect)
+    svgCanvas.undoMgr.redo()
+    expect(note.parentNode).toBe(parent)
+    expect(note.nextSibling).toBe(rect)
+    expect(changed).toContain(rect)
+    expect(changed).not.toContain(note)
+  })
+
   it('respects child rules and inline priorities when ungrouping a styled group', () => {
     const sheet = document.createElement('style')
     sheet.textContent = '#variants { font-variant-caps: small-caps } .local { font-variant-caps: normal }'

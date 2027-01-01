@@ -288,7 +288,9 @@ class Editor extends EditorStartup {
       {
         key: ['delete/backspace', true],
         fn: () => {
-          if (this.selectedElement || this.multiselected) {
+          if (this.svgCanvas.getMode() === 'pathedit') {
+            this.svgCanvas.pathActions.deletePathNode()
+          } else if (this.selectedElement || this.multiselected) {
             this.svgCanvas.deleteSelectedElements()
           }
         }
@@ -360,6 +362,7 @@ class Editor extends EditorStartup {
   loadSvgString (str, { noAlert, resetDocument } = {}) {
     const success = this.svgCanvas.setSvgString(str, { resetDocument }) !== false
     if (success) {
+      this.$svgEditor?.querySelector('se-zoom')?.syncFromCanvas(this.svgCanvas.getZoom())
       this.updateCanvas()
       return
     }
@@ -1064,7 +1067,11 @@ class Editor extends EditorStartup {
           dy *= multi
         }
       }
-      this.svgCanvas.moveSelectedElements(dx, dy)
+      if (this.svgCanvas.getMode() === 'pathedit') {
+        this.svgCanvas.pathActions.moveSelectedNodes(dx, dy)
+      } else {
+        this.svgCanvas.moveSelectedElements(dx, dy)
+      }
     }
   }
 
@@ -1140,9 +1147,9 @@ class Editor extends EditorStartup {
 
   /**
    * @param {Event} e
-   * @returns {void} Resolves to `undefined`
+   * @returns {Promise<void>} Resolves to `undefined`
    */
-  cancelOverlays (e) {
+  async cancelOverlays (e) {
     if ($id('dialog_box') != null) $id('dialog_box').style.display = 'none'
     const $editorDialog = $id('se-svg-editor-dialog')
     const editingsource = $editorDialog.getAttribute('dialog') === 'open'
@@ -1156,10 +1163,10 @@ class Editor extends EditorStartup {
     if (editingsource) {
       const origSource = this.svgCanvas.getSvgString()
       if (origSource !== e.detail.value) {
-        const ok = seConfirm(
+        const ok = await seConfirm(
           this.i18next.t('notification.QignoreSourceChanges')
         )
-        if (ok) {
+        if (ok === 'Ok') {
           this.hideSourceEditor()
         }
       } else {
