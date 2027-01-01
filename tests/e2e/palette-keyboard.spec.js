@@ -53,3 +53,18 @@ test('Tab leaves the expanded palette without applying a color', async ({ page }
   await expect(page.locator('#palette #palette_popup')).toBeHidden()
   await expect(toggle).not.toBeFocused()
 })
+
+test('tabbing backwards out of the palette dismisses the popup', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  const toggle = page.locator('#palette .palette_expand_btn')
+  const popup = page.locator('#palette #palette_popup')
+  await toggle.focus()
+  await page.keyboard.press('Enter')
+  await expect(popup.locator('[data-rgb="none"]')).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await expect(toggle).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await expect(toggle).not.toBeFocused()
+  await expect(popup).toBeHidden()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+})

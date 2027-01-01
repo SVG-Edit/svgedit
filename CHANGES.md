@@ -180,6 +180,7 @@
 - Enhancement: open the fill and stroke pickers with Enter or Space, switch paint types with the arrow keys and cancel with Escape.
 - Fix: undo the color and opacity together after using the fill or stroke picker.
 - Fix: one Undo restores both color and opacity after choosing a fill or stroke from the palette.
+- Fix: leaving the expanded palette with Shift+Tab closes it when focus moves beyond its toggle.
 - Fix: the fill and stroke boxes show the paint of a shape however it is written, such as `red`, `rgb()`, `#f00` or the black of a shape without a fill, so accepting their picker no longer turns it white.
 - Fix: resizing a plain rectangle that was already scaled keeps its outline thickness while dragging and after release (#404).
 - Fix: an ellipse with only one radius no longer disappears when it is moved, flipped, resized or ungrouped.
