@@ -45,6 +45,21 @@ test('the stroke controls and opacity show the style of a class', async ({ page 
   await expect(page.locator('#opacity')).toHaveJSProperty('value', '100')
 })
 
+test('selecting a group refreshes the common dash, cap and join controls', async ({ page }) => {
+  await select(page, 'styled')
+  await select(page, 'group')
+  await expect(page.locator('#stroke_style')).toHaveJSProperty('value', 'none')
+  await expect(page.locator('#stroke_linecap')).toHaveAttribute('value', 'butt')
+  await expect(page.locator('#stroke_linejoin')).toHaveAttribute('value', 'miter')
+
+  await select(page, 'plain')
+  await page.locator('#group').evaluate(group => group.classList.add('dashed'))
+  await select(page, 'group')
+  await expect(page.locator('#stroke_style')).toHaveJSProperty('value', '5,5')
+  await expect(page.locator('#stroke_linecap')).toHaveAttribute('value', 'square')
+  await expect(page.locator('#stroke_linejoin')).toHaveAttribute('value', 'round')
+})
+
 test('the opacity is the drawn one when a class overrides the attribute', async ({ page }) => {
   await page.evaluate(() => document.getElementById('styled').setAttribute('opacity', '0.2'))
   await select(page, 'styled')
@@ -76,4 +91,28 @@ test('the stroke width of a group is the one its shapes have in common', async (
   await select(page, 'plain')
   await select(page, 'group')
   await expect(page.locator('#stroke_width')).toHaveJSProperty('value', '')
+})
+
+test('group controls ignore hidden shapes and clear mixed use styles', async ({ page }) => {
+  await page.locator('#other').evaluate(node => {
+    node.classList.add('dashed')
+    node.style.display = 'none'
+  })
+  await select(page, 'group')
+  await expect(page.locator('#stroke_style')).toHaveJSProperty('value', 'none')
+  await expect(page.locator('#stroke_linecap')).toHaveAttribute('value', 'butt')
+  await select(page, 'styled')
+  await page.locator('#group').evaluate(group => {
+    const use = document.createElementNS(group.namespaceURI, 'use')
+    use.setAttribute('href', '#plain')
+    use.setAttribute('class', 'dashed')
+    group.append(use)
+  })
+  await select(page, 'group')
+  for (const id of ['stroke_linecap', 'stroke_linejoin']) {
+    const control = page.locator('#' + id)
+    await expect(control).toHaveAttribute('value', '')
+    await expect(control.locator('.current')).toHaveCount(0)
+    await expect(control.locator('#selected-value img')).toHaveCount(0)
+  }
 })
