@@ -1,8 +1,8 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
-- Fix: accepting a solid color without changing its opacity preserves fractional percentages.
 - Fix: clearing the gradient opacity field or entering an invalid percentage keeps the last valid opacity.
+- Fix: accepting a solid color without changing its opacity preserves fractional percentages.
 - Fix: exported selections and layers keep markers applied by CSS selectors that depend on omitted siblings.
 - Fix: adding a middle marker keeps the line color and avoids a fill even with important CSS rules for polylines.
 - Fix: linked SVG imports keep styles scoped to the original root ID, including selectors such as `svg#logo`.
