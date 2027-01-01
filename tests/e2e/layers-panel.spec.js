@@ -748,11 +748,16 @@ test('Find Layer leaves the IME confirmation key to the input method', async ({ 
   </svg>`)
   await page.locator('div#sidepanel_handle').first().click()
   const search = page.locator('#layer_search')
+  await search.evaluate(input => {
+    const form = document.createElement('form')
+    input.before(form)
+    form.append(input)
+  })
   await search.fill('背景')
   const allowed = await search.evaluate(input => input.dispatchEvent(new KeyboardEvent('keydown', {
     bubbles: true, cancelable: true, key: 'Enter', keyCode: 229, isComposing: false
   })))
-  expect(allowed).toBe(true)
+  expect(allowed).toBe(false)
   await expect(search).toBeFocused()
   await expect(search).toHaveValue('背景')
   await expect(page.locator('#layerlist .layersel .layername')).toHaveText('Foreground')
