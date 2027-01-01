@@ -1,6 +1,7 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
+- Fix: confirming text with an input method in Find Layer no longer selects the highlighted layer prematurely.
 - Fix: highlighting a layer dims other layers even when an important CSS rule sets their opacity.
 - Fix: clearing the gradient opacity field or entering an invalid percentage keeps the last valid opacity.
 - Fix: holding the S key triggers Save once per press.
