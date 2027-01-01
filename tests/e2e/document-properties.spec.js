@@ -45,6 +45,21 @@ test('leaving fit-to-content restores the dimensions entered before choosing it'
   expect(await page.evaluate(() => window.svgEditor.svgCanvas.getResolution())).toMatchObject({ w: 825.5, h: 300 })
 })
 
+test('a failed fit on an empty page keeps manual dimensions for the next attempt', async ({ page }) => {
+  await open(page)
+  const preset = page.locator('#resolution')
+  await page.locator('#canvas_width').fill('825.5')
+  await page.locator('#canvas_height').fill('300')
+  await preset.selectOption('content')
+  await page.locator('#tool_docprops_save').click()
+  await page.locator('se-elix-alert-dialog button').click()
+  await preset.selectOption('content')
+  await preset.selectOption({ index: 0 })
+  await expect(page.locator('#canvas_width')).toHaveValue('825.5')
+  await expect(page.locator('#canvas_height')).toHaveValue('300')
+  await close(page, '#tool_docprops_save')
+})
+
 test('HD and square presets replace fit-to-content and save the chosen size', async ({ page }) => {
   await open(page)
   const preset = page.locator('#resolution')

@@ -324,9 +324,10 @@ export class SeImgPropDialog extends HTMLElement {
           dialog: 'close'
         }
       })
-      this.$canvasWidth.removeAttribute('disabled')
-      this.$canvasHeight.removeAttribute('disabled')
+      // The dialog stays open if the drawing is empty. Reset the preset
+      // and its fields together so another fit attempt keeps the manual size.
       this.$resolution.selectedIndex = 0
+      onChangeHandler({ target: this.$resolution })
       this.dispatchEvent(closeEvent)
     }
     const onCancelHandler = () => {
