@@ -126,6 +126,7 @@
 - Fix: typing an ID, class or group label is one undo step, and an ID can start with the ID of another shape.
 - Fix: opening a drawing keeps the text size set by the CSS `font-size-adjust` property.
 - Fix: the text panel shows the font, size, alignment and spacing text takes from its group or a style sheet, and knows bold text written as `700`.
+- Fix: the text panel shows Spacing when a label uses the default SVG length adjustment, including after Undo.
 - Fix: moving a shape keeps dimensions in `em` and `ex` relative to its own font, even in hidden groups.
 - Fix: the context menu of the canvas closes after choosing a command and with Escape.
 - Fix: arrow keys navigate the canvas menu without moving the artwork. Shift+F10 opens it for the selection.
