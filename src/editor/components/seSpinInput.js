@@ -149,9 +149,12 @@ export class SESpinInput extends HTMLElement {
       }
     }, true)
 
+    this.$input.addEventListener('step-rejected', () => {
+      // A new selection may replace the field before it loses focus.
+      if (this.manualEdit) this.#commitValue(this.$input.value)
+    })
     this.$input.addEventListener('change', (e) => {
       e.preventDefault()
-      // A rejected step emits no change, so keep the typed value pending for blur.
       if (e.detail?.stepped) this.manualEdit = false
       if (this.manualEdit) {
         return
