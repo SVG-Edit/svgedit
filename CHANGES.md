@@ -6,6 +6,7 @@
 - Fix: selecting a group updates the common stroke dash, cap and join controls.
 - Fix: adding a middle marker keeps the line color and avoids a fill even with important CSS rules for polylines.
 - Fix: flipping a shape keeps the fallback color following its gradient URL.
+- Fix: moving toolbar buttons keeps a single keyboard shortcut and removing them releases the shortcut.
 - Fix: linked SVG imports keep styles scoped to the original root ID, including selectors such as `svg#logo`.
 - Fix: the color picker shows the fallback color when a referenced gradient is missing.
 
@@ -15,7 +16,6 @@
 - Fix: the gradient picker displays percentage radii as numbers and preserves user-space percentages on edits.
 - Fix: Cut Preview uses the displayed position, size and corner radii of rectangles styled with CSS.
 - Fix: the rulers show `0` instead of `0K` at the origin when their numbers have decimals, as in inches.
-- Fix: moving toolbar buttons keeps a single keyboard shortcut and removing them releases the shortcut.
 - Fix: Cut Preview follows path data set by CSS, including paths hidden with `d: none`.
 - Fix: the gradient picker shows the saved spread method and keeps your selection when switching gradient types.
 - Fix: the eyedropper copies the miter limit so sharp stroke joins keep their shape.
