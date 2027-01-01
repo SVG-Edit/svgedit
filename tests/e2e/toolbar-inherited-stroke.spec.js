@@ -51,6 +51,19 @@ test('the opacity is the drawn one when a class overrides the attribute', async 
   await expect(page.locator('#opacity')).toHaveJSProperty('value', '50')
 })
 
+test('an animated stroke does not mask opacity from CSS', async ({ page }) => {
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">
+    <style>
+      @keyframes travel { from { stroke-dashoffset: 0 } to { stroke-dashoffset: 20 } }
+      #route { opacity: .5; animation: travel 2s linear infinite }
+    </style>
+    <rect id="route" width="100" height="50" opacity=".2" stroke="red" stroke-dasharray="5 5"/>
+  </svg>`)
+  await select(page, 'route')
+  await expect(page.locator('#route')).toHaveCSS('opacity', '0.5')
+  await expect(page.locator('#opacity')).toHaveJSProperty('value', '50')
+})
+
 test('the opacity of a new shape is shown while it fades in', async ({ page }) => {
   await page.evaluate(() => window.svgEditor.svgCanvas.setMode('rect'))
   const { x, y } = await page.locator('#other').boundingBox()

@@ -1269,7 +1269,7 @@ const mouseUpEvent = (evt, svgCanvas) => {
     // finished shape even if they run before the next frame.
     if (Number.isFinite(previewOpacity) && previewOpacity !== Number(opacity) &&
         element.animate && !window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) {
-      const fade = element.animate({ opacity: [previewOpacity, opacity] }, 200)
+      const fade = element.animate({ opacity: [previewOpacity, opacity] }, { duration: 200, id: 'svgedit-preview-opacity' })
       // An edit from a changed listener or the toolbar must win over the fade.
       const observer = new MutationObserver(() => {
         observer.disconnect()
