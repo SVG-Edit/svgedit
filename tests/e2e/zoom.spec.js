@@ -89,6 +89,24 @@ test.describe('Zoom tool', () => {
     await expect(page.locator('#zoom input')).toHaveValue('0.1')
   })
 
+  test('invalid zoom input keeps the current percentage and the next arrow step', async ({ page }) => {
+    const input = page.locator('#zoom input')
+    await input.fill('125.5')
+    await input.press('Enter')
+    await expect.poll(() => readZoom(page)).toBeCloseTo(1.255, 4)
+    for (const value of ['0x10', '0b10', '0o10', '', 'abc', '0', '-2', 'Infinity']) {
+      await input.fill(value)
+      await input.press('Enter')
+      await expect(input).toHaveValue('125.5', { timeout: 2500 })
+      expect(await readZoom(page)).toBeCloseTo(1.255, 4)
+    }
+    await input.press('ArrowUp')
+    await expect.poll(() => readZoom(page)).toBeCloseTo(1.355, 4)
+    await input.fill('0.05')
+    await input.press('Enter')
+    await expect.poll(() => readZoom(page)).toBe(0.001)
+  })
+
   test('zoom arrows keep fractional percentages and stop at 0.1%', async ({ page }) => {
     const input = page.locator('#zoom input')
     await input.fill('10.5')
