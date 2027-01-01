@@ -150,12 +150,19 @@ test('disabled and hidden menu commands do not run their shortcuts', async ({ pa
       window.saveClicks++
     }, true)
     item.setAttribute('disabled', '')
+    item.click()
+    item.disabled = false
+  })
+  await expect(save.locator('button')).toBeEnabled()
+  await save.evaluate(item => {
+    item.disabled = true
+    item.click()
   })
   await page.keyboard.press('s')
   expect.soft(await page.evaluate(() => window.saveClicks)).toBe(0)
   await expect.soft(save.locator('button')).toBeDisabled({ timeout: 1000 })
   await save.evaluate(item => {
-    item.removeAttribute('disabled')
+    item.disabled = false
     item.hidden = true
   })
   await page.keyboard.press('s')

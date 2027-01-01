@@ -70,6 +70,18 @@ export class SeMenuItem extends HTMLElement {
     }
   }
 
+  get disabled () {
+    return this.hasAttribute('disabled')
+  }
+
+  set disabled (value) {
+    this.toggleAttribute('disabled', Boolean(value))
+  }
+
+  click () {
+    if (!this.disabled) super.click()
+  }
+
   /**
    * @function get
    * @returns {any}
