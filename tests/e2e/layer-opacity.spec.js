@@ -148,3 +148,27 @@ test('group editing works with imported opacity in a live SVG style sheet', asyn
   await page.evaluate(() => window.svgEditor.svgCanvas.leaveContext())
   await expect(layer).toHaveCSS('opacity', '0.5')
 })
+
+test('layer highlighting dims important opacity without replacing a filter', async ({ page }) => {
+  const back = page.locator('#back')
+  await back.evaluate(el => {
+    el.style.cssText = 'opacity: 0.4 !important; filter: blur(1px) !important'
+    const style = document.createElementNS(el.namespaceURI, 'style')
+    style.textContent = '#back + #front { fill: red }'
+    el.before(style)
+  })
+  const original = await back.getAttribute('style')
+  await page.locator('#layerlist td.layername', { hasText: 'Front' }).click()
+  await expect(back).toHaveCSS('filter', 'blur(1px)')
+  await expect(back).toHaveCSS('opacity', '0.2')
+  const saved = await back.evaluate(layer => window.svgEditor.svgCanvas.getSvgFragment([layer]))
+  expect(saved).toContain('blur(1px)')
+  expect(saved).not.toContain('opacity(0.5)')
+  expect(saved).toContain('opacity: 0.4')
+  await expect(back).toHaveAttribute('style', original)
+  await page.locator('#layerlist td.layername', { hasText: 'Front' }).click()
+  await expect(back).toHaveCSS('opacity', '0.2')
+  const svg = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+  expect(svg).toContain('opacity: 0.4')
+  await expect(back).toHaveAttribute('style', original)
+})
