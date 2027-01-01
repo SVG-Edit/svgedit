@@ -265,6 +265,7 @@
 - Fix: rotating shapes or applying a pending transform to a selection leaves other canvases and their undo histories alone.
 - Fix: a drawing opened inside an editor ready callback now loads before the ready event fires.
 - Fix: undo and redo restore the document size and the layer list in the built editor.
+- Fix: duplicating a layer while editing a group no longer makes the copies faint, and deleting the layer there no longer loses the next shape you draw.
 - Fix: a second click on the add sub-path button switches the tool off again.
 - Fix: choosing another tool also leaves the add sub-path tool, so the next path is a new one and not added to the last.
 - Fix: clicking the Path tool or pressing P while adding a sub-path starts a separate path.
