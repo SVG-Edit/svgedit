@@ -61,6 +61,8 @@ const layerReferences = root => {
 // Ignore the pointer-events bookkeeping that Layer adds to every group.
 const needsGroup = (group, { ids, styled }) =>
   group.classList.length > 1 ||
+  // A description would otherwise apply to the other layer's artwork too.
+  group.querySelector(':scope > desc') !== null ||
   Array.from(group.style).some(name => name !== 'pointer-events') ||
   Array.from(group.attributes).some(attr => !['class', 'style', 'id'].includes(attr.name)) ||
   (group.id && (styled || ids.has(group.id))) ||
