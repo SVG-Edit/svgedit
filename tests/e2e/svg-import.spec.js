@@ -466,3 +466,21 @@ test('import scales the displayed SVG dimensions independently of viewBox units'
   })
   expect(sizes).toEqual([[100, 40], [100, 40], [100, 40], [500, 200], [200, 80], [200, 80]])
 })
+
+test('invalid SVG imports leave no empty linked instance or undo step', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  const results = await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    const root = canvas.getSvgContent()
+    const before = canvas.undoMgr.getUndoStackSize()
+    return [
+      '<svg xmlns="http://www.w3.org/2000/svg"><rect></svg>',
+      '<rect xmlns="http://www.w3.org/2000/svg" width="20" height="20"/>'
+    ].map(source => ({
+      rejected: canvas.importSvgString(source) === null,
+      objects: root.querySelectorAll('symbol, use').length,
+      history: canvas.undoMgr.getUndoStackSize() - before
+    }))
+  })
+  for (const result of results) expect(result).toEqual({ rejected: true, objects: 0, history: 0 })
+})
