@@ -196,6 +196,7 @@ export default class ConfigObj {
       'ext-polystar',
       'ext-storage',
       'ext-opensave',
+      'ext-image-trace',
       'ext-layer_view'
     ]
     this.curConfig = {

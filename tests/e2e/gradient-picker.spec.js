@@ -199,6 +199,119 @@ test.describe('opening and accepting the fill picker', () => {
     return { a, d, center: [a * cx + c * cy + e, b * cx + d * cy + f] }
   })
 
+  test('a separate vertical focus stays editable across gradient tabs', async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, drawing(`<radialGradient id="paint" cx="0.25" fy="75%">${stops}</radialGradient>`))
+    await accept(page, async () => {
+      const match = page.locator('#fill_color input[id$="_jGraduate_match_ctr"]')
+      const focus = page.locator('#fill_color [data-coord="focus"]')
+      expect(await match.isChecked()).toBe(false)
+      await expect(focus).toBeVisible()
+      await expect(focus).toHaveCSS('left', '64px')
+      await expect(focus).toHaveCSS('top', '192px')
+      await fill(page, 'fy', '0.625')
+      await page.locator('#fill_color .jGraduate_tab_lingrad').click()
+      await expect(focus).toBeHidden()
+      await page.locator('#fill_color .jGraduate_tab_radgrad').click()
+      await expect(match).not.toBeChecked()
+      await expect(focus).toHaveCSS('top', '160px')
+      await match.check()
+      await expect(focus).toBeHidden()
+      await match.uncheck()
+      await expect(focus).toBeVisible()
+      await expect(focus).toHaveCSS('left', '64px')
+    })
+    const saved = await page.locator('#shape').evaluate(el => {
+      const gradient = document.getElementById(el.getAttribute('fill').slice(5, -1))
+      return [gradient.getAttribute('fx'), gradient.getAttribute('fy')]
+    })
+    expect(saved).toEqual([null, '0.625'])
+  })
+
+  test('a radial gradient can enable a separate focus at its center', async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, drawing(`<radialGradient id="paint" cx="25%" cy="75%">${stops}</radialGradient>`))
+    await accept(page, async () => {
+      const match = page.locator('#fill_color input[id$="_jGraduate_match_ctr"]')
+      const focus = page.locator('#fill_color [data-coord="focus"]')
+      await expect(match).toBeChecked()
+      await match.uncheck()
+      await expect(match).not.toBeChecked()
+      await expect(focus).toHaveCSS('left', '64px')
+      await expect(focus).toHaveCSS('top', '192px')
+    })
+  })
+
+  test('an invalid saved focus coordinate displays at the center on that axis', async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, drawing(`<radialGradient id="paint" cx="25%" fy="75%">${stops}</radialGradient>`))
+    await page.locator('#svgcontent #paint').evaluate(el => el.setAttribute('fx', 'invalid'))
+    await accept(page, async () => {
+      const focus = page.locator('#fill_color [data-coord="focus"]')
+      await expect(focus).toBeVisible()
+      await expect(focus).toHaveCSS('left', '64px')
+      await expect(focus).toHaveCSS('top', '192px')
+      await fill(page, 'fx', '0.375')
+      await expect(focus).toHaveCSS('left', '96px')
+    })
+  })
+
+  test('editing an inherited focus leaves the referenced gradient alone', async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, drawing(`<radialGradient id="base" fx="25%">${stops}</radialGradient>
+      <radialGradient id="paint" href="#base"/>`))
+    await accept(page, async () => {
+      await expect(page.locator('#fill_color input[id$="_jGraduate_match_ctr"]')).not.toBeChecked()
+      await expect(page.locator('#fill_color [data-coord="focus"]')).toHaveCSS('left', '64px')
+      await fill(page, 'fx', '0.375')
+    })
+    await expect(page.locator('#svgcontent #base')).toHaveAttribute('fx', '25%')
+    const fx = await page.locator('#shape').evaluate(el => document.getElementById(el.getAttribute('fill').slice(5, -1)).getAttribute('fx'))
+    expect(fx).toBe('0.375')
+  })
+
+  test('a percentage radius opens as a number and can be edited', async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, drawing(`<radialGradient id="paint" r="37.5%">${stops}</radialGradient>`))
+    await accept(page, async () => {
+      const radius = page.locator('#fill_color input[id$="_jGraduate_RadiusInput"]')
+      expect(await radius.inputValue()).toBe('37.5')
+      await fill(page, 'RadiusInput', '25%')
+    })
+    const applied = await page.locator('#shape').evaluate(el => {
+      const gradient = document.getElementById(el.getAttribute('fill').slice(5, -1))
+      return gradient.getAttribute('r')
+    })
+    expect(applied).toBe('0.25')
+  })
+
+  test('a user-space radius keeps its percentage unit when edited', async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, drawing(`<radialGradient id="paint" r="30%">${stops}</radialGradient>`))
+    await page.locator('#svgcontent #paint').evaluate(el => el.setAttribute('gradientUnits', 'userSpaceOnUse'))
+    await accept(page, () => fill(page, 'RadiusInput', '45'))
+    const applied = await page.locator('#shape').evaluate(el => document.getElementById(el.getAttribute('fill').slice(5, -1)).getAttribute('r'))
+    expect(applied).toBe('45%')
+  })
+
+  test('an inherited absolute radius uses the drawing viewport and stays absolute', async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, drawing(`<radialGradient id="base">${stops}</radialGradient><radialGradient id="paint" href="#base"/>`))
+    await page.locator('#svgcontent #base').evaluate(el => {
+      el.setAttribute('gradientUnits', 'userSpaceOnUse')
+      el.setAttribute('r', '40')
+    })
+    const scale = Math.hypot(300, 200) / Math.SQRT2
+    await accept(page, async () => {
+      const radius = page.locator('#fill_color input[id$="_jGraduate_RadiusInput"]')
+      expect(Number(await radius.inputValue())).toBeCloseTo(40 / scale * 100, 5)
+      await fill(page, 'RadiusInput', '25')
+    })
+    const applied = await page.locator('#shape').evaluate(el => document.getElementById(el.getAttribute('fill').slice(5, -1)).getAttribute('r'))
+    expect(Number(applied)).toBeCloseTo(scale / 4, 5)
+    await expect(page.locator('#svgcontent #base')).toHaveAttribute('r', '40')
+  })
+
   test('moves an ellipse to the center that is typed in', async ({ page }) => {
     await visitAndApproveStorage(page)
     await setSvgSource(page, drawing(`<radialGradient id="paint" gradientTransform="translate(0 .25) scale(1 .5)">${stops}</radialGradient>`))

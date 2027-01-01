@@ -110,3 +110,20 @@ test('undoing gradient paint restores the group opacity and the colours of its c
   expect(await fills()).toEqual(applied)
   await expect(group).toHaveAttribute('fill-opacity', '0.6')
 })
+
+for (const palette of ['#js-se-palette', '#palette_popup']) {
+  test(`right-click changes only the stroke in ${palette}`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">
+      <rect id="box" x="20" y="20" width="60" height="60" fill="blue" stroke="black" stroke-width="4"/>
+    </svg>`)
+    const box = page.locator('#box')
+    await box.click()
+    if (palette === '#palette_popup') await page.locator('#palette .palette_expand_btn').click()
+    await page.locator(`#palette ${palette} [data-rgb="#ff0000"]`).click({ button: 'right' })
+    await expect(box).toHaveCSS('stroke', 'rgb(255, 0, 0)')
+    await expect(box).toHaveCSS('fill', 'rgb(0, 0, 255)')
+    await page.locator('#tool_undo').click()
+    await expect(box).toHaveCSS('stroke', 'rgb(0, 0, 0)')
+  })
+}

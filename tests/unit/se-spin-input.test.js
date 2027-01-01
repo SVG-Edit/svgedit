@@ -111,7 +111,7 @@ describe('se-spin-input', () => {
     }, { capture: true, once: true })
     upButton.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
     elixInput.value = '17'
-    elixInput.dispatchEvent(new CustomEvent('change', { bubbles: true }))
+    elixInput.dispatchEvent(new CustomEvent('change', { bubbles: true, detail: { stepped: true } }))
 
     expect(changes).toEqual(['17'])
     expect(spin.value).toBe('17')
@@ -158,6 +158,34 @@ describe('se-spin-input', () => {
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
 
     expect(changes).toEqual(['10', '9.5'])
+  })
+
+  it.each([['2.5cm', '3cm'], ['25%', '25.5%'], ['1e1mm', '10.5mm'], ['4Q', '4.5Q'], ['4q', '4.5q']])(
+    'keeps the unit when stepping %s by keyboard and button',
+    async (initial, stepped) => {
+      const spin = await createSpinInput({ value: initial, step: '0.5' })
+      const input = getTextInput(spin)
+      const changes = []
+      spin.addEventListener('change', () => changes.push(spin.value))
+
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }))
+      input.getRootNode().getElementById('downButton').click()
+
+      expect(changes).toEqual([stepped, initial === '1e1mm' ? '10mm' : initial])
+    }
+  )
+
+  it('commits a stepped percentage as a number in a percentage field', async () => {
+    const spin = await createSpinInput({ value: '25', step: '5', percentage: '' })
+    const input = getTextInput(spin)
+    input.value = '25%'
+    input.dispatchEvent(new InputEvent('input', { bubbles: true }))
+    const changes = []
+    spin.addEventListener('change', () => changes.push(spin.value))
+
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }))
+
+    expect(changes).toEqual(['30'])
   })
 
   it('rejects a full step past either bound without snapping to the bound', async () => {

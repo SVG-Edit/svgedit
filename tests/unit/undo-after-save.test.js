@@ -185,6 +185,92 @@ describe('undo and redo after a save', function () {
     expect(read().getElementById('clock')).toBeNull()
   })
 
+  it.each(['id="icons"', ''])('restores a nested SVG (%s) when undo brings back a use of its child', function (id) {
+    svgCanvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100">
+      <defs><svg ${id} width="100" height="60"><rect id="tile" width="35" height="32"/></svg></defs>
+      <g class="layer"><title>Layer 1</title><use id="shape" href="#tile"/></g>
+    </svg>`)
+    svgCanvas.selectOnly([svgCanvas.getElement('shape')])
+    svgCanvas.deleteSelectedElements()
+    expect(save()).not.toContain('id="tile"')
+
+    undo()
+    expect(svgCanvas.getElement('tile')?.parentElement.localName).toBe('svg')
+    expect(save()).toContain('id="tile"')
+    redo()
+    expect(save()).not.toContain('id="tile"')
+    undo()
+    expect(svgCanvas.getSvgContent().querySelectorAll('#tile')).toHaveLength(1)
+  })
+
+  it('restores the definition containing a description used by the restored shape', function () {
+    open('<svg id="icons"><desc id="note">Map key</desc></svg>', 'aria-describedby="note"')
+    svgCanvas.deleteSelectedElements()
+    expect(save()).not.toContain('Map key')
+    undo()
+    expect(svgCanvas.getElement('note')?.textContent).toBe('Map key')
+    expect(save()).toContain('Map key')
+  })
+
+  it('keeps the definitions of two drawings with the same nested id separate', function () {
+    for (const name of ['First', 'Second']) {
+      open(`<svg><title id="label">${name}</title></svg>`, 'aria-labelledby="label"')
+      svgCanvas.deleteSelectedElements()
+      expect(save()).not.toContain('id="label"')
+    }
+    undo()
+    expect(svgCanvas.getElement('label')?.textContent).toBe('Second')
+    undo() // Return to the previous drawing.
+    undo()
+    expect(svgCanvas.getElement('label')?.textContent).toBe('First')
+    redo()
+    redo()
+    expect(svgCanvas.getElement('label')?.textContent).toBe('Second')
+  })
+
+  it('restores an inner definition under its original ancestors, even without ids', function () {
+    open('<svg color="red"><g fill="currentColor"><svg><desc id="note">Map key</desc></svg></g></svg>', 'aria-describedby="note"')
+    svgCanvas.deleteSelectedElements()
+    expect(save()).not.toContain('Map key')
+
+    undo()
+    const selector = 'defs > svg[color="red"] > g[fill="currentColor"] > svg > desc'
+    expect(svgCanvas.getSvgContent().querySelector(selector)?.textContent).toBe('Map key')
+    svgCanvas.setSvgString(save())
+    expect(svgCanvas.getSvgContent().querySelector(selector)?.textContent).toBe('Map key')
+  })
+
+  it('restores the missing label even if the editor has an overlay with its container id', function () {
+    open('<svg id="icons"><title id="label">Map</title></svg>', 'aria-labelledby="label"')
+    svgCanvas.deleteSelectedElements()
+    save()
+    const overlay = document.createElementNS('http://www.w3.org/2000/svg', 'g')
+    overlay.id = 'icons'
+    svgCanvas.getSvgRoot().append(overlay)
+
+    undo()
+    expect(svgCanvas.getSvgContent().getElementById('label')?.textContent).toBe('Map')
+    expect(overlay.id).toBe('icons')
+    expect(svgCanvas.getSvgRoot().querySelectorAll('#icons')).toHaveLength(1)
+  })
+
+  it('keeps live ids and remaps links inside a restored definition on collision', function () {
+    open('<svg><title id="label">Map</title><rect id="tile" width="10" height="10"/><use href="#tile"/></svg>', 'aria-labelledby="label"')
+    svgCanvas.deleteSelectedElements()
+    save()
+    const drawing = svgCanvas.getSvgContent()
+    const other = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+    other.id = 'tile'
+    drawing.append(other)
+
+    undo()
+    expect(drawing.getElementById('label')?.textContent).toBe('Map')
+    expect(drawing.querySelectorAll('#tile')).toHaveLength(1)
+    expect(drawing.getElementById('tile')).toBe(other)
+    const tile = drawing.querySelector('defs rect')
+    expect(svgCanvas.getHref(drawing.querySelector('defs use'))).toBe(`#${tile.id}`)
+  })
+
   it('brings back an imported drawing', function () {
     const use = svgCanvas.importSvgString('<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><circle r="4"/></svg>')
     svgCanvas.selectOnly([use])

@@ -441,7 +441,7 @@ class TopPanel {
             Number.parseFloat(getDrawnStyle(elem, 'word-spacing')) || 0
           $id('tool_text_length').value = elem.getAttribute('textLength') ?? 0
           $id('tool_length_adjust').value =
-            elem.getAttribute('lengthAdjust') ?? 0
+            elem.getAttribute('lengthAdjust') ?? 'spacing'
           $id('text').value = this.editor.svgCanvas.getText()
           // text
         } else if (tagName === 'image') {

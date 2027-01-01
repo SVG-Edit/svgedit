@@ -71,8 +71,7 @@ export default {
       const prompt = document.createElement('se-prompt-dialog')
       prompt.title = this.i18next.t('notification.loadingImage')
       const finishImport = () => {
-        // Setting close toggles the dialog, so don't reopen it after Cancel.
-        if (prompt.dialog.opened) prompt.close = true
+        prompt.close = true
       }
       // Undo can restore the same drawing before a pending read finishes.
       // Retire this import on the first replacement, even if the read stalls.
