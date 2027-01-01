@@ -86,7 +86,7 @@ class LayersPanel {
     i18next.on('languageChanged', updateLayerLabels)
     search.addEventListener('input', () => this.findLayer())
     search.addEventListener('keydown', (event) => {
-      if (event.isComposing) return
+      if (event.isComposing || event.keyCode === 229) return
       // Even an empty search can submit a form around an embedded editor.
       if (event.key === 'Enter') event.preventDefault()
       if (!search.value) return
