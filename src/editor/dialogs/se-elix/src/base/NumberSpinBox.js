@@ -68,25 +68,30 @@ class NumberSpinBox extends HTMLElement {
 
   changeBy (direction) {
     const previous = this.value
-    const numeric = parseFloat(previous)
+    const length = /^([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)(px|cm|mm|q|in|pt|pc|em|ex|rem|%)?$/i.exec(previous.trim())
+    const numeric = length ? Number(length[1]) : parseFloat(previous)
+    const unit = length?.[2] ?? ''
     const step = this.step
     // A whole step must preserve a fractional starting value, e.g. 12.5 + 5.
     const precision = Math.max(decimalPlaces(numeric), decimalPlaces(step))
     let next = Number(((Number.isFinite(numeric) ? numeric : 0) + direction * step).toFixed(Math.min(precision, 12)))
     // Match the previous stepping contract: reject a step beyond the bound
     // in the direction of travel, instead of snapping to that bound.
-    // The outer input can still commit a valid manually typed value on blur.
+    // Let the outer field finish a pending edit before the selection can change.
     if (direction > 0) {
       if (this.min !== null) next = Math.max(this.min, next)
-      if (this.max !== null && next > this.max) return
     } else {
       if (this.max !== null) next = Math.min(this.max, next)
-      if (this.min !== null && next < this.min) return
     }
-    const value = String(next)
+    if ((direction > 0 && this.max !== null && next > this.max) ||
+      (direction < 0 && this.min !== null && next < this.min)) {
+      this.dispatchEvent(new CustomEvent('step-rejected'))
+      return
+    }
+    const value = String(next) + unit
     if (value === previous) return
     this.value = value
-    this.dispatchEvent(new CustomEvent('change', { bubbles: true }))
+    this.dispatchEvent(new CustomEvent('change', { bubbles: true, detail: { stepped: true } }))
   }
 }
 

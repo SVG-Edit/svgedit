@@ -1201,6 +1201,11 @@ const createImportSvgString = (svgCanvas, asShapes = false) => (xmlString, prese
       // convert string into XML document
       const newDoc = text2xml(xmlString)
 
+      // DOMParser returns a document even for malformed XML. Reject it before
+      // allocating IDs or creating a linked instance in the current drawing.
+      const root = newDoc.documentElement
+      if (root?.localName !== 'svg' || root.namespaceURI !== NS.SVG) return null
+
       svgCanvas.prepareSvg(newDoc)
       const newContent = newDoc.documentElement
       if (/transform-/i.test(xmlString)) applyTransformOrigins(newContent)

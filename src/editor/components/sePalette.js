@@ -156,10 +156,17 @@ export class SEPalette extends HTMLElement {
       this.hidePopUp()
     )
 
-    this.popUp.addEventListener('focusout', e => {
+    this._shadowRoot.addEventListener('focusout', e => {
       if (e.relatedTarget !== this.expand_btn && !this.popUp.contains(e.relatedTarget)) this.hidePopUp()
     })
     this.popUp.addEventListener('keydown', e => {
+      // Start forward Tab at the toggle. Chromium can otherwise cycle back
+      // to it from a programmatically focused swatch with tabindex=-1.
+      if (e.key === 'Tab' && !e.shiftKey) {
+        this.expand_btn.focus()
+        this.hidePopUp()
+        return
+      }
       if (e.key === 'Escape') {
         e.preventDefault()
         this.expand_btn.focus()
@@ -219,6 +226,10 @@ export class SEPalette extends HTMLElement {
         })
         this.dispatchEvent(paletteEvent)
       }
+      const onContextMenu = evt => {
+        if (evt.button === 2) clickCb(evt)
+      }
+      newDiv.addEventListener('contextmenu', onContextMenu)
       svgEditor.$click(newDiv, clickCb)
       this.$strip.append(newDiv)
 
@@ -235,6 +246,7 @@ export class SEPalette extends HTMLElement {
         if (e.key === 'Enter' || e.key === ' ') clickCb(e)
       })
       svgEditor.$click(swatch, clickCb)
+      swatch.addEventListener('contextmenu', onContextMenu)
       this.popUp.append(swatch)
     })
   }
