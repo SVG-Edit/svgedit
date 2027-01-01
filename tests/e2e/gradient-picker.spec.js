@@ -153,6 +153,7 @@ test.describe('opening and accepting the fill picker', () => {
     'an ellipse with an invalid center': `<radialGradient id="paint" cx="none" gradientTransform="translate(0 .2) scale(1 .5)">${stops}</radialGradient>`,
     'an ellipse with inherited geometry': `<radialGradient id="base" cx=".3" cy=".3" r=".3"/><radialGradient id="paint" href="#base" gradientTransform="translate(0 .2) scale(1 .5)">${stops}</radialGradient>`,
     'a line with inherited geometry': `<linearGradient id="base" x1=".4" x2=".6"/><linearGradient id="paint" href="#base">${stops}</linearGradient>`,
+    'a line with UTF-8 inherited geometry': `<linearGradient id="café" x1=".4" x2=".6"/><linearGradient id="paint" href="#caf%C3%A9">${stops}</linearGradient>`,
     'a line with percent-encoded inherited geometry': `<linearGradient id="base" x1=".4" x2=".6"/><linearGradient id="paint" href="#%62ase">${stops}</linearGradient>`,
     'a line that starts outside the shape': `<linearGradient id="paint" x1="-.4" x2="1.5">${stops}</linearGradient>`
   })) {

@@ -81,8 +81,10 @@ test.describe('move, flip and resize a shape with a gradient', () => {
         await expectDrawing(page, shape, transform)
       }
       expect(await gradients(page)).toBe(count)
-      await page.locator('#tool_redo').click()
-      await expectDrawing(page, shape, 'translate(40 20)')
+      for (const transform of ['translate(40 20)', 'translate(50 50)', 'matrix(-1 0 0 1 270 50)']) {
+        await page.locator('#tool_redo').click()
+        await expectDrawing(page, shape, transform)
+      }
     })
   }
 
