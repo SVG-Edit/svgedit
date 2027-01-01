@@ -21,9 +21,12 @@ To enable it in an embedded editor, include `ext-design-copilot` in the
 `extensions` array before calling `init()`. It is off by default.
 
 Select objects first to limit edits to them. With nothing selected, Copilot
-works on visible shapes and text in the current layer or open group. Styles
-apply to individual shapes inside groups. Row and column commands move
-whole objects, including groups, in order from left to right or top to bottom.
+works on shapes and text in the current layer or open group, including nested
+SVGs. It skips objects hidden by display, visibility or zero opacity. The scope
+uses layout and computed styles. Clipped, masked or unpainted objects can
+still be included. Styles apply to individual shapes inside groups. Row and
+column commands move whole objects, including groups, in order from left
+to right or top to bottom.
 The first object stays in place. Spacing uses drawing units before zoom.
 Check the preview for objects extending beyond the page. Images and linked
 copies are not edited directly.

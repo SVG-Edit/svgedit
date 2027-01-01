@@ -10,15 +10,28 @@ export function getScope (canvas) {
   const selection = canvas.getSelectedElements().filter(Boolean)
   const roots = []
   const elements = []
-  const visible = node => getComputedStyle(node).display !== 'none' && getComputedStyle(node).visibility === 'visible'
+  const hidden = style => style.display === 'none' || Number(style.opacity) === 0
   const visit = node => {
-    if (!visible(node) || drawing.isInLockedLayer(node)) return
-    if (node.matches(shapes)) elements.push(node)
-    else if (node.matches('g,a')) Array.from(node.children).forEach(visit)
+    const style = getComputedStyle(node)
+    if (hidden(style) || drawing.isInLockedLayer(node)) return
+    // A descendant can override inherited visibility, but not display or opacity.
+    if (node.matches('g,a,svg,switch')) Array.from(node.children).forEach(visit)
+    else if (node.matches(shapes) && style.visibility === 'visible') {
+      // Firefox returns an empty rect for inactive switch branches. Lines
+      // may have one zero dimension, so only exclude an entirely empty box.
+      const { width, height } = node.getBoundingClientRect()
+      if (width || height) elements.push(node)
+    }
   }
-  if (parent && !parent.closest('.wireframe') && canvas.getMode() !== 'pathedit') {
+  const visibleContext = () => {
+    for (let node = parent; node; node = node.parentElement) {
+      if (hidden(getComputedStyle(node))) return false
+    }
+    return true
+  }
+  if (parent && !parent.closest('.wireframe') && canvas.getMode() !== 'pathedit' && visibleContext()) {
     for (const node of selection.length ? selection : parent.children) {
-      if (node.parentElement !== parent || !node.getClientRects().length) continue
+      if (node.parentElement !== parent) continue
       const count = elements.length
       visit(node)
       if (elements.length > count) roots.push(node)
@@ -42,10 +55,35 @@ export function summarize ({ roots, elements }) {
   return { objects: roots.length, counts, colors: [...colors] }
 }
 
+// Presentation attributes lose to author styles, including rules outside
+// the drawing. Collect selectors once per request. For unreadable sheets,
+// conservatively prefer inline CSS rather than silently losing the edit.
+function authorStyles (content) {
+  const root = content.getRootNode()
+  const rules = []
+  function collect (list) {
+    for (const rule of list) {
+      if (rule.selectorText && rule.style) rules.push(rule)
+      if (rule.cssRules) collect(rule.cssRules)
+      if (rule.styleSheet) collect(rule.styleSheet.cssRules)
+    }
+  }
+  try {
+    for (const sheet of [...root.styleSheets, ...root.adoptedStyleSheets]) {
+      if (!sheet.disabled) collect(sheet.cssRules)
+    }
+  } catch {
+    return () => true
+  }
+  return (element, name) => rules.some(rule =>
+    (rule.style.getPropertyValue(name) || rule.style.getPropertyValue('all')) && element.matches(rule.selectorText))
+}
+
 // Work in screen coordinates to include group transforms and rotation, then
 // convert each translation back into the parent's coordinate system.
 function arrange (content, { roots, zoom }, { action, value }) {
   const horizontal = action === 'row'
+  const overridden = authorStyles(content)
   // Firefox excludes the nested SVG's viewBox from its own screen matrix.
   // The outer viewport plus editor zoom gives the same scale in both engines.
   const page = content.parentElement.getScreenCTM().scale(zoom)
@@ -65,7 +103,15 @@ function arrange (content, { roots, zoom }, { action, value }) {
     const m = element.parentElement.getScreenCTM().inverse()
     const x = dx * m.a + dy * m.c
     const y = dx * m.b + dy * m.d
-    if (!Number.isFinite(x + y) || element.style.transform) return new Map()
+    if (!Number.isFinite(x + y)) return new Map()
+    if (element.style.transform || overridden(element, 'transform')) {
+      const matrix = getComputedStyle(element).transform
+      const styled = element.cloneNode(false)
+      const translation = 'translate(' + x + 'px, ' + y + 'px)'
+      styled.style.setProperty('transform', matrix === 'none' ? translation : translation + ' ' + matrix, 'important')
+      changes.set(element, { style: styled.getAttribute('style') })
+      continue
+    }
     const transform = 'translate(' + x + ' ' + y + ') ' + (element.getAttribute('transform') || '')
     changes.set(element, { transform: transform.trim() })
   }
@@ -77,7 +123,7 @@ export function planChanges (content, scope, plan) {
   if (!validatePlan(plan)) return changes
   if (['row', 'column'].includes(plan[0].action)) return arrange(content, scope, plan[0])
 
-  const stylesheet = Boolean(content.querySelector('style'))
+  const overridden = authorStyles(content)
   for (const element of scope.elements) {
     const properties = new Map()
     for (const { action, target, value, from } of plan) {
@@ -98,7 +144,7 @@ export function planChanges (content, scope, plan) {
     let styled
     for (const [name, value] of properties) {
       if (getDrawnStyle(element, name) === value) continue
-      // Imported presentation attributes can be overridden by inline or embedded CSS.
+      const stylesheet = overridden(element, name)
       if (stylesheet || element.style.getPropertyValue(name)) {
         styled ??= element.cloneNode(false)
         const unit = ['font-size', 'stroke-width'].includes(name) ? 'px' : ''

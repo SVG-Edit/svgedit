@@ -26,7 +26,8 @@ function openCopilot (editor, labels) {
   let proposed
   let changes
   let request
-  const ready = availability()
+  const lifetime = new AbortController()
+  const ready = availability(lifetime.signal)
   let mode
   let stale = false
 
@@ -59,13 +60,12 @@ function openCopilot (editor, labels) {
     observer.disconnect()
   })
   observer.observe(content, { subtree: true, childList: true, attributes: true, characterData: true })
-  const lifetime = new AbortController()
   download.onclick = async () => {
     download.disabled = true
     find('#mode').textContent = labels.downloading
     try {
       await downloadModel(lifetime.signal)
-      setMode(await availability())
+      setMode(await availability(lifetime.signal))
     } catch {
       setMode('unavailable')
     } finally {
@@ -94,7 +94,7 @@ function openCopilot (editor, labels) {
     const { signal } = request
     try {
       let plan = parseShortcuts(prompt)
-      if (!mode) await ready
+      if (!plan && !mode) await ready
       if (signal.aborted) return
       if (!plan && mode === 'available') plan = await askModel(prompt, summarize(scope), signal)
       if (signal.aborted) return

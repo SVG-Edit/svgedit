@@ -32,14 +32,18 @@ test('preview and compare leave the selection untouched, Apply is one undoable e
   const dialog = await open(page)
   await preview(dialog, 'Fill #abc and opacity 50%')
   await expect(dialog.getByText('Apply edits')).toBeEnabled()
+  const selected = () => page.evaluate(() => window.svgEditor.svgCanvas.getSelectedElements().map(el => el.id))
+  expect(await selected()).toEqual(['card'])
   const image = dialog.locator('img')
   const contents = () => image.evaluate(async img => (await window.fetch(img.src)).text())
   expect(await contents()).toContain('fill="#aabbcc"')
   await dialog.getByText('Show original').click()
   expect(await contents()).not.toContain('#aabbcc')
+  expect(await selected()).toEqual(['card'])
   await expect(page.locator('#card')).toHaveAttribute('fill', '#123456')
   expect(await size(page)).toBe(before)
   await dialog.getByText('Show preview').click()
+  expect(await selected()).toEqual(['card'])
   await dialog.getByText('Apply edits').click()
   await expect(page.locator('#card')).toHaveAttribute('fill', '#aabbcc')
   await expect(page.locator('#card')).toHaveAttribute('opacity', '0.5')
@@ -182,4 +186,70 @@ test('inline styles and grouped shapes are restored exactly on undo', async ({ p
   await page.locator('#tool_undo').click()
   await expect(sample).toHaveAttribute('style', style)
   await expect(page.locator('#round')).not.toHaveAttribute('stroke-width')
+})
+
+test('local edits bypass an availability check that never resolves', async ({ page }) => {
+  await page.evaluate(() => {
+    Object.defineProperty(window, 'LanguageModel', {
+      configurable: true, value: { availability: () => new Promise(() => {}) }
+    })
+  })
+  const dialog = await open(page)
+  await preview(dialog, 'Fill #abc')
+  await expect(dialog.getByText('Apply edits')).toBeEnabled({ timeout: 2500 })
+})
+
+test('nested artwork and visibility overrides are included, hidden subtrees are skipped', async ({ page }) => {
+  await page.evaluate(() => {
+    const layer = window.svgEditor.svgCanvas.getCurrentDrawing().getCurrentLayer()
+    const xml = `<g xmlns="http://www.w3.org/2000/svg" visibility="hidden">
+      <svg width="50" height="50"><rect id="nested" width="20" height="20" visibility="visible"/></svg>
+      <switch visibility="visible">
+        <circle id="active" cx="20" cy="25" r="8"/>
+        <circle id="inactive" cx="25" cy="25" r="8"/>
+      </switch>
+      <line id="horizontal" visibility="visible" x2="20" stroke="red"/>
+      <line id="vertical" visibility="visible" y2="20" stroke="red"/>
+      <rect id="inherited" width="20" height="20"/>
+      <g opacity="0"><rect id="invisible" visibility="visible" width="10" height="10"/></g>
+      <g display="none"><rect id="gone" visibility="visible" width="10" height="10"/></g>
+    </g>`
+    layer.append(new DOMParser().parseFromString(xml, 'image/svg+xml').documentElement)
+  })
+  const dialog = await open(page)
+  await preview(dialog, 'Fill #fff and stroke #abc')
+  await dialog.getByText('Apply edits').click()
+  for (const id of ['horizontal', 'vertical']) await expect(page.locator('#' + id)).toHaveCSS('stroke', 'rgb(170, 187, 204)')
+  for (const id of ['nested', 'active']) await expect(page.locator('#' + id)).toHaveCSS('fill', 'rgb(255, 255, 255)')
+  for (const id of ['inherited', 'invisible', 'gone', 'inactive']) await expect(page.locator('#' + id)).not.toHaveAttribute('fill')
+})
+
+test('host CSS paint and transforms can be edited and undone', async ({ page }) => {
+  await page.addStyleTag({ content: '#card {fill: red !important} #dot {transform: translate(9px, 4px) scale(1.5) !important}' })
+  await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    canvas.selectOnly(['card', 'dot'].map(id => canvas.getElement(id)), true)
+  })
+  const card = page.locator('#card')
+  const dot = page.locator('#dot')
+  const before = await dot.boundingBox()
+  const dialog = await open(page)
+  await preview(dialog, 'Fill #0d9488')
+  await dialog.getByText('Apply edits').click()
+  await expect(card).toHaveCSS('fill', 'rgb(13, 148, 136)')
+  await page.locator('#tool_undo').click()
+  await expect(card).toHaveCSS('fill', 'rgb(255, 0, 0)')
+  await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    canvas.selectOnly(['card', 'dot'].map(id => canvas.getElement(id)), true)
+  })
+  const layout = await open(page)
+  await preview(layout, 'Row 16px gap')
+  await layout.getByText('Apply edits').click()
+  const box = await card.boundingBox()
+  const moved = await dot.boundingBox()
+  expect(moved.x - box.x - box.width).toBeCloseTo(16 * box.width / 60, 1)
+  expect(moved.width).toBeCloseTo(before.width, 1)
+  await page.locator('#tool_undo').click()
+  expect((await dot.boundingBox()).x).toBeCloseTo(before.x, 1)
 })

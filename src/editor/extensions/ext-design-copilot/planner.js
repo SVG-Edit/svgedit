@@ -70,9 +70,29 @@ const options = {
   expectedOutputs: [{ type: 'text', languages: ['en'] }]
 }
 
-export async function availability () {
+// The browser may ignore cancellation or never settle a model operation.
+// Race the signal as well as passing it to the API, and dispose late sessions.
+async function bounded (start, parent, milliseconds) {
+  const controller = new AbortController()
+  const { signal } = controller
+  const cancel = () => controller.abort(parent.reason)
+  parent?.throwIfAborted()
+  parent?.addEventListener('abort', cancel, { once: true })
+  const timer = setTimeout(() => controller.abort(), milliseconds)
   try {
-    return await window.LanguageModel.availability(options)
+    const stopped = new Promise((resolve, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+    })
+    return await Promise.race([start(signal), stopped])
+  } finally {
+    clearTimeout(timer)
+    parent?.removeEventListener('abort', cancel)
+  }
+}
+
+export async function availability (signal) {
+  try {
+    return await bounded(() => window.LanguageModel.availability(options), signal, 5000)
   } catch {
     return 'unavailable'
   }
@@ -101,15 +121,24 @@ const responseConstraint = {
   }
 }
 
+function createSession (config, parent, timeout) {
+  return bounded(async signal => {
+    const session = await window.LanguageModel.create({ ...options, ...config, signal })
+    if (signal.aborted) {
+      session.destroy()
+      signal.throwIfAborted()
+    }
+    return session
+  }, parent, timeout)
+}
+
 export async function askModel (prompt, summary, signal) {
-  const session = await window.LanguageModel.create({
-    ...options,
-    signal,
+  const session = await createSession({
     initialPrompts: [{ role: 'system', content: instructions }]
-  })
+  }, signal, 30000)
   try {
-    signal.throwIfAborted()
-    const result = await session.prompt(JSON.stringify({ selection: summary, request: prompt }), { signal, responseConstraint })
+    const input = JSON.stringify({ selection: summary, request: prompt })
+    const result = await bounded(signal => session.prompt(input, { signal, responseConstraint }), signal, 30000)
     if (result.length > 4096) return null
     return validatePlan(JSON.parse(result))
   } finally {
@@ -118,6 +147,6 @@ export async function askModel (prompt, summary, signal) {
 }
 
 export async function downloadModel (signal) {
-  const session = await window.LanguageModel.create({ ...options, signal })
+  const session = await createSession({}, signal, 5 * 60 * 1000)
   session.destroy()
 }

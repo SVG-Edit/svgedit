@@ -4,7 +4,6 @@
 - Fix: the gradient picker displays percentage radii as numbers and preserves user-space percentages on edits.
 - Fix: Cut Preview uses the displayed position, size and corner radii of rectangles styled with CSS.
 - Fix: Cut Preview follows path data set by CSS, including paths hidden with `d: none`.
-- Feature: preview and apply style or layout edits with the optional AI Design Copilot extension. Basic commands work without a model.
 - Fix: the gradient picker shows the saved spread method and keeps your selection when switching gradient types.
 - Fix: the eyedropper copies the miter limit so sharp stroke joins keep their shape.
 - Fix: a stroke width of 0 no longer hides lines, two point polylines, single straight segment paths, or polylines and open paths without a fill, including those in a group or a multiple selection; filled shapes with an area and closed paths still take 0.

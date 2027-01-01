@@ -1,5 +1,5 @@
-import { describe, expect, test } from 'vitest'
-import { parseShortcuts, validatePlan } from '../../src/editor/extensions/ext-design-copilot/planner.js'
+import { describe, expect, test, vi } from 'vitest'
+import { askModel, availability, parseShortcuts, validatePlan } from '../../src/editor/extensions/ext-design-copilot/planner.js'
 
 describe('Design Copilot edit language', () => {
   test('parses full commands and rejects an entire unsupported request', () => {
@@ -33,4 +33,36 @@ describe('Design Copilot edit language', () => {
       expect(validatePlan([good, { ...good, ...change }])).toBeNull()
     }
   })
+})
+
+test('deadlines release stalled availability, creation and prompting even if abort is ignored', async () => {
+  vi.useFakeTimers()
+  const pending = () => new Promise(() => {})
+  const destroy = vi.fn()
+  const controller = new AbortController()
+  const model = { availability: pending, create: pending }
+  vi.stubGlobal('LanguageModel', model)
+  try {
+    const ready = availability()
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(await ready).toBe('unavailable')
+    let finish
+    model.create = () => new Promise(resolve => { finish = resolve })
+    const ask = () => expect(askModel('something', {}, controller.signal)).rejects.toMatchObject({ name: 'AbortError' })
+    const creating = ask()
+    await vi.advanceTimersByTimeAsync(30000)
+    await creating
+    finish({ destroy })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(destroy).toHaveBeenCalledTimes(1)
+    model.create = async () => ({ prompt: pending, destroy })
+    const prompting = ask()
+    await vi.advanceTimersByTimeAsync(30000)
+    await prompting
+    expect(destroy).toHaveBeenCalledTimes(2)
+    expect(controller.signal.aborted).toBe(false)
+  } finally {
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+  }
 })
