@@ -1,5 +1,8 @@
 # SVG-Edit CHANGES
 
+## Unreleased
+- Fix: the color picker shows the fallback color when a referenced gradient is missing.
+
 ## 7.6.0
 - Fix: the radial gradient picker shows a saved focus point and keeps it editable when switching tabs.
 - Fix: undo after saving brings back artwork and descriptions referenced inside a removed definition.
