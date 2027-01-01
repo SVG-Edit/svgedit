@@ -1,6 +1,6 @@
 # SVG-Edit CHANGES
 
-## Unreleased
+## 7.6.0
 - Fix: the radial gradient picker shows a saved focus point and keeps it editable when switching tabs.
 - Fix: undo after saving brings back artwork and descriptions referenced inside a removed definition.
 - Fix: the gradient picker displays percentage radii as numbers and preserves user-space percentages on edits.
@@ -415,6 +415,8 @@
 - Docs: show how to load the sample React extension and serve extension assets (#1088).
 - Fix: unlinking a `use` of a nested SVG keeps gradients and patterns with percentages in user space.
 - Fix: keep package manifests and the lockfile unchanged if npm fails during a release version bump.
+- Build: building the repository and running its tests now require Node.js 26 or later, and the `svgedit` package declares `node >=26.0.0` in `engines` (#1603).
+- Build: `@svgedit/svgcanvas` declares `"type": "module"`, matching its ES module entry file.
 
 ## 7.5.0
 - Feature: copy/paste across documents now carries the referenced definitions (symbols, gradients, filters, masks, clip paths, patterns) so pasted elements render correctly (#1104)
