@@ -176,6 +176,7 @@ for (const method of ['clone', 'paste']) {
       canvas.deleteSelectedElements()
     })
     await expect(source).toHaveCount(0)
+    expect(await readIds(copy)).toEqual(copyIds)
     await expect(copy).toHaveAttribute('aria-labelledby', copyIds.join(' '))
   })
 }
