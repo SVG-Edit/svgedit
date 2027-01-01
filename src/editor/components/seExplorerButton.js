@@ -189,9 +189,15 @@ export class ExplorerButton extends HTMLElement {
           const { lib } = json
           if (!await this.updateLib(lib[0], request)) return
           if (request !== this.libraryRequest) return
-          this.$menu.innerHTML = lib.map((menu, i) => (
-          `<div data-menu="${menu}" class="menu-item ${(i === 0) ? 'pressed' : ''} ">${menu}</div>`
-          )).join('')
+          const categories = lib.map((menu, i) => {
+            const item = document.createElement('div')
+            item.className = 'menu-item'
+            item.classList.toggle('pressed', i === 0)
+            item.dataset.menu = menu
+            item.textContent = menu
+            return item
+          })
+          this.$menu.replaceChildren(...categories)
           this.libraryDir = newValue
         } catch (error) {
           console.error(error)
@@ -335,10 +341,13 @@ export class ExplorerButton extends HTMLElement {
         <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24">
           <svg viewBox="${vb}"><path fill="${fill}" stroke="#f8bb00" stroke-width="${stroke}" d="${path}"></path></svg>
         </svg>`)
-        return `<se-button data-shape="${key}"src="data:image/svg+xml;base64,${encoded}"></se-button>`
-      }).join('')
+        const button = document.createElement('se-button')
+        button.dataset.shape = key
+        button.setAttribute('src', 'data:image/svg+xml;base64,' + encoded)
+        return button
+      })
       this.data = json.data
-      this.$lib.innerHTML = tiles
+      this.$lib.replaceChildren(...tiles)
       for (const item of this.$menu.children) item.classList.toggle('pressed', item.dataset.menu === lib)
       return true
     } catch (error) {
