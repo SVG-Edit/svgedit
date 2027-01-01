@@ -938,10 +938,36 @@ const setStrokeAttrMethod = (attr, val) => {
       }
     }
   }
-  if (elems.length > 0) {
+  if (!elems.length) return
+  if (!['stroke-linecap', 'stroke-linejoin', 'stroke-dasharray'].includes(attr) || !val) {
     svgCanvas.changeSelectedAttribute(attr, val, elems)
-    svgCanvas.call('changed', selectedElements)
+  } else {
+    const { undoMgr } = svgCanvas
+    undoMgr.beginUndoableChange(attr, elems)
+    svgCanvas.changeSelectedAttributeNoUndo(attr, val, elems)
+    const command = undoMgr.finishUndoableChange()
+    // A wireframe suppresses dashes even when the artwork has them.
+    const wireframe = elems[0].closest('#workarea.wireframe')
+    wireframe?.classList.remove('wireframe')
+    try {
+      // Computed dash lengths are in px and separated by commas.
+      const normalize = value => value.trim().replace(/(\d)px\b/g, '$1').replace(/[,\s]+/g, ',')
+      const expected = normalize(String(val))
+      const overridden = elem => normalize(getComputedStyle(elem).getPropertyValue(attr)) !== expected
+      const styled = elems.filter(overridden)
+      if (styled.length) {
+        undoMgr.beginUndoableChange('style', styled)
+        for (const elem of styled) elem.style.setProperty(attr, val, elem.style.getPropertyPriority(attr))
+        for (const elem of styled.filter(overridden)) elem.style.setProperty(attr, val, 'important')
+        const styles = undoMgr.finishUndoableChange()
+        if (!styles.isEmpty()) command.addSubCommand(styles)
+      }
+    } finally {
+      wireframe?.classList.add('wireframe')
+    }
+    if (!command.isEmpty()) svgCanvas.addCommandToHistory(command)
   }
+  svgCanvas.call('changed', selectedElements)
 }
 
 const getSelectedTextElements = (canvas) => {
