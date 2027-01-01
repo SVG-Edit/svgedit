@@ -35,7 +35,7 @@ export const withoutWireframe = (elem, read) => {
 export const getDrawnStyle = (elem, name) => {
   const value = withoutWireframe(elem, () => getComputedStyle(elem).getPropertyValue(name))
   // Keep quotes when the reference would be invalid in a bare CSS URL.
-  if (value.startsWith('url(')) return value.replace(/^url\("([^"'()\\\s]*)"\)/, 'url($1)')
+  if (value.startsWith('url(')) return value.replace(/^url\("([^"'()\\\s\p{Cc}]*)"\)/u, 'url($1)')
   return value
     .replace(/(\d)px\b/g, '$1')
     .replace(/^rgb\((\d+), (\d+), (\d+)\)$/, (_, ...rgb) =>
