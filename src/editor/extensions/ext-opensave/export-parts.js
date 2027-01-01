@@ -6,7 +6,7 @@ import template from './export-parts.html'
 const safeName = name => {
   const cleaned = name.replace(/[\\/:*?"<>|]|\p{Cc}/gu, '_').trim()
   // Count code points so the cut cannot split a surrogate pair.
-  return Array.from(cleaned).slice(0, 60).join('')
+  return /^.{0,60}/su.exec(cleaned)[0]
 }
 
 export async function openPartExport (editor) {

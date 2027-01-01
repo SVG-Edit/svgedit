@@ -99,7 +99,7 @@ test('ZIP includes one standalone file per visible layer with safe names', async
 
 test('ZIP filenames preserve a Unicode character at the layer name limit', async ({ page }) => {
   const name = 'a'.repeat(59) + '🌍'
-  await page.evaluate(name => window.svgEditor.svgCanvas.renameCurrentLayer(name + ' extra'), name)
+  await page.evaluate(name => window.svgEditor.svgCanvas.renameCurrentLayer(name + '🌍'.repeat(10000)), name)
   const dialog = await openExport(page)
   await dialog.locator('select').selectOption('zip')
   const { data } = await download(page, dialog)
