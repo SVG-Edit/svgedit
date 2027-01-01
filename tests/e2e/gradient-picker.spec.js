@@ -195,6 +195,35 @@ test.describe('opening and accepting the fill picker', () => {
     expect(largestChange(before, await pixels(page))).toBeLessThan(5)
   })
 
+  for (const [name, transform, value] of [
+    ['blank ellipse edit', 'scale(1 .5)', ''],
+    ['authored shear', 'skewX(20)', '0'],
+    ['rotated focus', 'rotate(35 .5 .5)', '0']
+  ]) {
+    test(`ellipticity preserves ${name}`, async ({ page }) => {
+      await visitAndApproveStorage(page)
+      await setSvgSource(page, drawing(`<radialGradient id="paint" fx=".3" gradientTransform="${transform}">${stops}</radialGradient>`))
+      const before = await pixels(page)
+      await accept(page, async () => {
+        const field = page.locator('#fill_color input[id$="_jGraduate_EllipInput"]')
+        const previous = await field.inputValue()
+        if (value) await fill(page, 'EllipInput', '40')
+        await fill(page, 'EllipInput', value)
+        if (!value) await expect(field).toHaveValue(previous)
+      })
+      expect(largestChange(before, await pixels(page))).toBeLessThan(5)
+    })
+  }
+
+  test('zero ellipticity clears an inherited ellipse', async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, drawing(`<radialGradient id="base" gradientTransform="translate(0 .25) scale(1 .5)">${stops}</radialGradient><radialGradient id="paint" href="#base"/>`))
+    await accept(page, () => fill(page, 'EllipInput', '0'))
+    const result = await pixels(page)
+    await setSvgSource(page, drawing(`<radialGradient id="paint">${stops}</radialGradient>`))
+    expect(largestChange(result, await pixels(page))).toBeLessThan(5)
+  })
+
   test('rotates an imported ellipse without changing its shape', async ({ page }) => {
     await visitAndApproveStorage(page)
     await setSvgSource(page, drawing(`<radialGradient id="paint" gradientTransform="translate(0 -.3) scale(.5 1.6)">${stops}</radialGradient>`))
