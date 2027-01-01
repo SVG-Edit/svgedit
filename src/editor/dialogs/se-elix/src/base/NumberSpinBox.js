@@ -68,7 +68,7 @@ class NumberSpinBox extends HTMLElement {
 
   changeBy (direction) {
     const previous = this.value
-    const length = /^([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)(px|cm|mm|in|pt|pc|em|ex|rem|%)?$/i.exec(previous.trim())
+    const length = /^([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)(px|cm|mm|q|in|pt|pc|em|ex|rem|%)?$/i.exec(previous.trim())
     const numeric = length ? Number(length[1]) : parseFloat(previous)
     const unit = length?.[2] ?? ''
     const step = this.step

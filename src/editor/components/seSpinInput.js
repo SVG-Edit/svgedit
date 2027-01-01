@@ -78,7 +78,7 @@ export class SESpinInput extends HTMLElement {
     const normalized = String(value).trim()
     if (normalized === '') return false
 
-    const length = !this.hasAttribute('unitless') && !this.hasAttribute('percentage') && normalized.match(/^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[-+]?\d+)?(?:px|cm|mm|in|pt|pc|em|ex|rem|%)$/i)
+    const length = !this.hasAttribute('unitless') && !this.hasAttribute('percentage') && normalized.match(/^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[-+]?\d+)?(?:px|cm|mm|q|in|pt|pc|em|ex|rem|%)$/i)
     const number = length ? parseFloat(normalized) : Number(normalized)
     if (!Number.isFinite(number)) return false
 

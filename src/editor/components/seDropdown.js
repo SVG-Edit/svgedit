@@ -29,7 +29,8 @@ class Dropdown extends HTMLElement {
     })
     this.$input.shadowRoot.addEventListener('change', () => this.#commitInput())
     this.$input.shadowRoot.addEventListener('keydown', event => {
-      if (event.key !== 'Enter' || event.isComposing) return
+      // The final IME keydown can come after compositionend.
+      if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229) return
       event.preventDefault()
       this.#commitInput()
     })

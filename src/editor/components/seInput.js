@@ -57,7 +57,8 @@ export class SEInput extends HTMLElement {
     this.committedValue = this.value
     this.$input.addEventListener('change', () => this.#commitInput())
     this.$input.addEventListener('keydown', event => {
-      if (!this.hasAttribute('commit') || event.key !== 'Enter' || event.isComposing) return
+      // The final IME keydown can come after compositionend.
+      if (!this.hasAttribute('commit') || event.key !== 'Enter' || event.isComposing || event.keyCode === 229) return
       event.preventDefault()
       this.#commitInput()
     })

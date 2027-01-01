@@ -22,6 +22,8 @@ describe('native field commits', () => {
     input.value = '35'
     nativeChange(input)
     input.value = '45'
+    expect(press(input, 'Enter', { isComposing: false, keyCode: 229 })).toBe(true)
+    expect(values).toEqual(['35'])
     press(input, 'Enter')
     nativeChange(input)
     press(input, 'ArrowUp')
@@ -40,7 +42,8 @@ describe('native field commits', () => {
     field.addEventListener('change', () => values.push(field.value))
 
     input.value = 'edited'
-    press(input, 'Enter', { isComposing: true })
+    expect(press(input, 'Enter', { isComposing: true })).toBe(true)
+    expect(press(input, 'Enter', { isComposing: false, keyCode: 229 })).toBe(true)
     expect(values).toEqual([])
     press(input, 'Enter')
     expect(values).toEqual(['edited'])

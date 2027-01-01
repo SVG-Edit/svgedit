@@ -160,7 +160,7 @@ describe('se-spin-input', () => {
     expect(changes).toEqual(['10', '9.5'])
   })
 
-  it.each([['2.5cm', '3cm'], ['25%', '25.5%'], ['1e1mm', '10.5mm']])(
+  it.each([['2.5cm', '3cm'], ['25%', '25.5%'], ['1e1mm', '10.5mm'], ['4Q', '4.5Q'], ['4q', '4.5q']])(
     'keeps the unit when stepping %s by keyboard and button',
     async (initial, stepped) => {
       const spin = await createSpinInput({ value: initial, step: '0.5' })
