@@ -180,9 +180,9 @@ const setMetadataText = (canvas, parent, tag, value, command) => {
       replacement.textContent = value
       parent.insertBefore(replacement, nextSibling)
       batch.addSubCommand(new InsertElementCommand(replacement))
-    } else {
-      removeLabelReferences(content, [node], batch)
     }
+    // The replacement keeps its own ID, but loses any IDs inside the old label.
+    removeLabelReferences(content, [node], batch)
   }
   canvas.addCommandToHistory(batch)
 }
@@ -571,20 +571,39 @@ const applyColor = (type, val, preventUndo, opacity) => {
       }
     }
   }
-  if (opacity !== undefined) {
+  // A converted line can have an inline stroke that overrides a polyline
+  // rule. Update it along with the presentation attribute in one undo step.
+  const overrides = type === 'stroke'
+    ? elems.filter(el => el.localName === 'polyline' && el.style.stroke)
+    : []
+  const setOverrides = () => {
+    for (const el of overrides) el.style.setProperty('stroke', val, el.style.getPropertyPriority('stroke'))
+  }
+  if (preventUndo) {
+    setOverrides()
+    return svgCanvas.changeSelectedAttributeNoUndo(type, val, elems)
+  }
+  if (opacity !== undefined || overrides.length) {
     // A group gets the opacity, but its children get the color. Keep both
     // changes open until Firefox has finished replacing any rotated text.
     const { undoMgr } = svgCanvas
     undoMgr.beginUndoableChange(type, elems)
-    undoMgr.beginUndoableChange(`${type}-opacity`, selectedElements)
-    svgCanvas.setPaintOpacity(type, opacity, true)
+    if (overrides.length) {
+      undoMgr.beginUndoableChange('style', overrides)
+      setOverrides()
+    }
+    if (opacity !== undefined) {
+      undoMgr.beginUndoableChange(`${type}-opacity`, selectedElements)
+      svgCanvas.setPaintOpacity(type, opacity, true)
+    }
     svgCanvas.changeSelectedAttributeNoUndo(type, val, elems)
-    const alpha = undoMgr.finishUndoableChange()
+    const alpha = opacity !== undefined && undoMgr.finishUndoableChange()
+    const style = overrides.length && undoMgr.finishUndoableChange()
     const color = undoMgr.finishUndoableChange()
-    if (!alpha.isEmpty()) color.addSubCommand(alpha)
+    if (alpha && !alpha.isEmpty()) color.addSubCommand(alpha)
+    if (style && !style.isEmpty()) color.addSubCommand(style)
     if (!color.isEmpty()) svgCanvas.addCommandToHistory(color)
   } else if (elems.length) {
-    if (preventUndo) return svgCanvas.changeSelectedAttributeNoUndo(type, val, elems)
     svgCanvas.changeSelectedAttribute(type, val, elems)
   }
   if (elems.length) svgCanvas.call('changed', elems)

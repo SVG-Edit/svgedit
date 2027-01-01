@@ -7,6 +7,7 @@
  */
 
 import { getReverseNS, NS } from './namespaces.js'
+import { preservesTextSpacing } from './text-content.js'
 import { getHref, getRefElem, setHref, getUrlFromAttr } from './utilities.js'
 import { normalizeOpacity } from './units.js'
 import { warn } from '../common/logger.js'
@@ -575,9 +576,7 @@ export const inheritsGradientSpace = node => {
 const sanitizeNode = (node, context) => {
   // Cleanup text nodes
   if (node.nodeType === 3) { // 3 === TEXT_NODE
-    // Spaces between spans matter in both SVG text and embedded HTML.
-    const parent = node.parentElement
-    if (parent?.namespaceURI !== NS.HTML && parent?.localName !== 'foreignObject' && !parent?.closest('text')) {
+    if (!node.parentElement || !preservesTextSpacing(node.parentElement)) {
       node.nodeValue = node.nodeValue.trim()
     }
     // Remove if empty

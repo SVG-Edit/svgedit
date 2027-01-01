@@ -60,3 +60,15 @@ test('the text panel shows the drawn style when a class overrides an attribute',
     font: 'Monospace', size: '44', anchor: 'middle', letters: '3', words: '5', bold: true, italic: true
   })
 })
+
+test('undo restores the default spacing option for text length', async ({ page }) => {
+  await page.locator('#plain').evaluate(text => text.setAttribute('textLength', '150'))
+  await select(page, 'plain')
+  const adjust = page.locator('#tool_length_adjust select')
+  expect.soft(await adjust.inputValue()).toBe('spacing')
+  await adjust.selectOption('spacingAndGlyphs')
+  await expect(page.locator('#plain')).toHaveAttribute('lengthAdjust', 'spacingAndGlyphs')
+  await page.locator('#tool_undo').click()
+  await expect(page.locator('#plain')).not.toHaveAttribute('lengthAdjust')
+  await expect(adjust).toHaveValue('spacing')
+})

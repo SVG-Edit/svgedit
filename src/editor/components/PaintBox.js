@@ -96,8 +96,13 @@ class PaintBox {
     const opts = { alpha: opac }
     if (svgCanvas.getUrlFromAttr(color)?.startsWith('#')) {
       // Paint resolves linked stops in the original drawing before cloning.
-      const refElem = svgCanvas.getRefElem(color, svgCanvas.getSvgContent()) ||
-        document.querySelector('#' + type + '_color defs *')
+      let refElem = svgCanvas.getRefElem(color, svgCanvas.getSvgContent())
+      if (!refElem) {
+        // Computed paint can include a fallback after the closing URL.
+        const fallback = color.match(/\)\s+(none|[a-z-]+\(.+\))$/i)
+        if (fallback) return PaintBox.getPaint(svgCanvas, fallback[1], opac, type)
+        refElem = document.querySelector('#' + type + '_color defs *')
+      }
       if (!refElem) {
         console.error(`the color ${color} is referenced by an url that can't be identified - using 'none'`)
         opts.solidColor = 'none'

@@ -139,3 +139,36 @@ test('moving Save in the main menu keeps a single shortcut listener', async ({ p
   expect(await page.evaluate(() => window.saveClicks)).toBe(1)
   expect(errors).toEqual([])
 })
+
+test('disabled and hidden menu commands do not run their shortcuts', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  const save = page.locator('#tool_save')
+  await save.evaluate(item => {
+    window.saveClicks = 0
+    item.addEventListener('click', event => {
+      event.stopImmediatePropagation()
+      window.saveClicks++
+    }, true)
+    item.setAttribute('disabled', '')
+    item.click()
+    item.disabled = false
+  })
+  await expect(save.locator('button')).toBeEnabled()
+  await save.evaluate(item => {
+    item.disabled = true
+    item.click()
+  })
+  await page.keyboard.press('s')
+  expect.soft(await page.evaluate(() => window.saveClicks)).toBe(0)
+  await expect.soft(save.locator('button')).toBeDisabled({ timeout: 1000 })
+  await save.evaluate(item => {
+    item.disabled = false
+    item.hidden = true
+  })
+  await page.keyboard.press('s')
+  expect.soft(await page.evaluate(() => window.saveClicks)).toBe(0)
+  await save.evaluate(item => { item.hidden = false })
+  await expect(save.locator('button')).toBeEnabled()
+  await page.keyboard.press('s')
+  expect(await page.evaluate(() => window.saveClicks)).toBe(1)
+})

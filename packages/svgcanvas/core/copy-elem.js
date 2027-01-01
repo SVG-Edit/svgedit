@@ -1,5 +1,5 @@
 import { getElement, preventClickDefault, resolveHrefId } from './utilities.js'
-import { remapStyleSelectors, remapUrlReferences, urlAttributes } from './clipboard.js'
+import { idListPattern, remapStyleSelectors, remapUrlReferences, urlAttributes } from './clipboard.js'
 import dataStorage from './dataStorage.js'
 import { NS } from './namespaces.js'
 
@@ -39,7 +39,7 @@ export const copyNodes = (nodes, getNextId, root, onMovingTarget) => {
   // HTML labels point to one control. ARIA and connector attributes list IDs.
   const copiedId = id => copies.get(id)?.id ?? id
   for (const attr of links.idRefs) {
-    attr.value = attr.name === 'for' ? copiedId(attr.value) : attr.value.replace(/\S+/g, copiedId)
+    attr.value = attr.name === 'for' ? copiedId(attr.value) : attr.value.replace(idListPattern(attr.name), copiedId)
   }
   const hrefIds = new Map()
   const xlinkIds = new Map()

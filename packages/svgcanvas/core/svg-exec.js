@@ -32,11 +32,14 @@ import { convertUnit, shortFloat, convertToNum } from './units.js'
 import { isGecko, isChrome, isWebkit } from '../common/browser.js'
 import * as pathModule from './path.js'
 import { NS } from './namespaces.js'
+import { preservesTextSpacing } from './text-content.js'
 import * as draw from './draw.js'
 import { ungroupIntoBatch } from './selected-elem.js'
 import { inheritsGradientSpace, styleSheetMatcher, syncFormControlState } from './sanitize.js'
 import {
   addLabelReferences,
+  idListPattern,
+  labelIdPattern,
   addUrlReferences,
   getClipboardDocumentId,
   getElementReferences,
@@ -165,6 +168,10 @@ const matchingSelectors = (el, text) => {
   return selectors.filter(selector => el.matches(selector))
 }
 
+// Filters and masks can contain several URLs. Only inline values whose
+// references all stay within this drawing.
+const isLocalPaint = value => value && !/url\((?!["']?#)/i.test(value)
+
 // A rule can style a dependency discovered later, e.g. a pattern whose
 // children use a gradient. Match on the original nodes as they are copied,
 // and serialize in stylesheet order only after following all references.
@@ -184,7 +191,12 @@ const fragmentStyles = styles => {
         unmatched.add(rule)
         candidates.set(rule, null)
         if (/[+~]|:has\(|:(?:first|last|only|nth)-/i.test(rule.selectorText)) {
-          const keys = strokeKeys.filter(key => rule.style.getPropertyValue(key))
+          // An omitted descendant can change :has() without a sibling combinator.
+          // Read the declared keys so custom properties and effects such as
+          // masks survive even when a different rule consumes their values.
+          const keys = /:has\(/i.test(rule.selectorText)
+            ? Array.from(rule.style)
+            : strokeKeys.filter(key => rule.style.getPropertyValue(key))
           if (keys.length) candidates.set(rule, keys)
         }
       } else if (rule.cssRules) collect(rule.cssRules)
@@ -230,8 +242,7 @@ const fragmentStyles = styles => {
           continue
         }
         const value = style.getPropertyValue(key)
-        // Only carry marker references local to the exported drawing.
-        if (/url\((?!["']?#)/i.test(value)) continue
+        if (!isLocalPaint(value)) continue
         const priority = copy.style.getPropertyPriority(key) || rule.style.getPropertyPriority(key)
         copy.style.setProperty(key, value, priority)
       }
@@ -250,7 +261,7 @@ const fragmentStyles = styles => {
       })
       const declarations = markerKeys.map(key => {
         const value = rule.style.getPropertyValue(key)
-        if (!value || /url\((?!["']?#)/i.test(value)) return ''
+        if (!isLocalPaint(value)) return ''
         return key + ': ' + value + (rule.style.getPropertyPriority(key) ? ' !important' : '') + ';'
       }).join('')
       return rule.cssText + targets.join(',') + '{' + declarations + '}'
@@ -316,9 +327,7 @@ const getSvgFragment = (canvas, elements) => {
       const style = getComputedStyle(el)
       for (const key of ['fill', 'stroke', 'stroke-width', 'fill-opacity', 'stroke-opacity', 'color', 'clip-path', 'mask-image', 'filter']) {
         const value = style.getPropertyValue(key)
-        // Filters and masks can have multiple URLs. Only copy computed
-        // values when every reference stays within this SVG.
-        if (value && !/url\((?!["']?#)/i.test(value)) {
+        if (isLocalPaint(value)) {
           node.style.setProperty(key, value, 'important')
         }
       }
@@ -359,7 +368,7 @@ const getSvgFragment = (canvas, elements) => {
     cssRules.references.clear()
     for (const el of [node, ...node.querySelectorAll('[aria-labelledby], [aria-describedby]')]) {
       for (const attr of ['aria-labelledby', 'aria-describedby']) {
-        for (const id of el.getAttribute(attr)?.match(/\S+/g) || []) labels.add(id)
+        for (const id of el.getAttribute(attr)?.match(labelIdPattern) || []) labels.add(id)
       }
     }
     for (const id of ids) {
@@ -705,8 +714,7 @@ const createSvgToString = canvas => (elem, indent) => {
     if (elem.hasChildNodes()) {
       out.push('>')
       indent++
-      // Trimming or indenting text can change SVG labels and embedded HTML.
-      const inText = elem.namespaceURI === NS.HTML || elem.localName === 'foreignObject' || Boolean(elem.closest('text'))
+      const inText = preservesTextSpacing(elem)
       let bOneLine = inText
 
       for (let i = 0; i < childs.length; i++) {
@@ -1004,7 +1012,7 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
 
     // The editor assigns this ID to the root below. Remap only the colliding
     // element, including references to it from outside its own subtree.
-    if (ids.has('svgcontent')) remapIds(canvas, content, 'svgcontent')
+    if (ids.has('svgcontent')) remapIds(canvas, content, n => n !== content && n.id === 'svgcontent')
 
     // Selectors with the document's root ID must match the editor's root ID
     // until the drawing is saved.
@@ -1266,6 +1274,11 @@ const createImportSvgString = (svgCanvas, asShapes = false) => (xmlString, prese
       // convert string into XML document
       const newDoc = text2xml(xmlString)
 
+      // DOMParser returns a document even for malformed XML. Reject it before
+      // allocating IDs or creating a linked instance in the current drawing.
+      const root = newDoc.documentElement
+      if (root?.localName !== 'svg' || root.namespaceURI !== NS.SVG) return null
+
       svgCanvas.prepareSvg(newDoc)
       const newContent = newDoc.documentElement
       if (/transform-/i.test(xmlString)) applyTransformOrigins(newContent)
@@ -1303,7 +1316,8 @@ const createImportSvgString = (svgCanvas, asShapes = false) => (xmlString, prese
           svg.append(scope)
         }
       }
-      if (groupId) remapIds(svgCanvas, svg, undefined, groupId)
+      const rootId = groupId || svg.id
+      if (rootId) remapIds(svgCanvas, svg, undefined, rootId, groupId ? 'g' : 'symbol')
       else svgCanvas.uniquifyElems(svg)
 
       ts = importTransform(svgCanvas, svg)
@@ -1319,7 +1333,8 @@ const createImportSvgString = (svgCanvas, asShapes = false) => (xmlString, prese
       }
       // The color of the page stays behind, only the artwork is imported
       symbol.style.removeProperty('background-color')
-      symbol.id = svgCanvas.getNextId()
+      // The imported root ID has already been remapped in its style sheets.
+      if (!symbol.id) symbol.id = svgCanvas.getNextId()
 
       // A transient symbol must not replace a cached linked import.
       if (!asShapes) svgCanvas.setImportIds(xmlString, { symbol, xform: ts })
@@ -1787,27 +1802,43 @@ const createExportPDF = svgCanvas => (
  * @function module:svg-exec.renameIdSelectors
  * @param {string} css
  * @param {PlainObject<string, string>} newIds - New ids by their old ones
- * @param {string} [groupId] - Original ID of an SVG root converted to a group
+ * @param {string} [rootId] - Original ID of the imported SVG root
+ * @param {string} [rootTag] - Tag replacing the imported root
  * @returns {string}
  */
-const renameIdSelectors = (css, newIds, groupId) => {
-  const rename = (match, start, id, offset, selector) => {
-    if (!id) return match
-    const original = id.replace(/\\(.)/g, '$1')
-    const replacement = newIds[original]
-    if (!replacement) return match
-    // Only the imported root changed type. Leave nested SVGs and class
-    // selectors like .svg#logo alone. A group keeps the same specificity.
-    if (original === groupId && start !== '#' && (!offset || /[\s>+~,(]/.test(selector[offset - 1]))) {
-      return 'g' + start.slice(3) + replacement
+const renameIdSelectors = (css, newIds, rootId, rootTag) => {
+  const rename = selector => {
+    // Track the type in each compound selector. Entering :is() or :not()
+    // starts a separate selector list, then restores the outer type on exit.
+    const types = []
+    const parts = selector.split(/("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\\.|#(?:[\w-]|[^\0-\x7f]|\\.)+|[()\s>+~,])/g)
+    let type
+    for (const [index, part] of parts.entries()) {
+      if (part === '(') {
+        types.push(type)
+        type = undefined
+      } else if (part === ')') {
+        type = types.pop()
+      } else if (/^[\s>+~,]$/.test(part)) {
+        type = undefined
+      } else if (part.startsWith('#')) {
+        const original = part.slice(1).replace(/\\(.)/g, '$1')
+        if (!newIds[original]) continue
+        parts[index] = '#' + newIds[original]
+        if (original === rootId && type !== undefined) {
+          parts[type] = parts[type].replace(/svg(?=[.:[]|$)/, rootTag)
+        }
+      } else if ((!index || /^[\s>+~,(]$/.test(parts[index - 1])) && /^(?:[\w*-]*\|)?svg(?=[.:[]|$)/.test(part)) {
+        type = index
+      }
     }
-    return start + replacement
+    return parts.join('')
   }
   // Only what comes right before a brace is a selector. In front of a semicolon,
   // `#fff` is a color, even if an element has that id. Quoted text stays as it is.
   return css.replace(/([^{};]+)(\{?)/g, (match, text, brace) =>
     brace && !text.trimStart().startsWith('@')
-      ? text.replace(/"[^"]*"|'[^']*'|((?:svg(?:\.(?:[\w-]|[^\0-\x7f]|\\.)+)*)?#)((?:[\w-]|[^\0-\x7f]|\\.)+)/g, rename) + brace
+      ? rename(text) + brace
       : match
   )
 }
@@ -1820,7 +1851,7 @@ const renameIdSelectors = (css, newIds, groupId) => {
  */
 const createUniquifyElems = canvas => g => remapIds(canvas, g)
 
-const remapIds = (canvas, g, onlyId, groupId) => {
+export const remapIds = (canvas, g, shouldRemap, rootId, rootTag) => {
   const ids = Object.create(null)
   const urlAttrs = [...canvas.getrefAttrs(), 'style']
   const urlRefs = []
@@ -1841,7 +1872,7 @@ const remapIds = (canvas, g, onlyId, groupId) => {
     // if it's an element node
     if (n.nodeType === 1) {
       // and the element has an ID
-      if (n.id && (!onlyId || (n !== g && n.id === onlyId))) {
+      if (n.id && (!shouldRemap || shouldRemap(n))) {
         // and we haven't tracked this ID yet
         if (!(n.id in ids)) {
           // add this id to our map
@@ -1916,11 +1947,11 @@ const remapIds = (canvas, g, onlyId, groupId) => {
 
   // Connector endpoints and ARIA references are lists of IDs. Replace each token once.
   for (const attr of idLists) {
-    attr.value = attr.value.replace(/\S+/g, id => newIds[id] ?? id)
+    attr.value = attr.value.replace(idListPattern(attr.name), id => newIds[id] ?? id)
   }
 
   for (const style of g.getElementsByTagName('style')) {
-    const css = renameIdSelectors(style.textContent, newIds, groupId)
+    const css = renameIdSelectors(style.textContent, newIds, rootId, rootTag)
     style.textContent = remapUrlReferences(css, urlIds)
   }
 }

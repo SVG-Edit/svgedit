@@ -55,6 +55,17 @@ describe('importing an SVG with a style sheet', function () {
     expect(css).toBe(`.cls-1{${expected(gradient)}}`)
   })
 
+  it('keeps the remapped root ID on the symbol and leaves nested SVG selectors alone', () => {
+    svgCanvas.importSvgString(`<svg xmlns="http://www.w3.org/2000/svg" id="logo" class="badge" width="100" height="100">
+      <style>s|svg:is(.badge, .other):not(.hidden)#logo svg#inner, svg.badge#logo svg#inner { fill: red }</style>
+      <svg id="inner"><rect width="40" height="40"/></svg>
+    </svg>`)
+    const symbol = svgCanvas.getSvgContent().querySelector('symbol')
+    const inner = symbol.querySelector('svg')
+    expect(symbol.id).not.toBe('logo')
+    expect(symbol.querySelector('style').textContent).toBe(`s|symbol:is(.badge, .other):not(.hidden)#${symbol.id} svg#${inner.id}, symbol.badge#${symbol.id} svg#${inner.id} { fill: red }`)
+  })
+
   it('updates ids in selectors', function () {
     const { css, dot, square } = importWithStyle('g > #dot.cls-1, #fff { stroke: red } @media print { #dot { fill: none } }')
     expect(css).toBe(`g > #${dot}.cls-1, #${square} { stroke: red } @media print { #${dot} { fill: none } }`)

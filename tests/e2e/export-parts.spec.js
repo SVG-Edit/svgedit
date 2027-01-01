@@ -97,6 +97,15 @@ test('ZIP includes one standalone file per visible layer with safe names', async
   expect(strFromU8(files[1][1])).not.toContain('Other artwork')
 })
 
+test('ZIP filenames preserve a Unicode character at the layer name limit', async ({ page }) => {
+  const name = 'a'.repeat(59) + '🌍'
+  await page.evaluate(name => window.svgEditor.svgCanvas.renameCurrentLayer(name + '🌍'.repeat(10000)), name)
+  const dialog = await openExport(page)
+  await dialog.locator('select').selectOption('zip')
+  const { data } = await download(page, dialog)
+  expect(Object.keys(unzipSync(data))).toContain(`03-${name}.svg`)
+})
+
 test('a navigation link does not include unrelated artwork in the export', async ({ page }) => {
   const result = await page.evaluate(() => {
     const canvas = window.svgEditor.svgCanvas
@@ -142,6 +151,53 @@ test('omits drafts and preserves paint from a removed sibling', async ({ page })
   expect(result[0]).not.toContain('id="instance"')
   expect(result[1]).not.toContain('id="extra"')
   expect(result[2]).toBe(true)
+})
+
+test('selection keeps paint from :has() when the matching child is omitted', async ({ page }) => {
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20">
+    <style>#front:has(.flag) #bar { fill: red }</style>
+    <g class="layer" id="front"><title>Artwork</title>
+      <rect id="bar" width="20" height="20"/>
+      <circle class="flag" cx="30" cy="10" r="5"/>
+    </g>
+  </svg>`)
+  await expect(page.locator('#bar')).toHaveCSS('fill', 'rgb(255, 0, 0)')
+  const svg = await exportBar(page, 'selection')
+  expect(svg).not.toContain('<circle')
+  const pixel = await page.evaluate(async source => {
+    const image = new Image()
+    image.src = 'data:image/svg+xml,' + encodeURIComponent(source)
+    await image.decode()
+    const ctx = document.createElement('canvas').getContext('2d')
+    ctx.drawImage(image, 0, 0)
+    return [...ctx.getImageData(10, 10, 1, 1).data]
+  }, svg)
+  expect(pixel).toEqual([255, 0, 0, 255])
+})
+
+test('selection keeps :has() effects and variables without inlining remote paint', async ({ page }) => {
+  await page.route('https://example.invalid/**', route => route.abort())
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20">
+    <defs><clipPath id="cut"><rect width="10" height="20"/></clipPath></defs>
+    <style>
+      #front:has(.flag) #bar {
+        --ink: red; opacity: .5; clip-path: url(#cut); filter: blur(1px);
+        stroke: url(https://example.invalid/paint.svg#ink);
+      }
+      #bar { fill: var(--ink) }
+    </style>
+    <g class="layer" id="front"><title>Artwork</title>
+      <rect id="bar" width="20" height="20"/>
+      <circle class="flag" cx="30" cy="10" r="5"/>
+    </g>
+  </svg>`)
+  const svg = await exportBar(page, 'selection')
+  const paint = await page.evaluate(source => {
+    const doc = new DOMParser().parseFromString(source, 'image/svg+xml')
+    const style = doc.getElementById('bar').style
+    return [style.getPropertyValue('--ink').trim(), style.opacity, style.clipPath, style.filter, style.stroke]
+  }, svg)
+  expect(paint).toEqual(['red', '0.5', expect.stringContaining('#cut'), 'blur(1px)', ''])
 })
 
 test('an accessible name keeps its label without copying private layer content', async ({ page }) => {

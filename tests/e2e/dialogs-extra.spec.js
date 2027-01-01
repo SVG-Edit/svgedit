@@ -23,6 +23,24 @@ test.describe('Dialog helpers', () => {
     expect(result.hasCloseAttr).toBe(false)
   })
 
+  test('closing a cancelled loading prompt does not reopen it', async ({ page }) => {
+    await visitAndApproveStorage(page)
+    const prompt = page.locator('#se-prompt-dialog')
+    await prompt.evaluate(el => { el.title = 'Loading artwork' })
+    const dialog = page.locator('se-elix-alert-dialog')
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    await expect(dialog).toHaveCount(0)
+    await prompt.evaluate(el => { el.close = true })
+    await expect(dialog).toHaveCount(0)
+    await prompt.evaluate(el => { el.close = false })
+    await expect(dialog).toBeVisible()
+    await prompt.evaluate(el => {
+      el.close = true
+      el.close = true
+    })
+    await expect(dialog).toHaveCount(0)
+  })
+
   test('seAlert creates alert dialog', async ({ page }) => {
     await page.goto('/index.html')
     await page.waitForFunction(() => typeof window.seAlert === 'function')

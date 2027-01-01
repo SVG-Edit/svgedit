@@ -8,6 +8,8 @@
  *
  */
 
+import { determinant } from '@svgedit/svgcanvas/core/recalculate.js'
+import { transformPoint } from '@svgedit/svgcanvas/core/math.js'
 import { strokeLength } from '@svgedit/svgcanvas/core/stroke-length.js'
 import { withoutWireframe } from '../../drawnStyle.js'
 import { widenZeroDrawingStroke } from '@svgedit/svgcanvas/core/stroke-width.js'
@@ -149,22 +151,23 @@ export default {
      * getOffset
      * @param {"start"|"end"} side - The side of the line ("start" or "end") where the marker may be present.
      * @param {Element} line - The line element to check for a marker.
+     * @param {SVGMatrix} [toLine] - From the parent to the line's coordinates.
      * @returns {{x: number, y: number}|null} Marker clearance along each axis.
      */
-    const getOffset = (side, line) => withoutWireframe(line, () => {
+    const getOffset = (side, line, toLine) => withoutWireframe(line, () => {
       const style = getComputedStyle(line)
       const marker = style.getPropertyValue('marker-' + side)
       if (!marker || marker === 'none') return null
       // TODO: Measure the marker geometry and reference point instead of assuming five stroke widths.
       const size = strokeLength(line, style.strokeWidth) * 5
       if (!Number.isFinite(size) || !size) return null
-      if (style.vectorEffect === 'non-scaling-stroke') {
-        const inverse = line.getScreenCTM()?.inverse()
-        if (inverse) {
-          const x = size * Math.hypot(inverse.a, inverse.c)
-          const y = size * Math.hypot(inverse.b, inverse.d)
-          if (Number.isFinite(x) && Number.isFinite(y)) return { x, y }
-        }
+      // The clearance is measured in the parent, the stroke in the line or on screen.
+      const frame = style.vectorEffect === 'non-scaling-stroke' ? line.parentElement?.getScreenCTM?.() : toLine
+      if (frame && determinant(frame)) {
+        const inverse = frame.inverse()
+        const x = size * Math.hypot(inverse.a, inverse.c)
+        const y = size * Math.hypot(inverse.b, inverse.d)
+        if (Number.isFinite(x) && Number.isFinite(y)) return { x, y }
       }
       return { x: size, y: size }
     })
@@ -226,20 +229,64 @@ export default {
       }
     }
 
-    /**
-     * @param {Float} diffX
-     * @param {Float} diffY
-     * @returns {void}
-     */
+    const connectorFrame = (line, boxRelative) => {
+      const screen = line.getScreenCTM()
+      const parent = line.parentElement?.getScreenCTM?.()
+      if (!screen || !parent || !determinant(screen) || !determinant(parent)) return
+      if (boxRelative) {
+        // Firefox can report the right rotation but the wrong origin for
+        // fill-box. Anchor the matrix to the visible center in both browsers.
+        const box = line.getBBox()
+        const rect = line.getBoundingClientRect()
+        const center = transformPoint(box.x + box.width / 2, box.y + box.height / 2, screen)
+        screen.e += rect.left + rect.width / 2 - center.x
+        screen.f += rect.top + rect.height / 2 - center.y
+      }
+      return parent.inverse().multiply(screen)
+    }
+
     const updatePoints = (line, conn, bb, altBB, pre, altPre) => {
+      if (!altBB) return
+      // Both boxes are in the parent. Map just the endpoints into the line,
+      // including any CSS that overrides the SVG transform.
+      const style = getComputedStyle(line)
+      let toLine
+      let boxRelative = false
+      const transforms = [style.transform, style.scale, style.rotate, style.translate]
+      if (line.hasAttribute('transform') || transforms.some(value => value && value !== 'none')) {
+        // Firefox can return an identity screen matrix for a singular transform.
+        if (style.transform !== 'none' && !determinant(new DOMMatrix(style.transform))) return
+        if (style.scale?.split(' ').some(factor => parseFloat(factor) === 0)) return
+        boxRelative = style.transformBox !== 'view-box'
+        const frame = connectorFrame(line, boxRelative)
+        if (!frame) return
+        toLine = frame.inverse()
+      }
       const srcX = altBB.x + altBB.width / 2
       const srcY = altBB.y + altBB.height / 2
+      const pt = getBBintersect(srcX, srcY, bb, getOffset(pre, line, toLine))
+      const pt2 = getBBintersect(pt.x, pt.y, altBB, getOffset(altPre, line, toLine))
+      const first = toLine ? transformPoint(pt.x, pt.y, toLine) : pt
+      const second = toLine ? transformPoint(pt2.x, pt2.y, toLine) : pt2
+      setPoint(line, conn.is_start ? 0 : 'end', first.x, first.y)
+      setPoint(line, conn.is_start ? 'end' : 0, second.x, second.y, true)
 
-      const pt = getBBintersect(srcX, srcY, bb, getOffset(pre, line))
-      setPoint(line, conn.is_start ? 0 : 'end', pt.x, pt.y, true)
-
-      const pt2 = getBBintersect(pt.x, pt.y, altBB, getOffset(altPre, line))
-      setPoint(line, conn.is_start ? 'end' : 0, pt2.x, pt2.y, true)
+      // With a box-relative origin the new points can also move the transform
+      // itself. Translating the entire polyline moves its box by the same
+      // amount, so the correction is in parent units, even under rotation.
+      if (boxRelative) {
+        const frame = connectorFrame(line, true)
+        if (!frame) return
+        const actual = transformPoint(first.x, first.y, frame)
+        const dx = pt.x - actual.x
+        const dy = pt.y - actual.y
+        if (dx || dy) {
+          for (const point of line.points) {
+            point.x += dx
+            point.y += dy
+          }
+        }
+      }
     }
 
     const updateLine = (diffX, diffY) => {
@@ -361,22 +408,7 @@ export default {
           // Retrieve the bounding box for the connected element at the opposite end
           const bb2 = dataStorage.get(line, `${altPre}_bb`)
 
-          // Calculate the center point of the connected element
-          const srcX = bb2?.x + bb2?.width / 2
-          const srcY = bb2?.y + bb2?.height / 2
-
-          // Update the point of the element being moved
-          const pt = getBBintersect(srcX, srcY, bb, getOffset(pre, line))
-          setPoint(line, isStart ? 0 : 'end', pt.x, pt.y, true)
-
-          // Update the point of the connected element at the opposite end
-          const pt2 = getBBintersect(
-            pt.x,
-            pt.y,
-            dataStorage.get(line, `${altPre}_bb`),
-            getOffset(altPre, line)
-          )
-          setPoint(line, isStart ? 'end' : 0, pt2.x, pt2.y, true)
+          updatePoints(line, conn, bb, bb2, pre, altPre)
         }
       }
     }

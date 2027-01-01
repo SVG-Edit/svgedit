@@ -137,3 +137,46 @@ for (const action of ['delete', 'cut', 'delete layer']) {
     expect(await read()).toEqual(after)
   })
 }
+
+for (const method of ['clone', 'paste']) {
+  test(`${method} keeps a non-breaking space inside a label ID`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">
+      <g class="layer"><title>Art</title>
+        <g id="icon" role="img" aria-labelledby="bus&#160;stop route">
+          <title id="bus&#160;stop">Bus stop</title><desc id="route">42</desc>
+          <rect width="40" height="40"/>
+        </g>
+      </g>
+    </svg>`)
+    await page.evaluate(async method => {
+      const canvas = window.svgEditor.svgCanvas
+      const original = document.getElementById('icon')
+      canvas.selectOnly([original])
+      if (method === 'clone') canvas.cloneSelectedElements(30, 10)
+      else {
+        canvas.copySelectedElements()
+        await canvas.pasteElements('in_place')
+      }
+    }, method)
+
+    const source = page.locator('#svgcontent #icon')
+    const copy = page.locator('#svgcontent g[role="img"]:not(#icon)')
+    const readIds = locator => locator.locator('title, desc').evaluateAll(parts => parts.map(part => part.id))
+    const sourceIds = await readIds(source)
+    const copyIds = await readIds(copy)
+    expect(sourceIds).toHaveLength(2)
+    expect(copyIds).toHaveLength(2)
+    expect(new Set([...sourceIds, ...copyIds]).size).toBe(4)
+    await expect(copy).toHaveAttribute('aria-labelledby', copyIds.join(' '))
+
+    await page.evaluate(() => {
+      const canvas = window.svgEditor.svgCanvas
+      canvas.selectOnly([document.getElementById('icon')])
+      canvas.deleteSelectedElements()
+    })
+    await expect(source).toHaveCount(0)
+    expect(await readIds(copy)).toEqual(copyIds)
+    await expect(copy).toHaveAttribute('aria-labelledby', copyIds.join(' '))
+  })
+}

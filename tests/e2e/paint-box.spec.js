@@ -22,6 +22,7 @@ test.beforeEach(async ({ page }) => {
 // Content with a shape #painted, and its paint: color, opacity
 const paints = {
   'a color name': [`<rect id="painted" ${size} fill="red"/>`, '#ff0000', '1'],
+  'a missing paint server fallback': [`<rect id="painted" ${size} fill="url(#missing) red" fill-opacity="0.5"/>`, '#ff0000', '0.5'],
   'an rgb() color': [`<rect id="painted" ${size} fill="rgb(255, 0, 0)"/>`, '#ff0000', '1'],
   'a short hex color': [`<rect id="painted" ${size} fill="#f00"/>`, '#ff0000', '1'],
   'a translucent color': [`<rect id="painted" ${size} fill="rgba(255, 0, 0, 0.5)" fill-opacity="0.5"/>`, '#ff0000', '0.25'],
@@ -31,6 +32,8 @@ const paints = {
   'the fill of its group': [`<g fill="red" fill-opacity="0.5"><rect id="painted" ${size}/></g>`, '#ff0000', '0.5'],
   'the current color': [`<g color="red"><rect id="painted" ${size} fill="currentColor"/></g>`, '#ff0000', '1'],
   'the fill of a style sheet': [`<rect id="painted" class="sheet" ${size} fill="#0000ff"/>`, '#ff0000', '0.5'],
+  'a gradient with parentheses in its ID': [`<defs><linearGradient id="ink(1)"><stop stop-color="lime"/><stop offset="1" stop-color="purple"/></linearGradient></defs>
+    <rect id="painted" ${size} fill='url("#ink(1)")'/>`, 'url(#gradbox_fill)', '1'],
   'a gradient in quotes': [`<rect id="painted" ${size} fill='url("#ink")'/>`, 'url(#gradbox_fill)', '1'],
   'a gradient after a space': [`<rect id="painted" ${size} fill="url( #ink )"/>`, 'url(#gradbox_fill)', '1'],
   'the gradient of its group': [`<g fill="url(#ink)"><rect id="painted" ${size}/></g>`, 'url(#gradbox_fill)', '1']
