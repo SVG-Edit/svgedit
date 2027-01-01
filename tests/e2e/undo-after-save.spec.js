@@ -67,3 +67,30 @@ test('undo after saving restores an escaped paint without changing the other gra
   }, saved)
   expect(pixels).toEqual([[255, 0, 0, 255], [0, 0, 255, 255]])
 })
+
+test('undo after saving restores a use of a nested shape and its accessible name', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="160">
+    <defs>
+      <svg id="icons" width="80" height="60"><rect id="tile" width="35" height="32" fill="teal"/></svg>
+      <svg id="labels" width="80" height="60"><title id="caption">Station</title></svg>
+    </defs>
+    <use id="copy" href="#tile" x="30" y="40" role="img" aria-labelledby="caption"/>
+  </svg>`)
+  const copy = page.locator('#svgcontent #copy')
+  await copy.click()
+  await page.keyboard.press('Delete')
+  await expect(copy).toHaveCount(0)
+  const deleted = await viewSource(page)
+  expect(deleted).not.toContain('id="tile"')
+  expect(deleted).not.toContain('id="caption"')
+
+  await page.locator('#tool_undo').click()
+  const check = async () => {
+    expect(await copy.evaluate(el => el.getBBox().width)).toBe(35)
+    await expect(copy).toHaveAccessibleName('Station')
+  }
+  await check()
+  await setSvgSource(page, await viewSource(page))
+  await check()
+})

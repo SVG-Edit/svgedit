@@ -1,6 +1,6 @@
 {
   "name": "svgedit",
-  "version": "7.5.0",
+  "version": "7.6.0",
   "description": "Powerful SVG-Editor for your browser ",
   "main": "dist/editor/Editor.js",
   "module": "dist/editor/Editor.js",
@@ -85,7 +85,7 @@
     ]
   },
   "dependencies": {
-    "@svgedit/svgcanvas": "7.5.0",
+    "@svgedit/svgcanvas": "7.6.0",
     "browser-fs-access": "0.40.0",
     "fflate": "0.8.4",
     "i18next": "27.2.17",
