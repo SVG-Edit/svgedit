@@ -160,3 +160,28 @@ test('adding a middle marker preserves the stroke against important polyline rul
   await expect(page.locator('polyline#shape')).toHaveCount(1)
   expect(await paint()).toEqual(['rgb(255, 0, 0)', 'none'])
 })
+
+test('a middle marker keeps layered paint through reopening and stroke edits', async ({ page }) => {
+  await setSvgSource(page, `<svg width="400" height="200" xmlns="http://www.w3.org/2000/svg">
+    <style>@layer drawing { polyline { stroke: blue !important; fill: green !important } }</style>
+    <line id="route" x1="20" y1="50" x2="200" y2="50" stroke="red" stroke-width="5"/>
+  </svg>`)
+  const route = page.locator('#svgcontent #route')
+  await route.evaluate(el => window.svgEditor.svgCanvas.selectOnly([el]))
+  await addMidMarker(page)
+  await expect(route).toHaveAttribute('marker-mid', 'url(#mkr_mid_route)')
+  await expect(route).toHaveCSS('stroke', 'rgb(255, 0, 0)')
+  await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+  await expect(route).toHaveCSS('stroke', 'rgb(255, 0, 0)')
+  await expect(route).toHaveCSS('fill', 'none')
+  await route.evaluate(el => {
+    const canvas = window.svgEditor.svgCanvas
+    canvas.selectOnly([el])
+    canvas.setColor('stroke', '#00ff00')
+  })
+  await expect(route).toHaveCSS('stroke', 'rgb(0, 255, 0)')
+  await page.locator('#tool_undo').click()
+  await expect(route).toHaveCSS('stroke', 'rgb(255, 0, 0)')
+  await page.locator('#tool_redo').click()
+  await expect(route).toHaveCSS('stroke', 'rgb(0, 255, 0)')
+})
