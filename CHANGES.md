@@ -3,6 +3,7 @@
 ## Unreleased
 - Fix: highlighting a layer dims other layers even when an important CSS rule sets their opacity.
 - Fix: clearing the gradient opacity field or entering an invalid percentage keeps the last valid opacity.
+- Fix: holding the S key triggers Save once per press.
 - Fix: exported selections and layers keep markers applied by CSS selectors that depend on omitted siblings.
 - Fix: selecting a group updates the common stroke dash, cap and join controls.
 - Fix: switching shape library categories keeps the latest selection when requests finish out of order.
