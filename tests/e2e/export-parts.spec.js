@@ -440,8 +440,10 @@ test('selection and layer exports keep markers matched through an omitted siblin
   expect(pixels).toEqual([[255, 255, 255], [255, 255, 255], [255, 255, 255]])
 })
 
-for (const [name, rule] of [
+for (const [name, rule, alpha = 255] of [
   ['namespaced', '@namespace svg url(http://www.w3.org/2000/svg); #back + #front svg|path { marker-end: url(#dot) }'],
+  ['higher specificity', '@media (max-width: 300px) { #back + #front path { marker-end: url(#dot) } } #route { marker-end: none }'],
+  ['lower specificity', '@media (max-width: 300px) { #back + path, .layer + .layer :is(path, line) { marker-end: url(#dot) } } #route { marker-end: none }', 0],
   ['conditional', '@media (max-width: 300px) { #back + #front path { marker-end: url(#dot) } }']
 ]) {
   test(`a ${name} marker survives removing its sibling when exported`, async ({ page }) => {
@@ -463,8 +465,9 @@ for (const [name, rule] of [
         ctx.drawImage(image, 0, 0)
         return ctx.getImageData(100, 32, 1, 1).data[3]
       }
-      return [await sample(canvas.getSvgString()), await sample(canvas.getSvgFragment([document.getElementById('route')]))]
+      const path = document.getElementById('route')
+      return [await sample(canvas.getSvgString()), await sample(canvas.getSvgFragment([path])), await sample(canvas.getSvgFragment([path.parentElement]))]
     })
-    expect(pixels).toEqual([255, 255])
+    expect(pixels).toEqual([alpha, alpha, alpha])
   })
 }

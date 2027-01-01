@@ -141,6 +141,30 @@ const copyWithoutDimming = canvas => {
   return copy
 }
 
+// A selector list takes its specificity from the matching alternatives.
+// Commas inside functions, attribute selectors and escapes are not separators.
+const matchingSelectors = (el, text) => {
+  const selectors = []
+  let start = 0
+  let depth = 0
+  let quote = ''
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (c === '\\') i++
+    else if (quote) {
+      if (c === quote) quote = ''
+    } else if (c === '"' || c === "'") quote = c
+    else if (c === '(' || c === '[') depth++
+    else if (c === ')' || c === ']') depth--
+    else if (c === ',' && !depth) {
+      selectors.push(text.slice(start, i))
+      start = i + 1
+    }
+  }
+  selectors.push(text.slice(start))
+  return selectors.filter(selector => el.matches(selector))
+}
+
 // A rule can style a dependency discovered later, e.g. a pattern whose
 // children use a gradient. Match on the original nodes as they are copied,
 // and serialize in stylesheet order only after following all references.
@@ -201,8 +225,8 @@ const fragmentStyles = styles => {
         // A media query can change when the fragment opens in its own
         // viewport. Keep marker declarations inside their original condition.
         if (rule.parentRule && markerKeys.includes(key)) {
-          if (!conditionalMarkers.has(rule)) conditionalMarkers.set(rule, new Set())
-          conditionalMarkers.get(rule).add(copy)
+          if (!conditionalMarkers.has(rule)) conditionalMarkers.set(rule, new Map())
+          conditionalMarkers.get(rule).set(copy, matchingSelectors(el, rule.selectorText))
           continue
         }
         const value = style.getPropertyValue(key)
@@ -216,11 +240,13 @@ const fragmentStyles = styles => {
   const serializeRule = rule => {
     if (unmatched.has(rule)) return ''
     if (conditionalMarkers.has(rule)) {
-      const targets = [...conditionalMarkers.get(rule)].map(node => {
-        if (node.id) return '#' + CSS.escape(node.id)
+      const targets = [...conditionalMarkers.get(rule)].map(([node, selectors]) => {
         const attr = 'data-marker-rule-' + [...conditionalMarkers.keys()].indexOf(rule)
-        node.setAttribute(attr, '')
-        return '[' + attr + ']'
+        if (!node.id) node.setAttribute(attr, '')
+        const target = node.id ? '#' + CSS.escape(node.id) : '[' + attr + ']'
+        // :where identifies the copy without adding weight. The universal
+        // alternative keeps :is matching after the sibling is removed.
+        return ':where(' + target + '):is(*,' + selectors.join(',') + ')'
       })
       const declarations = markerKeys.map(key => {
         const value = rule.style.getPropertyValue(key)
