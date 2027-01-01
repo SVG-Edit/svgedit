@@ -1,0 +1,148 @@
+import { getDrawnStyle } from '../../drawnStyle.js'
+import { validatePlan } from './planner.js'
+
+const shapes = 'rect,circle,ellipse,line,path,polygon,polyline,text'
+const normalize = hex => hex.toLowerCase().replace(/^#(.)(.)(.)$/, '#$1$1$2$2$3$3')
+
+export function getScope (canvas) {
+  const drawing = canvas.getCurrentDrawing()
+  const parent = canvas.getCurrentGroup() || drawing.getCurrentLayer()
+  const selection = canvas.getSelectedElements().filter(Boolean)
+  const roots = []
+  const elements = []
+  const visible = node => getComputedStyle(node).display !== 'none' && getComputedStyle(node).visibility === 'visible'
+  const visit = node => {
+    if (!visible(node) || drawing.isInLockedLayer(node)) return
+    if (node.matches(shapes)) elements.push(node)
+    else if (node.matches('g,a')) Array.from(node.children).forEach(visit)
+  }
+  if (parent && !parent.closest('.wireframe') && canvas.getMode() !== 'pathedit') {
+    for (const node of selection.length ? selection : parent.children) {
+      if (node.parentElement !== parent || !node.getClientRects().length) continue
+      const count = elements.length
+      visit(node)
+      if (elements.length > count) roots.push(node)
+    }
+  }
+  return { roots, elements, selected: selection.length > 0 }
+}
+
+// Don't expose SVG, text, IDs, links or metadata to the model.
+export function summarize ({ roots, elements }) {
+  const counts = {}
+  const colors = new Set()
+  for (const element of elements) {
+    const type = element.localName
+    counts[type] = (counts[type] || 0) + 1
+    for (const key of ['fill', 'stroke']) {
+      const value = getDrawnStyle(element, key)
+      if (colors.size < 24 && /^#[a-f0-9]{6}$/i.test(value)) colors.add(value)
+    }
+  }
+  return { objects: roots.length, counts, colors: [...colors] }
+}
+
+// Work in screen coordinates to include group transforms and rotation, then
+// convert each translation back into the parent's coordinate system.
+function arrange (content, roots, { action, value }) {
+  const horizontal = action === 'row'
+  const page = content.getScreenCTM()
+  const gap = value * (horizontal ? page.a : page.d)
+  const items = roots.map(element => ({ element, box: element.getBoundingClientRect() }))
+  const start = horizontal ? 'left' : 'top'
+  items.sort((a, b) => a.box[start] - b.box[start])
+  const changes = new Map()
+  if (items.length < 2) return changes
+  const first = items[0].box
+  let cursor = first[start]
+  for (const { element, box } of items) {
+    const dx = horizontal ? cursor - box.left : first.left - box.left + (first.width - box.width) / 2
+    const dy = horizontal ? first.top - box.top + (first.height - box.height) / 2 : cursor - box.top
+    cursor += (horizontal ? box.width : box.height) + gap
+    if (Math.abs(dx) + Math.abs(dy) < 0.0001) continue
+    const m = element.parentElement.getScreenCTM().inverse()
+    const x = dx * m.a + dy * m.c
+    const y = dx * m.b + dy * m.d
+    if (!Number.isFinite(x + y) || element.style.transform) return new Map()
+    const transform = 'translate(' + x + ' ' + y + ') ' + (element.getAttribute('transform') || '')
+    changes.set(element, { transform: transform.trim() })
+  }
+  return changes
+}
+
+export function planChanges (content, scope, plan) {
+  const changes = new Map()
+  if (!validatePlan(plan)) return changes
+  if (['row', 'column'].includes(plan[0].action)) return arrange(content, scope.roots, plan[0])
+
+  const stylesheet = Boolean(content.querySelector('style'))
+  for (const element of scope.elements) {
+    const properties = new Map()
+    for (const { action, target, value, from } of plan) {
+      if (target === 'shapes' ? element.matches('text') : target !== 'all' && element.localName !== target) continue
+      if (action === 'fill' && element.matches('line')) continue
+      if (action === 'text-scale') {
+        if (!element.matches('text')) continue
+        const size = parseFloat(getComputedStyle(element).fontSize) * value / 100
+        if (size > 0 && Number.isFinite(size)) properties.set('font-size', String(size))
+      } else if (action === 'fill' || action === 'stroke') {
+        if (from && getDrawnStyle(element, action) !== normalize(from)) continue
+        properties.set(action, normalize(value))
+      } else {
+        properties.set(action, String(action === 'opacity' ? value / 100 : value))
+      }
+    }
+    const attrs = {}
+    let styled
+    for (const [name, value] of properties) {
+      if (getDrawnStyle(element, name) === value) continue
+      // Imported presentation attributes can be overridden by inline or embedded CSS.
+      if (stylesheet || element.style.getPropertyValue(name)) {
+        styled ??= element.cloneNode(false)
+        const unit = ['font-size', 'stroke-width'].includes(name) ? 'px' : ''
+        styled.style.setProperty(name, value + unit, stylesheet ? 'important' : element.style.getPropertyPriority(name))
+        attrs.style = styled.getAttribute('style')
+      } else {
+        attrs[name] = value
+      }
+    }
+    if (Object.keys(attrs).length) changes.set(element, attrs)
+  }
+  return changes
+}
+
+function write (element, attrs) {
+  for (const [key, value] of Object.entries(attrs)) element.setAttribute(key, value)
+}
+
+// Only the detached copy is modified. Render as an image so imported markup
+// cannot become an active part of the dialog or collide with editor IDs.
+export function previewImage (content, changes) {
+  const copy = content.cloneNode(true)
+  const nodes = content.querySelectorAll('*')
+  const copies = copy.querySelectorAll('*')
+  nodes.forEach((node, i) => {
+    if (changes.has(node)) write(copies[i], changes.get(node))
+  })
+  copy.removeAttribute('x')
+  copy.removeAttribute('y')
+  const xml = new XMLSerializer().serializeToString(copy)
+  return URL.createObjectURL(new Blob([xml], { type: 'image/svg+xml' }))
+}
+
+export function applyChanges (canvas, changes, title) {
+  if (!changes.size) return
+  const { BatchCommand, ChangeElementCommand } = canvas.history
+  const batch = new BatchCommand(title)
+  batch.notifySubcommands = false
+  const selection = canvas.getSelectedElements().filter(Boolean)
+  canvas.clearSelection()
+  for (const [element, attrs] of changes) {
+    const before = Object.fromEntries(Object.keys(attrs).map(name => [name, element.getAttribute(name)]))
+    write(element, attrs)
+    batch.addSubCommand(new ChangeElementCommand(element, before))
+  }
+  canvas.addCommandToHistory(batch)
+  if (selection.length) canvas.selectOnly(selection, true)
+  canvas.call('changed', [...changes.keys()])
+}

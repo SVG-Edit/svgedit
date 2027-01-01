@@ -1,6 +1,7 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
+- Feature: preview and apply style or layout edits with the optional AI Design Copilot extension. Basic commands work without a model.
 - Fix: Cut Preview follows path data set by CSS, including paths hidden with `d: none`.
 - Fix: the gradient picker shows the saved spread method and keeps your selection when switching gradient types.
 - Fix: the eyedropper copies the miter limit so sharp stroke joins keep their shape.
