@@ -160,7 +160,7 @@
 - Fix: keep filter frequencies and transfer curves when rounding SVG coordinates.
 - Fix: changing a shape’s blur leaves other shapes using the same filter and unrelated definitions with matching IDs intact.
 - Fix: preserve spaces and line breaks in embedded HTML when opening and saving drawings.
-- Fix: opening and saving drawings keeps spaces around inline markup in titles and descriptions.
+- Fix: opening and saving drawings keeps spaces in titles and descriptions, even when unsupported inline markup is removed.
 - Fix: importing an SVG keeps form labels connected to their own controls when the drawing already uses the same IDs.
 - Fix: duplicating a shape or layer keeps embedded HTML and connects copied labels to their own form controls.
 - Fix: embedded controls keep slider ranges, read-only fields and the names and disabled state of choices when opening and saving.

@@ -8,11 +8,13 @@
 import { NS } from './namespaces.js'
 
 // Trimming or adding indentation between inline elements changes the words.
-// Keep the existing trimming of plain layer names without markup.
 export const preservesTextSpacing = element => {
   if (element.namespaceURI === NS.HTML || element.localName === 'foreignObject') return true
-  const container = element.closest('text, title, desc')
-  return container?.localName === 'text' || Boolean(container?.firstElementChild)
+  if (element.matches('g.layer > title')) {
+    // Unwrapping unsupported markup can leave adjacent text nodes in a layer name.
+    return Boolean(element.firstElementChild) || element.childNodes.length > 1
+  }
+  return Boolean(element.closest('text, title, desc'))
 }
 
 const segmenter = Intl.Segmenter && new Intl.Segmenter()
