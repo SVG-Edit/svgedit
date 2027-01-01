@@ -19,6 +19,36 @@ test.describe('Tool selection', () => {
     expect(await rotation()).toBe(17.5)
     await angle.press('ArrowDown')
     expect(await rotation()).toBe(12.5)
+    await angle.fill('170.25')
+    await angle.press('ArrowUp')
+    expect(await rotation()).toBe(175.25)
+    await angle.press('ArrowDown')
+    expect(await rotation()).toBe(170.25)
+    await angle.fill('175.25')
+    await angle.press('ArrowUp')
+    await expect(angle).toHaveValue('175.25')
+    expect(await rotation()).toBe(175.25)
+    await angle.press('Tab')
+    await page.evaluate(() => window.svgEditor.svgCanvas.clearSelection())
+    await path.click()
+    expect(await rotation()).toBe(175.25)
+    await expect(angle).toHaveValue('175.25')
+  })
+
+  test('a rejected step keeps the typed rotation on the original selection', async ({ page }) => {
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+      <rect id="first" x="20" y="20" width="80" height="80"/>
+      <rect id="second" x="200" y="20" width="80" height="80" transform="rotate(20 240 60)"/>
+    </svg>`)
+    await page.locator('#first').click()
+    const angle = page.locator('#angle input')
+    await angle.fill('175.25')
+    await angle.press('ArrowUp')
+    await page.locator('#second').evaluate(el => window.svgEditor.svgCanvas.selectOnly([el]))
+    await angle.blur()
+    await expect(angle).toHaveValue('20')
+    await page.locator('#first').click()
+    await expect(angle).toHaveValue('175.25')
   })
 
   test('canvas drags draw without handing panning to the browser', async ({ page }) => {
