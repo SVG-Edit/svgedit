@@ -339,3 +339,17 @@ test('whole words recheck the text next to a link before applying the preview', 
   await expect(page.locator('#title')).toHaveText('Bus')
   expect(await undoSize(page)).toBe(size)
 })
+
+test('a layer locked after preview cancels the entire replacement', async ({ page }) => {
+  const dialog = await open(page)
+  await dialog.getByLabel('Find', { exact: true }).fill('Bus')
+  await dialog.getByLabel('Replace with').fill('Rail')
+  await expect(dialog.locator('#results label')).toHaveCount(3)
+  await page.evaluate(() => window.svgEditor.svgCanvas.getCurrentDrawing().setLayerLocked('Labels', true))
+  const size = await undoSize(page)
+  await dialog.getByRole('button', { name: 'Replace checked' }).click()
+  await expect(dialog).toBeHidden()
+  expect(await page.locator('#other').textContent()).toBe('Bus')
+  expect(await page.locator('#accent').textContent()).toBe('s stop')
+  expect(await undoSize(page)).toBe(size)
+})

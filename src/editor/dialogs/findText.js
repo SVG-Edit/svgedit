@@ -246,6 +246,7 @@ export const showFindText = async editor => {
     if (!edits.length) return
     const elements = [...new Set(edits.map(edit => edit.element))]
     if (elements.some(element => !canvas.getSvgContent().contains(element) ||
+      drawing.isInLockedLayer(element) ||
       (words.checked && previewedLabels.get(element) !== element.innerHTML)) ||
       edits.some(({ element, nodes, before }) =>
         nodes.some(node => !element.contains(node)) || nodes.map(node => node.data).join('') !== before)) {
