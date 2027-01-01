@@ -165,9 +165,15 @@ export default {
 
             // If some style is picked - applies it to the target, if no style - picks it from the target
             if (Object.keys(currentStyle).length > 0) {
-              const change = function (elem, attrname, newvalue) {
+              const change = function (elem, attrname, newvalue, read = getDrawnStyle) {
                 if (!(attrname in changes)) changes[attrname] = elem.getAttribute(attrname)
                 elem.setAttribute(attrname, newvalue)
+                // A CSS rule can outrank the attribute. Save the original
+                // inline style once for the entire undo step.
+                if (read(elem, attrname) === newvalue) return
+                if (!('style' in changes)) changes.style = elem.getAttribute('style')
+                elem.style.setProperty(attrname, newvalue, elem.style.getPropertyPriority(attrname))
+                if (read(elem, attrname) !== newvalue) elem.style.setProperty(attrname, newvalue, 'important')
               }
 
               if (currentStyle.fillPaint) { change(target, 'fill', currentStyle.fillPaint) }
@@ -179,16 +185,7 @@ export default {
               if (currentStyle.strokeLinecap) { change(target, 'stroke-linecap', currentStyle.strokeLinecap) }
               if (currentStyle.strokeLinejoin) { change(target, 'stroke-linejoin', currentStyle.strokeLinejoin) }
 
-              const applyDash = (name, value) => {
-                change(target, name, value)
-                // CSS can override presentation attributes. Save the original
-                // style just once if both the pattern and the offset change.
-                if (dashStyle(target, name) !== value) {
-                  if (!('style' in changes)) changes.style = target.getAttribute('style')
-                  target.style.setProperty(name, value, target.style.getPropertyPriority(name))
-                  if (dashStyle(target, name) !== value) target.style.setProperty(name, value, 'important')
-                }
-              }
+              const applyDash = (name, value) => change(target, name, value, dashStyle)
 
               if (currentStyle.strokeDashArray && currentStyle.strokeDashArray !== 'none') {
                 applyDash('stroke-dasharray', currentStyle.strokeDashArray)
@@ -206,14 +203,8 @@ export default {
               }
 
               const limit = currentStyle.miterLimit
-              const miterLimit = () => getDrawnStyle(target, 'stroke-miterlimit')
-              if (limit && limit !== miterLimit()) {
+              if (limit && limit !== getDrawnStyle(target, 'stroke-miterlimit')) {
                 change(target, 'stroke-miterlimit', limit)
-                if (miterLimit() !== limit) {
-                  // A dash override may already have saved the original style.
-                  if (!('style' in changes)) changes.style = target.getAttribute('style')
-                  target.style.setProperty('stroke-miterlimit', limit, 'important')
-                }
               }
 
               // The shape can have the picked style already

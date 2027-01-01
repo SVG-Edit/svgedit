@@ -186,3 +186,23 @@ test('the eyedropper copies the miter limit that keeps sharp joins pointed', asy
   await page.locator('#tool_redo').click()
   await expect(painted).toHaveCSS('stroke-miterlimit', '10')
 })
+
+test('the eyedropper replaces CSS paint on the target and restores it in one undo', async ({ page }) => {
+  const sample = `<g fill="lime" fill-opacity=".5" stroke="black" stroke-width="3" stroke-linejoin="bevel">${source}</g>`
+  await setSvgSource(page, wrap(`<style>#painted { fill: purple !important; stroke-width: 7px; stroke-linejoin: round }</style>${sample}`))
+  const painted = page.locator('#painted')
+  await painted.evaluate(el => { el.style.cssText = 'stroke: orange !important; opacity: 0.7; fill-opacity: 0.8; cursor: crosshair' })
+  const original = await painted.getAttribute('style')
+  const before = await look(painted)
+  const expected = await look(page.locator('#sample'))
+  await page.evaluate(() => window.svgEditor.svgCanvas.selectOnly([document.getElementById('sample')], true))
+  await page.locator('#tool_eyedropper').click()
+  await painted.click()
+  expect(await look(painted)).toEqual(expected)
+  await expect(painted).toHaveCSS('cursor', 'crosshair')
+  await page.locator('#tool_undo').click()
+  expect(await look(painted)).toEqual(before)
+  await expect(painted).toHaveAttribute('style', original)
+  await page.locator('#tool_redo').click()
+  expect(await look(painted)).toEqual(expected)
+})
