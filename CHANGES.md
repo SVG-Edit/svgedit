@@ -2,6 +2,8 @@
 
 ## Unreleased
 - Fix: clearing the gradient opacity field or entering an invalid percentage keeps the last valid opacity.
+- Fix: linked SVG imports keep styles scoped to the original root ID, including selectors such as `svg#logo`.
+- Fix: the color picker shows the fallback color when a referenced gradient is missing.
 
 ## 7.6.0
 - Fix: the radial gradient picker shows a saved focus point and keeps it editable when switching tabs.
