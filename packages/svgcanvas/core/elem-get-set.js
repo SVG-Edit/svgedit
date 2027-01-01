@@ -871,7 +871,10 @@ const setStrokeWidthMethod = (val) => {
     if (e.nodeName !== 'path') return false
     // Prefer the rendered path when CSS supplies geometry.
     const computed = window.getComputedStyle(e).getPropertyValue('d')
-    const data = computed.startsWith('path("') ? computed.slice(6, -2) : e.getAttribute('d') || ''
+    if (computed === 'none') return false
+    const data = computed.startsWith('path("')
+      ? computed.slice(6, -2).replace(cssEscape, decodeEscape)
+      : e.getAttribute('d') || ''
     if (isSingleStraightSegment(data)) return true
     if (computedFill(e) !== 'none') return false
     let open = false

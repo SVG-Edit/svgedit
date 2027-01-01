@@ -61,6 +61,15 @@ test.describe('Zero stroke width', () => {
     expect(await width(page, '#straight_path')).toBe('5')
   })
 
+  test('zero width respects hidden and escaped CSS paths', async ({ page }) => {
+    await page.locator('#straight_path').evaluate(path => { path.style.d = 'none' })
+    await page.locator('#filled_path').evaluate(path => { path.style.d = 'path("M130 260\\a H180")' })
+    await select(page, 'filled_path', 'straight_path')
+    await enter(page, '0')
+    expect(await width(page, '#straight_path')).toBe('0')
+    expect(await width(page, '#filled_path')).toBe('1')
+  })
+
   // A rect allows zero, and the next tool starts with that width
   const keepZeroFromRect = async (page, mode) => {
     await select(page, 'box')
