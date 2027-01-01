@@ -185,6 +185,33 @@ describe('undo and redo after a save', function () {
     expect(read().getElementById('clock')).toBeNull()
   })
 
+  it.each(['id="icons"', ''])('restores a nested SVG (%s) when undo brings back a use of its child', function (id) {
+    svgCanvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100">
+      <defs><svg ${id} width="100" height="60"><rect id="tile" width="35" height="32"/></svg></defs>
+      <g class="layer"><title>Layer 1</title><use id="shape" href="#tile"/></g>
+    </svg>`)
+    svgCanvas.selectOnly([svgCanvas.getElement('shape')])
+    svgCanvas.deleteSelectedElements()
+    expect(save()).not.toContain('id="tile"')
+
+    undo()
+    expect(svgCanvas.getElement('tile')?.parentElement.localName).toBe('svg')
+    expect(save()).toContain('id="tile"')
+    redo()
+    expect(save()).not.toContain('id="tile"')
+    undo()
+    expect(svgCanvas.getSvgContent().querySelectorAll('#tile')).toHaveLength(1)
+  })
+
+  it('restores the definition containing a description used by the restored shape', function () {
+    open('<svg id="icons"><desc id="note">Map key</desc></svg>', 'aria-describedby="note"')
+    svgCanvas.deleteSelectedElements()
+    expect(save()).not.toContain('Map key')
+    undo()
+    expect(svgCanvas.getElement('note')?.textContent).toBe('Map key')
+    expect(save()).toContain('Map key')
+  })
+
   it('brings back an imported drawing', function () {
     const use = svgCanvas.importSvgString('<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><circle r="4"/></svg>')
     svgCanvas.selectOnly([use])

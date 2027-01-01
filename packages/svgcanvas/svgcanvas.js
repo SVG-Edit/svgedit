@@ -15,6 +15,7 @@ import * as history from './core/history.js'
 import * as draw from './core/draw.js'
 import { pasteElementsMethod } from './core/paste-elem.js'
 import {
+  addLabelReferences,
   addUrlReferences,
   hasClipboardElements,
   resetClipboardDocumentId,
@@ -773,7 +774,11 @@ class SvgCanvas {
   }
 
   setRemovedElements (key, value) {
-    this.removedElements.set(key, { elem: value, drawing: this.svgContent })
+    // A use or textPath can point inside a definition, even if the
+    // container itself has no ID. Bring back the whole subtree on undo.
+    const ids = [key, ...Array.from(value.querySelectorAll('[id]'), el => el.id)].filter(Boolean)
+    const removed = { elem: value, drawing: this.svgContent, ids }
+    for (const id of ids) this.removedElements.set(id, removed)
   }
 
   setSvgContent (value) {
@@ -987,6 +992,7 @@ class SvgCanvas {
         // Use the same URL parser as saving, including CSS escapes and filter lists.
         for (const attr of el.attributes) {
           if (urlAttributes.has(attr.name)) addUrlReferences(attr.value, refs)
+          addLabelReferences(refs, attr.name, attr.value)
         }
         if (el.localName === 'style') addUrlReferences(el.textContent, refs)
         const href = getHref(el)
@@ -1002,9 +1008,11 @@ class SvgCanvas {
       for (const id of refs.keys()) {
         const removed = this.removedElements.get(id)
         // The same id can mean something else in another drawing
-        if (removed?.drawing !== drawing || this.svgroot.getElementById(id)) continue
+        if (removed?.drawing !== drawing || removed.ids.some(key => this.svgroot.getElementById(key))) continue
         findDefs(drawing).append(removed.elem)
-        this.removedElements.delete(id)
+        for (const key of removed.ids) {
+          if (this.removedElements.get(key) === removed) this.removedElements.delete(key)
+        }
         queue.push(removed.elem)
       }
     }
