@@ -39,6 +39,7 @@
 - Fix: position arrows can move shapes through zero and step from negative coordinates without jumping to 1.
 - Fix: closing a loading prompt after the user cancels it no longer opens it again.
 - Fix: closing the editor warns about a text edit while the cursor is still in the label, even after cancelling an earlier close.
+- Fix: the paint picker recognizes gradients whose IDs need quotes in CSS URLs, such as `ink(1)`.
 - Fix: editing gradient stops keeps transparent and partially transparent colors at their original opacity.
 - Fix: the rotation angle shown in the top bar adds up every rotation of a shape, such as `rotate(30) rotate(20)`, as the drawing does.
 - Fix: saving preserves tabs and line breaks in SVG attributes, including custom data used by style sheets.
