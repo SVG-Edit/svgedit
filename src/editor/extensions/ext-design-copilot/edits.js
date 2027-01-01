@@ -75,8 +75,13 @@ function authorStyles (content) {
   } catch {
     return () => true
   }
-  return (element, name) => rules.some(rule =>
-    (rule.style.getPropertyValue(name) || rule.style.getPropertyValue('all')) && element.matches(rule.selectorText))
+  return (element, name) => rules.some(rule => {
+    if (!rule.style.getPropertyValue(name) && !rule.style.getPropertyValue('all')) return false
+    // matches() cannot resolve a stylesheet's namespace prefixes or a
+    // nesting selector's parent. Only fall back for properties they set.
+    if (rule.parentRule?.selectorText || rule.selectorText.includes('&') || rule.selectorText.includes('|')) return true
+    return element.matches(rule.selectorText)
+  })
 }
 
 // Work in screen coordinates to include group transforms and rotation, then

@@ -253,3 +253,25 @@ test('host CSS paint and transforms can be edited and undone', async ({ page }) 
   await page.locator('#tool_undo').click()
   expect((await dot.boundingBox()).x).toBeCloseTo(before.x, 1)
 })
+
+test('stylesheet namespaces and nested selectors keep their context during edits', async ({ page }) => {
+  await page.addStyleTag({
+    content: `
+    @namespace svg url("http://www.w3.org/2000/svg");
+    svg|rect { fill: blue !important }
+    #svgcontent { & #card { stroke: green !important } }
+  `
+  })
+  const card = page.locator('#card')
+  await expect(card).toHaveCSS('fill', 'rgb(0, 0, 255)')
+  await expect(card).toHaveCSS('stroke', 'rgb(0, 128, 0)')
+  const dialog = await open(page)
+  await preview(dialog, 'Fill #abc and stroke #123')
+  await expect(dialog.getByText('Apply edits')).toBeEnabled({ timeout: 3000 })
+  await dialog.getByText('Apply edits').click()
+  await expect(card).toHaveCSS('fill', 'rgb(170, 187, 204)')
+  await expect(card).toHaveCSS('stroke', 'rgb(17, 34, 51)')
+  await page.locator('#tool_undo').click()
+  await expect(card).toHaveCSS('fill', 'rgb(0, 0, 255)')
+  await expect(card).toHaveCSS('stroke', 'rgb(0, 128, 0)')
+})
