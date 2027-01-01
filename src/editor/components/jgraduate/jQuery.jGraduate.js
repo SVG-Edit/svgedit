@@ -19,6 +19,7 @@
  * @example $.jGraduate.Paint({hex: '#rrggbb', linearGradient: o}); // throws an exception?
 */
 import SvgCanvas from '@svgedit/svgcanvas'
+import { strokeLength } from '@svgedit/svgcanvas/core/stroke-length.js'
 import { jPickerDefaults, jPickerMethod } from './jQuery.jPicker.js'
 import { centerRadialTransform } from './radialTransform.js'
 import { findPos } from '@svgedit/svgcanvas/common/util.js'
@@ -1035,12 +1036,22 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
     stops = curGradient.getElementsByTagNameNS(ns.svg, 'stop')
   }
 
-  // The radius control is labeled in percent. In user space a fraction
-  // would mean an absolute length, so keep the percent unit on edits.
-  const setRadius = percent => curGradient.setAttribute('r', inUserSpace() ? percent + '%' : percent / 100)
+  // Paint resolves linked gradients before opening the picker. Like stroke
+  // widths, user-space radii use the viewport's normalized diagonal for 100%.
+  const absoluteRadius = () => inUserSpace() && !((curGradient.getAttribute('r') || '50%').trim().endsWith('%'))
+  const radiusScale = () => {
+    if (!absoluteRadius()) return 1
+    const shape = svgEditor.svgCanvas.getSelectedElements().find(el => el?.ownerSVGElement)
+    return (shape && strokeLength(shape, '100%')) || MAX
+  }
+  const setRadius = percent => {
+    const value = inUserSpace() && !absoluteRadius() ? percent + '%' : percent / 100 * radiusScale()
+    curGradient.setAttribute('r', value)
+  }
   const radiusPercent = () => {
-    const scale = inUserSpace() ? MAX : 1
-    return read('r', scale / 2) * 100 / scale
+    const radius = curGradient.getAttribute('r')?.trim()
+    if (radius?.endsWith('%')) return parseFloat(radius)
+    return read('r', 0.5) / radiusScale() * 100
   }
   let slider
 

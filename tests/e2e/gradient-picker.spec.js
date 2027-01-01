@@ -223,6 +223,24 @@ test.describe('opening and accepting the fill picker', () => {
     expect(applied).toBe('45%')
   })
 
+  test('an inherited absolute radius uses the drawing viewport and stays absolute', async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, drawing(`<radialGradient id="base">${stops}</radialGradient><radialGradient id="paint" href="#base"/>`))
+    await page.locator('#svgcontent #base').evaluate(el => {
+      el.setAttribute('gradientUnits', 'userSpaceOnUse')
+      el.setAttribute('r', '40')
+    })
+    const scale = Math.hypot(300, 200) / Math.SQRT2
+    await accept(page, async () => {
+      const radius = page.locator('#fill_color input[id$="_jGraduate_RadiusInput"]')
+      expect(Number(await radius.inputValue())).toBeCloseTo(40 / scale * 100, 5)
+      await fill(page, 'RadiusInput', '25')
+    })
+    const applied = await page.locator('#shape').evaluate(el => document.getElementById(el.getAttribute('fill').slice(5, -1)).getAttribute('r'))
+    expect(Number(applied)).toBeCloseTo(scale / 4, 5)
+    await expect(page.locator('#svgcontent #base')).toHaveAttribute('r', '40')
+  })
+
   test('moves an ellipse to the center that is typed in', async ({ page }) => {
     await visitAndApproveStorage(page)
     await setSvgSource(page, drawing(`<radialGradient id="paint" gradientTransform="translate(0 .25) scale(1 .5)">${stops}</radialGradient>`))
