@@ -88,3 +88,27 @@ for (const [name, id, region, root] of [
     expect(await badge.evaluate(el => Number(window.svgEditor.svgCanvas.getBlur(el)))).toBe(6)
   })
 }
+
+test('invalid blur units leave the current filter and history intact', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg width="400" height="200" xmlns="http://www.w3.org/2000/svg">
+    <defs><filter id="badge_blur"><feGaussianBlur stdDeviation="2"/></filter></defs>
+    <rect id="badge" x="140" y="30" width="50" height="50" filter="url(#badge_blur)"/>
+  </svg>`)
+  const badge = page.locator('#badge')
+  await badge.click()
+  const field = page.locator('#blur input')
+  await expect(field).toHaveValue('20')
+  const depth = () => page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.getUndoStackSize())
+  const before = await depth()
+  await field.fill('5px')
+  await field.press('Enter')
+  expect(await badge.getAttribute('filter')).toBe('url(#badge_blur)')
+  await expect(field).toHaveValue('20')
+  expect(await depth()).toBe(before)
+  await field.fill('0')
+  await field.press('Enter')
+  await expect(badge).not.toHaveAttribute('filter')
+  await page.locator('#tool_undo').click()
+  await expect(badge).toHaveAttribute('filter', 'url(#badge_blur)')
+})

@@ -9,6 +9,7 @@
 - Fix: flipping a shape keeps the fallback color following its gradient URL.
 - Fix: linked SVG imports keep styles scoped to the original root ID, including selectors such as `svg#logo`.
 - Fix: a zero stroke width keeps single line segments visible when CSS supplies the path geometry.
+- Fix: entering a length in the unitless Blur field no longer removes the existing filter.
 - Fix: the color picker shows the fallback color when a referenced gradient is missing.
 - Fix: changing stroke dashes, caps or joins overrides CSS and restores the original styling on Undo.
 
