@@ -588,7 +588,12 @@ class TopPanel {
   changeRectRadius (e) {
     // The field shows the radius in the unit of the rulers
     const { baseUnit } = this.editor.configObj.curConfig
-    this.editor.svgCanvas.setRectRadius(e.target.value * getTypeMap()[baseUnit])
+    const canvas = this.editor.svgCanvas
+    const value = String(e.target.value).trim()
+    const radius = isNaN(value)
+      ? canvas.convertToNum('rx', value, canvas, this.selectedElement)
+      : Number(value) * getTypeMap()[baseUnit]
+    canvas.setRectRadius(radius)
   }
 
   /**
