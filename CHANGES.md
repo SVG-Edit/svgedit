@@ -4,6 +4,7 @@
 - Fix: clearing the gradient opacity field or entering an invalid percentage keeps the last valid opacity.
 - Fix: adding a middle marker keeps the line color and avoids a fill even with important CSS rules for polylines.
 - Fix: linked SVG imports keep styles scoped to the original root ID, including selectors such as `svg#logo`.
+- Fix: a zero stroke width keeps single line segments visible when CSS supplies the path geometry.
 - Fix: the color picker shows the fallback color when a referenced gradient is missing.
 
 ## 7.6.0
@@ -12,7 +13,6 @@
 - Fix: the gradient picker displays percentage radii as numbers and preserves user-space percentages on edits.
 - Fix: Cut Preview uses the displayed position, size and corner radii of rectangles styled with CSS.
 - Fix: the rulers show `0` instead of `0K` at the origin when their numbers have decimals, as in inches.
-- Fix: a zero stroke width keeps single line segments visible when CSS supplies the path geometry.
 - Fix: Cut Preview follows path data set by CSS, including paths hidden with `d: none`.
 - Fix: the gradient picker shows the saved spread method and keeps your selection when switching gradient types.
 - Fix: the eyedropper copies the miter limit so sharp stroke joins keep their shape.
