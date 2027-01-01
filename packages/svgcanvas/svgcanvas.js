@@ -80,7 +80,7 @@ import {
   hasMatrixTransform,
   transformListToTransform
 } from './core/math.js'
-import { convertToNum, init as unitsInit, getTypeMap, isValidUnit, convertUnit } from './core/units.js'
+import { parseOpacity, convertToNum, init as unitsInit, getTypeMap, isValidUnit, convertUnit } from './core/units.js'
 import { init as svgInit, remapIds } from './core/svg-exec.js'
 import { remapElement, init as coordsInit } from './core/coords.js'
 import {
@@ -1278,7 +1278,8 @@ class SvgCanvas {
 
     // A class or inline style can win over the presentation attribute.
     // Read all computed values before writing styles on a large selection.
-    const overridden = elem => Math.abs(Number(getComputedStyle(elem).opacity) - Number(val)) > 1e-6
+    const requested = parseOpacity(String(val))
+    const overridden = elem => Math.abs(Number(getComputedStyle(elem).opacity) - requested) > 1e-6
     const styled = elements.filter(overridden)
     if (styled.length) {
       this.undoMgr.beginUndoableChange('style', styled)

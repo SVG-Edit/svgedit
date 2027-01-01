@@ -98,7 +98,7 @@ test('opacity edits can override important CSS even when the attribute already m
     shape.style.setProperty('opacity', '0.7', 'important')
   })
   await select(page, 'styled')
-  await page.evaluate(() => window.svgEditor.svgCanvas.setOpacity(0.3))
+  await page.evaluate(() => window.svgEditor.svgCanvas.setOpacity('30%'))
   await expect(page.locator('#styled')).toHaveCSS('opacity', '0.3')
   await page.locator('#tool_undo').click()
   await expect(page.locator('#styled')).toHaveCSS('opacity', '0.7')
