@@ -1271,7 +1271,25 @@ class SvgCanvas {
    */
   setOpacity (val) {
     this.curShape.opacity = val
-    this.changeSelectedAttribute('opacity', val)
+    const elements = this.getSelectedElements().filter(Boolean)
+    this.undoMgr.beginUndoableChange('opacity', elements)
+    this.changeSelectedAttributeNoUndo('opacity', val, elements)
+    const command = this.undoMgr.finishUndoableChange()
+
+    // A class or inline style can win over the presentation attribute.
+    // Read all computed values before writing styles on a large selection.
+    const overridden = elem => Math.abs(Number(getComputedStyle(elem).opacity) - Number(val)) > 1e-6
+    const styled = elements.filter(overridden)
+    if (styled.length) {
+      this.undoMgr.beginUndoableChange('style', styled)
+      for (const elem of styled) {
+        elem.style.setProperty('opacity', String(val), elem.style.getPropertyPriority('opacity'))
+      }
+      for (const elem of styled.filter(overridden)) elem.style.setProperty('opacity', String(val), 'important')
+      const styles = this.undoMgr.finishUndoableChange()
+      if (!styles.isEmpty()) command.addSubCommand(styles)
+    }
+    if (!command.isEmpty()) this.undoMgr.addCommandToHistory(command)
   }
 
   /**

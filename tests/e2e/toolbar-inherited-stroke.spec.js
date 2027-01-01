@@ -77,3 +77,29 @@ test('the stroke width of a group is the one its shapes have in common', async (
   await select(page, 'group')
   await expect(page.locator('#stroke_width')).toHaveJSProperty('value', '')
 })
+
+test('changing opacity overrides a class and Undo restores the cascade', async ({ page }) => {
+  await select(page, 'styled')
+  const shape = page.locator('#styled')
+  const field = page.locator('#opacity input')
+  await field.fill('30%')
+  await field.press('Enter')
+  await expect(shape).toHaveCSS('opacity', '0.3')
+  await page.locator('#tool_undo').click()
+  await expect(shape).toHaveCSS('opacity', '0.5')
+  await expect(shape).not.toHaveAttribute('opacity')
+  await page.locator('#tool_redo').click()
+  await expect(shape).toHaveCSS('opacity', '0.3')
+})
+
+test('opacity edits can override important CSS even when the attribute already matches', async ({ page }) => {
+  await page.locator('#styled').evaluate(shape => {
+    shape.setAttribute('opacity', '0.3')
+    shape.style.setProperty('opacity', '0.7', 'important')
+  })
+  await select(page, 'styled')
+  await page.evaluate(() => window.svgEditor.svgCanvas.setOpacity(0.3))
+  await expect(page.locator('#styled')).toHaveCSS('opacity', '0.3')
+  await page.locator('#tool_undo').click()
+  await expect(page.locator('#styled')).toHaveCSS('opacity', '0.7')
+})
