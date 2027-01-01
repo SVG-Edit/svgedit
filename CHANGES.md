@@ -1,6 +1,7 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
+- Fix: highlighting a layer dims other layers even when an important CSS rule sets their opacity.
 - Fix: clearing the gradient opacity field or entering an invalid percentage keeps the last valid opacity.
 - Fix: exported selections and layers keep markers applied by CSS selectors that depend on omitted siblings.
 - Fix: selecting a group updates the common stroke dash, cap and join controls.
