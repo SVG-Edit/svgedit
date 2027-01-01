@@ -114,6 +114,7 @@
 - Fix: renaming a connected shape keeps its line attached through undo, redo and reopening.
 - Fix: unlinking the last copy of a nested SVG keeps the original drawing and the position of the copy.
 - Fix: opening a drawing keeps copies linked to a nested SVG and the shapes inside it.
+- Fix: saving keeps definitions whose children supply shapes or gradients to the rest of the drawing.
 - Fix: the size fields no longer accept a negative radius, width or height, which made the shape disappear.
 - Fix: moving or resizing a shape keeps sizes in `rem`, `vw`, `Q`, `calc()` and other units that the editor doesn't know, instead of writing `NaN`.
 - Fix: opening a drawing keeps arrowheads and other markers from the `marker` shorthand in a style.

@@ -8,7 +8,7 @@ let documentSequence = 0
 const hrefAttributeNames = new Set(['href', 'xlink:href'])
 const ariaIdLists = new Set(['aria-labelledby', 'aria-describedby'])
 
-const addLabelReferences = (references, name, value) => {
+export const addLabelReferences = (references, name, value) => {
   if (!ariaIdLists.has(name) || typeof value !== 'string') return
   for (const id of value.match(/\S+/g) || []) addReference(references, id, 'visual')
 }
