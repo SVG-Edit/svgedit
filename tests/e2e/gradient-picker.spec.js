@@ -199,6 +199,35 @@ test.describe('opening and accepting the fill picker', () => {
     return { a, d, center: [a * cx + c * cy + e, b * cx + d * cy + f] }
   })
 
+  test('a separate vertical focus stays editable across gradient tabs', async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, drawing(`<radialGradient id="paint" cx="0.25" fy="75%">${stops}</radialGradient>`))
+    await accept(page, async () => {
+      const match = page.locator('#fill_color input[id$="_jGraduate_match_ctr"]')
+      const focus = page.locator('#fill_color [data-coord="focus"]')
+      expect(await match.isChecked()).toBe(false)
+      await expect(focus).toBeVisible()
+      await expect(focus).toHaveCSS('left', '64px')
+      await expect(focus).toHaveCSS('top', '192px')
+      await fill(page, 'fy', '0.625')
+      await page.locator('#fill_color .jGraduate_tab_lingrad').click()
+      await expect(focus).toBeHidden()
+      await page.locator('#fill_color .jGraduate_tab_radgrad').click()
+      await expect(match).not.toBeChecked()
+      await expect(focus).toHaveCSS('top', '160px')
+      await match.check()
+      await expect(focus).toBeHidden()
+      await match.uncheck()
+      await expect(focus).toBeVisible()
+      await expect(focus).toHaveCSS('left', '64px')
+    })
+    const saved = await page.locator('#shape').evaluate(el => {
+      const gradient = document.getElementById(el.getAttribute('fill').slice(5, -1))
+      return [gradient.getAttribute('fx'), gradient.getAttribute('fy')]
+    })
+    expect(saved).toEqual([null, '0.625'])
+  })
+
   test('moves an ellipse to the center that is typed in', async ({ page }) => {
     await visitAndApproveStorage(page)
     await setSvgSource(page, drawing(`<radialGradient id="paint" gradientTransform="translate(0 .25) scale(1 .5)">${stops}</radialGradient>`))
