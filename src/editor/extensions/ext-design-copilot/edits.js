@@ -24,7 +24,7 @@ export function getScope (canvas) {
       if (elements.length > count) roots.push(node)
     }
   }
-  return { roots, elements, selected: selection.length > 0 }
+  return { roots, elements, selected: selection.length > 0, zoom: canvas.getZoom() }
 }
 
 // Don't expose SVG, text, IDs, links or metadata to the model.
@@ -44,9 +44,11 @@ export function summarize ({ roots, elements }) {
 
 // Work in screen coordinates to include group transforms and rotation, then
 // convert each translation back into the parent's coordinate system.
-function arrange (content, roots, { action, value }) {
+function arrange (content, { roots, zoom }, { action, value }) {
   const horizontal = action === 'row'
-  const page = content.getScreenCTM()
+  // Firefox excludes the nested SVG's viewBox from its own screen matrix.
+  // The outer viewport plus editor zoom gives the same scale in both engines.
+  const page = content.parentElement.getScreenCTM().scale(zoom)
   const gap = value * (horizontal ? page.a : page.d)
   const items = roots.map(element => ({ element, box: element.getBoundingClientRect() }))
   const start = horizontal ? 'left' : 'top'
@@ -73,7 +75,7 @@ function arrange (content, roots, { action, value }) {
 export function planChanges (content, scope, plan) {
   const changes = new Map()
   if (!validatePlan(plan)) return changes
-  if (['row', 'column'].includes(plan[0].action)) return arrange(content, scope.roots, plan[0])
+  if (['row', 'column'].includes(plan[0].action)) return arrange(content, scope, plan[0])
 
   const stylesheet = Boolean(content.querySelector('style'))
   for (const element of scope.elements) {
