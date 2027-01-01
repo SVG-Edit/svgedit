@@ -15,7 +15,6 @@ jobs:
           npm run build --workspace=packages/svgcanvas
           npm run lint
           npm run test
-          npm run build
 
   publish-npm:
     needs: build
@@ -26,10 +25,10 @@ jobs:
         with:
           node-version: 26
           registry-url: https://registry.npmjs.org/
-      - run: |
-          npm ci
-          npm run build --workspace=packages/svgcanvas
-          npm publish
+      - run: npm ci
+      - run: npm run build
+      - run: npm run check:packages
+      - run: npm publish
         env:
           NODE_AUTH_TOKEN: ${{secrets.GITHUB_TOKEN}}
 

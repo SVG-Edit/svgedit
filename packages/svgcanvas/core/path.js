@@ -6,11 +6,12 @@
  * @copyright 2011 Alexis Deveria, 2011 Jeff Schiller
  */
 
-import { shortFloat } from './units.js'
-import { transformPoint, getTransformList } from './math.js'
+import { convertToNum, shortFloat } from './units.js'
+import { getGradientAttribute } from './coords.js'
+import { transformPoint, getTransformList, transformListToTransform } from './math.js'
 import {
   getRotationAngle, getBBox,
-  getRefElem, findDefs,
+  getRefElem, setHref, findDefs,
   getBBox as utilsGetBBox
 } from './utilities.js'
 import {
@@ -56,9 +57,8 @@ let pathFuncs = []
 
 let linkControlPts = true
 
-// Stores references to paths via IDs.
-// TODO: Make this cross-document happy.
-let pathData = {}
+// SVG IDs are local to each drawing and can change while editing.
+let pathData = new WeakMap()
 
 /**
 * @function module:path.setLinkControlPoints
@@ -228,7 +228,7 @@ export const init = (canvas) => {
   svgCanvas = canvas
   svgCanvas.replacePathSeg = replacePathSegMethod
   svgCanvas.addPointGrip = addPointGripMethod
-  svgCanvas.removePath_ = removePath_
+  canvas.removePath_ = id => removePath_(id, canvas)
   svgCanvas.getPath_ = getPath_
   svgCanvas.addCtrlGrip = addCtrlGripMethod
   svgCanvas.getCtrlLine = getCtrlLineMethod
@@ -411,9 +411,10 @@ export const smoothControlPoints = (ct1, ct2, pt) => {
 * @returns {module:path.Path}
 */
 export const getPath_ = (elem) => {
-  let p = pathData[elem.id]
+  let p = pathData.get(elem)
   if (!p) {
-    p = pathData[elem.id] = new Path(elem)
+    p = new Path(elem)
+    pathData.set(elem, p)
   }
   return p
 }
@@ -421,10 +422,11 @@ export const getPath_ = (elem) => {
 /**
 * @function module:path.removePath_
 * @param {string} id
+* @param {module:svgcanvas.SvgCanvas} [canvas] Drawing containing the path
 * @returns {void}
 */
-export const removePath_ = (id) => {
-  if (id in pathData) { delete pathData[id] }
+export const removePath_ = (id, canvas = svgCanvas) => {
+  pathData.delete(canvas.getElement(id))
 }
 
 let newcx; let newcy; let oldcx; let oldcy; let angle
@@ -484,6 +486,9 @@ export const recalcRotatedPath = () => {
   // un-rotate the new center to the proper position
   const dx = newcx - oldcx
   const dy = newcy - oldcy
+  // Leaving node editing can happen without moving the path. Replacing an
+  // off-center rotation with one around the bounding box would move the artwork.
+  if (dx === 0 && dy === 0) { return }
   const r = Math.sqrt(dx * dx + dy * dy)
   const theta = Math.atan2(dy, dx) + angle
 
@@ -559,55 +564,100 @@ export const recalcRotatedPath = () => {
 * @returns {void}
 */
 export const clearData = () => {
-  pathData = {}
+  pathData = new WeakMap()
 }
+
+const userSpace = { x: 0, y: 0, width: 1, height: 1 }
 
 // Making public for mocking
 /**
+* Turn the gradients of an element along with its shape, when a matrix has
+* been written into the shape.
 * @function module:path.reorientGrads
 * @param {Element} elem
 * @param {SVGMatrix} m
+* @param {module:utilities.BBoxObject} [oldBox] - Bounds of the shape before the matrix was written into it.
+*   Without them, the gradients are read in the current bounds.
 * @returns {void}
 */
-export const reorientGrads = (elem, m) => {
-  const bb = utilsGetBBox(elem)
-  for (let i = 0; i < 2; i++) {
-    const type = i === 0 ? 'fill' : 'stroke'
-    const attrVal = elem.getAttribute(type)
-    if (attrVal && attrVal.startsWith('url(')) {
-      const grad = getRefElem(attrVal)
-      if (grad.tagName === 'linearGradient') {
-        let x1 = grad.getAttribute('x1') || 0
-        let y1 = grad.getAttribute('y1') || 0
-        let x2 = grad.getAttribute('x2') || 1
-        let y2 = grad.getAttribute('y2') || 0
+export const reorientGrads = (elem, m, oldBox = utilsGetBBox(elem)) => {
+  const root = svgCanvas.getSvgRoot()
+  const style = getComputedStyle(elem)
+  const paints = ['fill', 'stroke'].filter(type => style[type]?.startsWith('url('))
+  if (!paints.length) return
+  const newBox = utilsGetBBox(elem)
 
-        // Convert to USOU points
-        x1 = (bb.width * x1) + bb.x
-        y1 = (bb.height * y1) + bb.y
-        x2 = (bb.width * x2) + bb.x
-        y2 = (bb.height * y2) + bb.y
+  for (const type of paints) {
+    const grad = getRefElem(style[type], root)
+    const radial = grad?.tagName === 'radialGradient'
+    if (!radial && grad?.tagName !== 'linearGradient') continue
 
-        // Transform those points
-        const pt1 = transformPoint(x1, y1, m)
-        const pt2 = transformPoint(x2, y2, m)
+    // A gradient takes what it doesn't have itself from the one that it refers to
+    const read = name => getGradientAttribute(grad, name, root)
+    // Coordinates are fractions of the bounds, unless they are in user space
+    const inUserSpace = read('gradientUnits') === 'userSpaceOnUse'
+    const [from, to] = inUserSpace ? [userSpace, userSpace] : [oldBox, newBox]
+    // A gradient in fractions doesn't paint on a shape without an area
+    if (!from.width || !from.height || !to.width || !to.height) continue
 
-        // Convert back to BB points
-        const gCoords = {
-          x1: (pt1.x - bb.x) / bb.width,
-          y1: (pt1.y - bb.y) / bb.height,
-          x2: (pt2.x - bb.x) / bb.width,
-          y2: (pt2.y - bb.y) / bb.height
-        }
+    // Share the stops so their IDs stay unique and style rules still match.
+    // A copy without children already links to the original stops.
+    const newgrad = grad.cloneNode(false)
+    if (grad.childElementCount) setHref(newgrad, `#${grad.id}`)
+    newgrad.setAttribute('gradientTransform', read('gradientTransform') ?? '')
+    const gradMatrix = transformListToTransform(getTransformList(newgrad)).matrix
 
-        const newgrad = grad.cloneNode(true)
-        for (const [key, value] of Object.entries(gCoords)) {
-          newgrad.setAttribute(key, value)
-        }
-        newgrad.id = svgCanvas.getNextId()
-        findDefs().append(newgrad)
-        elem.setAttribute(type, `url(#${newgrad.id})`)
+    // Map a point of the old gradient to the new one
+    const remap = (x, y) => {
+      const old = transformPoint(x, y, gradMatrix)
+      const pt = transformPoint(from.x + from.width * old.x, from.y + from.height * old.y, m)
+      return { x: (pt.x - to.x) / to.width, y: (pt.y - to.y) / to.height }
+    }
+    if (radial) {
+      // A circle in the old bounds can become an ellipse in the new ones.
+      // Map its coordinate system, including the focus and any existing transform.
+      const origin = remap(0, 0)
+      const x = remap(1, 0)
+      const y = remap(0, 1)
+      const matrix = [x.x - origin.x, x.y - origin.y, y.x - origin.x, y.y - origin.y, origin.x, origin.y]
+      newgrad.setAttribute('gradientTransform', `matrix(${matrix.join(' ')})`)
+    } else {
+      const coord = (name, fallback) => {
+        const value = read(name)?.trim() || fallback
+        // Percentages are those of the viewport that the shape is in
+        if (inUserSpace) return convertToNum(name, value, undefined, elem)
+        return Number.parseFloat(value) / (value.endsWith('%') ? 100 : 1)
       }
+      const [x1, y1, x2, y2] = [coord('x1', '0'), coord('y1', '0'), coord('x2', '100%'), coord('y2', '0')]
+      const start = remap(x1, y1)
+      const end = remap(x2, y2)
+
+      // Each color is a line across the gradient. When the bounds aren't square,
+      // these lines can become slanted, so move the end along its line until the
+      // gradient is at right angles to them again.
+      const side = remap(x1 - (y2 - y1), y1 + (x2 - x1))
+      const across = { x: side.x - start.x, y: side.y - start.y }
+      const length = across.x ** 2 + across.y ** 2
+      const shift = length && ((end.x - start.x) * across.x + (end.y - start.y) * across.y) / length
+
+      newgrad.removeAttribute('gradientTransform')
+      // Without one of its own, it would take the transform that is now in its coordinates
+      if (getGradientAttribute(newgrad, 'gradientTransform', root)) {
+        newgrad.setAttribute('gradientTransform', 'translate(0 0)')
+      }
+      newgrad.setAttribute('x1', start.x)
+      newgrad.setAttribute('y1', start.y)
+      newgrad.setAttribute('x2', end.x - shift * across.x)
+      newgrad.setAttribute('y2', end.y - shift * across.y)
+    }
+    newgrad.id = svgCanvas.getNextId()
+    findDefs(svgCanvas.getSvgContent()).append(newgrad)
+    const url = `url(#${newgrad.id})`
+    elem.setAttribute(type, url)
+    // A style rule can still override the presentation attribute.
+    for (const priority of ['', 'important']) {
+      if (getRefElem(getComputedStyle(elem)[type], root) === newgrad) break
+      elem.style.setProperty(type, url, priority)
     }
   }
 }

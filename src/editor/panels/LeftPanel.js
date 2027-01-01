@@ -23,11 +23,11 @@ class LeftPanel {
    * - Removes the pressed button from whatever tool currently has it.
    * - Adds the the pressed button  to the button passed in.
    * @function this.updateLeftPanel
-   * @param {string|Element} button The DOM element or string selector representing the toolbar button
+   * @param {string} button The id of the toolbar button
    * @returns {boolean} Whether the button was disabled or not
    */
   updateLeftPanel (button) {
-    if (button.disabled) return false
+    if ($id(button).disabled) return false
     // remove the pressed state on other(s) button(s)
     $qa('#tools_left *[pressed]').forEach((b) => {
       b.pressed = false
@@ -177,8 +177,12 @@ class LeftPanel {
    * @returns {void}
    */
   clickPath () {
+    if ($id('tool_path').disabled) return
+    // Leaving a sub-path can select the arrow. Do it before pressing Path.
+    const { svgCanvas } = this.editor
+    svgCanvas.pathActions.leaveSubPath(svgCanvas)
     if (this.updateLeftPanel('tool_path')) {
-      this.editor.svgCanvas.setMode('path')
+      svgCanvas.setMode('path')
     }
   }
 

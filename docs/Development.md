@@ -86,6 +86,27 @@ Open
 Use `npm run start:iife` to build and preview the bundled editor instead.
 Stop the server before running Playwright so it can use port 8000.
 
+## Adding a canvas menu command
+
+After `await editor.init()`, an embedding application can add a command to
+the canvas context menu. For example, this command reports the selection size
+in an existing status element.
+
+```js
+editor.addContextMenuItem({
+  id: 'selection-size',
+  label: 'Count selected objects',
+  action () {
+    const count = editor.svgCanvas.getSelectedElements().length
+    statusElement.textContent = String(count)
+  }
+})
+```
+
+Choose an ID distinct from the built-in commands and any other extension
+commands. Labels are plain text. The optional `shortcut` string displays a
+hint for a shortcut your application already handles.
+
 ## Testing and coverage
 
 Use Node.js 26 and run these commands from the repository root on a fresh
@@ -114,3 +135,6 @@ For a quicker local check after setup:
   Substitute the path to the file you changed.
 - Run `node scripts/run-e2e.mjs` to check browser interactions in `tests/e2e`.
   Run the full `npm test` sequence for up-to-date unit and browser coverage.
+- Run `npx playwright install firefox`, `npm run build` and
+  `npx playwright test --browser=firefox` to run the browser tests in Firefox,
+  as pull request CI also does. `npm test` only uses Chromium.

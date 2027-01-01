@@ -29,6 +29,116 @@ test.describe('Bulk selection regressions', () => {
     })
   })
 
+  test('dragging across a link keeps its child selected until it leaves the box', async ({ page }) => {
+    const result = await page.evaluate(() => {
+      const canvas = window.svgEditor.svgCanvas
+      const first = document.getElementById('first')
+      const link = document.createElementNS(first.namespaceURI, 'a')
+      link.id = 'link'
+      link.setAttribute('href', '#third')
+      first.replaceWith(link)
+      link.append(first)
+
+      const events = []
+      const ids = () => canvas.getSelectedElements().map(el => el.id)
+      const onSelect = canvas.bind('selected', (...args) => {
+        events.push(ids())
+        onSelect?.(...args)
+      })
+      const matrix = first.getScreenCTM()
+      const drag = (type, x, y) => {
+        const point = new DOMPoint(x, y).matrixTransform(matrix)
+        canvas.getSvgRoot().dispatchEvent(new MouseEvent(type, {
+          bubbles: true, clientX: point.x, clientY: point.y, buttons: type === 'mouseup' ? 0 : 1
+        }))
+        return ids()
+      }
+      drag('mousedown', 5, 5)
+      const initial = drag('mousemove', 120, 100)
+      events.length = 0
+      drag('mousemove', 140, 110)
+      drag('mousemove', 160, 110)
+      const repeated = events.length
+      const both = drag('mousemove', 280, 200)
+      const shrunk = drag('mousemove', 120, 100)
+      const empty = drag('mousemove', 10, 10)
+      drag('mousemove', 120, 100)
+      const final = drag('mouseup', 120, 100)
+      return { initial, repeated, both, shrunk, empty, final }
+    })
+    expect(result).toEqual({
+      initial: ['first'],
+      repeated: 0,
+      both: ['second', 'first'],
+      shrunk: ['first'],
+      empty: [],
+      final: ['first']
+    })
+  })
+
+  test('selection outlines leave artwork with the same IDs in the drawing', async ({ page }) => {
+    const result = await page.evaluate(() => {
+      const canvas = window.svgEditor.svgCanvas
+      const drawing = canvas.getSvgContent()
+      const first = drawing.getElementById('first')
+      first.id = 'selectedBox0'
+      drawing.getElementById('second').id = 'selectorGroup0'
+      drawing.getElementById('third').id = 'selectorRubberBand'
+      const before = drawing.innerHTML
+      const observer = new MutationObserver(() => {})
+      observer.observe(drawing, { childList: true, subtree: true })
+      const band = canvas.selectorManager.getRubberBandBox()
+      canvas.selectOnly([first], true)
+      const outline = canvas.selectorManager.selectorMap[first.id].selectorRect
+      const selected = canvas.getSelectedElements()[0] === first
+      const visible = outline.getBoundingClientRect().width > 0
+      canvas.clearSelection()
+      const edits = observer.takeRecords().length
+      observer.disconnect()
+      return {
+        selected,
+        visible,
+        separate: !drawing.contains(band) && !drawing.contains(outline),
+        edits,
+        unchanged: drawing.innerHTML === before
+      }
+    })
+    expect(result).toEqual({ selected: true, visible: true, separate: true, edits: 0, unchanged: true })
+  })
+
+  test('opening artwork with grip IDs leaves the controls on their own layer', async ({ page }) => {
+    const result = await page.evaluate(() => {
+      const canvas = window.svgEditor.svgCanvas
+      const ids = ['selectorParentGroup', 'selectorGrip_resize_nw', 'selectorGrip_rotate', 'selectorGrip_rotateconnector']
+      const shapes = ids.map((id, i) => `<rect id="${id}" x="${10 * i}" width="8" height="8"/>`)
+      canvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">${shapes.join('')}</svg>`, { resetDocument: true })
+      const manager = canvas.selectorManager
+      const read = () => [...canvas.getSvgContent().querySelectorAll('rect')].map(el => el.id)
+      const opened = read()
+      const grip = manager.selectorGrips.nw
+      const targetsOverlay = canvas.getMouseTarget({ target: grip }) === manager.selectorParentGroup
+      const saved = canvas.getSvgString()
+      canvas.setSvgString(saved, { resetDocument: true })
+      return { ids, opened, targetsOverlay, reopened: read() }
+    })
+    expect(result.opened).toEqual(result.ids)
+    expect(result.targetsOverlay).toBe(true)
+    expect(result.reopened).toEqual(result.ids)
+  })
+
+  test('a link with a bare text node does not become a selection target', async ({ page }) => {
+    const selected = await page.evaluate(() => {
+      const canvas = window.svgEditor.svgCanvas
+      const first = document.getElementById('first')
+      const link = document.createElementNS(first.namespaceURI, 'a')
+      link.textContent = 'No SVG text element'
+      first.after(link)
+      canvas.selectOnly([link, first])
+      return canvas.getSelectedElements().map(el => el.id)
+    })
+    expect(selected).toEqual(['first'])
+  })
+
   test('a bulk stroke edit updates the existing outlines together', async ({ page }) => {
     const { initial, edited, before, updates, undone, redone } = await page.evaluate(async () => {
       const canvas = window.svgEditor.svgCanvas

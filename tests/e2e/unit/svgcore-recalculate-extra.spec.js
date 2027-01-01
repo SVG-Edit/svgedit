@@ -164,7 +164,18 @@ test.describe('SVG core recalculate extra cases', () => {
       rect.setAttribute('height', '10')
       rect.setAttribute('transform', 'translate(10 5) rotate(30)')
       svg.append(rect)
-      const boxBefore = rect.getBoundingClientRect()
+      // Not the client rect, which Firefox rounds to 1/60 px
+      const getBounds = () => {
+        const { x, y, width, height } = rect.getBBox()
+        const matrix = rect.getScreenCTM()
+        const corners = [[x, y], [x + width, y], [x, y + height], [x + width, y + height]]
+          .map(([x, y]) => new DOMPoint(x, y).matrixTransform(matrix))
+        const xs = corners.map(({ x }) => x)
+        const ys = corners.map(({ y }) => y)
+        const [left, top] = [Math.min(...xs), Math.min(...ys)]
+        return { x: left, y: top, width: Math.max(...xs) - left, height: Math.max(...ys) - top }
+      }
+      const boxBefore = getBounds()
 
       const clipPath = document.createElementNS(NS, 'clipPath')
       clipPath.id = 'clip1'
@@ -177,7 +188,7 @@ test.describe('SVG core recalculate extra cases', () => {
       defs.append(clipPath)
 
       const cmd = recalculate.recalculateDimensions(rect)
-      const boxAfter = rect.getBoundingClientRect()
+      const boxAfter = getBounds()
       recalculate.updateClipPath('url(#clip1)', 3, -2)
 
       return {
@@ -321,13 +332,13 @@ test.describe('SVG core recalculate extra cases', () => {
     expect(result.poly.hasTransform).toBe(false)
     expect(result.poly.points).toContain('-5')
     expect(result.poly.hasCommand).toBe(true)
-    expect(result.path.d.startsWith('M7,8')).toBe(true)
+    expect(result.path.d).toMatch(/^M ?7[ ,]8[ ,]/) // Browsers separate numbers differently
     expect(result.path.transform).toBe('')
     expect(result.path.hasCommand).toBe(true)
     expect(result.rect.x).toBe('8')
     expect(result.rect.y).toBe('10')
     expect(result.rect.transform).toBeNull()
     expect(result.use.hasCommand).toBe(true)
-    expect(result.use.transform).toBe('matrix(1 0 0 1 3 4)')
+    expect(result.use.transform).toMatch(/^matrix\(1,? 0,? 0,? 1,? 3,? 4\)$/)
   })
 })

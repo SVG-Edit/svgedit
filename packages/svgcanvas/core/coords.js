@@ -23,9 +23,19 @@ import {
   transformBox,
   getTransformList
 } from './math.js'
-import { convertToNum } from './units.js'
 
-let svgCanvas = null
+/**
+ * @param {Element} elem
+ * @returns {string[]} Which of `width` and `height` an image takes from its picture
+ */
+export const getAutoSizes = (elem) => elem.localName === 'image'
+  ? ['width', 'height'].filter(attr => {
+      const value = elem.getAttribute(attr)
+      return value === null || value.trim().toLowerCase() === 'auto'
+    })
+  : []
+
+let defaultCanvas = null
 
 const flipBoxCoordinate = (value) => {
   if (value === null || value === undefined) return null
@@ -41,21 +51,21 @@ const flipBoxCoordinate = (value) => {
   return Number.isNaN(num) ? str : String(1 - num)
 }
 
-// The value of a gradient attribute, which a gradient takes from the one it
+// The value of a gradient or pattern attribute, which it takes from the one it
 // refers to when it has none itself
-const getGradientAttribute = (grad, attr) => {
+export const getGradientAttribute = (grad, attr, root = defaultCanvas.getSvgRoot()) => {
   const seen = new Set()
   while (grad && !seen.has(grad)) {
     if (grad.hasAttribute(attr)) return grad.getAttribute(attr)
     seen.add(grad)
     const href = getHref(grad)
-    grad = href?.startsWith('#') ? svgCanvas.getSvgRoot().getElementById(href.slice(1)) : null
+    grad = href?.startsWith('#') ? root.getElementById(href.slice(1)) : null
   }
   return null
 }
 
-const flipAttributeInBoxUnits = (elem, attr, defaultValue = null) => {
-  const value = getGradientAttribute(elem, attr) ?? defaultValue
+const flipAttributeInBoxUnits = (root, elem, attr, defaultValue = null) => {
+  const value = getGradientAttribute(elem, attr, root) ?? defaultValue
   if (value === null) return
 
   const flipped = flipBoxCoordinate(value)
@@ -71,7 +81,7 @@ const flipAttributeInBoxUnits = (elem, attr, defaultValue = null) => {
  * @returns {void}
  */
 export const init = canvas => {
-  svgCanvas = canvas
+  defaultCanvas = canvas
 }
 
 // Map path segment types to their corresponding commands
@@ -104,7 +114,7 @@ const transformVector = (x, y, m) => ({
  * @param {SVGMatrix} m - Matrix to apply
  * @returns {void}
  */
-const remapArcEllipse = (seg, m) => {
+export const remapArcEllipse = (seg, m) => {
   const { r1, r2 } = seg
   const degrees = Number(seg.angle) || 0
   const keepsAxes = m.b === 0 && m.c === 0 &&
@@ -141,16 +151,24 @@ const remapArcEllipse = (seg, m) => {
  * @param {Element} selected - The DOM element to remap
  * @param {Object} changes - An object containing attribute changes
  * @param {SVGMatrix} m - The transformation matrix
+ * @param {module:svgcanvas.SvgCanvas} [svgCanvas] - Owner of the transformed element
  * @returns {void}
  */
-export const remapElement = (selected, changes, m) => {
+export const remapElement = (selected, changes, m, svgCanvas = defaultCanvas) => {
   const remap = (x, y) => transformPoint(x, y, m)
   const remapVector = (x, y) => transformVector(x, y, m)
   const scalew = (w) => m.a * w
   const scaleh = (h) => m.d * h
-  const doSnapping =
+  let doSnapping =
     svgCanvas.getGridSnapping?.() &&
     selected?.parentNode?.parentNode?.localName === 'svg'
+
+  // A drag is already snapped in the pointer's coordinate system. Snapping
+  // again in a scaled layer would move the shape on release.
+  if (doSnapping && svgCanvas.dragStartTransforms?.has(selected)) {
+    const screen = selected.parentNode.getScreenCTM()
+    if (screen) doSnapping = isIdentity(svgCanvas.getrootSctm().multiply(screen))
+  }
 
   const movingRect = doSnapping && selected.tagName === 'rect' &&
     (m.e !== 0 || m.f !== 0) &&
@@ -164,7 +182,7 @@ export const remapElement = (selected, changes, m) => {
     if (doSnapping) {
       for (const [attr, value] of Object.entries(changes)) {
         if (keepSize && (attr === 'width' || attr === 'height')) continue
-        changes[attr] = snapToGrid(value)
+        changes[attr] = snapToGrid(value, svgCanvas)
       }
     }
     assignAttributes(selected, changes, 1000, true)
@@ -176,17 +194,18 @@ export const remapElement = (selected, changes, m) => {
   ;['fill', 'stroke'].forEach(type => {
     const attrVal = selected.getAttribute(type)
     if (attrVal?.startsWith('url(') && (m.a < 0 || m.d < 0)) {
-      const grad = getRefElem(attrVal)
+      const root = svgCanvas.getSvgRoot?.()
+      const grad = getRefElem(attrVal, root)
       if (!grad) return
 
       const tagName = (grad.tagName || '').toLowerCase()
       if (!['lineargradient', 'radialgradient'].includes(tagName)) return
 
       // userSpaceOnUse gradients do not need object-bounding-box correction.
-      if (getGradientAttribute(grad, 'gradientUnits') === 'userSpaceOnUse') return
+      if (getGradientAttribute(grad, 'gradientUnits', root) === 'userSpaceOnUse') return
 
       const newgrad = grad.cloneNode(true)
-      const transform = getGradientAttribute(grad, 'gradientTransform')
+      const transform = getGradientAttribute(grad, 'gradientTransform', root)
       if (transform) {
         // The transform applies to the coordinates, so flip its result
         const [a, e] = m.a < 0 ? [-1, 1] : [1, 0]
@@ -196,12 +215,12 @@ export const remapElement = (selected, changes, m) => {
         for (const [axis, flip] of [['x', m.a < 0], ['y', m.d < 0]]) {
           if (!flip) continue
           if (tagName === 'lineargradient') {
-            flipAttributeInBoxUnits(newgrad, `${axis}1`, '0%')
-            flipAttributeInBoxUnits(newgrad, `${axis}2`, axis === 'x' ? '100%' : '0%')
+            flipAttributeInBoxUnits(root, newgrad, `${axis}1`, '0%')
+            flipAttributeInBoxUnits(root, newgrad, `${axis}2`, axis === 'x' ? '100%' : '0%')
           } else {
             // Without values, both are in the center, where a flip keeps them
-            flipAttributeInBoxUnits(newgrad, `c${axis}`)
-            flipAttributeInBoxUnits(newgrad, `f${axis}`)
+            flipAttributeInBoxUnits(root, newgrad, `c${axis}`)
+            flipAttributeInBoxUnits(root, newgrad, `f${axis}`)
           }
         }
       }
@@ -214,7 +233,7 @@ export const remapElement = (selected, changes, m) => {
         return
       }
       newgrad.id = generatedId
-      findDefs().append(newgrad)
+      findDefs(svgCanvas.getSvgContent?.()).append(newgrad)
       selected.setAttribute(type, `url(#${newgrad.id})`)
     }
   })
@@ -243,6 +262,7 @@ export const remapElement = (selected, changes, m) => {
         chlist.appendItem(mt)
       } else {
         const pt1 = remap(changes.x, changes.y)
+        const autoSizes = getAutoSizes(selected)
         if (!movingRect) {
           changes.width = scalew(changes.width)
           changes.height = scaleh(changes.height)
@@ -251,6 +271,10 @@ export const remapElement = (selected, changes, m) => {
         changes.y = pt1.y + Math.min(0, changes.height)
         changes.width = Math.abs(changes.width)
         changes.height = Math.abs(changes.height)
+        // Keep these automatic on a move
+        if (isIdentity({ a: m.a, b: m.b, c: m.c, d: m.d, e: 0, f: 0 })) {
+          for (const attr of autoSizes) delete changes[attr]
+        }
       }
       finishUp()
       break
@@ -287,57 +311,36 @@ export const remapElement = (selected, changes, m) => {
       break
     }
     case 'text': {
+      // Read every positioned span before scaling its parent. SVGLength resolves
+      // each entry in a character position list against its own viewport.
+      for (const span of selected.querySelectorAll('tspan')) {
+        const xs = Array.from(span.x.baseVal, length => length.value)
+        const ys = Array.from(span.y.baseVal, length => length.value)
+        const attrs = {}
+        if (xs.length) attrs.x = xs.map((x, i) => remap(x, ys[i] ?? changes.y).x).join(' ')
+        if (ys.length) attrs.y = ys.map((y, i) => remap(xs[i] ?? changes.x, y).y).join(' ')
+        if (xs.length || ys.length) assignAttributes(span, attrs, 1000, true)
+      }
+
       const pt = remap(changes.x, changes.y)
       changes.x = pt.x
       changes.y = pt.y
 
-      // Scale font-size
-      let fontSize = selected.getAttribute('font-size')
-      if (!fontSize) {
-        // If not directly set, try computed style
-        fontSize = window.getComputedStyle(selected).fontSize
-      }
-      const fontSizeNum = parseFloat(fontSize)
-      if (!isNaN(fontSizeNum)) {
-        // Assume uniform scaling and use m.a
-        changes['font-size'] = fontSizeNum * Math.abs(m.a)
-      }
-
-      finishUp()
-
-      // Handle child 'tspan' elements
-      const childNodes = selected.childNodes
-      for (let i = 0; i < childNodes.length; i++) {
-        const child = childNodes[i]
-        if (child.nodeType === 1 && child.tagName === 'tspan') {
-          const childChanges = {}
-          const hasX = child.hasAttribute('x')
-          const hasY = child.hasAttribute('y')
-          if (hasX) {
-            const childX = convertToNum('x', child.getAttribute('x'))
-            const childPtX = remap(childX, changes.y).x
-            childChanges.x = childPtX
-          }
-          if (hasY) {
-            const childY = convertToNum('y', child.getAttribute('y'))
-            const childPtY = remap(changes.x, childY).y
-            childChanges.y = childPtY
-          }
-
-          let tspanFS = child.getAttribute('font-size')
-          if (!tspanFS) {
-            tspanFS = window.getComputedStyle(child).fontSize
-          }
-          const tspanFSNum = parseFloat(tspanFS)
-          if (!isNaN(tspanFSNum)) {
-            childChanges['font-size'] = tspanFSNum * Math.abs(m.a)
-          }
-
-          if (hasX || hasY || childChanges['font-size']) {
-            assignAttributes(child, childChanges, 1000, true)
+      // Inherited sizes scale with the parent. Scale explicit sizes only once.
+      const scale = Math.abs(m.a)
+      if (scale !== 1) {
+        for (const span of selected.querySelectorAll('tspan[font-size]')) {
+          const size = span.getAttribute('font-size').trim()
+          // Relative units such as em and % already follow the parent.
+          if (/^(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?(?:px|pt|pc|cm|mm|in|q)?$/i.test(size)) {
+            const pixels = Number.parseFloat(window.getComputedStyle(span).fontSize)
+            if (Number.isFinite(pixels)) span.setAttribute('font-size', pixels * scale)
           }
         }
+        const size = Number.parseFloat(window.getComputedStyle(selected).fontSize)
+        if (Number.isFinite(size)) changes['font-size'] = size * scale
       }
+      finishUp()
       break
     }
     case 'tspan': {
@@ -368,6 +371,13 @@ export const remapElement = (selected, changes, m) => {
     }
     case 'polyline':
     case 'polygon': {
+      if (Number.isFinite(changes.cx) && Number.isFinite(changes.cy)) {
+        const center = remap(changes.cx, changes.cy)
+        changes.cx = center.x
+        changes.cy = center.y
+        selected.setAttribute('cx', center.x)
+        selected.setAttribute('cy', center.y)
+      }
       changes.points.forEach(pt => {
         const { x, y } = remap(pt.x, pt.y)
         pt.x = x

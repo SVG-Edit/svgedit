@@ -63,6 +63,7 @@ class Rulers {
     let d; let i
     const limit = 30000
     const contentElem = this.svgCanvas.getSvgContent()
+    const origin = this.svgCanvas.getPageOrigin()
     const units = getTypeMap()
     const unit = units[this.editor.configObj.curConfig.baseUnit] // 1 = 1px
 
@@ -71,7 +72,7 @@ class Rulers {
       const isX = (d === 0)
       const dim = isX ? 'x' : 'y'
       const lentype = isX ? 'width' : 'height'
-      const contentDim = Number(contentElem.getAttribute(dim))
+      const contentDim = Number(contentElem.getAttribute(dim)) - origin[dim] * zoom
       const $hcanvOrig = $id('ruler_' + dim).querySelector('canvas')
 
       // Bit of a hack to fully clear the canvas in Safari & IE9

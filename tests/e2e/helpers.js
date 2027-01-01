@@ -93,3 +93,49 @@ export async function dragOnCanvas (page, start, end) {
   await page.mouse.move(endX, endY)
   await page.mouse.up()
 }
+
+// Clicks a point of the drawing. Use it for an instance of a symbol, because
+// browsers disagree on the box of a `use`.
+export async function clickDrawing (page, x, y, options) {
+  const drawing = await page.locator('#canvasBackground > rect').boundingBox()
+  await page.mouse.click(drawing.x + x, drawing.y + y, options)
+}
+
+// Each ungrouping check compares several 300 × 200 renderings to the same
+// original. Keep the pixels in the browser and return only the counts.
+export async function captureDrawing (page, { tolerance, clearSelection = false }) {
+  const snapshot = await page.evaluateHandle(async ({ tolerance, clearSelection }) => {
+    const draw = async () => {
+      const { svgCanvas } = window.svgEditor
+      if (clearSelection) svgCanvas.clearSelection()
+      const image = new Image()
+      image.src = 'data:image/svg+xml,' + encodeURIComponent(svgCanvas.getSvgString())
+      await image.decode()
+      const context = new OffscreenCanvas(300, 200).getContext('2d')
+      context.drawImage(image, 0, 0)
+      return context.getImageData(0, 0, 300, 200).data
+    }
+    const before = await draw()
+    return {
+      nonzeroChannels: before.reduce((count, value) => count + Number(value > 0), 0),
+      async countChanged () {
+        const after = await draw()
+        let count = 0
+        for (let i = 0; i < before.length; i += 4) {
+          for (let channel = i; channel < i + 4; channel++) {
+            if (Math.abs(after[channel] - before[channel]) > tolerance) {
+              count++
+              break
+            }
+          }
+        }
+        return count
+      }
+    }
+  }, { tolerance, clearSelection })
+  return {
+    nonzeroChannels: await snapshot.evaluate(data => data.nonzeroChannels),
+    countChanged: () => snapshot.evaluate(data => data.countChanged()),
+    dispose: () => snapshot.dispose()
+  }
+}

@@ -20,6 +20,7 @@
 */
 import SvgCanvas from '@svgedit/svgcanvas'
 import { jPickerDefaults, jPickerMethod } from './jQuery.jPicker.js'
+import { centerRadialTransform } from './radialTransform.js'
 import { findPos } from '@svgedit/svgcanvas/common/util.js'
 
 /**
@@ -230,13 +231,13 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
     $this.paint = new jGraduate.Paint({ solidColor: 'ffffff' })
   }
   $this.classList.add('jGraduate_Picker')
-  $this.innerHTML = `<ul class="jGraduate_tabs">
+  $this.innerHTML = `<ul class="jGraduate_tabs" role="tablist">
       <li class="jGraduate_tab_color jGraduate_tab_current" id="jGraduate_tab_color" data-type="col">${i18next.t('config.jgraduate_solid_color')}</li>
       <li class="jGraduate_tab_lingrad" id="jGraduate_tab_lingrad" data-type="lg">${i18next.t('config.jgraduate_linear_gradient')}</li>
       <li class="jGraduate_tab_radgrad" id="jGraduate_tab_radgrad" data-type="rg">${i18next.t('config.jgraduate_radial_gradient')}</li>
     </ul>
-    <div class="jGraduate_colPick" id="jGraduate_colPick"></div>
-    <div class="jGraduate_gradPick" id="jGraduate_gradPick"></div>
+    <div class="jGraduate_colPick" role="tabpanel" id="jGraduate_colPick"></div>
+    <div class="jGraduate_gradPick" role="tabpanel" id="jGraduate_gradPick"></div>
     <div class="jGraduate_LightBox" id="jGraduate_LightBox"></div>
     <div id="${id}_jGraduate_stopPicker" class="jGraduate_stopPicker"></div>`
   const colPicker = $this.querySelector('#jGraduate_colPick')
@@ -370,8 +371,7 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
   // if we are sent a gradient, import it
   let curType = $this.paint.type
 
-  let grad = $this.paint[curType]
-  let curGradient = grad
+  let curGradient = $this.paint[curType]
 
   const gradalpha = $this.paint.alpha
 
@@ -384,7 +384,7 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
     case 'linearGradient':
       if (!isSolid) {
         curGradient.id = id + '_lg_jgraduate_grad'
-        grad = curGradient = svg.appendChild(curGradient)
+        curGradient = svg.appendChild(curGradient)
       }
       mkElem('radialGradient', {
         id: id + '_rg_jgraduate_grad'
@@ -394,7 +394,7 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
     case 'radialGradient':
       if (!isSolid) {
         curGradient.id = id + '_rg_jgraduate_grad'
-        grad = curGradient = svg.appendChild(curGradient)
+        curGradient = svg.appendChild(curGradient)
       }
       mkElem('linearGradient', {
         id: id + '_lg_jgraduate_grad'
@@ -404,7 +404,7 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
   let stopGroup // eslint-disable-line prefer-const
   if (isSolid) {
     // JFH !!!!!!!!
-    grad = curGradient = $this.querySelector('#' + id + '_lg_jgraduate_grad')
+    curGradient = $this.querySelector('#' + id + '_lg_jgraduate_grad')
     color = $this.paint[curType]
     mkStop(0, '#' + color, 1)
 
@@ -441,15 +441,28 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
     }
   }
 
-  const x1 = Number.parseFloat(grad.getAttribute('x1') || 0.0)
-  const y1 = Number.parseFloat(grad.getAttribute('y1') || 0.0)
-  const x2 = Number.parseFloat(grad.getAttribute('x2') || 1.0)
-  const y2 = Number.parseFloat(grad.getAttribute('y2') || 0.0)
+  // Showing the settings must not write them back: the fields round and clamp the values.
+  let isOpening = true
+  let scaleX = 1; let scaleY = 1; let angle = 0
+  const inUserSpace = () => curGradient.getAttribute('gradientUnits') === 'userSpaceOnUse'
+  // The preview SVG has a MAX by MAX viewport. User-space percentages
+  // must stay percentages in the drawing, even after a field edit.
+  const coordinate = value => {
+    const number = Number.parseFloat(value)
+    if (value.trim().endsWith('%')) return number / 100 * (inUserSpace() ? MAX : 1)
+    return number
+  }
+  const read = (attr, fallback) => {
+    const value = curGradient.getAttribute(attr) ?? ''
+    const number = coordinate(value)
+    return Number.isFinite(number) ? number : fallback
+  }
+  if (curType === 'radialGradient') importRadialTransform()
 
-  const cx = Number.parseFloat(grad.getAttribute('cx') || 0.5)
-  const cy = Number.parseFloat(grad.getAttribute('cy') || 0.5)
-  const fx = Number.parseFloat(grad.getAttribute('fx') || cx)
-  const fy = Number.parseFloat(grad.getAttribute('fy') || cy)
+  const cx = read('cx', 0.5)
+  const cy = read('cy', 0.5)
+  const fx = read('fx', cx)
+  const fy = read('fy', cy)
 
   const previewRect = mkElem('rect', {
     id: id + '_jgraduate_rect',
@@ -466,8 +479,6 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
   beginCoord.setAttribute('class', 'grad_coord jGraduate_lg_field')
   beginCoord.setAttribute('title', 'Begin Stop')
   beginCoord.textContent = 1
-  beginCoord.style.top = y1 * MAX
-  beginCoord.style.left = x1 * MAX
   beginCoord.dataset.coord = 'start'
   container.appendChild(beginCoord)
 
@@ -475,8 +486,6 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
   endCoord.setAttribute('class', 'grad_coord jGraduate_lg_field')
   endCoord.setAttribute('title', 'End stop')
   endCoord.textContent = 2
-  endCoord.style.top = y2 * MAX
-  endCoord.style.left = x2 * MAX
   endCoord.dataset.coord = 'end'
   container.appendChild(endCoord)
 
@@ -484,8 +493,6 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
   centerCoord.setAttribute('class', 'grad_coord jGraduate_rg_field')
   centerCoord.setAttribute('title', 'Center stop')
   centerCoord.textContent = 'C'
-  centerCoord.style.top = cy * MAX
-  centerCoord.style.left = cx * MAX
   centerCoord.dataset.coord = 'center'
   container.appendChild(centerCoord)
 
@@ -493,8 +500,6 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
   focusCoord.setAttribute('class', 'grad_coord jGraduate_rg_field')
   focusCoord.setAttribute('title', 'Focus point')
   focusCoord.textContent = 'F'
-  focusCoord.style.top = fy * MAX
-  focusCoord.style.left = fx * MAX
   focusCoord.style.display = 'none'
   focusCoord.dataset.coord = 'focus'
   focusCoord.setAttribute('id', id + '_jGraduate_focusCoord')
@@ -502,46 +507,49 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
 
   let showFocus
   const onAttrChangeHandler = (e, attr, isRadial) => {
-    // TODO: Support values < 0 and > 1 (zoomable preview?)
-    if (isNaN(Number.parseFloat(e.target.value)) || e.target.value < 0) {
-      e.target.value = 0.0
-    } else if (e.target.value > 1) {
-      e.target.value = 1.0
-    }
+    const input = e.target.value.trim()
+    const number = coordinate(input)
+    const position = Number.isFinite(number) ? number : 0
+    if (!inUserSpace() || !Number.isFinite(number)) e.target.value = position
 
-    if (!(attr[0] === 'f' &&
+    if (!isOpening &&
+      !(attr[0] === 'f' &&
       !showFocus) &&
       ((isRadial && curType === 'radialGradient') || (!isRadial && curType === 'linearGradient'))) {
       curGradient.setAttribute(attr, e.target.value)
+      if (attr[0] === 'c') {
+        // The ellipse and angle stay centered on the center
+        cX = coordinate(attrInput.cx.value)
+        cY = coordinate(attrInput.cy.value)
+        xform()
+      }
     }
 
     const $elem = isRadial
       ? attr[0] === 'c' ? centerCoord : focusCoord
       : attr[1] === '1' ? beginCoord : endCoord
 
-    if (attr.includes('x') === 'left') {
-      $elem.style.left = e.target.value * MAX
-    } else if (attr.includes('x') === 'top') {
-      $elem.style.top = e.target.value * MAX
-    }
+    const axis = attr.includes('x') ? 'left' : 'top'
+    $elem.style[axis] = (inUserSpace() ? position : position * MAX) + 'px'
   }
-  for (const [, attr] of ['x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'fx', 'fy'].entries()) {
+  const coordinates = {
+    x1: read('x1', 0),
+    y1: read('y1', 0),
+    x2: read('x2', 1),
+    y2: read('y2', 0),
+    cx,
+    cy,
+    fx,
+    fy
+  }
+  for (const [attr, attrval] of Object.entries(coordinates)) {
     const isRadial = isNaN(attr[1])
-
-    let attrval = curGradient.getAttribute(attr)
-    if (!attrval) {
-      // Set defaults
-      if (isRadial) {
-        // For radial points
-        attrval = '0.5'
-      } else {
-        // Only x2 is 1
-        attrval = attr === 'x2' ? '1.0' : '0.0'
-      }
-    }
-
     attrInput[attr] = $this.querySelector('#' + id + '_jGraduate_' + attr)
-    attrInput[attr].value = attrval
+    const center = attr.replace('f', 'c')
+    const defaultValue = attr === 'x2' ? '100%' : isRadial ? '50%' : '0'
+    attrInput[attr].value = inUserSpace()
+      ? curGradient.getAttribute(attr) ?? curGradient.getAttribute(center) ?? defaultValue
+      : attrval
     attrInput[attr].addEventListener('change', (evt) => onAttrChangeHandler(evt, attr, isRadial))
     attrInput[attr].dispatchEvent(new Event('change'))
   }
@@ -565,7 +573,7 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
     if (stopElem) {
       colr = stopElem.getAttribute('stop-color')
       opac = stopElem.getAttribute('stop-opacity')
-      n = stopElem.getAttribute('offset')
+      n = stopElem.offset.baseVal
     } else {
       curGradient.appendChild(stop)
     }
@@ -576,7 +584,6 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
       '2.7-13.2,0C-9.6,9.9-9.4,4.4-6.2,0.9z'
 
     const pathbg = mkElem('path', {
-      id: 'jq_pathbg_' + Math.floor((Math.random() * 10000) + 1),
       d: pickerD,
       fill: 'url(#jGraduate_trans)',
       transform: 'translate(' + (10 + n * MAX) + ', 26)'
@@ -593,23 +600,33 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
 
     path.addEventListener('mousedown', function (e) {
       selectStop(this)
-      drag = curStop
+      drag = { path, pathbg, stop }
       $win.addEventListener('mousemove', dragColor)
       $win.addEventListener('mouseup', remDrags)
       stopOffset = findPos(stopMakerDiv)
       e.preventDefault()
       return false
     })
-    path.dataset.stop = stop.getAttribute('id')
-    path.dataset.bg = pathbg.getAttribute('id')
     path.addEventListener('dblclick', function () {
       $this.querySelector('#jGraduate_LightBox').style.display = 'block'
       const colorhandle = this
-      let stopOpacity = Number(stop.getAttribute('stop-opacity')) || 1
-      let stopColor = stop.getAttribute('stop-color') || 1
-      let thisAlpha = (Number.parseFloat(stopOpacity) * 255).toString(16)
-      while (thisAlpha.length < 2) { thisAlpha = '0' + thisAlpha }
-      colr = stopColor.substr(1) + thisAlpha
+      const { stopOpacity, stopColor } = getComputedStyle(stop)
+      const alpha = Math.round(Number(stopOpacity) * 255)
+      // The picker expects six hex digits even for named colors such as red.
+      const rgb = /^rgba?\((\d+), (\d+), (\d+)/.exec(stopColor)
+      let channels
+      if (rgb) {
+        channels = rgb.slice(1).map(Number)
+      } else {
+        // Convert modern CSS colors to the picker's sRGB without premultiplying alpha.
+        const ctx = document.createElement('canvas').getContext('2d')
+        ctx.fillStyle = stopColor
+        ctx.fillStyle = `rgb(from ${stopColor} r g b / 1)`
+        ctx.fillRect(0, 0, 1, 1)
+        channels = Array.from(ctx.getImageData(0, 0, 1, 1).data).slice(0, 3)
+      }
+      const hex = channels.map(channel => channel.toString(16).padStart(2, '0')).join('')
+      colr = hex + alpha.toString(16).padStart(2, '0')
       const jqPickerElem = $this.querySelector('#' + id + '_jGraduate_stopPicker')
       jqPickerElem.style.left = '100px'
       jqPickerElem.style.bottom = '15px'
@@ -618,12 +635,20 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
         images: { clientPath: $settings.images.clientPath },
         color: { active: colr, alphaSupport: true }
       }, function (clr) {
-        stopColor = clr.val('hex') ? ('#' + clr.val('hex')) : 'none'
-        stopOpacity = clr.val('a') !== null ? clr.val('a') / 256 : 1
-        colorhandle.setAttribute('fill', stopColor)
-        colorhandle.setAttribute('fill-opacity', stopOpacity)
-        stop.setAttribute('stop-color', stopColor)
-        stop.setAttribute('stop-opacity', stopOpacity)
+        const color = clr.val('hex') ? ('#' + clr.val('hex')) : 'none'
+        // The six-digit picker color omits any alpha in stop-color itself.
+        if (color.toLowerCase() !== '#' + hex) {
+          stop.setAttribute('stop-color', color)
+          if (stop.style.stopColor) stop.style.setProperty('stop-color', color, stop.style.getPropertyPriority('stop-color'))
+        }
+        colorhandle.setAttribute('fill', getComputedStyle(stop).stopColor)
+        // Preserve the original precision when only the color was edited.
+        const newAlpha = clr.val('a') ?? 255
+        if (newAlpha !== alpha) {
+          colorhandle.setAttribute('fill-opacity', newAlpha / 255)
+          stop.setAttribute('stop-opacity', newAlpha / 255)
+          if (stop.style.stopOpacity) stop.style.setProperty('stop-opacity', String(newAlpha / 255), stop.style.getPropertyPriority('stop-opacity'))
+        }
         $this.querySelector('#jGraduate_LightBox').style.display = 'none'
         $this.querySelector('#' + id + '_jGraduate_stopPicker').style.display = 'none'
       }, null, function () {
@@ -633,10 +658,10 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
       i18next
       )
     })
+    if (stopElem) return stop
     const jqStopEls = curGradient.querySelectorAll('stop')
     for (const jqStopEl of jqStopEls) {
-      const curS = jqStopEl
-      if (Number(jqStopEl.getAttribute('offset')) > n) {
+      if (jqStopEl.offset.baseVal > n) {
         if (!colr) {
           const newcolor = jqStopEl.getAttribute('stop-color')
           const newopac = jqStopEl.getAttribute('stop-opacity')
@@ -645,11 +670,9 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
           stop.setAttribute('stop-opacity', newopac === null ? 1 : newopac)
           path.setAttribute('fill-opacity', newopac === null ? 1 : newopac)
         }
-        curS.insertAdjacentElement('beforebegin', stop)
-        // curS.before(stop);
-        // return false;
+        curGradient.insertBefore(stop, jqStopEl)
+        break
       }
-      // return true;
     }
     if (sel) selectStop(path)
     return stop
@@ -661,10 +684,10 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
   */
   function remStop () {
     delStop.setAttribute('display', 'none')
-    const path = curStop
-    delete path.dataset.stop
-    delete path.dataset.bg
-    curStop.parentNode.removeChild(curStop)
+    drag.path.remove()
+    drag.pathbg.remove()
+    drag.stop.remove()
+    curStop = null
   }
 
   const stopMakerDiv = $this.querySelector('#' + id + '_jGraduate_StopSlider')
@@ -703,15 +726,52 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
     drag = null
   }
 
-  let scaleX = 1; let scaleY = 1; let angle = 0
-
   let cX = cx
   let cY = cy
+  /**
+  * Takes over the ellipse and angle of the gradient that the picker opens with.
+  * @returns {void}
+  */
+  function importRadialTransform () {
+    const transforms = [...curGradient.gradientTransform.baseVal]
+    // The numbers of a user space gradient that the canvas could not convert are not fractions.
+    if (!transforms.length || curGradient.getAttribute('gradientUnits') === 'userSpaceOnUse') return
+    const cx = read('cx', 0.5)
+    const cy = read('cy', 0.5)
+    const old = { cx, cy, fx: read('fx', cx), fy: read('fy', cy), r: read('r', 0.5) }
+    const centered = centerRadialTransform(
+      old,
+      transforms.map(({ matrix }) => matrix).reduce((all, matrix) => all.multiply(matrix))
+    )
+    if (!centered) return
+    ;({ angle, scaleX, scaleY } = centered)
+    // A gradient that the picker made is in this form already: leave its numbers as they are.
+    if (Object.keys(old).every((attr) => Math.abs(old[attr] - centered[attr]) < 1e-6)) return
+    for (const attr of Object.keys(old)) {
+      if (attr[0] !== 'f' || curGradient.hasAttribute('fx') || curGradient.hasAttribute('fy')) {
+        curGradient.setAttribute(attr, centered[attr])
+      }
+    }
+    // The circle that the gradient starts from grows with the radius
+    const fr = read('fr', 0)
+    if (fr && old.r) curGradient.setAttribute('fr', fr * centered.r / old.r)
+    writeRadialTransform(centered.cx, centered.cy)
+  }
+
   /**
   *
   * @returns {void}
   */
   function xform () {
+    writeRadialTransform(cX, cY)
+  }
+
+  /**
+  * @param {Float} cX
+  * @param {Float} cY
+  * @returns {void}
+  */
+  function writeRadialTransform (cX, cY) {
     const rot = angle ? 'rotate(' + angle + ',' + cX + ',' + cY + ') ' : ''
     if (scaleX === 1 && scaleY === 1) {
       curGradient.removeAttribute('gradientTransform')
@@ -747,25 +807,18 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
       delStop.setAttribute('display', 'none')
     }
 
-    drag.setAttribute('transform', xfStr)
-    const jqpgpath = $this.querySelector('#' + drag.dataset.bg)
-    jqpgpath.setAttribute('transform', xfStr)
-    const stop = $this.querySelector('#' + drag.dataset.stop)
-    const sX = (x - 10) / MAX
+    const { path, pathbg, stop } = drag
+    path.setAttribute('transform', xfStr)
+    pathbg.setAttribute('transform', xfStr)
+    stop.setAttribute('offset', (x - 10) / MAX)
 
-    stop.setAttribute('offset', sX)
-
-    let last = 0
-    const jqStopElems = curGradient.querySelectorAll('stop');
-    [].forEach.call(jqStopElems, function (jqStopElem) {
-      const cur = jqStopElem.getAttribute('offset')
-      const t = jqStopElem
-      if (cur < last) {
-        t.previousElementSibling.insertAdjacentElement('beforebegin', t)
-        stops = curGradient.querySelectorAll('stop')
-      }
-      last = cur
-    })
+    // Equal-offset stops form a hard edge; keep their existing document order.
+    const offset = stop.offset.baseVal
+    const stops = [...curGradient.querySelectorAll('stop')]
+    const index = stops.indexOf(stop)
+    const next = stops.find((other, i) =>
+      other.offset.baseVal > offset || (i > index && other.offset.baseVal === offset))
+    if (next !== stops[index + 1]) curGradient.insertBefore(stop, next ?? null)
   }
 
   const stopMakerSVG = mkElem('svg', {
@@ -789,7 +842,13 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
 
   transImg.setAttribute('href', bgImage)
 
+  // Releasing a drag off the handle can send a click to its SVG ancestor.
+  let startedOnHandle = false
+  stopMakerSVG.addEventListener('mousedown', (evt) => {
+    startedOnHandle = evt.target.tagName === 'path'
+  })
   svgEditor.$click(stopMakerSVG, function (evt) {
+    if (startedOnHandle) return
     stopOffset = findPos(stopMakerDiv)
     const { target } = evt
     if (target.tagName === 'path') return
@@ -833,8 +892,8 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
     draggingCoord.style.top = y + 'px'
 
     // calculate stop offset
-    const fracx = x / SIZEX
-    const fracy = y / SIZEY
+    const fracx = inUserSpace() ? x : x / SIZEX
+    const fracy = inUserSpace() ? y : y / SIZEY
 
     const type = draggingCoord.dataset.coord
     const grd = curGradient
@@ -897,7 +956,7 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
     mkStop(0, 0, 0, 0, stops[i])
   }
 
-  spreadMethodOpt.setAttribute('value', curGradient.getAttribute('spreadMethod') || 'pad')
+  spreadMethodOpt.value = curGradient.getAttribute('spreadMethod') || 'pad'
 
   let offset
 
@@ -1027,41 +1086,10 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
     slider.input.value = x
   }
 
-  let ellipVal = 0; let angleVal = 0
+  const ellipVal = Math.round((scaleX - scaleY) * 100)
+  const angleVal = Math.round(angle)
+  const imported = { scaleX, scaleY, angle }
 
-  if (curType === 'radialGradient') {
-    const tlist = curGradient.gradientTransform.baseVal
-    if (tlist.numberOfItems === 2) {
-      const t = tlist.getItem(0)
-      const s = tlist.getItem(1)
-      if (t.type === 2 && s.type === 3) {
-        const m = s.matrix
-        if (m.a !== 1) {
-          ellipVal = Math.round(-(1 - m.a) * 100)
-        } else if (m.d !== 1) {
-          ellipVal = Math.round((1 - m.d) * 100)
-        }
-      }
-    } else if (tlist.numberOfItems === 3) {
-      // Assume [R][T][S]
-      const r = tlist.getItem(0)
-      const t = tlist.getItem(1)
-      const s = tlist.getItem(2)
-
-      if (r.type === 4 &&
-        t.type === 2 &&
-        s.type === 3
-      ) {
-        angleVal = Math.round(r.angle)
-        const m = s.matrix
-        if (m.a !== 1) {
-          ellipVal = Math.round(-(1 - m.a) * 100)
-        } else if (m.d !== 1) {
-          ellipVal = Math.round((1 - m.d) * 100)
-        }
-      }
-    }
-  }
   const sliders = {
     radius: {
       handle: '#' + id + '_jGraduate_RadiusArrows',
@@ -1071,7 +1099,7 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
     opacity: {
       handle: '#' + id + '_jGraduate_OpacArrows',
       input: '#' + id + '_jGraduate_OpacInput',
-      val: $this.paint.alpha || 100
+      val: $this.paint.alpha ?? 100
     },
     ellip: {
       handle: '#' + id + '_jGraduate_EllipArrows',
@@ -1107,7 +1135,7 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
       let xpos = 0
       switch (type) {
         case 'radius':
-          if (isRad) curGradient.setAttribute('r', val / 100)
+          if (isRad && !isOpening) curGradient.setAttribute('r', val / 100)
           xpos = (((val / 100) ** (1 / 2.5)) / 2) * SLIDERW
           break
 
@@ -1127,11 +1155,11 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
           if (val > 0) {
             scaleY = 1 - (val / 100)
           } else {
-            scaleX = -(val / 100) - 1
+            scaleX = Math.max(1 + val / 100, 0.01)
           }
 
           xpos = SLIDERW * ((val + 100) / 2) / 100
-          if (isRad) xform()
+          if (isRad && !isOpening) xform()
           break
 
         case 'angle':
@@ -1139,7 +1167,7 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
           xpos = angle / 180
           xpos += 0.5
           xpos *= SLIDERW
-          if (isRad) xform()
+          if (isRad && !isOpening) xform()
       }
       if (xpos > SLIDERW) {
         xpos = SLIDERW
@@ -1150,6 +1178,8 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
     })
     sInput.dispatchEvent(new Event('change'))
   }
+  ;({ scaleX, scaleY, angle } = imported)
+  isOpening = false
 
   const dragSlider = function (evt) {
     setSlider(evt)
@@ -1196,12 +1226,19 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
   )
 
   // JFH !!!!
-  const tabs = $this.querySelectorAll('.jGraduate_tabs li')
-  const onTabsClickHandler = (e) => {
+  const tabs = Array.from($this.querySelectorAll('.jGraduate_tabs li'))
+  const selectTab = active => {
     for (const tab of tabs) {
-      tab.classList.remove('jGraduate_tab_current')
+      const selected = tab === active
+      tab.classList.toggle('jGraduate_tab_current', selected)
+      tab.tabIndex = selected ? 0 : -1
+      tab.setAttribute('aria-selected', String(selected))
     }
-    e.target.classList.add('jGraduate_tab_current')
+    const panel = active.dataset.type === 'col' ? colPicker : gradPicker
+    panel.setAttribute('aria-labelledby', active.id)
+  }
+  const onTabsClickHandler = (e) => {
+    selectTab(e.target)
     const innerDivs = $this.querySelectorAll(idref + ' > div');
     [].forEach.call(innerDivs, function (innerDiv) {
       innerDiv.style.display = 'none'
@@ -1233,8 +1270,7 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
           newGrad.appendChild(curS)
         })
         curGradient = newGrad
-        const sm = spreadMethodOpt.getAttribute('value')
-        curGradient.setAttribute('spreadMethod', sm)
+        curGradient.setAttribute('spreadMethod', spreadMethodOpt.value)
       }
       showFocus = type === 'rg' && curGradient.getAttribute('fx') !== null && !(cx === fx && cy === fy)
       const jQfocusCoord = $this.querySelectorAll('#' + id + '_jGraduate_focusCoord')
@@ -1251,16 +1287,27 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
       colPicker.style.display = 'block'
     }
   }
-  for (const tab of tabs) {
+  for (const [index, tab] of tabs.entries()) {
+    tab.setAttribute('role', 'tab')
+    tab.setAttribute('aria-controls', tab.dataset.type === 'col' ? colPicker.id : gradPicker.id)
     svgEditor.$click(tab, onTabsClickHandler)
+    tab.addEventListener('keydown', event => {
+      const next = {
+        ArrowLeft: (index + tabs.length - 1) % tabs.length,
+        ArrowRight: (index + 1) % tabs.length,
+        Home: 0,
+        End: tabs.length - 1
+      }[event.key]
+      if (next === undefined) return
+      event.preventDefault()
+      tabs[next].focus()
+      tabs[next].click()
+    })
   }
   const innerDivs = $this.querySelectorAll(idref + ' > div');
   [].forEach.call(innerDivs, function (innerDiv) {
     innerDiv.style.display = 'none'
   })
-  for (const tab of tabs) {
-    tab.classList.remove('jGraduate_tab_current')
-  }
   let tab
   switch ($this.paint.type) {
     case 'linearGradient':
@@ -1273,11 +1320,11 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
       tab = $this.querySelector(idref + ' .jGraduate_tab_color')
       break
   }
+  selectTab(tab)
   $this.style.display = 'block'
 
   // jPicker will try to show after a 0ms timeout, so need to fire this after that
   setTimeout(() => {
-    tab.classList.add('jGraduate_tab_current')
-    tab.dispatchEvent(new Event('click'))
+    if (tab.tabIndex === 0 && tab.isConnected) tab.click()
   }, 10)
 }

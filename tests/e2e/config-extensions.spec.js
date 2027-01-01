@@ -9,3 +9,30 @@ test('loads an explicit extension once alongside the defaults', async ({ page })
   expect(extensions).not.toContain('ext-unknown')
   expect(extensions).toContain('ext-connector')
 })
+
+test('extension texts are in English when the editor does not have the language', async ({ page }) => {
+  await page.goto('/index.html?lang=pt&extensions=ext-helloworld&storagePrompt=false')
+  await page.waitForFunction(() => window.svgEditor?.isReady)
+  for (const [id, title] of [
+    ['tool_connect', 'Connect two objects'],
+    ['tool_eyedropper', 'Eye Dropper Tool'],
+    ['view_grid', 'Show/Hide Grid'],
+    ['hello_world', "Say 'Hello World'"],
+    ['tool_layerView', 'Enable/Disable Layer View'],
+    ['ext-panning', 'Panning'],
+    ['tools_polygon', 'Polygone/Star Tool'],
+    ['tool_shapelib', 'Shape library']
+  ]) {
+    await expect(page.locator('#' + id).getByTitle(title)).not.toHaveCount(0)
+  }
+  await expect(page.locator('#tool_save')).toContainText('Save SVG')
+})
+
+test('a setting turned off in the URL stays off', async ({ page }) => {
+  await page.goto('/index.html?showRulers=false&noDefaultExtensions=false')
+  await page.waitForFunction(() => window.svgEditor?.isReady)
+  await expect(page.locator('#ruler_x, #ruler_y')).toHaveCount(2)
+  await expect(page.locator('#ruler_x')).toBeHidden()
+  await expect(page.locator('#ruler_y')).toBeHidden()
+  await expect(page.locator('#view_grid')).toHaveCount(1)
+})

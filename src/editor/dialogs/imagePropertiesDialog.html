@@ -23,6 +23,13 @@
         z-index: 20001;
     }
 
+    #canvas_description {
+        display: block;
+        box-sizing: border-box;
+        width: 100%;
+        resize: vertical;
+    }
+
     #svg_docprops .error {
         border: 1px solid red;
         padding: 3px;
@@ -76,6 +83,10 @@
                 <span id="svginfo_title"></span>
                 <input type="text" id="canvas_title" />
             </label>
+            <label>
+                <span id="svginfo_description"></span>
+                <textarea id="canvas_description" rows="3"></textarea>
+            </label>
             <fieldset id="change_resolution">
                 <legend id="svginfo_dim"></legend>
                 <label>
@@ -94,6 +105,9 @@
                         <option>1024x768</option>
                         <option>1280x960</option>
                         <option>1600x1200</option>
+                        <option>1920x1080</option>
+                        <option>1080x1920</option>
+                        <option>1080x1080</option>
                         <option id="fitToContent" value="content"></option>
                     </select>
                 </label>

@@ -33,6 +33,11 @@ Thanks to **Netlify**, you can access the following builds from your favorite br
 - [Try SVGEdit V7 (master branch on github)](https://svgedit.netlify.app/index.html)
 - [Try SVGEdit V7 (latest published version on npm)](https://unpkg.com/svgedit@latest/dist/editor/index.html)
 
+Choose **Import SVG as shapes** in the main menu to edit individual shapes from
+an SVG file. Nested groups stay grouped. Hold Shift when choosing the command to
+keep the original size. A single Undo removes the import. Use the regular import
+command for a linked copy or a bitmap.
+
 ### Prior to V7:
 
 We recommend using the V7 version but for older browsers or some abandoned features, you may need to access older versions of SVGEdit.
@@ -47,6 +52,9 @@ Additional tip: you may try a version released on NPM using `unpkg`, for example
 ## I want to host SVGEdit in my environment
 
 If you want to host a local version of SVGEdit, please follow these instructions:
+
+Building the repository and running its tests require Node.js 26 or later.
+If you use nvm, run `nvm use` to select the version in `.nvmrc`.
 
 1. clone or copy the repository contents from github
 1. run `npm i` to install dependencies
@@ -134,7 +142,7 @@ you can then import it in your application:
 
 ## Supported browsers
 
-Development and Continuous Integration are done with a **Chrome** environment. Recent versions of Chrome, FireFox, and Safari are supported (in the meaning that we will try to fix bugs for these browsers).
+Development and Continuous Integration are done with a **Chrome** environment, and the browser tests of a pull request also run in Firefox. Recent versions of Chrome, FireFox, and Safari are supported (in the meaning that we will try to fix bugs for these browsers).
 
 To support old browsers, you may need to use an older version of the package. However, please open an issue if you need support for a specific version of your browser so that the project team can decide if we should support it in the latest version of SVGEdit.
 

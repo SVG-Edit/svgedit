@@ -216,6 +216,7 @@ export default {
   },
   config: {
     image_props: 'Image Properties',
+    doc_description: 'Mô tả',
     doc_title: 'Title',
     doc_dims: 'Canvas Dimensions',
     included_images: 'Included Images',

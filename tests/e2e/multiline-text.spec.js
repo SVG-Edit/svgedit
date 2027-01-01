@@ -26,8 +26,17 @@ test.describe('Text with several lines', () => {
     </svg>`)
   })
 
+  // Playwright can miss a tspan in Firefox. Aim before the midpoint of the
+  // first character so a drag includes it, even when the text is rotated.
+  const firstLetter = page => page.locator('#words').evaluate(el => {
+    const { x, y, width, height } = el.getExtentOfChar(0)
+    const point = new DOMPoint(x + width / 4, y + height / 2).matrixTransform(el.getScreenCTM())
+    return { x: point.x, y: point.y }
+  })
   const edit = async (page) => {
-    await page.locator('#words tspan').or(page.locator('#words:not(:has(tspan))')).first().dblclick()
+    const { x, y } = await firstLetter(page)
+    await page.mouse.dblclick(x, y)
+    await expect(page.locator('#text')).toBeFocused()
     // At the end of the last line
     await page.locator('#text').evaluate(el => el.setSelectionRange(el.value.length, el.value.length))
   }
@@ -60,7 +69,7 @@ test.describe('Text with several lines', () => {
     expect(empty.height).toBeGreaterThan(20)
     await page.keyboard.press('ArrowUp')
     expect((await cursor(page)).line).toBe(0)
-    await page.keyboard.press('Home')
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowLeft' : 'Home')
     await page.keyboard.type('X')
     expect(await lines(page)).toEqual(['XHello', '', 'world'])
   })
@@ -83,7 +92,8 @@ test.describe('Text with several lines', () => {
     await type(page, '\nworld')
     await edit(page)
     const text = await box(page, '#words')
-    await page.locator('#words tspan').first().hover({ position: { x: 1, y: 15 } })
+    const { x, y } = await firstLetter(page)
+    await page.mouse.move(x, y)
     await page.mouse.down()
     await page.mouse.move(text.x + text.width / 2, text.y + text.height / 2)
     await page.mouse.move(text.x + text.width + 5, text.y + text.height * 0.75)
@@ -184,6 +194,78 @@ test.describe('Text with several lines', () => {
     await expect(page.locator('#svgcontent text tspan')).toHaveText(['one', 'two'])
   })
 
+  test('typing right after adding a text keeps every letter', async ({ page }) => {
+    await page.locator('#tool_text').click()
+    await page.locator('#svgroot').click({ position: { x: 500, y: 400 } })
+    await page.keyboard.type('o')
+    // The panel used to select the text field a moment after the text was added
+    await page.waitForTimeout(200)
+    await page.keyboard.type('ne')
+    await expect(page.locator('#svgcontent text').last()).toHaveText('one')
+  })
+
+  test('selecting another text right after adding one keeps the focus out of the text field', async ({ page }) => {
+    await page.locator('#tool_text').click()
+    await page.evaluate(() => window.addEventListener('mouseup', () => setTimeout(() => {
+      window.svgEditor.svgCanvas.selectOnly([document.getElementById('words')], true)
+      document.activeElement.blur()
+    }), { once: true }))
+    await page.locator('#svgroot').click({ position: { x: 500, y: 400 } })
+    await expect(page.locator('#text')).toHaveValue('Hello')
+    await page.waitForTimeout(200)
+    await expect(page.locator('#text')).not.toBeFocused()
+  })
+
+  test('typing keeps the ids and distances of lines from another program', async ({ page }) => {
+    await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
+      <g class="layer"><title>Layer 1</title>
+        <text id="words" x="200" y="120" font-size="30"><tspan id="one" x="200" dy="0">Hello</tspan><tspan id="two" x="200" dy="2em">world</tspan></text>
+      </g>
+    </svg>`)
+    const attributes = () => page.locator('#words').evaluate(el =>
+      [...el.children].map(line => [line.id, line.getAttribute('dy'), line.textContent]))
+    const before = await attributes()
+    await type(page, '!\nagain')
+    const after = await attributes()
+    expect(after).toEqual([['one', '0', 'Hello'], ['two', '2em', 'world!'], [expect.any(String), '2em', 'again']])
+    await page.locator('#tool_undo').click()
+    expect(await attributes()).toEqual(before)
+    await page.locator('#tool_redo').click()
+    expect(await attributes()).toEqual(after)
+  })
+
+  test('editing preformatted text with a title keeps its line breaks and metadata', async ({ page }) => {
+    await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
+      <text id="words" x="200" y="120" font-size="30" style="white-space: pre"><title id="name">Route</title><desc>Outbound</desc>Hello\nworld</text>
+    </svg>`)
+    await type(page, '!')
+    const words = page.locator('#words')
+    await expect(words.locator('tspan')).toHaveText(['Hello', 'world!'])
+    await page.locator('#tool_undo').click()
+    expect(await words.evaluate(el => el.lastChild.data)).toBe('Hello\nworld')
+    await expect(words.locator('title#name')).toHaveText('Route')
+    await expect(words.locator('desc')).toHaveText('Outbound')
+    await page.locator('#tool_redo').click()
+    await expect(words.locator('tspan')).toHaveText(['Hello', 'world!'])
+    await expect(words.locator('title#name')).toHaveText('Route')
+    await expect(words.locator('desc')).toHaveText('Outbound')
+  })
+
+  for (const space of ['pre', 'pre-line']) {
+    test(`typing keeps the line breaks of a text with white-space: ${space}`, async ({ page }) => {
+      await setSvgSource(page, `<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg">
+        <style>.code { white-space: ${space} }</style>
+        <g class="layer"><title>Layer 1</title>
+          <text id="words" class="code" x="200" y="120" font-size="30">Hello\n  world</text>
+        </g>
+      </svg>`)
+      await type(page, '!')
+      expect(await lines(page)).toEqual(['Hello', '  world!'])
+      await page.locator('#tool_undo').click()
+      expect(await page.locator('#words').innerHTML()).toBe('Hello\n  world')
+    })
+  }
+
   test('styles, size and position apply to all lines', async ({ page }) => {
     await type(page, '\n\nworld')
     const before = await box(page, '#words')
@@ -236,4 +318,29 @@ test.describe('Text with several lines', () => {
     await expect(page.locator('#svgcontent text')).toHaveCount(2)
     await expect(page.locator('#svgcontent text').last().locator('tspan')).toHaveText(['Hello', 'world'])
   })
+})
+
+test('editing a labelled text keeps line breaks, the accessible name and description', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="300">
+    <text x="40" y="70" font-size="24" id="words" aria-labelledby="station"><title id="station">Platform</title><desc>Northbound</desc><tspan x="40">Next</tspan><tspan x="40" dy="1.2em">Train</tspan></text>
+  </svg>`)
+  await page.locator('#words tspan').first().dblclick()
+  await expect(page.locator('#text')).toHaveValue('Next\nTrain')
+  await page.locator('#text').evaluate(el => el.setSelectionRange(el.value.length, el.value.length))
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('Today')
+  await page.evaluate(() => window.svgEditor.svgCanvas.textActions.toSelectMode(true))
+  const check = async expected => {
+    await expect(page.locator('#words > tspan')).toHaveText(expected)
+    await expect(page.locator('#words > title#station')).toHaveText('Platform')
+    await expect(page.locator('#words > desc')).toHaveText('Northbound')
+    await expect(page.locator('#words')).toHaveAttribute('aria-labelledby', 'station')
+  }
+  await check(['Next', 'Train', 'Today'])
+  await page.locator('#tool_undo').click()
+  await check(['Next', 'Train'])
+  await page.locator('#tool_redo').click()
+  await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+  await check(['Next', 'Train', 'Today'])
 })

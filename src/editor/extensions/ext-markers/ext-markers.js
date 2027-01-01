@@ -26,16 +26,36 @@
  *    remove some of the restrictions above
  *
 */
+import { getDrawnStyle } from '../../drawnStyle.js'
+
+const name = 'markers'
+
+const loadExtensionTranslation = async function (svgEditor) {
+  let translationModule
+  // The preferred language can be one the editor does not have; it then runs in English
+  const lang = svgEditor.i18next.language
+  try {
+    translationModule = await import(`./locale/${lang}.js`)
+  } catch (_error) {
+    console.warn(`Missing translation (${lang}) for ${name} - using 'en'`)
+    translationModule = await import('./locale/en.js')
+  }
+  svgEditor.i18next.addResourceBundle(lang, name, translationModule.default)
+}
 
 export default {
-  name: 'markers',
+  name,
   async init () {
     const svgEditor = this
+    await loadExtensionTranslation(svgEditor)
     const { svgCanvas } = svgEditor
-    const { BatchCommand, RemoveElementCommand, InsertElementCommand } = svgCanvas.history
+    const { BatchCommand, ChangeElementCommand, RemoveElementCommand, InsertElementCommand } = svgCanvas.history
     const { $id, addSVGElementsFromJson: addElem } = svgCanvas
     const mtypes = ['start', 'mid', 'end']
     const markerElems = ['line', 'path', 'polyline', 'polygon']
+    let settingMarker = false
+    // Keep track of channels switched off by the editor, including across save/reopen.
+    const pendingPaints = 'data-se-marker-pending-paints'
 
     // note - to add additional marker types add them below with a unique id
     // and add the associated icon(s) to marker-icons.svg
@@ -95,17 +115,40 @@ export default {
     }
 
     /**
+     * The undo history can still refer to a marker that a shape no longer uses,
+     * even after saving took it out, so a new marker never reuses its id.
+     * @param {"start"|"mid"|"end"} pos
+     * @param {Element} el - The shape that gets the marker
+     * @returns {string}
+     */
+    const getNewMarkerId = (pos, el) => {
+      let id = `mkr_${pos}_${el.id}`
+      for (let i = 2; svgCanvas.getElement(id) || svgCanvas.removedElements.has(id); i++) {
+        // The number comes first, as the id of another shape can start with one
+        id = `mkr${i}_${pos}_${el.id}`
+      }
+      return id
+    }
+
+    /**
+     * @param {SVGMarkerElement} marker
+     * @param {"start"|"mid"|"end"} pos
+     * @param {Element} el - A shape that uses the marker
+     * @returns {boolean} Whether the marker was made for this shape
+     */
+    const isOwnMarker = (marker, pos, el) => {
+      return marker.id.replace(/^mkr\d+_/, 'mkr_') === `mkr_${pos}_${el.id}`
+    }
+
+    /**
     * @param {string} id
     * @param {""|"nomarker"|"nomarker"|"leftarrow"|"rightarrow"|"textmarker"|"forwardslash"|"reverseslash"|"verticalslash"|"box"|"star"|"xmark"|"triangle"|"mcircle"} seType
+    * @param {Element} el - The shape that gets the marker
     * @returns {SVGMarkerElement}
     */
-    const addMarker = (id, seType) => {
-      const selElems = svgCanvas.getSelectedElements()
-      let marker = svgCanvas.getElement(id)
-      if (marker) { return undefined }
+    const addMarker = (id, seType, el) => {
       if (seType === '' || seType === 'nomarker') { return undefined }
-      const el = selElems[0]
-      const color = el.getAttribute('stroke')
+      const color = getDrawnStyle(el, 'stroke')
       const strokeWidth = 10
       const refX = 50
       const refY = 50
@@ -119,7 +162,7 @@ export default {
       }
 
       // create a generic marker
-      marker = addElem({
+      const marker = addElem({
         element: 'marker',
         attr: {
           id,
@@ -138,6 +181,9 @@ export default {
       mel.setAttribute('fill', fillcolor)
       mel.setAttribute('stroke', color)
       mel.setAttribute('stroke-width', strokeWidth)
+      if (color === 'none') {
+        mel.setAttribute(pendingPaints, seType.endsWith('_o') ? 'stroke' : 'fill stroke')
+      }
       marker.append(mel)
 
       marker.setAttribute('viewBox', viewBox)
@@ -167,11 +213,11 @@ export default {
       // it is needed because midpoint markers don't work with line elements
       if (elem.tagName !== 'line') { return elem }
 
-      // Convert to polyline to accept mid-arrow
-      const x1 = Number(elem.getAttribute('x1'))
-      const x2 = Number(elem.getAttribute('x2'))
-      const y1 = Number(elem.getAttribute('y1'))
-      const y2 = Number(elem.getAttribute('y2'))
+      // Polyline points need numbers in user units, even for 1in or 50%.
+      const x1 = elem.x1.baseVal.value
+      const x2 = elem.x2.baseVal.value
+      const y1 = elem.y1.baseVal.value
+      const y2 = elem.y2.baseVal.value
       const { id } = elem
 
       const midPt = (' ' + ((x1 + x2) / 2) + ',' + ((y1 + y2) / 2) + ' ')
@@ -186,6 +232,11 @@ export default {
         if (!['id', 'x1', 'y1', 'x2', 'y2'].includes(name)) {
           pline.setAttributeNS(namespaceURI, name, value)
         }
+      }
+      // Keep the title and description with the replacement. Undo needs
+      // the originals to stay on the line.
+      for (const child of elem.children) {
+        pline.append(child.cloneNode(true))
       }
       // A line has no inside to fill, but a polyline does
       pline.setAttribute('fill', 'none')
@@ -218,23 +269,31 @@ export default {
       if (selElems.length === 0) return
       const markerName = 'marker-' + pos
       const el = selElems[0]
-      const marker = getLinked(el, markerName)
-      if (marker) { marker.remove() }
-      el.removeAttribute(markerName)
-      let val = markerType
-      if (val === '') { val = 'nomarker' }
-      if (val === 'nomarker') {
-        svgCanvas.call('changed', selElems)
-        return
+      const oldValue = el.getAttribute(markerName)
+      const batchCmd = new BatchCommand('Change ' + markerName)
+      // Leave the old marker, as other shapes can use it. Saving takes out unused ones.
+      if (markerType === '' || markerType === 'nomarker') {
+        el.removeAttribute(markerName)
+      } else if (getLinked(el, markerName)?.getAttribute('se_type') !== markerType) {
+        const marker = addMarker(getNewMarkerId(pos, el), markerType, el)
+        if (!marker) return
+        batchCmd.addSubCommand(new InsertElementCommand(marker))
+        el.setAttribute(markerName, `url(#${marker.id})`)
       }
-      // Set marker on element
-      const id = 'mkr_' + pos + '_' + el.id
-      addMarker(id, val)
-      svgCanvas.changeSelectedAttribute(markerName, 'url(#' + id + ')')
-      if (el.tagName === 'line' && pos === 'mid') {
+      if (el.getAttribute(markerName) !== oldValue) {
+        batchCmd.addSubCommand(new ChangeElementCommand(el, { [markerName]: oldValue }))
+        svgCanvas.addCommandToHistory(batchCmd)
+      }
+      if (el.tagName === 'line' && pos === 'mid' && el.hasAttribute(markerName)) {
         convertline(el)
       }
-      svgCanvas.call('changed', selElems)
+      // A marker edit already updated its position. Leave the other markers alone.
+      settingMarker = true
+      try {
+        svgCanvas.call('changed', selElems)
+      } finally {
+        settingMarker = false
+      }
     }
 
     /**
@@ -244,18 +303,29 @@ export default {
      * @returns {void}
     */
     const colorChanged = (elem) => {
-      const color = elem.getAttribute('stroke')
+      const color = getDrawnStyle(elem, 'stroke')
+      // A deleted shape has no computed stroke. Keep its marker color for undo.
+      if (!color) return
 
       mtypes.forEach((pos) => {
         const marker = getLinked(elem, 'marker-' + pos)
         if (!marker) { return }
-        if (!marker.attributes.se_type) { return } // not created by this extension
+        const type = marker.getAttribute('se_type')
+        if (type === null) return // not created by this extension
+        if (!isOwnMarker(marker, pos, elem)) { return } // made for another shape
         const ch = marker.lastElementChild
         if (!ch) { return }
-        const curfill = ch.getAttribute('fill')
-        const curstroke = ch.getAttribute('stroke')
-        if (curfill && curfill !== 'none') { ch.setAttribute('fill', color) }
-        if (curstroke && curstroke !== 'none') { ch.setAttribute('stroke', color) }
+        const known = Object.hasOwn(markerTypes, type) && type !== 'nomarker'
+        const waiting = known && ch.getAttribute(pendingPaints)?.split(' ')
+        const channels = ['fill', 'stroke'].filter(attr => {
+          const paint = ch.getAttribute(attr)
+          return (paint && paint !== 'none') || (waiting && waiting.includes(attr))
+        })
+        for (const attr of channels) ch.setAttribute(attr, color)
+        if (known) {
+          if (color === 'none' && channels.length) ch.setAttribute(pendingPaints, channels.join(' '))
+          else ch.removeAttribute(pendingPaints)
+        }
       })
     }
 
@@ -267,20 +337,17 @@ export default {
     */
     const updateReferences = (el) => {
       const selElems = svgCanvas.getSelectedElements()
+      // Undo and redo clear the selection and bring back the markers themselves
+      if (!selElems.includes(el)) return
       mtypes.forEach((pos) => {
         const markerName = 'marker-' + pos
         const marker = getLinked(el, markerName)
         if (!marker || !marker.attributes.se_type) { return } // not created by this extension
-        const url = el.getAttribute(markerName)
-        if (url) {
-          const len = el.id.length
-          const linkid = url.substr(-len - 1, len)
-          if (el.id !== linkid) {
-            const newMarkerId = 'mkr_' + pos + '_' + el.id
-            addMarker(newMarkerId, marker.attributes.se_type.value)
-            svgCanvas.changeSelectedAttribute(markerName, 'url(#' + newMarkerId + ')')
-            svgCanvas.call('changed', selElems)
-          }
+        if (!isOwnMarker(marker, pos, el)) {
+          const newMarkerId = getNewMarkerId(pos, el)
+          addMarker(newMarkerId, marker.attributes.se_type.value, el)
+          svgCanvas.changeSelectedAttribute(markerName, 'url(#' + newMarkerId + ')')
+          svgCanvas.call('changed', selElems)
         }
       })
     }
@@ -293,10 +360,11 @@ export default {
         const panelTemplate = document.createElement('template')
         // create the marker panel
         let innerHTML = '<div id="marker_panel">'
-        mtypes.forEach((pos) => {
-          innerHTML += `<se-list id="${pos}_marker_list_opts" title="tools.${pos}_marker_list_opts" label="" width="22px" height="22px">`
+        const markerIds = svgEditor.i18next.t(`${name}:langList`, { returnObjects: true }).map(({ id }) => id)
+        mtypes.forEach((pos, index) => {
+          innerHTML += `<se-list id="${pos}_marker_list_opts" title="${name}:contextTools.${index * 2 + 1}.title" label="" width="22px" height="22px">`
           Object.entries(markerTypes).forEach(([marker, _mkr]) => {
-            innerHTML += `<se-list-item id="mkr_${pos}_${marker}" value="${marker}" title="tools.mkr_${marker}" src="${marker}.svg" img-height="22px"></se-list-item>`
+            innerHTML += `<se-list-item id="mkr_${pos}_${marker}" value="${marker}" title="${name}:langList.${markerIds.indexOf(marker)}.title" src="${marker}.svg" img-height="22px"></se-list-item>`
           })
           innerHTML += '</se-list>'
         })
@@ -327,15 +395,14 @@ export default {
         })
       },
       elementChanged (opts) {
-        const elem = opts.elems[0]
-        if (elem && (
-          elem.getAttribute('marker-start') ||
-          elem.getAttribute('marker-mid') ||
-          elem.getAttribute('marker-end')
-        )) {
+        if (settingMarker) return
+        opts.elems.forEach((elem, index) => {
+          if (!elem || !(elem.getAttribute('marker-start') ||
+            elem.getAttribute('marker-mid') || elem.getAttribute('marker-end'))) return
+          // Reference updates can change the selection. Don't repeat them for a batch.
+          if (index === 0) updateReferences(elem)
           colorChanged(elem)
-          updateReferences(elem)
-        }
+        })
       }
     }
   }

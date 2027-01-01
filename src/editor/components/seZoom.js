@@ -75,7 +75,9 @@ template.innerHTML = `
     margin-top: 2px;
   }
   #options-container {
-    position:fixed
+    position:fixed;
+    overflow-y:auto;
+    box-sizing:border-box;
     display:flex;
     flex-direction:column;
     background-color:var(--icon-bg-color);
@@ -83,6 +85,7 @@ template.innerHTML = `
     box-shadow:0 0px 10px rgb(0 0 0 / 50%);
   }
   ::slotted(*) {
+    flex-shrink:0;
     margin:2px;
     padding:3px;
     color:white;
@@ -201,6 +204,18 @@ class SeZoom extends HTMLElement {
     this.setAttribute('value', value)
   }
 
+  // Loading a drawing already reset the canvas. Update the field and the
+  // starting value for the arrows without requesting another zoom.
+  syncFromCanvas (zoom) {
+    clearTimeout(this.changedTimeout)
+    this.syncing = true
+    try {
+      this.value = (zoom * 100).toFixed(1)
+    } finally {
+      this.syncing = false
+    }
+  }
+
   /**
    * @function attributeChangedCallback
    * @param {string} name
@@ -209,25 +224,12 @@ class SeZoom extends HTMLElement {
    * @returns {void}
    */
   attributeChangedCallback (name, oldValue, newValue) {
-    if (oldValue === newValue) {
-      switch (name) {
-        case 'value':
-          if (parseInt(this.inputElement.value) !== newValue) {
-            this.inputElement.value = newValue
-          }
-          break
-      }
-
-      return
-    }
-
-    switch (name) {
-      case 'value':
-        this.inputElement.value = newValue
-        this.dispatchEvent(
-          new CustomEvent('change', { detail: { value: newValue } })
-        )
-        break
+    if (name !== 'value') return
+    this.inputElement.value = newValue
+    if (oldValue !== newValue && !this.syncing) {
+      this.dispatchEvent(
+        new CustomEvent('change', { detail: { value: newValue } })
+      )
     }
   }
 
@@ -264,8 +266,14 @@ class SeZoom extends HTMLElement {
    * @returns {void}
    */
   handleSelect (e) {
-    this.value = e.target.getAttribute('value')
-    this.title = e.target.getAttribute('text')
+    const value = e.currentTarget.getAttribute('value')
+    // Fit commands can have no result (e.g. an empty selection). Keep the
+    // current percentage until the editor supplies a new zoom level.
+    if (Number.isFinite(Number(value))) {
+      this.value = value
+    } else {
+      this.dispatchEvent(new CustomEvent('change', { detail: { value } }))
+    }
   }
 
   /**
@@ -275,6 +283,7 @@ class SeZoom extends HTMLElement {
    */
   initPopup () {
     const zoomPos = this.getBoundingClientRect()
+    this.optionsContainer.style.maxHeight = `${Math.max(0, zoomPos.top)}px`
     const popupPos = this.optionsContainer.getBoundingClientRect()
     const top = zoomPos.top - popupPos.height
     const left = zoomPos.left
@@ -323,7 +332,7 @@ class SeZoom extends HTMLElement {
    * @returns {void}
    */
   increment () {
-    this.value = parseInt(this.value) + 10
+    this.value = (Number(this.value) + 10).toFixed(1)
   }
 
   /**
@@ -331,11 +340,7 @@ class SeZoom extends HTMLElement {
    * @returns {void}
    */
   decrement () {
-    if (this.value - 10 <= 0) {
-      this.value = 10
-    } else {
-      this.value = parseInt(this.value) - 10
-    }
+    this.value = Math.max(0.1, Number(this.value) - 10).toFixed(1)
   }
 
   /**

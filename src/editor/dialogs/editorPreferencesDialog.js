@@ -74,6 +74,10 @@ export class SeEditPrefsDialog extends HTMLElement {
     switch (name) {
       case 'dialog':
         if (newValue === 'open') {
+          // Changes that were cancelled are still in the fields
+          for (const attr of ['lang', 'canvasbg', 'bgurl', 'gridsnappingon', 'gridsnappingstep', 'gridcolor', 'showrulers', 'baseunit']) {
+            if (this.hasAttribute(attr)) this.attributeChangedCallback(attr, null, this.getAttribute(attr))
+          }
           this.$dialog.open()
         } else {
           this.$dialog.close()
@@ -351,6 +355,7 @@ export class SeEditPrefsDialog extends HTMLElement {
           bgurl: this.$bgURL.value,
           gridsnappingon: this.$gridSnappingOn.checked,
           gridsnappingstep: this.$gridSnappingStep.value,
+          gridcolor: this.$gridColor.value,
           showrulers: this.$showRulers.checked,
           baseunit: this.$baseUnit.value
         }

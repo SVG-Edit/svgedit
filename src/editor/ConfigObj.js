@@ -277,7 +277,7 @@ export default class ConfigObj {
       if (this.urldata.extensions) {
         // Only bundled modules may be requested by URL. Custom extensions
         // can still be configured directly by the embedding application.
-        const bundled = new Set([...this.defaultExtensions, 'ext-helloworld', 'ext-overview_window'])
+        const bundled = new Set([...this.defaultExtensions, 'ext-cut-preview', 'ext-helloworld', 'ext-overview_window'])
         this.urldata.extensions = (/[:/\\]/).test(this.urldata.extensions)
           ? []
           : this.urldata.extensions.split(',').filter(name => bundled.has(name))
@@ -293,6 +293,13 @@ export default class ConfigObj {
             delete self.urldata[pathConfig]
           }
         })
+
+      // Every URL value is a string, and the string 'false' would turn a setting on
+      Object.entries(this.urldata).forEach(([key, val]) => {
+        if (typeof this.defaultConfig[key] === 'boolean' && ['true', 'false'].includes(val)) {
+          this.urldata[key] = val === 'true'
+        }
+      })
 
       // Note: `source` and `url` (as with `storagePrompt` later) are not
       //  set on config but are used below
@@ -344,6 +351,7 @@ export default class ConfigObj {
     * @returns {void}
   */
   loadContentAndPrefs () {
+    if (this.editor.siteStorageDenied) return
     if (!this.curConfig.forceStorage &&
       (this.curConfig.noStorageOnLoad ||
           !(/(?:^|;\s*)svgeditstore=(?:prefsAndContent|prefsOnly)/).test(document.cookie)
@@ -366,9 +374,15 @@ export default class ConfigObj {
         const result = document.cookie.match(
           new RegExp('(?:^|;\\s*)' + regexEscape(
             encodeURIComponent(storeKey)
-          ) + '=([^;]+)')
+          ) + '=([^;]*)')
         )
-        this.defaultPrefs[key] = result ? decodeURIComponent(result[1]) : ''
+        if (!result) return
+        try {
+          this.defaultPrefs[key] = decodeURIComponent(result[1])
+        } catch (err) {
+          // Ignore one malformed cookie without skipping the remaining preferences.
+          if (!(err instanceof URIError)) throw err
+        }
       }
     })
   }
@@ -449,8 +463,7 @@ export default class ConfigObj {
         } else if (cfgCfg.allowInitialUserOverride === true) {
           extendOrAdd(this.defaultConfig, key, val)
         } else if (this.defaultConfig[key] && typeof this.defaultConfig[key] === 'object' && !Array.isArray(this.defaultConfig[key])) {
-          this.curConfig[key] = {}
-          this.curConfig[key] = mergeDeep(this.curConfig[key], val)
+          this.curConfig[key] = mergeDeep(this.defaultConfig[key], val)
         } else {
           this.curConfig[key] = val
         }

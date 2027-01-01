@@ -22,7 +22,7 @@ test.describe('The box around an outline', () => {
         const { x, y, width, height } = svgCanvas.getStrokedBBox([elem])
         svgCanvas.selectOnly([elem], true)
         svgCanvas.alignSelectedElements('l', 'page')
-        const page = document.getElementById('svgcontent').getBoundingClientRect()
+        const page = document.querySelector('#canvasBackground > rect').getBoundingClientRect()
         return { box: [x, y, width, height], left: elem.getBoundingClientRect().x - page.x }
       })
       const expected = [144, 144, 192, 132]

@@ -6,13 +6,15 @@
  * @copyright 2010 Alexis Deveria, 2010 Jeff Schiller
  */
 
-import { error } from '../common/logger.js'
-
 const NSSVG = 'http://www.w3.org/2000/svg'
+
+// https://www.w3.org/TR/xml-names/#NT-NCName
+const nameStart = 'A-Z_a-z\\u{C0}-\\u{D6}\\u{D8}-\\u{F6}\\u{F8}-\\u{2FF}\\u{370}-\\u{37D}\\u{37F}-\\u{1FFF}\\u{2070}-\\u{218F}\\u{2C00}-\\u{2FEF}\\u{3001}-\\u{D7FF}\\u{F900}-\\u{FDCF}\\u{FDF0}-\\u{FFFD}\\u{10000}-\\u{EFFFF}'
+const ncName = new RegExp(`^(?:[${nameStart}]|[\\u{200C}\\u{200D}])(?:[${nameStart}.0-9\\u{B7}\\u{203F}\\u{2040}-]|[\\u{200C}\\u{200D}]|[\\u{300}-\\u{36F}])*$`, 'u')
 
 const wAttrs = ['x', 'x1', 'x2', 'cx', 'rx', 'width']
 const hAttrs = ['y', 'y1', 'y2', 'cy', 'ry', 'height']
-const unitAttrs = ['r', 'radius', ...wAttrs, ...hAttrs]
+const unitAttrs = ['r', 'radius', 'stroke-width', ...wAttrs, ...hAttrs]
 
 // Container of elements.
 let elementContainer_
@@ -104,6 +106,23 @@ export const getTypeMap = () => {
   return typeMap_
 }
 
+// SVG numbers can end in a decimal point, but CSS opacity needs a digit
+// after it. Use the same spelling for rendering and for editor calculations.
+export const normalizeOpacity = value =>
+  value.replace(/^([+-]?\d+)\.(?=(?:e[+-]?\d+)?%?$)/i, '$1.0')
+
+/**
+ * Read an SVG opacity as a fraction, including values written as percentages.
+ * @param {string|null|undefined} value
+ * @returns {number} Opacity between 0 and 1, defaulting to fully opaque.
+ */
+export const parseOpacity = value => {
+  const text = normalizeOpacity(value?.trim() ?? '')
+  if (!text || !/^[+-]?(?:\d*\.)?\d+(?:e[+-]?\d+)?%?$/i.test(text)) return 1
+  const number = Number.parseFloat(text)
+  return Math.min(Math.max(text.endsWith('%') ? number / 100 : number, 0), 1)
+}
+
 /**
 * @typedef {GenericArray} module:units.CompareNumbers
 * @property {Integer} length 2
@@ -192,6 +211,65 @@ export const convertAttrs = (element) => {
 }
 
 /**
+ * Lets the browser read a length, for units and functions that are not in the
+ * type map, such as `rem`, `vw` and `calc()`.
+ * @param {string} attr - Name of the attribute associated with the value
+ * @param {string} val - Attribute value to read
+ * @param {object} container - Canvas supplying the viewport for percentages
+ * @param {Element} [elem] - Element with the attribute, for its font and viewport
+ * @returns {Float} The length, or 0 if the browser can't read it, which is also how it draws it
+ */
+const measureLength = (attr, val, container, elem) => {
+  const isPosition = [...wAttrs, ...hAttrs].includes(attr)
+  const property = !isPosition ? 'r' : wAttrs.includes(attr) ? 'x' : 'y'
+  const probe = document.createElementNS(NSSVG, isPosition ? 'rect' : 'circle')
+  let parent = elem?.isConnected && (elem.closest('text') || elem).parentNode
+  let svg
+  if (!parent) {
+    svg = document.createElementNS(NSSVG, 'svg')
+    svg.setAttribute('viewBox', `0 0 ${container.getWidth()} ${container.getHeight()}`)
+    document.body.append(svg)
+    parent = svg
+  }
+  // Stylesheets in the drawing also match the probe, so it needs its own styles
+  const setStyle = (name, value) => probe.style.setProperty(name, value, 'important')
+  setStyle('all', 'initial')
+  const computed = window.getComputedStyle(svg || elem)
+  parent.append(probe)
+  // The probe is a sibling, so it misses variables declared on the shape itself.
+  // An escape can spell part of the var() function name.
+  if (/var\(|\\/i.test(val)) {
+    // Firefox omits guaranteed-invalid variables from the computed list.
+    // Clear any drawing rules that supply those variables on the probe alone.
+    const names = new Set(computed)
+    for (const name of Array.from(window.getComputedStyle(probe))) {
+      if (name.startsWith('--') && !names.has(name)) setStyle(name, 'initial')
+    }
+    for (const name of names) {
+      if (!name.startsWith('--')) continue
+      const value = computed.getPropertyValue(name)
+      // setProperty with '' removes the override. A valid empty variable blocks
+      // the fallback, whereas a guaranteed-invalid one must allow it.
+      const invalid = !value && (svg || elem).computedStyleMap?.().has(name) === false
+      setStyle(name, value || (invalid ? 'initial' : ' '))
+    }
+  }
+  for (const name of ['font-family', 'font-size', 'font-stretch', 'font-style', 'font-weight', 'line-height']) {
+    setStyle(name, computed.getPropertyValue(name))
+  }
+  if (isPosition) {
+    setStyle('width', '1px')
+    setStyle('height', '1px')
+  }
+  setStyle(property, val)
+  // Not `baseVal`, because Chromium leaves out the percentages in a calc() there
+  const box = probe.getBBox()
+  probe.remove()
+  svg?.remove()
+  return isPosition ? box[property] : box.width / 2
+}
+
+/**
 * Converts given values to numbers. Attributes must be supplied in
 * case a percentage is given.
 *
@@ -199,12 +277,17 @@ export const convertAttrs = (element) => {
 * @param {string} attr - Name of the attribute associated with the value
 * @param {string} val - Attribute value to convert
 * @param {object} [container] - Canvas supplying the viewport for percentages
+* @param {Element} [elem] - Element with the attribute, for units that depend on its font or viewport
 * @returns {Float} The converted number
 */
-export const convertToNum = (attr, val, container = elementContainer_) => {
+export const convertToNum = (attr, val, container = elementContainer_, elem = undefined) => {
   // Return a number if that's what it already is
   if (!isNaN(val)) { return val - 0 }
   if (val.substr(-1) === '%') {
+    // A nested <svg> has its own viewport
+    if (elem?.parentNode?.closest('svg')?.parentNode?.closest('#svgcontent')) {
+      return measureLength(attr, val, container, elem)
+    }
     // Deal with percentage, depends on attribute
     const num = val.substr(0, val.length - 1) / 100
     const width = container.getWidth()
@@ -221,8 +304,19 @@ export const convertToNum = (attr, val, container = elementContainer_) => {
   // isValidUnit() accepts uppercase units, so normalize before lookup
   const unit = val.slice(-2).toLowerCase()
   const num = val.slice(0, -2)
+  // The cached em and ex use the editor's font, which can differ from the shape's.
+  if ((unit === 'em' || unit === 'ex') && isFinite(num) && elem?.isConnected && elem.ownerSVGElement) {
+    // A probe inside a hidden group can have a zero bounding box. Read the
+    // shape's length directly when available (text positions can be lists).
+    const length = elem[attr]?.baseVal
+    if (elem.getAttribute(attr) === val && Number.isFinite(length?.value)) {
+      return length.value
+    }
+    return measureLength(attr, val, container, elem)
+  }
   // Note that this multiplication turns the string into a number
-  return num * typeMap_[unit]
+  const result = num * typeMap_[unit]
+  return Number.isNaN(result) ? measureLength(attr, val, container, elem) : result
 }
 
 /**
@@ -235,31 +329,26 @@ export const convertToNum = (attr, val, container = elementContainer_) => {
 */
 export const isValidUnit = (attr, val, selectedElement) => {
   if (unitAttrs.includes(attr)) {
-    // True if it's just a finite number ('Infinity' is not a valid length)
-    if (!isNaN(val) && isFinite(val)) {
-      return true
-    }
-    // Not a number, check if it has a valid unit
-    val = val.toLowerCase()
-    return Object.keys(typeMap_).some((unit) => {
-      const re = new RegExp(`^[+-]?(\\d+\\.?\\d*|\\.\\d+)([eE][+-]?\\d+)?${unit}$`)
-      return re.test(val)
-    })
+    if (typeof val === 'number') return Number.isFinite(val)
+    if (typeof val !== 'string') return false
+
+    // JavaScript also accepts empty strings and base-prefixed integers as
+    // numbers. SVG lengths use decimal notation with an optional exponent.
+    const value = val.trim()
+    const match = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?([a-z]*|%)$/i.exec(value)
+    if (!match) return false
+    const unit = match[1].toLowerCase()
+    if (!unit) return Number.isFinite(Number(value))
+    return val === value && Object.hasOwn(typeMap_, unit) && Number.isFinite(convertToNum(attr, val))
   }
   if (attr === 'id') {
     // if we're trying to change the id, make sure it's not already present in the doc
     // and the id value is valid.
 
-    let result = false
-    // because getElement() can throw an exception in the case of an invalid id
-    // (according to https://www.w3.org/TR/xml-id/ IDs must be a NCName)
-    // we wrap it in an exception and only return true if the ID was valid and
-    // not already present
-    try {
-      const elem = elementContainer_.getElement(val)
-      result = (!elem || elem === selectedElement)
-    } catch (e) { error('Error getting element by ID', e, 'units') }
-    return result
+    // According to https://www.w3.org/TR/xml-id/ IDs must be a NCName
+    if (!ncName.test(val)) return false
+    const elem = elementContainer_.getElement(val)
+    return !elem || elem === selectedElement
   }
   return true
 }

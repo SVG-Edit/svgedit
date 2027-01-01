@@ -11,7 +11,7 @@ const name = 'grid'
 
 const loadExtensionTranslation = async function (svgEditor) {
   let translationModule
-  const lang = svgEditor.configObj.pref('lang')
+  const lang = svgEditor.i18next.language
   try {
     translationModule = await import(`./locale/${lang}.js`)
   } catch (_error) {
@@ -33,7 +33,8 @@ export default {
     const hcanvas = document.createElement('canvas')
     const canvBG = $id('canvasBackground')
     const units = svgCanvas.getTypeMap() // Assumes prior `init()` call on `units.js` module
-    const intervals = [0.01, 0.1, 1, 10, 100, 1000]
+    // At 0.1% zoom a 100px grid tile spans 100,000 drawing units.
+    const intervals = [0.01, 0.1, 1, 10, 100, 1000, 10000, 100000]
     let showGrid = svgEditor.configObj.curConfig.showGrid || false
 
     hcanvas.style.display = 'none'
@@ -87,6 +88,13 @@ export default {
     })
     $id('canvasGrid').appendChild(gridBox)
 
+    const positionGrid = zoom => {
+      // Count the lines from 0,0 in the drawing, like snapping and the rulers.
+      const origin = svgCanvas.getPageOrigin()
+      gridPattern.setAttribute('x', -origin.x * zoom)
+      gridPattern.setAttribute('y', -origin.y * zoom)
+    }
+
     /**
      *
      * @param {Float} zoom
@@ -101,7 +109,9 @@ export default {
       let multi = 1
       intervals.some((num) => {
         multi = num
-        return rawM <= num
+        // Above the old 1000-unit limit, keep usable tiles (e.g. 96px
+        // for inches) instead of jumping straight to a 960px tile.
+        return rawM <= num || (num >= 1000 && num * uMulti >= 50)
       })
       const bigInt = multi * uMulti
 
@@ -138,6 +148,7 @@ export default {
       gridimg.setAttribute('height', bigInt)
       gridimg.parentNode.setAttribute('width', bigInt)
       gridimg.parentNode.setAttribute('height', bigInt)
+      positionGrid(zoom)
       svgCanvas.setHref(gridimg, datauri)
     }
 
@@ -156,6 +167,10 @@ export default {
       name: svgEditor.i18next.t(`${name}:name`),
       zoomChanged (zoom) {
         if (showGrid) { updateGrid(zoom) }
+      },
+      canvasUpdated () {
+        // The color or the unit can be another one after changing the preferences
+        if (showGrid) { updateGrid(svgCanvas.getZoom()) }
       },
       callback () {
         // Add the button and its handler(s)

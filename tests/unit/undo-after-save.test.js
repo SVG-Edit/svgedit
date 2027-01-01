@@ -1,7 +1,7 @@
 import SvgCanvas from '../../packages/svgcanvas/svgcanvas.js'
 
-// Saving takes gradients, filters, markers and symbols out of the drawing while
-// nothing uses them. Undo and redo have to bring back those they need.
+// Saving removes unused gradients, filters, markers and temporary import symbols.
+// Undo and redo have to bring back those they need.
 describe('undo and redo after a save', function () {
   let svgCanvas
 
@@ -39,6 +39,20 @@ describe('undo and redo after a save', function () {
   const redo = () => svgCanvas.undoMgr.redo()
 
   const gradient = '<linearGradient id="gradient"><stop offset="0" stop-color="#f00"/></linearGradient>'
+
+  it('updates the current layer before notifying change listeners', function () {
+    open('', '')
+    svgCanvas.createLayer('Draft')
+    save()
+    const layers = []
+    svgCanvas.bind('changed', () => layers.push(svgCanvas.getCurrentDrawing().getCurrentLayerName()))
+
+    undo()
+    expect(new Set(layers)).toEqual(new Set(['Layer 1']))
+    layers.length = 0
+    redo()
+    expect(new Set(layers)).toEqual(new Set(['Draft']))
+  })
 
   it('brings back a gradient that a color had replaced', function () {
     open(gradient, 'fill="url(#gradient)"')
@@ -99,6 +113,41 @@ describe('undo and redo after a save', function () {
     expect(save()).toContain('<linearGradient id="1:a.b">')
   })
 
+  it('restores both filters in a list after deleting and saving a shape', function () {
+    const filters = '<filter id="soft_a"><feGaussianBlur stdDeviation="2"/></filter>' +
+      '<filter id="soft_b"><feGaussianBlur stdDeviation="3"/></filter>'
+    open(filters, 'filter="url(#soft_a) url(#soft%5Fb)"')
+    svgCanvas.deleteSelectedElements()
+    expect(save()).not.toContain('<filter')
+
+    undo()
+    expect(save().match(/<filter /g)).toHaveLength(2)
+  })
+
+  it('follows an encoded link to the gradient that supplies the stops', function () {
+    open(gradient.replace('"gradient"', '"base_color"') + '<linearGradient id="derived" href="#base%5Fcolor"/>',
+      'fill="url(#derived)"')
+    svgCanvas.deleteSelectedElements()
+    expect(save()).not.toContain('linearGradient')
+
+    undo()
+    expect(save()).toContain('id="base_color"')
+  })
+
+  it.each([
+    ['paint%255Fa', 'paint%5Fa', 'paint_a'],
+    ['%CF%80', '%CF%80', 'π']
+  ])('restores the same gradient that saving chose for href="#%s"', function (href, target, other) {
+    const defs = gradient.replace('"gradient"', `"${target}"`) + gradient.replace('"gradient"', `"${other}"`)
+    open(`${defs}<linearGradient id="derived" href="#${href}"/>`, 'fill="url(#derived)"')
+    svgCanvas.deleteSelectedElements()
+    expect(save()).not.toContain('linearGradient')
+
+    undo()
+    expect(svgCanvas.getSvgContent().getElementById(target)).not.toBeNull()
+    expect(svgCanvas.getSvgContent().getElementById(other)).toBeNull()
+  })
+
   it('does not mix up two drawings that use the same id', function () {
     open(gradient, 'fill="#0f0"')
     save()
@@ -107,6 +156,33 @@ describe('undo and redo after a save', function () {
     svgCanvas.deleteSelectedElements()
     undo()
     expect(save()).not.toContain('linearGradient')
+  })
+
+  it('keeps externally used symbols through explicit cleanup and save', function () {
+    open(`<symbol id="mark"><rect width="10" height="10"/></symbol>
+      <symbol id="pair"><use href="#mark"/><use href="#mark" x="16"/></symbol>
+      <linearGradient id="unused"/>`, '')
+    svgCanvas.removeUnusedDefElems()
+    const saved = new DOMParser().parseFromString(save(), 'image/svg+xml')
+    expect(saved.querySelectorAll('#pair use')).toHaveLength(2)
+    expect(saved.querySelector('#mark rect')).not.toBeNull()
+    expect(saved.getElementById('unused')).toBeNull()
+  })
+
+  it('keeps sprite symbols with their drawing through save, undo and redo', function () {
+    open('<symbol id="clock"><svg width="8" height="8"><circle r="4"/></svg></symbol>', '')
+    const depth = svgCanvas.undoMgr.getUndoStackSize()
+    const read = () => new DOMParser().parseFromString(save(), 'image/svg+xml')
+    expect(read().querySelector('#clock svg circle')).not.toBeNull()
+    expect(svgCanvas.getSvgContent().querySelector('#clock svg circle')).not.toBeNull()
+    expect(svgCanvas.undoMgr.getUndoStackSize()).toBe(depth)
+
+    open('', '')
+    expect(read().getElementById('clock')).toBeNull()
+    undo()
+    expect(read().querySelector('#clock svg circle')).not.toBeNull()
+    redo()
+    expect(read().getElementById('clock')).toBeNull()
   })
 
   it('brings back an imported drawing', function () {

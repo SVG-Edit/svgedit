@@ -6,7 +6,7 @@ test.beforeEach(async ({ page }) => {
 })
 
 test('matrix products preserve non-commuting 2D transforms and 3D inputs', async ({ page }) => {
-  const products = await page.evaluate(() => {
+  const { products, isSinglePrecision } = await page.evaluate(() => {
     const { math } = window.svgHarness
     const fields = ['a', 'b', 'c', 'd', 'e', 'f']
     const cases = [
@@ -22,14 +22,18 @@ test('matrix products preserve non-commuting 2D transforms and 3D inputs', async
         new DOMMatrix().rotateAxisAngle(0, 1, 1, 25).scale(2, 3, 4)
       ]
     ]
-    return cases.map(matrices => {
+    // Firefox stores the entries of an SVGMatrix in single precision
+    const single = document.createElementNS('http://www.w3.org/2000/svg', 'svg').createSVGMatrix()
+    single.a = 0.3
+    const products = cases.map(matrices => {
       const actual = math.matrixMultiply(...matrices)
       const expected = matrices.reduce((product, matrix) => product.multiply(matrix), new DOMMatrix())
       return fields.map(field => ({ actual: actual[field], expected: expected[field] }))
     })
+    return { products, isSinglePrecision: single.a !== 0.3 }
   })
   for (const product of products) {
-    for (const entry of product) expect(entry.actual).toBeCloseTo(entry.expected, 10)
+    for (const entry of product) expect(entry.actual).toBeCloseTo(entry.expected, isSinglePrecision ? 5 : 10)
   }
 })
 

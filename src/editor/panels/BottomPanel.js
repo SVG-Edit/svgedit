@@ -36,15 +36,31 @@ class BottomPanel {
    * @type {module}
    */
   changeStrokeWidth (e) {
-    let val = e.target.value
-    if (
-      val === 0 &&
-      this.editor.selectedElement &&
-      ['line', 'polyline'].includes(this.editor.selectedElement.nodeName)
-    ) {
-      val = 1
-    }
+    const field = e.target
+    const val = field.value
     this.editor.svgCanvas.setStrokeWidth(val)
+    // The canvas widens a zero that would hide a line
+    const applied = this.editor.svgCanvas.getStrokeWidth()
+    if (applied === val) return
+    const canvas = this.editor.svgCanvas
+    const selection = canvas.getSelectedElements()
+    const selected = [...selection]
+    const mode = canvas.getMode()
+    const style = { ...canvas.getStyle() }
+    // The field also changes on the first key typed, so writing back now would
+    // turn 0.5 into 1.5. Wait, then leave alone a field that has moved on or
+    // where a number is still being typed. A value with a unit was pasted whole.
+    setTimeout(() => {
+      if (field.value !== val) return
+      if (this.editor.svgCanvas !== canvas || canvas.getMode() !== mode) return
+      const currentSelection = canvas.getSelectedElements()
+      if (currentSelection !== selection || currentSelection.length !== selected.length ||
+        currentSelection.some((elem, i) => elem !== selected[i])) return
+      const currentStyle = canvas.getStyle()
+      if (Object.keys(currentStyle).length !== Object.keys(style).length ||
+        Object.keys(style).some(key => currentStyle[key] !== style[key]) || canvas.getStrokeWidth() !== applied) return
+      if (!field.manualEdit || Number.isNaN(Number(val))) field.value = applied
+    })
   }
 
   /**
@@ -52,6 +68,25 @@ class BottomPanel {
    */
   changeZoom (value) {
     switch (value) {
+      case 'width': {
+        const { svgCanvas, workarea } = this.editor
+        const { contentW: w, contentH: h } = svgCanvas
+        const origin = svgCanvas.getPageOrigin()
+        // Leave the same margin as Fit to canvas. Round down to the precision
+        // of the percentage field so updating it cannot change the fit.
+        const fraction = 0.95
+        if (!(w > 0 && workarea.clientWidth > 0)) return
+        const zoom = Math.max(1, Math.floor(workarea.clientWidth * fraction * 1000 / w)) / 1000
+        if (!Number.isFinite(zoom)) return
+        this.editor.zoomChanged(window, {
+          x: origin.x + w / 2,
+          y: origin.y + Math.min(h / 2, workarea.clientHeight * fraction / (2 * zoom)),
+          width: 0,
+          height: 0,
+          zoom
+        })
+        break
+      }
       case 'canvas':
       case 'selection':
       case 'layer':
@@ -59,7 +94,7 @@ class BottomPanel {
         this.editor.zoomChanged(window, value)
         break
       default: {
-        const newZoom = Number(value) > 0.1 ? Number(value) * 0.01 : 0.1
+        const newZoom = Number(value) >= 0.1 ? Number(value) * 0.01 : 0.1
         const zoom = this.editor.svgCanvas.getZoom()
         if (this.editor.svgCanvas.getMode() === 'pathedit') {
           // In pathedit mode, use zoomImage to update path points correctly.
@@ -177,12 +212,12 @@ class BottomPanel {
     } else {
       $id('stroke_color').setPaint(paint)
     }
-    this.editor.svgCanvas.setColor(picker, color)
-    if (
-      color !== 'none' &&
-      this.editor.svgCanvas.getPaintOpacity(picker) !== 1
-    ) {
-      this.editor.svgCanvas.setPaintOpacity(picker, 1.0)
+    const canvas = this.editor.svgCanvas
+    if (color === 'none' || canvas.getPaintOpacity(picker) === 1) {
+      canvas.setColor(picker, color)
+    } else {
+      // The swatch also resets opacity. Undo both changes together.
+      canvas.setPaint(picker, paint)
     }
     this.updateToolButtonState()
   }

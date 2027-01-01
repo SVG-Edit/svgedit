@@ -63,6 +63,7 @@ export default {
   name: 'storage',
   init () {
     const svgEditor = this
+    if (svgEditor.siteStorageDenied) return { name: 'storage' }
     const { svgCanvas, storage } = svgEditor
 
     // We could empty any already-set data for users when they decline storage,
@@ -170,12 +171,8 @@ export default {
     }
 
     /**
-     * Listen for unloading: If and only if opted in by the user, set the content
-     *   document and preferences into storage:
-     * 1. Prevent save warnings (since we're automatically saving unsaved
-     *       content into storage)
-     * 2. Use localStorage to set SVG contents (potentially too large to allow in cookies)
-     * 3. Use localStorage (where available) or cookies to set preferences.
+     * Store only the preferences and content the user opted to keep.
+     * Leave the warning setting alone in case the user cancels navigation.
      * @returns {void}
      */
     const setupBeforeUnloadListener = () => {
@@ -188,33 +185,35 @@ export default {
         ) {
           return
         }
-        if (/(?:^|;\s*)svgeditstore=prefsAndContent/.test(document.cookie)) {
-          setSvgContentStorage(svgCanvas.getSvgString())
+        try {
+          if (/(?:^|;\s*)svgeditstore=prefsAndContent/.test(document.cookie)) {
+            setSvgContentStorage(svgCanvas.getSvgString())
+          }
+
+          const { curPrefs } = svgEditor.configObj
+
+          Object.entries(curPrefs).forEach(([key, val]) => {
+            const store = val !== undefined
+            key = 'svg-edit-' + key
+            if (!store) {
+              return
+            }
+            if (storage) {
+              storage.setItem(key, val)
+            } else if (window.widget) {
+              window.widget.setPreferenceForKey(val, key)
+            } else {
+              val = encodeURIComponent(val)
+              document.cookie =
+                encodeURIComponent(key) +
+                '=' +
+                val +
+                '; expires=Fri, 31 Dec 9999 23:59:59 GMT'
+            }
+          })
+        } catch (error) {
+          if (error.name !== 'QuotaExceededError' && error.name !== 'SecurityError') throw error
         }
-
-        svgEditor.setConfig({ no_save_warning: true }) // No need for explicit saving at all once storage is on
-
-        const { curPrefs } = svgEditor.configObj
-
-        Object.entries(curPrefs).forEach(([key, val]) => {
-          const store = val !== undefined
-          key = 'svg-edit-' + key
-          if (!store) {
-            return
-          }
-          if (storage) {
-            storage.setItem(key, val)
-          } else if (window.widget) {
-            window.widget.setPreferenceForKey(val, key)
-          } else {
-            val = encodeURIComponent(val)
-            document.cookie =
-              encodeURIComponent(key) +
-              '=' +
-              val +
-              '; expires=Fri, 31 Dec 9999 23:59:59 GMT'
-          }
-        })
       })
     }
 

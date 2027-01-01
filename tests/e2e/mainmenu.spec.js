@@ -21,10 +21,13 @@ test.describe('Main menu logic', () => {
       window.seAlert = () => {}
       const prefsStore = {}
       const svgCanvas = {
+        convertToNum: (attr, value) => window.__svgEditor.svgCanvas.convertToNum(attr, value),
         setDocumentTitle: (title) => { window.__title = title },
+        setDocumentDescription: (description) => { window.__description = description },
         setResolution: (w, h) => { window.__resolution = [w, h]; return true },
         getResolution: () => ({ w: 640, h: 480 }),
         getDocumentTitle: () => 'Existing',
+        getDocumentDescription: () => 'Existing description',
         setConfig: (cfg) => { window.__setConfig = cfg },
         exportPDF: () => { window.__pdf = true },
         rasterExport: () => { window.__raster = true }
@@ -48,7 +51,7 @@ test.describe('Main menu logic', () => {
           preferences: false
         },
         setBackground: (color, url) => { window.__bg = { color, url } },
-        rulers: { updateRulers: () => { window.__rulers = true } },
+        rulers: { display: () => {}, updateRulers: () => { window.__rulers = true } },
         svgCanvas,
         updateCanvas: () => { window.__updated = true },
         i18next: { t: (key) => key },
@@ -69,9 +72,10 @@ test.describe('Main menu logic', () => {
         '<div id="se-img-prop"></div><div id="se-edit-prefs"></div>'
       const menu = new MainMenu(editor)
       menu.showDocProperties()
+      const originalDescription = document.getElementById('se-img-prop').getAttribute('description')
       menu.hideDocProperties()
       const savedDocProps = menu.saveDocProperties({
-        detail: { title: 'New', w: 100, h: 200, save: 'content' }
+        detail: { title: 'New', description: 'New description', w: 100, h: 200, save: 'content' }
       })
 
       menu.showPreferences()
@@ -96,6 +100,8 @@ test.describe('Main menu logic', () => {
 
       return {
         docDialogState: document.getElementById('se-img-prop').getAttribute('dialog'),
+        originalDescription,
+        savedDescription: window.__description,
         docSavePref: prefsStore.img_save,
         resolution: window.__resolution,
         updated: window.__updated,
@@ -108,6 +114,8 @@ test.describe('Main menu logic', () => {
     })
 
     expect(result.docDialogState).toBe('close')
+    expect(result.originalDescription).toBe('Existing description')
+    expect(result.savedDescription).toBe('New description')
     expect(result.docSavePref).toBe('content')
     expect(result.resolution).toEqual([100, 200])
     expect(result.updated).toBe(true)

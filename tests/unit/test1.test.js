@@ -213,6 +213,58 @@ describe('Basic Module', function () {
       assert.equal(hasFoo, false, 'Did not include foo: xmlns')
     })
 
+    it('keeps whitespace between inline HTML elements when saving a foreignObject', function () {
+      svgCanvas.setSvgString(`<svg xmlns="${svgns}" width="100" height="100">
+        <foreignObject width="100" height="100">
+          <p xmlns="http://www.w3.org/1999/xhtml"><span>A</span> <span>B</span></p>
+        </foreignObject>
+      </svg>`)
+      const saved = new DOMParser().parseFromString(svgCanvas.getSvgString(), 'image/svg+xml')
+      assert.equal(saved.querySelector('p').textContent, 'A B')
+    })
+
+    it('declares the namespace of embedded HTML when the element that did so is removed', function () {
+      svgCanvas.setSvgString(`<svg xmlns="${svgns}" width="100" height="100">
+        <foreignObject width="100" height="100">
+          <body xmlns="http://www.w3.org/1999/xhtml"><p id="first">A</p>B <p id="second"><span id="nested">C</span></p></body>
+        </foreignObject>
+      </svg>`)
+      const text = svgCanvas.getSvgString()
+      const saved = new DOMParser().parseFromString(text, 'image/svg+xml')
+      for (const id of ['first', 'second', 'nested']) {
+        assert.equal(saved.getElementById(id).namespaceURI, 'http://www.w3.org/1999/xhtml')
+      }
+      assert.equal(saved.querySelector('body'), null)
+      assert.equal(text.match(/xmlns="http:\/\/www.w3.org\/1999\/xhtml"/g).length, 2)
+      assert.equal(saved.getElementsByTagName('foreignObject')[0].textContent.trim(), 'AB C')
+    })
+
+    it('declares the namespace of embedded HTML that has a prefix and another default namespace', function () {
+      for (const other of ['', 'urn:other', svgns]) {
+        svgCanvas.setSvgString(`<svg xmlns="${svgns}" width="100" height="100">
+          <foreignObject width="100" height="100">
+            <h:div xmlns:h="http://www.w3.org/1999/xhtml" xmlns="${other}" id="outer">A <h:b id="inner">B</h:b></h:div>
+          </foreignObject>
+        </svg>`)
+        const saved = new DOMParser().parseFromString(svgCanvas.getSvgString(), 'image/svg+xml')
+        for (const id of ['outer', 'inner']) {
+          assert.equal(saved.getElementById(id).namespaceURI, 'http://www.w3.org/1999/xhtml')
+        }
+      }
+    })
+
+    it('does not hide an SVG icon inside embedded HTML when saving', function () {
+      svgCanvas.setSvgString(`<svg xmlns="${svgns}" width="100" height="100">
+        <foreignObject width="100" height="100">
+          <div xmlns="http://www.w3.org/1999/xhtml"><svg xmlns="${svgns}" width="20" height="20"><rect width="20" height="20"/></svg></div>
+        </foreignObject>
+      </svg>`)
+      const saved = new DOMParser().parseFromString(svgCanvas.getSvgString(), 'image/svg+xml')
+      const icon = saved.getElementsByTagNameNS(svgns, 'rect')[0].closest('svg')
+      // Browsers draw an <svg> in HTML, but not one in an SVG <g> in HTML
+      assert.notEqual(icon.parentElement.namespaceURI, svgns)
+    })
+
     it('Test import math elements inside a foreignObject', function () {
       /* const set = */ svgCanvas.setSvgString(
         '<svg width="640" height="480" xmlns="http://www.w3.org/2000/svg" xmlns:se="http://svg-edit.googlecode.com" xmlns:xlink="http://www.w3.org/1999/xlink">' +
@@ -234,6 +286,41 @@ describe('Basic Module', function () {
       assert.equal(math.nodeName, 'math', 'Math element has the proper nodeName')
       assert.equal(math.getAttribute('id'), 'm', 'Math element has an id')
       assert.equal(math.namespaceURI, 'http://www.w3.org/1998/Math/MathML', 'Preserved MathML namespace')
+    })
+
+    it('keeps radial gradient stops when coordinates are rounded to integers', function () {
+      svgCanvas.setSvgString(`<svg xmlns="${svgns}" width="100" height="100">
+        <defs>
+          <radialGradient id="glow">
+            <stop offset="0.25" stop-color="red"/>
+            <stop offset="75%" stop-color="blue"/>
+          </radialGradient>
+        </defs>
+        <rect id="shape" x="4.75" width="90" height="100" fill="url(#glow)"/>
+      </svg>`)
+      svgCanvas.setSvgOption('round_digits', 0)
+      const saved = new DOMParser().parseFromString(svgCanvas.getSvgString(), 'image/svg+xml')
+      const offsets = Array.from(saved.querySelectorAll('stop'), stop => stop.getAttribute('offset'))
+      assert.equal(saved.getElementById('shape').getAttribute('x'), '5')
+      assert.deepEqual(offsets, ['0.25', '75%'])
+    })
+
+    it('rounds coordinates, but keeps fractions of a bounding box when saving', function () {
+      svgCanvas.setSvgString(`<svg xmlns="${svgns}" width="100" height="100">
+        <defs>
+          <linearGradient id="gradient" x1="0.1234567" x2="0.125"><stop/></linearGradient>
+          <pattern id="tiles" width="0.125" height="0.0625"><circle id="dot" r="1.125"/></pattern>
+          <pattern id="pixels" patternUnits="userSpaceOnUse" width="10.125" height="10"><rect width="5" height="5"/></pattern>
+          <clipPath id="clip"><circle id="hole" r="4.375"/></clipPath>
+        </defs>
+        <rect id="shape" x="4.756" width="90" height="100" fill="url(#gradient)" stroke="url(#tiles)"/>
+        <rect width="90" height="100" fill="url(#pixels)" clip-path="url(#clip)"/>
+      </svg>`)
+      const saved = new DOMParser().parseFromString(svgCanvas.getSvgString(), 'image/svg+xml')
+      const values = Object.entries({
+        gradient: 'x1', tiles: 'height', dot: 'r', pixels: 'width', hole: 'r', shape: 'x'
+      }).map(([id, attr]) => saved.getElementById(id).getAttribute(attr))
+      assert.deepEqual(values, ['0.123457', '0.0625', '1.13', '10.13', '4.38', '4.76'])
     })
 
     it('Test importing SVG into existing drawing', function () {

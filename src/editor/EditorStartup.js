@@ -8,6 +8,7 @@ import {
 import editorTemplate from './templates/editorTemplate.html'
 import SvgCanvas from '@svgedit/svgcanvas'
 import Rulers from './Rulers.js'
+import { selectMatching } from './selectMatching.js'
 
 /**
    * @fires module:svgcanvas.SvgCanvas#event:svgEditorReady
@@ -60,8 +61,17 @@ class EditorStartup {
   * @returns {void}
   */
   async init () {
-    if ('localStorage' in window) {
-      this.storage = window.localStorage
+    try {
+      if ('localStorage' in window) {
+        const storage = window.localStorage
+        // Some browsers expose the object but deny reads.
+        storage.getItem('svg-edit-lang')
+        this.storage = storage
+      }
+    } catch (error) {
+      if (error.name !== 'SecurityError') throw error
+      // A browser can expose localStorage while denying access to the site.
+      this.siteStorageDenied = true
     }
     this.configObj.load()
     const { i18next } = await putLocale(this.configObj.pref('lang'), this.goodLangs)
@@ -165,8 +175,13 @@ class EditorStartup {
 
     // bind the selected event to our function that handles updates to the UI
     this.svgCanvas.bind('selected', this.selectedChanged.bind(this))
+    this.svgCanvas.bind('selectionPaintChanged', () => this.bottomPanel.updateToolButtonState())
     this.svgCanvas.bind('transition', this.elementTransition.bind(this))
     this.svgCanvas.bind('changed', this.elementChanged.bind(this))
+    // A zero width was widened to draw a line, before there is a selection to read
+    this.svgCanvas.bind('strokeWidthWidened', (_win, width) => {
+      $id('stroke_width').value = width
+    })
     this.svgCanvas.bind('exported', this.exportHandler.bind(this))
     this.svgCanvas.bind('exportedPDF', function (win, data) {
       if (!data.output) { // Ignore Chrome
@@ -238,18 +253,27 @@ class EditorStartup {
     const moveLayerSelect = $id('selLayerNames')
     moveLayerSelect.addEventListener('change', async (evt) => {
       const destLayer = evt.detail.value
-      const drawing = this.svgCanvas.getCurrentDrawing()
-      const destination = drawing.getLayerByName(destLayer)
-      if (!destination || !this.svgCanvas.getSelectedElements().some(el => el && el.parentNode !== destination)) return
+      if (!this.svgCanvas.canMoveSelectedToLayer(destLayer)) return
       if (!promptMoveLayerOnce) {
+        // Extensions may replace the drawing or selection while the dialog is open.
+        const drawing = this.svgCanvas.getCurrentDrawing()
+        const target = drawing.getLayerByName(destLayer)
+        const selection = this.svgCanvas.getSelectedElements().filter(Boolean)
         const message = this.i18next.t('notification.QmoveElemsToLayer').replace('%s', destLayer)
-        if (await seConfirm(message) !== 'Ok') {
-          moveLayerSelect.value = drawing.getCurrentLayerName()
+        const answer = await seConfirm(message)
+        const current = this.svgCanvas.getCurrentDrawing()
+        const selected = this.svgCanvas.getSelectedElements().filter(Boolean)
+        if (answer !== 'Ok' || current !== drawing || current.getLayerByName(destLayer) !== target ||
+          selection.length !== selected.length || selection.some((elem, i) => elem !== selected[i])) {
+          moveLayerSelect.value = current.getCurrentLayerName()
           return
         }
-        promptMoveLayerOnce = true
       }
-      this.svgCanvas.moveSelectedToLayer(destLayer)
+      if (!this.svgCanvas.moveSelectedToLayer(destLayer)) {
+        moveLayerSelect.value = this.svgCanvas.getCurrentDrawing().getCurrentLayerName()
+        return
+      }
+      promptMoveLayerOnce = true
       this.svgCanvas.clearSelection()
       this.layersPanel.populateLayers()
     })
@@ -283,7 +307,8 @@ class EditorStartup {
 
     let lastX = null; let lastY = null
     let panning = false; let keypan = false
-    let previousMode = 'select'
+    let middleMode = null
+    let spaceMode = null
 
     $id('svgcanvas').addEventListener('mouseup', (evt) => {
       if (panning === false) { return true }
@@ -319,7 +344,7 @@ class EditorStartup {
         // prDefault to avoid firing of browser's panning on mousewheel
         evt.preventDefault()
         panning = true
-        previousMode = this.svgCanvas.getMode()
+        if (evt.button === 1) middleMode = spaceMode ?? this.svgCanvas.getMode()
         this.svgCanvas.setMode('ext-panning')
         this.workarea.style.cursor = 'grab'
         lastX = evt.clientX
@@ -338,10 +363,21 @@ class EditorStartup {
 
     window.addEventListener('mouseup', (evt) => {
       this.enableToolCancel = true
-      if (evt.button === 1) {
-        this.svgCanvas.setMode(previousMode ?? 'select')
+      if (evt.button === 1 && middleMode !== null) {
+        this.svgCanvas.setMode(middleMode)
+        middleMode = null
       }
       panning = false
+    })
+
+    // A release in another window never reaches the canvas.
+    window.addEventListener('blur', () => {
+      const mode = middleMode ?? spaceMode
+      if (panning) this.enableToolCancel = true
+      panning = false
+      this.svgCanvas.spaceKey = keypan = false
+      if (mode !== null && this.svgCanvas.getMode() === 'ext-panning') this.svgCanvas.setMode(mode)
+      middleMode = spaceMode = null
     })
 
     // Allows quick change to the select mode while panning mode is active
@@ -354,6 +390,8 @@ class EditorStartup {
     document.addEventListener('keydown', (e) => {
       if (e.target.nodeName !== 'BODY') return
       if (e.code.toLowerCase() === 'space') {
+        // Remember the tool once, even across key repeats and multiple drags.
+        spaceMode ??= middleMode ?? this.svgCanvas.getMode()
         this.svgCanvas.spaceKey = keypan = true
         e.preventDefault()
       } else if ((e.key.toLowerCase() === 'shift') && (this.svgCanvas.getMode() === 'zoom')) {
@@ -364,21 +402,23 @@ class EditorStartup {
 
     // Add a new shortcut for zoom in/out : Alt + Wheels
     this.workarea.addEventListener('wheel', (e) => {
-      if (e.altKey) {
+      if (e.altKey && e.deltaY !== 0) {
         e.preventDefault()
-        this.svgCanvas.setZoom(e.deltaY > 0 ? this.svgCanvas.getZoom() * 0.9 : this.svgCanvas.getZoom() * 1.1, true)
+        const factor = e.deltaY > 0 ? 0.9 : 1.1
+        this.svgCanvas.setZoom(Math.max(0.001, this.svgCanvas.getZoom() * factor), true)
         this.updateCanvas(true)
         $id('zoom').value = (this.svgCanvas.getZoom() * 100).toFixed(1)
       }
     })
 
     document.addEventListener('keyup', (e) => {
-      if (e.target.nodeName !== 'BODY') return
-      if (e.code.toLowerCase() === 'space') {
+      // Focus can move to an input while Space is held.
+      if (e.code.toLowerCase() === 'space' && spaceMode !== null) {
         this.svgCanvas.spaceKey = keypan = false
-        this.svgCanvas.setMode(previousMode === 'ext-panning' ? 'select' : previousMode ?? 'select')
+        if (this.svgCanvas.getMode() === 'ext-panning') this.svgCanvas.setMode(spaceMode)
+        spaceMode = null
         e.preventDefault()
-      } else if ((e.key.toLowerCase() === 'shift') && (this.svgCanvas.getMode() === 'zoom')) {
+      } else if (e.target.nodeName === 'BODY' && e.key.toLowerCase() === 'shift' && this.svgCanvas.getMode() === 'zoom') {
         this.workarea.style.cursor = zoomInIcon
         e.preventDefault()
       }
@@ -522,6 +562,12 @@ class EditorStartup {
         case 'paste':
           this.svgCanvas.pasteElements()
           break
+        case 'same_fill':
+        case 'same_stroke':
+        case 'same_stroke_width':
+        case 'same_type':
+          selectMatching(this.svgCanvas, action.slice('same_'.length))
+          break
         case 'paste_in_place':
           this.svgCanvas.pasteElements('in_place')
           break
@@ -609,20 +655,16 @@ class EditorStartup {
 
     this.enableOrDisableClipboard()
 
-    window.addEventListener('beforeunload', function (e) {
-    // Suppress warning if page is empty
-      if (undoMgr.getUndoStackSize() === 0) {
-        this.showSaveWarning = false
+    window.addEventListener('beforeunload', (e) => {
+      if (this.configObj.curConfig.no_save_warning) return
+      // Typing is recorded as one undo step when the edit ends. The user
+      // can cancel closing the page and continue the same edit.
+      const changed = this.showSaveWarning && undoMgr.getUndoStackSize() > 0
+      if (changed || this.svgCanvas.textActions.hasPendingEdit()) {
+        e.preventDefault()
+        e.returnValue = this.i18next.t('notification.unsavedChanges')
       }
-
-      // showSaveWarning is set to 'false' when the page is saved.
-      if (!this.configObj.curConfig.no_save_warning && this.showSaveWarning) {
-      // Browser already asks question about closing the page
-        e.returnValue = this.i18next.t('notification.unsavedChanges') // Firefox needs this when beforeunload set by addEventListener (even though message is not used)
-        return this.i18next.t('notification.unsavedChanges')
-      }
-      return true
-    }.bind(this))
+    })
 
     // Use HTML5 File API: http://www.w3.org/TR/FileAPI/
     // if browser has HTML5 File API support, then we will show the open menu item

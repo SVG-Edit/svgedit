@@ -219,6 +219,7 @@ export default {
   },
   config: {
     image_props: 'Image Properties',
+    doc_description: 'Paglalarawan',
     doc_title: 'Title',
     doc_dims: 'Canvas Dimensions',
     included_images: 'Included Images',

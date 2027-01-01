@@ -23,3 +23,34 @@ test('flipping a shape also flips a gradient without coordinates', async ({ page
   await expect(flipped).toHaveAttribute('x1', '100%')
   await expect(flipped).toHaveAttribute('x2', '0%')
 })
+
+test('undoing a flip brings back the gradients of a shape', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
+    <defs>
+      <linearGradient id="across"><stop offset="0" stop-color="red"/><stop offset="1" stop-color="blue"/></linearGradient>
+      <radialGradient id="round" cx="0.2" cy="0.3"><stop offset="0" stop-color="red"/><stop offset="1" stop-color="blue"/></radialGradient>
+    </defs>
+    <g class="layer">
+      <title>Layer 1</title>
+      <rect id="shape" x="100" y="100" width="90" height="50" fill="url(#across)" stroke="url(#round)" stroke-width="10"/>
+    </g>
+  </svg>`)
+  const shape = page.locator('#shape')
+  const gradients = page.locator('#svgcontent').locator('linearGradient, radialGradient')
+  await shape.click()
+  await page.locator('#tool_flip_h').click()
+  await expect(gradients).toHaveCount(4)
+  const fill = await shape.getAttribute('fill')
+  const stroke = await shape.getAttribute('stroke')
+
+  await page.locator('#tool_undo').click()
+  await expect(shape).toHaveAttribute('fill', 'url(#across)')
+  await expect(shape).toHaveAttribute('stroke', 'url(#round)')
+  await expect(gradients).toHaveCount(2)
+
+  await page.locator('#tool_redo').click()
+  await expect(shape).toHaveAttribute('fill', fill)
+  await expect(shape).toHaveAttribute('stroke', stroke)
+  await expect(gradients).toHaveCount(4)
+})

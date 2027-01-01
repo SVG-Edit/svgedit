@@ -1,0 +1,38 @@
+<style>
+  :host { color-scheme: light }
+  dialog { color: #172e38; background: white; font: 14px/1.45 system-ui, sans-serif; width: min(950px, 90vw); padding: 0; border: 0; border-radius: 10px; box-shadow: 0 12px 50px #10213155 }
+  dialog::backdrop { background: #10213188 }
+  header, footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 20px; flex-wrap: wrap }
+  header { border-bottom: 1px solid #cbd6da }
+  h2 { margin: 0; font-size: 19px }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 310px; height: min(64vh, 580px); overflow: auto }
+  aside { padding: 16px; overflow: auto }
+  fieldset { border: 0; padding: 0; margin: 0 0 16px; min-width: 0 }
+  legend, output { font-weight: 600 }
+  label { display: block; margin-top: 6px; overflow-wrap: anywhere }
+  input[type=number] { width: 8em; padding: 5px }
+  svg { width: 100%; height: 100%; background: #edf3f5 }
+  button { font: inherit; cursor: pointer; border: 1px solid #afc1c9; border-radius: 5px; padding: 6px 12px; background: white; color: inherit }
+  button:hover, button[aria-pressed=true] { background: #ffead9; border-color: #a63d09 }
+  #warnings button { display: block; width: 100%; text-align: left; margin-top: 7px; overflow-wrap: anywhere }
+  footer { border-top: 1px solid #cbd6da }
+  footer button { background: #145966; color: white }
+  footer button:hover { background: #103f4a }
+  small { display: block; margin-top: 14px; color: #455b65 }
+  @media (max-width: 660px) { main { display: block } svg { height: 34vh } }
+</style>
+<dialog aria-labelledby="heading">
+  <header><h2 id="heading" data-label="name"></h2><button id="reset" data-label="all"></button></header>
+  <main>
+    <svg role="img" fill="none" stroke="#163e4c" stroke-width="1.6"></svg>
+    <aside>
+      <fieldset><legend data-label="layers"></legend></fieldset>
+      <label><span data-label="scale"></span> <input type="number" min="0" step="any"></label>
+      <p><output></output></p>
+      <strong id="count" aria-live="polite"></strong>
+      <div id="warnings"></div>
+      <small data-label="checks"></small>
+    </aside>
+  </main>
+  <footer><span id="location"></span><button autofocus id="close" data-label="close"></button></footer>
+</dialog>

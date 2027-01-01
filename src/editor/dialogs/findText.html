@@ -1,0 +1,36 @@
+<style>
+  dialog { color: #172e38; background: white; font: 14px/1.45 system-ui, sans-serif; width: min(450px, 80vw); padding: 20px; border: 0; border-radius: 10px; box-shadow: 0 12px 50px #10213155 }
+  dialog::backdrop { background: #10213188 }
+  h2 { margin: 0 0 12px; font-size: 19px }
+  form { display: grid; gap: 12px }
+  label { display: flex; align-items: center; gap: 8px; min-width: 0 }
+  .options { display: flex; gap: 8px 18px; flex-wrap: wrap }
+  label span { flex: 0 0 30% }
+  .options span { flex: auto }
+  input[type=text], button { font: inherit; color: inherit; background: white; border: 1px solid #879eaa; border-radius: 5px; padding: 7px 10px }
+  input[type=text] { min-width: 0; flex: 1 }
+  input[type=checkbox] { accent-color: #145966 }
+  #results { max-height: 30vh; overflow: auto }
+  #results label { padding: 8px 0; border-top: 1px solid #e2e9eb; cursor: pointer }
+  #results div { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap }
+  small { display: block; color: #506674 }
+  ins { color: #086153; text-decoration: none }
+  footer { display: flex; justify-content: flex-end; gap: 8px }
+  button { cursor: pointer }
+  button[type=submit] { background: #145966; color: white }
+  button:disabled { opacity: .5; cursor: default }
+</style>
+<dialog aria-labelledby="heading">
+  <h2 id="heading" data-key="findText.name"></h2>
+  <form>
+    <label><span data-key="findText.find"></span><input type="text" name="find" autofocus required autocomplete="off"></label>
+    <label><span data-key="findText.with"></span><input type="text" name="replacement" autocomplete="off"></label>
+    <div class="options">
+      <label><input type="checkbox" name="exact"><span data-key="findText.exact"></span></label>
+      <label><input type="checkbox" name="words"><span data-key="findText.words"></span></label>
+    </div>
+    <output aria-live="polite"></output>
+    <div id="results"></div>
+    <footer><button type="button" data-key="common.cancel"></button><button type="submit" data-key="findText.replace" disabled></button></footer>
+  </form>
+</dialog>

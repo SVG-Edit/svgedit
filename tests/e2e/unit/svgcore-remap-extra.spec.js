@@ -134,7 +134,8 @@ test.describe('SVG core remap extras', () => {
     expect(result.rect.height).toBe('5')
     expect(result.rect.x).toBe('-10')
     expect(result.rect.y).toBe('-5')
-    expect(result.path.startsWith('M3,')).toBe(true)
-    expect(result.path).toContain('a2,6')
+    // Browsers separate numbers differently
+    expect(result.path).toMatch(/^M ?3[ ,]/)
+    expect(result.path).toMatch(/a ?2[ ,]6 /)
   })
 })

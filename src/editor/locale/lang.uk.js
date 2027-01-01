@@ -216,6 +216,7 @@ export default {
   },
   config: {
     image_props: 'Властивості Зображення',
+    doc_description: 'Опис',
     doc_title: 'Назва:',
     doc_dims: 'Розміри Полотна',
     included_images: 'Включені Зображення',

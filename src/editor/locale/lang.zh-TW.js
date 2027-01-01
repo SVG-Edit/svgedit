@@ -127,6 +127,7 @@ export default {
     connector_no_arrow: 'No arrow',
     fitToContent: '適合內容',
     fit_to_all: '適合所有的內容',
+    fit_to_width: '符合頁面寬度',
     fit_to_canvas: '適合畫布',
     fit_to_layer_content: '適合圖層內容',
     fit_to_sel: '適合選取的物件',
@@ -219,6 +220,7 @@ export default {
   },
   config: {
     image_props: '圖片屬性',
+    doc_description: '說明',
     doc_title: '標題',
     doc_dims: '畫布大小',
     included_images: '包含圖像',

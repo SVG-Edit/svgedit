@@ -10,7 +10,7 @@ const name = 'layer_view'
 
 const loadExtensionTranslation = async function (svgEditor) {
   let translationModule
-  const lang = svgEditor.configObj.pref('lang')
+  const lang = svgEditor.i18next.language
   try {
     translationModule = await import(`./locale/${lang}.js`)
   } catch (_error) {
@@ -28,30 +28,48 @@ export default {
     const { $id, $click } = svgCanvas
     await loadExtensionTranslation(svgEditor)
 
+    // Layers that were hidden before Layer View was switched on
+    let hiddenLayers = new Set()
+    // Layers that Layer View has hidden itself and that weren't shown since
+    const hiddenByView = new Set()
+    // The drawing that these layers belong to
+    let content = null
+
+    const getLayers = () => {
+      const drawing = svgCanvas.getCurrentDrawing()
+      return Array.from({ length: drawing.getNumLayers() }, (_, i) => {
+        const name = drawing.getLayerName(i)
+        return { name, group: drawing.getLayerByName(name), visible: drawing.getLayerVisibility(name) }
+      })
+    }
+
+    const setLayerView = (on) => {
+      if (on) {
+        content = svgCanvas.getSvgContent()
+        hiddenLayers = new Set(getLayers()
+          .filter(({ group, visible }) => !visible && !hiddenByView.has(group))
+          .map(({ group }) => group))
+      }
+      $id('tool_layerView').pressed = on
+    }
+
     const clickLayerView = (e) => {
-      $id('tool_layerView').pressed = !$id('tool_layerView').pressed
+      setLayerView(!$id('tool_layerView').pressed)
       updateLayerView(e)
     }
 
     const updateLayerView = (e) => {
       const drawing = svgCanvas.getCurrentDrawing()
       const curLayer = drawing.getCurrentLayerName()
-      let layer = drawing.getNumLayers()
-      while (layer--) {
-        const name = drawing.getLayerName(layer)
-        if (name !== curLayer && $id('tool_layerView').pressed) {
-          drawing.setLayerVisibility(name, false)
-        } else {
-          drawing.setLayerVisibility(name, true)
-        }
+      const on = $id('tool_layerView').pressed
+      for (const { name, group, visible } of getLayers()) {
+        const show = name === curLayer || (!on && !hiddenLayers.has(group))
+        if (visible && !show) hiddenByView.add(group)
+        if (show) hiddenByView.delete(group)
+        drawing.setLayerVisibility(name, show)
       }
-      $id('layerlist').querySelectorAll('tr.layer').forEach(
-        function (el) {
-          const layervis = el.querySelector('td.layervis')
-          const vis = el.classList.contains('layersel') || !$id('tool_layerView').pressed ? 'layervis' : 'layerinvis layervis'
-          layervis.setAttribute('class', vis)
-        }
-      )
+      if (!on) hiddenByView.clear()
+      svgEditor.layersPanel.syncLayerVisibility()
     }
 
     return {
@@ -59,10 +77,15 @@ export default {
       // The callback should be used to load the DOM with the appropriate UI items
       layersChanged () {
         if ($id('tool_layerView').pressed) {
+          // Another drawing was opened, which has its own hidden layers
+          if (content !== svgCanvas.getSvgContent()) {
+            hiddenByView.clear()
+            setLayerView(true)
+          }
           updateLayerView()
         } if (svgEditor.configObj.curConfig.layerView) {
           svgEditor.configObj.curConfig.layerView = false
-          $id('tool_layerView').pressed = true
+          setLayerView(true)
           updateLayerView()
         }
       },
@@ -70,13 +93,16 @@ export default {
         if ($id('tool_layerView').pressed) {
           $id('tool_layerView').pressed = !$id('tool_layerView').pressed
         }
+        for (const { group, visible } of getLayers()) {
+          if (visible) hiddenByView.delete(group)
+        }
       },
       callback () {
         const buttonTemplate = document.createElement('template')
         const title = `${name}:buttons.0.title`
         const key = `${name}:buttons.0.key`
         buttonTemplate.innerHTML = `
-      <se-button id="tool_layerView" title="${title}" shortcut="${key}" src="layer_view.svg"></se-button>`
+      <se-button id="tool_layerView" title="${title}" shortcut="${key}" no-repeat src="layer_view.svg"></se-button>`
         $id('editor_panel').append(buttonTemplate.content.cloneNode(true))
         $click($id('tool_layerView'), clickLayerView.bind(this))
       }

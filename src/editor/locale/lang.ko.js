@@ -219,6 +219,7 @@ export default {
   },
   config: {
     image_props: '이미지 속성',
+    doc_description: '설명',
     doc_title: '제목',
     doc_dims: '캔버스 크기',
     included_images: '포함된 이미지',

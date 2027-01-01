@@ -112,7 +112,7 @@ test.describe('SVG core recalculate', () => {
     })
     expect(result.textAttrs.x).toBe('200')
     expect(result.textAttrs.y).toBe('150')
-    expect(result.textAttrs.transform).toContain('matrix(1 0 0 1 100 50)')
+    expect(result.textAttrs.transform).toMatch(/matrix\(1,? 0,? 0,? 1,? 100,? 50\)/)
     expect(result.tspanAttrs).toEqual({ x: '200', y: '150' })
   })
 })

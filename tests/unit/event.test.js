@@ -68,8 +68,11 @@ describe('event', () => {
           return rubberBox
         }
       },
-      $id (id) {
-        return document.getElementById(id)
+      getDOMContainer () {
+        return svgcanvas
+      },
+      getSvgContent () {
+        return svgcontent
       },
       getDataStorage () {
         return { get () {} }
@@ -223,6 +226,7 @@ describe('event', () => {
     canvas.getRStartY = () => canvas.rStartY
     canvas.getJustSelected = () => null
     canvas.setJustSelected = () => {}
+    canvas.getColor = key => rect.getAttribute(key)
     canvas.setCurProperties = () => {}
     canvas.setCurText = () => {}
     canvas.selectorManager.requestSelector = () => ({

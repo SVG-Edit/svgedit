@@ -46,6 +46,73 @@ test.describe('gradients in user space', () => {
   // A few pixels at the edges can differ
   const limit = 20
 
+  const nested = {
+    'a linear gradient': `<linearGradient ${units} x1="10%" x2="90%" y2="50%">${stops}</linearGradient>`,
+    'a linear gradient without a place': `<linearGradient ${units}>${stops}</linearGradient>`,
+    'a radial gradient': `<radialGradient ${units} cx="40%" r="60%" fx="30%">${stops}</radialGradient>`,
+    'a template': `<linearGradient id="base" gradientUnits="userSpaceOnUse">${stops}</linearGradient><linearGradient id="paint" href="#base" x2="60%"/>`,
+    'a pattern': '<pattern id="paint" patternUnits="userSpaceOnUse" width="25%" height="30%"><rect width="12" height="12" fill="green"/></pattern>',
+    'a pattern with percentages in its shapes': '<pattern id="paint" patternUnits="userSpaceOnUse" width="20" height="20"><rect width="10%" height="10%" fill="green"/></pattern>',
+    'a pattern from a template outside': ['<pattern id="paint" href="#base"/>', '<pattern id="base" patternUnits="userSpaceOnUse" width="25%" height="30%"><rect width="8" height="12" fill="blue"/></pattern>']
+  }
+  const symbolNested = {
+    'a symbol': nested['a linear gradient'],
+    'a symbol with a focal radius': `<radialGradient ${units} cx="40%" cy="50%" r="60%" fx="30%" fy="40%" fr="20%">${stops}</radialGradient>`,
+    'a symbol with a pattern in percentages': '<pattern id="paint" patternUnits="userSpaceOnUse" width="25%" height="30%"><rect width="10%" height="10%" fill="green"/></pattern>',
+    'a symbol from a template inside': nested['a template'],
+    'a symbol from an encoded template inside': `<linearGradient id="base" gradientUnits="userSpaceOnUse">${stops}</linearGradient><linearGradient id="paint" href="#%62ase" x2="60%"/>`,
+    'a symbol from a template outside': ['<linearGradient id="paint" href="#base" x2="60%"/>', `<linearGradient id="base" gradientUnits="userSpaceOnUse">${stops}</linearGradient>`],
+    'a symbol with paint outside': ['', `<linearGradient id="paint" gradientUnits="userSpaceOnUse" x1="10%" x2="90%" y2="50%">${stops}</linearGradient>`],
+    'a symbol with a pattern outside': ['', '<pattern id="paint" patternUnits="userSpaceOnUse" width="25%" height="30%"><rect width="10%" height="10%" fill="blue"/></pattern>'],
+    'a symbol with a pattern from a template outside': ['<pattern id="paint" href="#base"/>', '<pattern id="base" patternUnits="userSpaceOnUse" width="25%" height="30%"><rect width="8" height="12" fill="blue"/></pattern>']
+  }
+  for (const [name, definitions, tag = 'svg'] of [...Object.entries(nested), ...Object.entries(symbolNested).map(([name, definitions]) => [name, definitions, 'symbol'])]) {
+    const [paint, template = ''] = [definitions].flat()
+    test(`keep percentages of a nested SVG when unlinking it (${name})`, async ({ page }) => {
+      const linked = `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">
+        <defs>${template}<${tag} id="nested" width="160" height="120" viewBox="0 0 80 60">${paint}<rect x="5" y="5" width="70" height="50" fill="url(#paint)"/></${tag}></defs>
+        <g class="layer"><title>Layer 1</title><use id="instance" href="#nested" x="20" y="30"/></g>
+      </svg>`
+      await setSvgSource(page, linked)
+      const opened = await page.evaluate(() => {
+        const { svgCanvas } = window.svgEditor
+        const source = svgCanvas.getSvgString()
+        svgCanvas.selectOnly([svgCanvas.getElement('instance')], true)
+        return source
+      })
+      await page.locator('#tool_unlink_use').click()
+      await expect(page.locator('#instance')).toHaveCount(0)
+      expect(await countChanged(page, opened)).toBeLessThan(limit)
+      await page.locator('#tool_undo').click()
+      await expect(page.locator('#instance')).toHaveCount(1)
+      expect(await countChanged(page, opened)).toBeLessThan(limit)
+    })
+  }
+
+  test('keep percentages of a symbol when a style sheet fills its shape', async ({ page }) => {
+    const linked = `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">
+      <defs><symbol id="nested" width="160" height="120" viewBox="0 0 80 60">
+        <style>.shape{fill:url(#paint)}</style>
+        <linearGradient ${units} x1="10%" x2="90%" y2="50%">${stops}</linearGradient>
+        <rect class="shape" x="5" y="5" width="70" height="50"/>
+      </symbol></defs>
+      <g class="layer"><title>Layer 1</title><use id="instance" href="#nested" x="20" y="30"/></g>
+    </svg>`
+    await setSvgSource(page, linked)
+    const opened = await page.evaluate(() => {
+      const { svgCanvas } = window.svgEditor
+      const source = svgCanvas.getSvgString()
+      svgCanvas.selectOnly([svgCanvas.getElement('instance')], true)
+      return source
+    })
+    await page.locator('#tool_unlink_use').click()
+    await expect(page.locator('#instance')).toHaveCount(0)
+    expect(await countChanged(page, opened)).toBeLessThan(limit)
+    await page.locator('#tool_undo').click()
+    await expect(page.locator('#instance')).toHaveCount(1)
+    expect(await countChanged(page, opened)).toBeLessThan(limit)
+  })
+
   for (const [name, gradient] of Object.entries(gradients)) {
     test(`look the same after opening and unlinking (${name})`, async ({ page }) => {
       for (const [on, artwork] of Object.entries(shapes)) {
@@ -88,6 +155,54 @@ test.describe('gradients in user space', () => {
     await page.evaluate(() => window.svgEditor.svgCanvas.selectOnly([document.querySelector('#svgcontent rect')], true))
     await page.locator('#fill_color #picker').click()
     await expect(page.locator('#fill_color input[id$="_jGraduate_cx"]')).toHaveValue('0.5')
-    await expect(page.locator('#fill_color input[id$="_jGraduate_EllipInput"]')).toHaveValue('-233')
+    // The setting ends at -100, so the picker shows the same ellipse as a larger circle made 70% narrower
+    await expect(page.locator('#fill_color input[id$="_jGraduate_EllipInput"]')).toHaveValue('-70')
   })
+
+  const placed = {
+    'a nested SVG': paint => `<svg x="20" y="20" width="120" height="80"><defs>${paint}</defs><rect width="120" height="80" fill="url(#paint)"/></svg>`,
+    'a nested SVG without defs': paint => `<svg x="20" y="20" width="120" height="80">${paint}<rect width="120" height="80" fill="url(#paint)"/></svg>`,
+    'a symbol': paint => `<symbol id="symbol" viewBox="0 0 120 80">${paint}<rect width="120" height="80" fill="url(#paint)"/></symbol><use href="#symbol" width="120" height="80"/>`
+  }
+  for (const [place, name] of [
+    ['a nested SVG', 'a nested SVG with a style sheet'],
+    ['a nested SVG without defs', 'a nested SVG without defs with a style sheet'],
+    ['a symbol', 'a symbol with a style sheet']
+  ]) {
+    placed[name] = paint => `<style>.tiled{fill:url(#paint)}</style>${placed[place](paint).replace('fill="url(#paint)"', 'class="tiled"')}`
+  }
+  for (const [name, place] of Object.entries(placed)) {
+    test(`percentages in ${name} stay the same after opening`, async ({ page }) => {
+      const pattern = '<pattern id="paint" patternUnits="userSpaceOnUse" width="50%" height="50%"><rect width="25%" height="25%" fill="red"/></pattern>'
+      const drawing = `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">
+        <defs>${box}</defs>
+        <g class="layer"><title>Layer 1</title>${place(pattern)}</g>
+      </svg>`
+      await setSvgSource(page, drawing)
+      expect(await countChanged(page, drawing)).toBeLessThan(limit)
+    })
+  }
+
+  const hidden = {
+    'a hidden layer': gradients.linear,
+    'a nested SVG in a hidden layer': `<svg>${gradients.linear}</svg>`,
+    'a symbol in a hidden layer': `<symbol>${gradients.linear}</symbol>`,
+    'a nested SVG in a hidden layer, with a template,': `<svg><linearGradient id="template">${stops}</linearGradient>
+      ${gradients.linear.replace(stops, '').replace('<linearGradient', '<linearGradient href="#template"')}</svg>`
+  }
+  for (const [name, content, shape = shapes['one shape']] of [
+    ...Object.entries(hidden),
+    ['a nested SVG in a hidden layer, with a style sheet,', hidden['a nested SVG in a hidden layer'],
+      `<style>.filled{fill:url(#paint)}</style>${shapes['one shape'].replace('fill="url(#paint)"', 'class="filled"')}`]
+  ]) {
+    test(`a gradient in ${name} still fills a shape in another layer`, async ({ page }) => {
+      await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">
+        <g class="layer" display="none"><title>Hidden</title>${content}</g>
+        <g class="layer"><title>Layer 1</title>${shape}</g>
+      </svg>`)
+      expect(await countChanged(page, `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">
+        <defs>${gradients.linear}</defs>${shapes['one shape']}
+      </svg>`)).toBeLessThan(limit)
+    })
+  }
 })

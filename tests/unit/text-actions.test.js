@@ -33,6 +33,7 @@ describe('TextActions', () => {
     // Mock text measurement methods
     textElement.getStartPositionOfChar = vi.fn((i) => ({ x: 100 + i * 10, y: 100 }))
     textElement.getEndPositionOfChar = vi.fn((i) => ({ x: 100 + (i + 1) * 10, y: 100 }))
+    textElement.getNumberOfChars = vi.fn(() => textElement.textContent.length)
     textElement.getCharNumAtPosition = vi.fn(() => 0)
     textElement.getBBox = vi.fn(() => ({
       x: 100,
@@ -52,6 +53,7 @@ describe('TextActions', () => {
 
     // Mock selector manager
     mockSelectorManager = {
+      selectorParentGroup,
       requestSelector: vi.fn(() => ({
         showGrips: vi.fn()
       }))
@@ -72,6 +74,8 @@ describe('TextActions', () => {
       selectorManager: mockSelectorManager,
       getrootSctm: () => svgRoot.getScreenCTM?.() || { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 },
       $click: vi.fn(),
+      getOffset: () => ({ x: 640, y: 480 }),
+      getPageOrigin: () => ({ x: 0, y: 0 }),
       contentW: 640,
       textActions: textActionsMethod
     }
@@ -171,6 +175,17 @@ describe('TextActions', () => {
   })
 
   describe('toEditMode', () => {
+    it('reports pending text changes without committing them', () => {
+      svgCanvas.getCurrentMode = () => 'textedit'
+      textActionsMethod.select(textElement, 100, 100)
+      expect(textActionsMethod.hasPendingEdit()).toBe(false)
+      textElement.textContent = ''
+      expect(textActionsMethod.hasPendingEdit()).toBe(true)
+      textElement.textContent = 'Test'
+      expect(textActionsMethod.hasPendingEdit()).toBe(false)
+      expect(svgCanvas.call).not.toHaveBeenCalled()
+    })
+
     it('should switch to text edit mode', () => {
       textActionsMethod.start(textElement)
 
@@ -187,6 +202,19 @@ describe('TextActions', () => {
   })
 
   describe('toSelectMode', () => {
+    it('deletes a text with a title only if its words were deleted', () => {
+      textElement.innerHTML = '<title>Tip</title>'
+      textActionsMethod.select(textElement, 100, 100)
+      textActionsMethod.toSelectMode(false)
+      expect(svgCanvas.deleteSelectedElements).not.toHaveBeenCalled()
+
+      textElement.append('Test')
+      textActionsMethod.select(textElement, 100, 100)
+      textElement.lastChild.data = ''
+      textActionsMethod.toSelectMode(false)
+      expect(svgCanvas.deleteSelectedElements).toHaveBeenCalled()
+    })
+
     it('should switch to select mode', () => {
       textActionsMethod.start(textElement)
       textActionsMethod.toSelectMode(false)
@@ -238,6 +266,17 @@ describe('TextActions', () => {
   })
 
   describe('mouseDown', () => {
+    it('selects a whole joined emoji even when the browser hits an interior character', () => {
+      textElement.textContent = inputElement.value = 'A👩‍💻B'
+      svgCanvas.getOffset = () => ({ x: 0, y: 0 })
+      textElement.getCharNumAtPosition = () => 3
+      textActionsMethod.start(textElement)
+      textActionsMethod.mouseDown({}, textElement, 120, 100)
+      expect(inputElement.selectionStart).toBe(1)
+      textActionsMethod.mouseUp({ target: textElement }, 150, 100)
+      expect(inputElement.value.slice(inputElement.selectionStart, inputElement.selectionEnd)).toBe('👩‍💻')
+    })
+
     it('should handle mouse down event', () => {
       textActionsMethod.start(textElement)
 
@@ -285,6 +324,21 @@ describe('TextActions', () => {
   })
 
   describe('setCursor', () => {
+    it('converts outer SVG character positions back to the page at zoom', () => {
+      svgCanvas.getZoom = () => 2
+      svgCanvas.getOffset = () => ({ x: 700, y: 500 })
+      svgCanvas.getPageOrigin = () => ({ x: -100, y: -50 })
+      textElement.getStartPositionOfChar = i => ({ x: 1100 + i * 20 })
+      textElement.getEndPositionOfChar = i => ({ x: 1120 + i * 20 })
+      textActionsMethod.start(textElement)
+      textActionsMethod.init()
+      const cursor = svgRoot.querySelector('#text_cursor')
+      textActionsMethod.setCursor(0)
+      expect(cursor.getAttribute('x1')).toBe('200')
+      textActionsMethod.setCursor(4)
+      expect(cursor.getAttribute('x1')).toBe('280')
+    })
+
     it('should set cursor position', () => {
       textActionsMethod.start(textElement)
       textActionsMethod.init()

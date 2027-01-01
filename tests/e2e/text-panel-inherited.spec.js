@@ -1,0 +1,62 @@
+import { test, expect } from './fixtures.js'
+import { setSvgSource, visitAndApproveStorage } from './helpers.js'
+
+const select = (page, id) => page.evaluate((id) => {
+  window.svgEditor.svgCanvas.selectOnly([document.getElementById(id)], true)
+}, id)
+
+test.beforeEach(async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
+    <style>
+      .heading {
+        font: italic bold 44px monospace; text-anchor: middle;
+        letter-spacing: 3px; word-spacing: 5px
+      }
+    </style>
+    <g class="layer">
+      <title>Layer 1</title>
+      <text id="styled" class="heading" x="200" y="60">A heading</text>
+      <g font-family="Serif" font-size="30" font-weight="700" text-anchor="end">
+        <text id="inside" x="200" y="120">In a group</text>
+      </g>
+      <text id="plain" x="20" y="180" font-family="Serif" font-size="24">Plain</text>
+      <g font-weight="400"><text id="bolder" class="heading" font-size="12" x="20" y="240" font-weight="bolder">Bolder</text></g>
+    </g>
+  </svg>`)
+  await expect(page.locator('#styled')).toHaveCount(1)
+})
+
+const expectPanel = async (page, { font, size, anchor, letters = '0', words = '0', bold, italic }) => {
+  await expect(page.locator('#tool_font_family')).toHaveJSProperty('value', font)
+  await expect(page.locator('#font_size')).toHaveJSProperty('value', size)
+  await expect(page.locator('#tool_text_anchor')).toHaveAttribute('value', anchor)
+  await expect(page.locator('#tool_letter_spacing')).toHaveJSProperty('value', letters)
+  await expect(page.locator('#tool_word_spacing')).toHaveJSProperty('value', words)
+  await expect(page.locator('#tool_bold')).toHaveJSProperty('pressed', bold)
+  await expect(page.locator('#tool_italic')).toHaveJSProperty('pressed', italic)
+}
+
+test('the text panel shows the style of a class', async ({ page }) => {
+  await select(page, 'styled')
+  await expectPanel(page, {
+    font: 'Monospace', size: '44', anchor: 'middle', letters: '3', words: '5', bold: true, italic: true
+  })
+  await select(page, 'plain')
+  await expectPanel(page, { font: 'Serif', size: '24', anchor: 'start', bold: false, italic: false })
+})
+
+test('one click on Bold makes text regular when its group is bold', async ({ page }) => {
+  await select(page, 'inside')
+  await expectPanel(page, { font: 'Serif', size: '30', anchor: 'end', bold: true, italic: false })
+  await page.locator('#tool_bold').click()
+  await expect(page.locator('#inside')).toHaveCSS('font-weight', '400')
+  await expect(page.locator('#tool_bold')).toHaveJSProperty('pressed', false)
+})
+
+test('the text panel shows the drawn style when a class overrides an attribute', async ({ page }) => {
+  await select(page, 'bolder')
+  await expectPanel(page, {
+    font: 'Monospace', size: '44', anchor: 'middle', letters: '3', words: '5', bold: true, italic: true
+  })
+})

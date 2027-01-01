@@ -14,17 +14,17 @@ import {
 } from './utilities.js'
 import { supportsGoodTextCharPos } from '../common/browser.js'
 import { ChangeElementCommand } from './history.js'
-import { LINE_HEIGHT, getTextLines, getTextValue, setTextValue } from './text-lines.js'
-
-let svgCanvas = null
+import { getCharacters, getGraphemeBounds } from './text-content.js'
+import { LINE_HEIGHT, getTextLines, getTextState, getTextValue, isTextState, setTextState } from './text-lines.js'
 
 /**
  * @function module:text-actions.init
- * @param {module:text-actions.svgCanvas} textActionsContext
- * @returns {void}
+ * @param {module:svgcanvas.SvgCanvas} canvas
+ * @returns {TextActions} Text editor for this canvas
  */
 export const init = canvas => {
-  svgCanvas = canvas
+  textActionsMethod = new TextActions(canvas)
+  return textActionsMethod
 }
 
 /**
@@ -34,12 +34,18 @@ export const init = canvas => {
  * @memberof module:svgcanvas.SvgCanvas#
  */
 class TextActions {
+  constructor (canvas) {
+    this.canvas = canvas
+  }
+
   #curtext = null
   #textinput = null
   #cursor = null
   #selblock = null
   #blinker = null
+  #graphemeBounds = null
   #chardata = []
+  #drawnChars = [] // The index in chardata of each character that the browser draws
   #lines = [] // First and last index of each line in chardata
   #oldText = null // Before this edit, or null when there is nothing to record
   #textbb = null // , transbb;
@@ -57,7 +63,7 @@ class TextActions {
    * @private
    */
   #getAccumulatedMatrix = (elem) => {
-    const svgContent = svgCanvas.getSvgContent()
+    const svgContent = this.canvas.getSvgContent()
     const matrices = []
 
     let current = elem
@@ -107,15 +113,16 @@ class TextActions {
     if (!empty) {
       this.#textinput.setSelectionRange(index, index)
     }
-    this.#cursor = getElement('text_cursor')
+    this.#cursor = getElement('text_cursor', this.canvas.getSvgRoot())
     if (!this.#cursor) {
       this.#cursor = document.createElementNS(NS.SVG, 'line')
       assignAttributes(this.#cursor, {
         id: 'text_cursor',
+        'pointer-events': 'none',
         stroke: '#333',
         'stroke-width': 1
       })
-      getElement('selectorParentGroup').append(this.#cursor)
+      this.canvas.selectorManager.selectorParentGroup.append(this.#cursor)
     }
 
     if (!this.#blinker) {
@@ -160,7 +167,7 @@ class TextActions {
       this.#textinput.setSelectionRange(start, end)
     }
 
-    this.#selblock = getElement('text_selectblock')
+    this.#selblock = getElement('text_selectblock', this.canvas.getSvgRoot())
     if (!this.#selblock) {
       this.#selblock = document.createElementNS(NS.SVG, 'path')
       assignAttributes(this.#selblock, {
@@ -169,7 +176,7 @@ class TextActions {
         opacity: 0.5,
         style: 'pointer-events:none'
       })
-      getElement('selectorParentGroup').append(this.#selblock)
+      this.canvas.selectorManager.selectorParentGroup.append(this.#selblock)
     }
 
     this.#cursor.setAttribute('visibility', 'hidden')
@@ -201,8 +208,26 @@ class TextActions {
    * @private
    */
   #getIndexFromPoint = (mouseX, mouseY) => {
-    // Position cursor here
-    const pt = svgCanvas.getSvgRoot().createSVGPoint()
+    const index = this.#getCodeUnitFromPoint(mouseX, mouseY)
+    if (!index) return index
+    this.#graphemeBounds ??= getGraphemeBounds(this.#textinput.value)
+    const { start, end } = this.#graphemeBounds(index)
+    if (start === end) return index
+
+    // A hit inside one visible character belongs at its nearer edge.
+    const first = this.#chardata[start]
+    const last = this.#chardata[end - 1]
+    return Math.abs(mouseX - first.x) <= Math.abs(mouseX - (last.x + last.width)) ? start : end
+  }
+
+  /**
+   * @param {Float} mouseX
+   * @param {Float} mouseY
+   * @returns {Integer}
+   * @private
+   */
+  #getCodeUnitFromPoint = (mouseX, mouseY) => {
+    const pt = this.canvas.getSvgRoot().createSVGPoint()
     pt.x = mouseX
     pt.y = mouseY
 
@@ -214,7 +239,7 @@ class TextActions {
       return this.#getIndexOnLines(mouseX, mouseY)
     }
     // Determine if cursor should be on left or right of character
-    let charpos = this.#curtext.getCharNumAtPosition(pt)
+    let charpos = this.#drawnChars[this.#curtext.getCharNumAtPosition(pt)] ?? -1
     if (charpos < 0) {
       // Out of text range, look at mouse coords
       charpos = this.#chardata.length - 2
@@ -226,7 +251,8 @@ class TextActions {
     }
     const charbb = this.#chardata[charpos]
     const mid = charbb.x + charbb.width / 2
-    if (mouseX > mid) {
+    // Right-to-left characters end to the left of their start.
+    if (charbb.width < 0 ? mouseX < mid : mouseX > mid) {
       charpos++
     }
     return charpos
@@ -305,7 +331,7 @@ class TextActions {
       x: xIn,
       y: yIn
     }
-    const zoom = svgCanvas.getZoom()
+    const zoom = this.canvas.getZoom()
     out.x /= zoom
     out.y /= zoom
 
@@ -336,7 +362,7 @@ class TextActions {
       out.x = pt.x
       out.y = pt.y
     }
-    const zoom = svgCanvas.getZoom()
+    const zoom = this.canvas.getZoom()
     out.x *= zoom
     out.y *= zoom
 
@@ -355,25 +381,32 @@ class TextActions {
    */
   #addLine = (line, emptyX, y, height) => {
     const first = this.#chardata.length
-    const len = line.textContent.length
+    const chars = getCharacters(line)
+    const len = chars.length
+    const drawnCount = len ? line.getNumberOfChars() : 0
+    // Some browsers report character positions in the outer SVG.
+    const local = supportsGoodTextCharPos()
+    const zoom = local ? 1 : this.canvas.getZoom()
+    const offset = local ? 0 : this.canvas.getOffset().x - this.canvas.getPageOrigin().x * zoom
     let endX = emptyX
+    let drawn = 0
 
     for (let i = 0; i < len; i++) {
-      const start = line.getStartPositionOfChar(i)
-      const end = line.getEndPositionOfChar(i)
-
-      if (!supportsGoodTextCharPos()) {
-        const zoom = svgCanvas.getZoom()
-        const offset = svgCanvas.contentW * zoom
-        start.x -= offset
-        end.x -= offset
-
-        start.x /= zoom
-        end.x /= zoom
+      const { char, keepSpace } = chars[i]
+      const isRepeatedSpace = !keepSpace && char === ' ' && (chars[i - 1]?.char ?? ' ') === ' '
+      if (isRepeatedSpace || drawn >= drawnCount) {
+        // The browser gives no position to a space that it doesn't draw
+        const x = drawn || !drawnCount ? endX : (line.getStartPositionOfChar(0).x - offset) / zoom
+        this.#chardata.push({ x, y, width: 0, height })
+        endX = x
+        continue
       }
-
-      this.#chardata.push({ x: start.x, y, width: end.x - start.x, height })
-      endX = end.x
+      this.#drawnChars.push(first + i)
+      const start = (line.getStartPositionOfChar(drawn).x - offset) / zoom
+      const end = (line.getEndPositionOfChar(drawn).x - offset) / zoom
+      drawn++
+      this.#chardata.push({ x: start, y, width: end - start, height })
+      endX = end
     }
 
     this.#chardata.push({ x: endX, y, width: 0, height })
@@ -401,21 +434,21 @@ class TextActions {
     if (!this.#allowDbl || !this.#curtext) {
       return
     }
-    const zoom = svgCanvas.getZoom()
-    const ept = transformPoint(evt.pageX, evt.pageY, svgCanvas.getrootSctm())
+    const zoom = this.canvas.getZoom()
+    const ept = transformPoint(evt.pageX, evt.pageY, this.canvas.getrootSctm())
     const mouseX = ept.x * zoom
     const mouseY = ept.y * zoom
     const pt = this.#screenToPt(mouseX, mouseY)
 
-    const index = this.#getIndexFromPoint(pt.x, pt.y)
+    // The nearest caret can already be in the next word when there is no space.
+    const index = this.#drawnChars[this.#curtext.getCharNumAtPosition(pt)] ?? this.#getIndexFromPoint(pt.x, pt.y)
     const str = getTextValue(this.#curtext)
-    const first = str.slice(0, index).replace(/[a-z\d]+$/i, '').length
-    const m = str.slice(index).match(/^[a-z\d]+/i)
-    const last = (m ? m[0].length : 0) + index
-    this.#setSelection(first, last)
+    const word = new Intl.Segmenter(undefined, { granularity: 'word' }).segment(str).containing(index)
+    // Firefox can report isWordLike=false for Chinese and combining marks.
+    if (word && /[\p{L}\p{N}]/u.test(word.segment)) this.#setSelection(word.index, word.index + word.segment.length)
 
     // Set tripleclick
-    svgCanvas.$click(evt.target, this.#selectAll)
+    this.canvas.$click(evt.target, this.#selectAll)
 
     setTimeout(() => {
       evt.target.removeEventListener('click', this.#selectAll)
@@ -430,7 +463,7 @@ class TextActions {
    */
   select (target, x, y) {
     this.#curtext = target
-    svgCanvas.textActions.toEditMode(x, y)
+    this.toEditMode(x, y)
   }
 
   /**
@@ -439,9 +472,22 @@ class TextActions {
    */
   start (elem) {
     this.#curtext = elem
-    svgCanvas.textActions.toEditMode()
+    this.toEditMode()
     // The step that adds this new text covers what is typed now
     this.#oldText = null
+  }
+
+  /**
+   * @returns {boolean} Whether the text changed in this edit
+   * @private
+   */
+  #isEdited = () => this.#oldText !== null && !isTextState(this.#curtext, this.#oldText)
+
+  /**
+   * @returns {boolean} Whether typing has changed the text since editing began.
+   */
+  hasPendingEdit () {
+    return this.isEditing() && this.#isEdited()
   }
 
   /**
@@ -451,11 +497,12 @@ class TextActions {
    * @returns {void}
    */
   recordEdit () {
+    const isEdited = this.#isEdited()
     const oldText = this.#oldText
     this.#oldText = null
-    if (oldText !== null && getTextValue(this.#curtext) !== oldText) {
-      svgCanvas.addCommandToHistory(new ChangeElementCommand(this.#curtext, { '#text': oldText }))
-      svgCanvas.call('changed', [this.#curtext])
+    if (isEdited) {
+      this.canvas.addCommandToHistory(new ChangeElementCommand(this.#curtext, { '#text': oldText }))
+      this.canvas.call('changed', [this.#curtext])
     }
   }
 
@@ -467,6 +514,7 @@ class TextActions {
    * @returns {void}
    */
   mouseDown (evt, mouseTarget, startX, startY) {
+    if (!this.#curtext) return
     const pt = this.#screenToPt(startX, startY)
 
     this.#textinput.focus()
@@ -483,6 +531,7 @@ class TextActions {
    * @returns {void}
    */
   mouseMove (mouseX, mouseY) {
+    if (!this.#curtext) return
     const pt = this.#screenToPt(mouseX, mouseY)
     this.#setEndSelectionFromPoint(pt.x, pt.y)
   }
@@ -494,6 +543,7 @@ class TextActions {
    * @returns {void}
    */
   mouseUp (evt, mouseX, mouseY) {
+    if (!this.#curtext) return
     const pt = this.#screenToPt(mouseX, mouseY)
 
     this.#setEndSelectionFromPoint(pt.x, pt.y, true)
@@ -501,7 +551,7 @@ class TextActions {
     // TODO: Find a way to make this work: Use transformed BBox instead of evt.target
     // if (lastX === mouseX && lastY === mouseY
     //   && !rectsIntersect(transbb, {x: pt.x, y: pt.y, width: 0, height: 0})) {
-    //   svgCanvas.textActions.toSelectMode(true);
+    //   this.toSelectMode(true);
     // }
 
     if (
@@ -512,7 +562,7 @@ class TextActions {
       mouseY < this.#lastY + 2 &&
       mouseY > this.#lastY - 2
     ) {
-      svgCanvas.textActions.toSelectMode(true)
+      this.toSelectMode(true)
     }
   }
 
@@ -525,22 +575,36 @@ class TextActions {
   }
 
   /**
+   * @returns {boolean} Whether this canvas has a live text input
+   */
+  isEditing () {
+    return Boolean(this.#curtext && this.#textinput && this.canvas.getCurrentMode() === 'textedit')
+  }
+
+  /**
+   * @returns {Integer} The position of the caret in the text
+   */
+  getCaret () {
+    return this.#textinput.selectionEnd
+  }
+
+  /**
    * @param {Float} x
    * @param {Float} y
    * @returns {void}
    */
   toEditMode (x, y) {
     this.#allowDbl = false
-    svgCanvas.setCurrentMode('textedit')
-    svgCanvas.selectorManager.requestSelector(this.#curtext).showGrips(false)
+    this.canvas.setCurrentMode('textedit')
+    this.canvas.selectorManager.requestSelector(this.#curtext).showGrips(false)
     // Make selector group accept clicks
-    /* const selector = */ svgCanvas.selectorManager.requestSelector(this.#curtext) // Do we need this? Has side effect of setting lock, so keeping for now, but next line wasn't being used
+    /* const selector = */ this.canvas.selectorManager.requestSelector(this.#curtext) // Do we need this? Has side effect of setting lock, so keeping for now, but next line wasn't being used
     // const sel = selector.selectorRect;
 
-    svgCanvas.textActions.init()
+    this.init()
 
     this.#curtext.style.cursor = 'text'
-    this.#oldText = getTextValue(this.#curtext)
+    this.#oldText = getTextState(this.#curtext)
 
     // if (supportsEditableText()) {
     //   curtext.setAttribute('editable', 'simple');
@@ -565,6 +629,7 @@ class TextActions {
    * @returns {void}
    */
   toSelectMode (selectElem) {
+    if (!this.#curtext) return
     clearInterval(this.#blinker)
     this.#blinker = null
     if (this.#selblock) {
@@ -574,28 +639,29 @@ class TextActions {
       this.#cursor.setAttribute('visibility', 'hidden')
     }
     this.#curtext.style.cursor = 'move'
-    const isEmpty = !this.#curtext.textContent
+    // A text that only has a title stays, unless its words were deleted just now
+    const isEmpty = !this.#curtext.textContent || (this.#isEdited() && !getTextValue(this.#curtext))
     if (isEmpty && this.#oldText) {
       // The empty text gets deleted, and undoing that brings the words back
-      setTextValue(this.#curtext, this.#oldText)
+      setTextState(this.#curtext, this.#oldText)
       this.#oldText = null
     } else {
       this.recordEdit()
     }
     // Only now: in select mode, the change would press the select tool, also
     // when the edit ends because another tool was picked.
-    svgCanvas.setCurrentMode('select')
+    this.canvas.setCurrentMode('select')
 
     if (selectElem) {
-      svgCanvas.clearSelection()
+      this.canvas.clearSelection()
       this.#curtext.style.cursor = 'move'
 
-      svgCanvas.call('selected', [this.#curtext])
-      svgCanvas.addToSelection([this.#curtext], true)
+      this.canvas.call('selected', [this.#curtext])
+      this.canvas.addToSelection([this.#curtext], true)
     }
     if (isEmpty) {
       // No content, so delete
-      svgCanvas.deleteSelectedElements()
+      this.canvas.deleteSelectedElements()
     }
 
     this.#textinput.blur()
@@ -619,16 +685,16 @@ class TextActions {
    * @returns {void}
    */
   clear () {
-    if (svgCanvas.getCurrentMode() === 'textedit') {
-      svgCanvas.textActions.toSelectMode()
+    if (this.isEditing()) {
+      this.toSelectMode()
     }
   }
 
   /**
-   * @param {Element} _inputElem Not in use
+   * @param {string} [value] Text supplied by setTextContent
    * @returns {void}
    */
-  init (_inputElem) {
+  init (value) {
     if (!this.#curtext) {
       return
     }
@@ -639,11 +705,13 @@ class TextActions {
 
     if (!this.#curtext.parentNode) {
       // Result of the ffClone, need to get correct element
-      const selectedElements = svgCanvas.getSelectedElements()
+      const selectedElements = this.canvas.getSelectedElements()
       this.#curtext = selectedElements[0]
-      svgCanvas.selectorManager.requestSelector(this.#curtext).showGrips(false)
+      this.canvas.selectorManager.requestSelector(this.#curtext).showGrips(false)
     }
 
+    // Typing already updated the input. Preserve its selection in that case.
+    if (value !== undefined && this.#textinput.value !== value) this.#textinput.value = value
     this.#textbb = utilsGetBBox(this.#curtext)
 
     // Calculate accumulated transform matrix including all parent groups
@@ -651,7 +719,9 @@ class TextActions {
     // when editing text inside a group with transforms
     this.#matrix = this.#getAccumulatedMatrix(this.#curtext)
 
+    this.#graphemeBounds = null
     this.#chardata = []
+    this.#drawnChars = []
     this.#lines = []
     this.#textinput.focus()
 
@@ -677,5 +747,5 @@ class TextActions {
   }
 }
 
-// Export singleton instance for backward compatibility
-export const textActionsMethod = new TextActions()
+// Keep the most recently initialized editor available to direct module users.
+export let textActionsMethod = new TextActions()

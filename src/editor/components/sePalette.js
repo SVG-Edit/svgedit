@@ -54,6 +54,17 @@ template.innerHTML = `
     width: 15px;
     float: left;
   }
+  #palette_popup button {
+    border: 0;
+    padding: 0;
+    background: transparent;
+  }
+  #palette_popup button:focus-visible {
+    position: relative;
+    outline: 2px solid black;
+    box-shadow: inset 0 0 0 2px white;
+    z-index: 1;
+  }
   #palette_holder {
     overflow: hidden;
     padding: 4px;
@@ -109,9 +120,9 @@ template.innerHTML = `
     <div id="js-se-palette">
     </div>
   </div>
-  <button class="palette_expand_btn" title="Show whole palette">▼</button>
+  <button type="button" class="palette_expand_btn" title="Show whole palette" aria-label="Show whole palette" aria-expanded="false" aria-controls="palette_popup">▼</button>
   <!-- hidden div -->
-  <div id="palette_popup" style="display:none"/>
+  <div id="palette_popup" role="toolbar" style="display:none"></div>
 `
 
 /**
@@ -136,6 +147,7 @@ export class SEPalette extends HTMLElement {
       const { display } = this.popUp.style
       if (display === 'none') {
         this.showPopUp()
+        if (e.type === 'click' && e.detail === 0) this.popUp.firstElementChild.focus()
       } else {
         this.hidePopUp()
       }
@@ -143,6 +155,33 @@ export class SEPalette extends HTMLElement {
     svgEditor.svgCanvas.container.addEventListener('click', () =>
       this.hidePopUp()
     )
+
+    this.popUp.addEventListener('focusout', e => {
+      if (e.relatedTarget !== this.expand_btn && !this.popUp.contains(e.relatedTarget)) this.hidePopUp()
+    })
+    this.popUp.addEventListener('keydown', e => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        this.expand_btn.focus()
+        this.hidePopUp()
+        return
+      }
+      if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) return
+      e.preventDefault()
+      const cells = Array.from(this.popUp.children)
+      const index = cells.indexOf(e.target)
+      // The number of swatches per row depends on the available width.
+      const columns = cells.findIndex(cell => cell.offsetTop !== cells[0].offsetTop)
+      const next = {
+        ArrowLeft: index - 1,
+        ArrowRight: index + 1,
+        ArrowUp: index - (columns > 0 ? columns : 0),
+        ArrowDown: index + (columns > 0 ? columns : 0),
+        Home: 0,
+        End: cells.length - 1
+      }
+      cells[next[e.key]]?.focus()
+    })
 
     palette.forEach((rgb) => {
       const newDiv = document.createElement('div')
@@ -183,9 +222,20 @@ export class SEPalette extends HTMLElement {
       svgEditor.$click(newDiv, clickCb)
       this.$strip.append(newDiv)
 
-      const divDialog = newDiv.cloneNode(true)
-      svgEditor.$click(divDialog, clickCb)
-      this.popUp.append(divDialog)
+      const swatch = document.createElement('button')
+      swatch.type = 'button'
+      swatch.className = 'square'
+      swatch.tabIndex = -1
+      swatch.dataset.rgb = rgb
+      swatch.setAttribute('aria-label', rgb === 'none' ? 'No color' : rgb)
+      if (rgb === 'none') swatch.append(newDiv.firstElementChild.cloneNode(true))
+      else swatch.style.backgroundColor = rgb
+      // Synthesized clicks do not consistently preserve Shift for stroke.
+      swatch.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') clickCb(e)
+      })
+      svgEditor.$click(swatch, clickCb)
+      this.popUp.append(swatch)
     })
   }
 
@@ -218,6 +268,7 @@ export class SEPalette extends HTMLElement {
     if (name === 'ui-palette_info') {
       node = this._shadowRoot.querySelector('#palette_holder')
       node.setAttribute('title', newValue)
+      this.popUp.setAttribute('aria-label', newValue)
     }
   }
 
@@ -233,12 +284,16 @@ export class SEPalette extends HTMLElement {
   showPopUp () {
     this.popUp.style.display = 'flex'
     this.expand_btn.textContent = '▲'
+    this.expand_btn.setAttribute('aria-expanded', 'true')
+    this.expand_btn.setAttribute('aria-label', 'Hide palette window')
     this.expand_btn.setAttribute('title', 'Hide palette window')
   }
 
   hidePopUp () {
     this.popUp.style.display = 'none'
     this.expand_btn.textContent = '▼'
+    this.expand_btn.setAttribute('aria-expanded', 'false')
+    this.expand_btn.setAttribute('aria-label', 'Show palette window')
     this.expand_btn.setAttribute('title', 'Show palette window')
   }
 }

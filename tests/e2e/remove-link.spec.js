@@ -1,13 +1,14 @@
 import { test, expect } from './fixtures.js'
-import { setSvgSource, visitAndApproveStorage } from './helpers.js'
+import { clickDrawing, setSvgSource, visitAndApproveStorage } from './helpers.js'
 
 test.describe('remove a link', () => {
   test.beforeEach(async ({ page }) => {
     await visitAndApproveStorage(page)
   })
 
-  const removeLink = async (page, selector) => {
-    await page.locator(selector).click()
+  // The linked artwork is at 60,60 and 80 wide and high
+  const removeLink = async (page) => {
+    await clickDrawing(page, 100, 100)
     await expect(page.locator('#link_url')).toHaveValue('https://example.com')
     await page.locator('#link_url').fill('')
     await page.locator('#link_url').press('Tab')
@@ -22,7 +23,7 @@ test.describe('remove a link', () => {
       </g>
     </svg>`)
     const instance = page.locator('#svgcontent .layer > use#instance')
-    await removeLink(page, '#instance')
+    await removeLink(page)
     await expect(instance).toHaveAttribute('href', '#icon')
     await expect(instance).toHaveAttribute('width', '80')
 
@@ -39,7 +40,7 @@ test.describe('remove a link', () => {
         <a href="https://example.com"><g id="group"><rect id="shape" x="60" y="60" width="80" height="80"/></g></a>
       </g>
     </svg>`)
-    await removeLink(page, '#shape')
+    await removeLink(page)
     await expect(page.locator('#svgcontent .layer > g#group > rect#shape')).toHaveCount(1)
   })
 })

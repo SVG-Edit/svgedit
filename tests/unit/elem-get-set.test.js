@@ -18,10 +18,12 @@ describe('elem-get-set', () => {
   let svgContent
 
   beforeEach(() => {
-    historyStack = []
+    const undoMgr = new history.UndoManager()
+    historyStack = undoMgr.undoStack
     svgContent = /** @type {SVGSVGElement} */ (createSvgElement('svg'))
     canvas = {
       history,
+      undoMgr,
       zoom: 1,
       contentW: 100,
       contentH: 100,
@@ -51,7 +53,7 @@ describe('elem-get-set', () => {
         }
       },
       addCommandToHistory (cmd) {
-        historyStack.push(cmd)
+        undoMgr.addCommandToHistory(cmd)
       },
       setCurText () {},
       textActions: {
@@ -124,6 +126,69 @@ describe('elem-get-set', () => {
     expect(g.querySelector('title')).toBeNull()
   })
 
+  it('edits only the document description and preserves its ID and position through history', () => {
+    const shape = createSvgElement('rect')
+    const nested = createSvgElement('desc')
+    nested.textContent = 'Entrance'
+    shape.append(nested)
+    svgContent.append(shape)
+    expect(canvas.getDocumentDescription()).toBe('')
+    canvas.setDocumentTitle('Park')
+    canvas.setDocumentDescription('Walking map')
+    const description = svgContent.children[1]
+    expect(description.localName).toBe('desc')
+    description.id = 'map-summary'
+    canvas.setDocumentDescription('Walking map')
+    expect(historyStack).toHaveLength(2)
+    canvas.setDocumentDescription('Bike map')
+    expect(canvas.getDocumentDescription()).toBe('Bike map')
+    historyStack[2].unapply(null)
+    expect(canvas.getDocumentDescription()).toBe('Walking map')
+    historyStack[2].apply(null)
+    canvas.setDocumentDescription('')
+    expect(canvas.getDocumentDescription()).toBe('')
+    historyStack[3].unapply(null)
+    expect(svgContent.children[1]).toBe(description)
+    expect(description.id).toBe('map-summary')
+    expect(canvas.getDocumentDescription()).toBe('Bike map')
+    expect(nested.textContent).toBe('Entrance')
+  })
+
+  it('restores formatted descriptions and their label references on undo', () => {
+    const desc = createSvgElement('desc')
+    desc.id = 'summary'
+    const span = createSvgElement('tspan')
+    span.id = 'detail'
+    span.textContent = 'Hills'
+    desc.append(span)
+    svgContent.append(desc)
+    svgContent.setAttribute('aria-describedby', 'summary  summary2')
+    svgContent.setAttribute('aria-labelledby', 'summary')
+    canvas.setDocumentDescription('Forest')
+    expect(canvas.getDocumentDescription()).toBe('Forest')
+    historyStack[0].unapply(null)
+    expect(svgContent.querySelector('#detail')).toBe(span)
+    historyStack[0].apply(null)
+    canvas.setDocumentDescription('')
+    expect(svgContent.hasAttribute('aria-labelledby')).toBe(false)
+    expect(svgContent.getAttribute('aria-describedby')).toBe('summary2')
+    historyStack[1].unapply(null)
+    expect(canvas.getDocumentDescription()).toBe('Forest')
+    expect(svgContent.getAttribute('aria-labelledby')).toBe('summary')
+    expect(svgContent.getAttribute('aria-describedby')).toBe('summary  summary2')
+    historyStack[1].apply(null)
+    expect(svgContent.hasAttribute('aria-labelledby')).toBe(false)
+  })
+
+  it('removes an existing empty description without adding one to an empty document', () => {
+    canvas.setDocumentDescription('')
+    expect(historyStack).toHaveLength(0)
+    svgContent.append(createSvgElement('desc'))
+    canvas.setDocumentDescription('')
+    expect(svgContent.querySelector('desc')).toBeNull()
+    expect(historyStack).toHaveLength(1)
+  })
+
   it('setDocumentTitle() inserts and removes title with undo/redo', () => {
     canvas.setDocumentTitle('Doc')
     const docTitle = svgContent.querySelector(':scope > title')
@@ -141,6 +206,17 @@ describe('elem-get-set', () => {
     canvas.setDocumentTitle('')
     expect(svgContent.querySelector(':scope > title')).toBeNull()
     expect(historyStack).toHaveLength(0)
+  })
+
+  it('rejects unusable page dimensions without updating history or the drawing', () => {
+    canvas.getPageOrigin = () => ({ x: 0, y: 0 })
+    for (const size of [0, -1, Infinity, '']) {
+      expect(canvas.setResolution(size, 200)).toBe(false)
+      expect(canvas.setResolution(200, size)).toBe(false)
+    }
+    expect(canvas.getResolution()).toMatchObject({ w: 100, h: 100 })
+    expect(historyStack).toHaveLength(0)
+    expect(canvas.call).not.toHaveBeenCalled()
   })
 
   it('setBBoxZoom() returns the computed zoom for zero-size bbox', () => {
@@ -194,6 +270,134 @@ describe('elem-get-set', () => {
     }
   })
 
+  describe('pending image URLs', () => {
+    let image, requests
+    const state = () => ['href', 'width', 'height'].map(name => image.getAttribute(name))
+    const load = (index, width, height) => Object.assign(requests[index], { width, height }).onload()
+
+    beforeEach(() => {
+      requests = []
+      vi.stubGlobal('Image', class {
+        constructor () { requests.push(this) }
+      })
+      image = createSvgElement('image')
+      image.setAttribute('href', 'original.png')
+      image.setAttribute('width', '60')
+      image.setAttribute('height', '40')
+      svgContent.append(image)
+      canvas.selectedElements = [image]
+    })
+
+    afterEach(() => vi.unstubAllGlobals())
+
+    it('undo follows edit order even when the first image loads last', () => {
+      canvas.setImageURL('slow.png')
+      canvas.setImageURL('fast.png')
+      canvas.selectedElements = []
+      const selector = vi.spyOn(canvas.selectorManager, 'requestSelector')
+      load(1, 90, 70)
+      load(0, 10, 20)
+      expect(state()).toEqual(['fast.png', '90', '70'])
+      expect(selector).not.toHaveBeenCalled()
+      expect(historyStack).toHaveLength(2)
+      canvas.undoMgr.undo()
+      expect(state()).toEqual(['slow.png', '60', '40'])
+      canvas.undoMgr.undo()
+      expect(state()).toEqual(['original.png', '60', '40'])
+      canvas.undoMgr.redo()
+      canvas.undoMgr.redo()
+      expect(state()).toEqual(['fast.png', '90', '70'])
+    })
+
+    it('only the newest request can size an image when a URL is reused', () => {
+      canvas.setImageURL('slow.png')
+      canvas.setImageURL('other.png')
+      canvas.setImageURL('slow.png')
+      load(0, 10, 20)
+      expect(state()).toEqual(['slow.png', '60', '40'])
+      load(2, 90, 70)
+      expect(state()).toEqual(['slow.png', '90', '70'])
+    })
+
+    it('respects a resize back to the original dimensions', async () => {
+      canvas.setImageURL('slow.png')
+      image.setAttribute('width', '75')
+      await Promise.resolve()
+      image.setAttribute('width', '60')
+      load(0, 10, 20)
+      expect(state()).toEqual(['slow.png', '60', '40'])
+    })
+
+    it('remembers a load that finishes while the URL edit is undone', () => {
+      canvas.setImageURL('slow.png')
+      canvas.undoMgr.undo()
+      load(0, 10, 20)
+      expect(state()).toEqual(['original.png', '60', '40'])
+      canvas.undoMgr.redo()
+      expect(state()).toEqual(['slow.png', '10', '20'])
+      canvas.undoMgr.undo()
+      expect(state()).toEqual(['original.png', '60', '40'])
+    })
+
+    it('does not add a resize to Redo when the image loads after deletion', () => {
+      canvas.setImageURL('slow.png')
+      image.remove()
+      canvas.addCommandToHistory(new history.RemoveElementCommand(image, null, svgContent))
+      load(0, 100, 70)
+
+      canvas.undoMgr.undo()
+      expect(svgContent.contains(image)).toBe(true)
+      expect(state()).toEqual(['slow.png', '60', '40'])
+      canvas.undoMgr.undo()
+      expect(state()).toEqual(['original.png', '60', '40'])
+      canvas.undoMgr.redo()
+      expect(state()).toEqual(['slow.png', '60', '40'])
+    })
+
+    it('fills missing dimensions before a later edit in the undo history', () => {
+      image.removeAttribute('height')
+      canvas.setImageURL('original.png')
+      image.setAttribute('x', '25')
+      canvas.addCommandToHistory(new history.ChangeElementCommand(image, { x: null }))
+      load(0, 10, 20)
+      expect(state()).toEqual(['original.png', '10', '20'])
+      canvas.undoMgr.undo()
+      expect(image.hasAttribute('x')).toBe(false)
+      expect(state()).toEqual(['original.png', '10', '20'])
+      canvas.undoMgr.undo()
+      expect(state()).toEqual(['original.png', '60', null])
+    })
+
+    it.each([true, false])('only a successful size-only edit replaces redo (loaded: %s)', loaded => {
+      image.removeAttribute('height')
+      image.setAttribute('x', '25')
+      canvas.addCommandToHistory(new history.ChangeElementCommand(image, { x: null }))
+      canvas.undoMgr.undo()
+      canvas.setImageURL('original.png')
+      if (loaded) load(0, 10, 20)
+      else requests[0].onerror()
+      expect(canvas.undoMgr.getUndoStackSize()).toBe(loaded ? 1 : 0)
+      expect(canvas.undoMgr.getRedoStackSize()).toBe(loaded ? 0 : 1)
+      canvas.undoMgr.redo()
+      expect(image.getAttribute('x')).toBe(loaded ? null : '25')
+    })
+
+    it.each([
+      ['undo', () => canvas.undoMgr.undo()],
+      ['a manual resize', () => image.setAttribute('width', '75')],
+      ['removal', () => image.remove()]
+    ])('a late load leaves the image alone after %s', (name, edit) => {
+      canvas.setImageURL('slow.png')
+      edit()
+      const before = state()
+      canvas.call.mockClear()
+      load(0, 10, 20)
+      expect(state()).toEqual(before)
+      expect(canvas.call).not.toHaveBeenCalled()
+      expect(historyStack).toHaveLength(1)
+    })
+  })
+
   it('setRectRadius() preserves attribute absence on undo', () => {
     const rect = createSvgElement('rect')
     svgContent.append(rect)
@@ -236,6 +440,21 @@ describe('elem-get-set', () => {
     localCanvas.undoMgr.redo()
     expect(localCanvas.contentW).toBe(200)
     expect(localCanvas.contentH).toBe(150)
+  })
+
+  it.each([
+    ['none', 'overline'],
+    ['dotted NONE red', 'dotted red overline'],
+    ['rgb(0 none 0)', 'rgb(0 none 0) overline']
+  ])('adds an overline to %s without changing the color', (original, expected) => {
+    const text = createSvgElement('text')
+    text.textContent = 'Hello'
+    text.setAttribute('text-decoration', original)
+    svgContent.append(text)
+    canvas.selectedElements = [text]
+    canvas.changeSelectedAttributeNoUndo = vi.fn()
+    canvas.addTextDecoration('overline')
+    expect(canvas.changeSelectedAttributeNoUndo).toHaveBeenCalledWith('text-decoration', expected, [text])
   })
 
   it('setBold() emits changed only for modified text elements', () => {

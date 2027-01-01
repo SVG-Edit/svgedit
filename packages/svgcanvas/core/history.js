@@ -7,7 +7,7 @@
  */
 
 import { NS } from './namespaces.js'
-import { alignTextLines, getTextValue, setTextValue } from './text-lines.js'
+import { alignTextLines, getTextState, isTextState, setTextState } from './text-lines.js'
 import { getHref, setHref, getBBox } from './utilities.js'
 import {
   getRotationCenterFromRotateTransform, getTransformList, transformListToTransform, transformPoint
@@ -33,21 +33,37 @@ const findRotation = (tlist) => {
 }
 
 /**
-* Get the center of a rotated element before a change that may move it.
+* Find a matrix that mirrors an element, without a scale or skew.
+* @param {SVGTransformList} tlist
+* @returns {number} The index of the last one, or -1
+*/
+const findMirror = (tlist) => {
+  let n = (tlist?.numberOfItems ?? 0) - 1
+  const isMirror = ({ type, matrix: { a, b, c, d } }) =>
+    type === 1 && Math.abs(a) === 1 && Math.abs(d) === 1 && !b && !c && (a < 0 || d < 0)
+  while (n >= 0 && !isMirror(tlist.getItem(n))) n--
+  return n
+}
+
+/**
+* Get the center of a rotated or mirrored element before a change that may move it.
 * @param {Element} elem - SVG element
 * @param {string[]} attrs - names of the attributes that will change
-* @returns {module:math.XYObject|null} `null` if the rotation can stay as it is
+* @returns {module:math.XYObject|null} `null` if the transform can stay as it is
 */
 export const getCenterIfRotated = (elem, attrs) => {
-  if (!attrs.some(attr => BBOX_AFFECTING_ATTRS.has(attr)) || findRotation(getTransformList(elem)) < 0) return null
+  if (!attrs.some(attr => BBOX_AFFECTING_ATTRS.has(attr))) return null
+  const tlist = getTransformList(elem)
+  if (findRotation(tlist) < 0 && findMirror(tlist) < 0) return null
   const box = getBBox(elem)
   return box ? { x: box.x + box.width / 2, y: box.y + box.height / 2 } : null
 }
 
 /**
-* Move the rotation center along with the center of the element. An element
+* Move the rotation center, and the line in which the element is mirrored,
+* along with the center of the element. An element
 * that turns around another point, such as a clock hand, keeps doing so.
-* Only the rotation in the transform list changes, not a translate or scale.
+* Only these change in the transform list, not a translate or scale.
 * @param {Element} elem - SVG element
 * @param {module:math.XYObject|null} oldCenter - from `getCenterIfRotated`
 * @returns {void}
@@ -57,17 +73,33 @@ export const relocateRotationCenter = (elem, oldCenter) => {
   if (!box) return
 
   const tlist = getTransformList(elem)
+  const last = tlist.numberOfItems - 1
+  const getMatrixAfter = n => n < last
+    ? transformListToTransform(tlist, n + 1, last).matrix
+    : elem.ownerSVGElement.createSVGMatrix() // identity
+  const newCenter = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+
   const n = findRotation(tlist)
+  // The rotation center is in the coordinates after the transforms that follow it
+  const from = n < 0 ? null : transformPoint(oldCenter.x, oldCenter.y, getMatrixAfter(n))
+
+  const m = findMirror(tlist)
+  if (m >= 0) {
+    // Without this, the element would move the opposite way
+    const start = transformPoint(oldCenter.x, oldCenter.y, getMatrixAfter(m))
+    const end = transformPoint(newCenter.x, newCenter.y, getMatrixAfter(m))
+    const { matrix } = tlist.getItem(m)
+    matrix.e += (1 - matrix.a) * (end.x - start.x)
+    matrix.f += (1 - matrix.d) * (end.y - start.y)
+    const mirror = elem.ownerSVGElement.createSVGTransform()
+    mirror.setMatrix(matrix)
+    tlist.replaceItem(mirror, m)
+  }
+
   if (n < 0) return
   const xform = tlist.getItem(n)
 
-  // The rotation center is in the coordinates after the transforms that follow it
-  const last = tlist.numberOfItems - 1
-  const matrix = n < last
-    ? transformListToTransform(tlist, n + 1, last).matrix
-    : elem.ownerSVGElement.createSVGMatrix() // identity
-  const from = transformPoint(oldCenter.x, oldCenter.y, matrix)
-  const to = transformPoint(box.x + box.width / 2, box.y + box.height / 2, matrix)
+  const to = transformPoint(newCenter.x, newCenter.y, getMatrixAfter(n))
   const center = getRotationCenterFromRotateTransform(xform)
   // Reading the center back is not exact, so do not let the error add up
   const move = (value, start, end) => Math.abs(value - start) < 0.001 ? end : shorten(value + end - start)
@@ -374,8 +406,24 @@ export class RemoveElementCommand extends Command {
 * @typedef {"#text"|"#href"|string} module:history.CommandAttributeName
 */
 /**
-* @typedef {PlainObject<module:history.CommandAttributeName, string>} module:history.CommandAttributes
+* @typedef {PlainObject<module:history.CommandAttributeName, module:text-lines.TextState|null>} module:history.CommandAttributes
 */
+
+// Track only the inline display declaration. Restoring the entire style
+// would also reset pointer events after the user switched layers.
+const inlineDisplay = elem => [elem.style.display, elem.style.getPropertyPriority('display')]
+export const getLayerDisplay = elem => ({
+  display: elem.getAttribute('display'),
+  '#inlineDisplay': inlineDisplay(elem)
+})
+
+// These special keys represent content, not literal DOM attribute names.
+const getChangeValue = (elem, attr) => {
+  if (attr === '#inlineDisplay') return inlineDisplay(elem)
+  if (attr === '#text') return elem ? getTextState(elem) : ''
+  if (attr === '#href') return getHref(elem)
+  return elem.getAttribute(attr)
+}
 
 /**
 * History command to make a change to an element.
@@ -395,13 +443,7 @@ export class ChangeElementCommand extends Command {
     this.newValues = {}
     this.oldValues = attrs
     for (const attr in attrs) {
-      if (attr === '#text') {
-        this.newValues[attr] = (elem) ? getTextValue(elem) : ''
-      } else if (attr === '#href') {
-        this.newValues[attr] = getHref(elem)
-      } else {
-        this.newValues[attr] = elem.getAttribute(attr)
-      }
+      this.newValues[attr] = getChangeValue(elem, attr)
     }
   }
 
@@ -416,9 +458,11 @@ export class ChangeElementCommand extends Command {
       let bChangedTransform = false
       const oldCenter = getCenterIfRotated(this.elem, Object.keys(this.newValues))
       Object.entries(this.newValues).forEach(([attr, value]) => {
-        const isNullishOrEmpty = value === null || value === undefined || value === ''
+        const isNullishOrEmpty = value === null || value === undefined || (value === '' && attr !== 'style')
         if (attr === '#text') {
-          setTextValue(this.elem, value)
+          setTextState(this.elem, value)
+        } else if (attr === '#inlineDisplay') {
+          this.elem.style.setProperty('display', ...value)
         } else if (attr === '#href') {
           if (isNullishOrEmpty) {
             this.elem.removeAttribute('href')
@@ -455,9 +499,11 @@ export class ChangeElementCommand extends Command {
       let bChangedTransform = false
       const oldCenter = getCenterIfRotated(this.elem, Object.keys(this.oldValues))
       Object.entries(this.oldValues).forEach(([attr, value]) => {
-        const isNullishOrEmpty = value === null || value === undefined || value === ''
+        const isNullishOrEmpty = value === null || value === undefined || (value === '' && attr !== 'style')
         if (attr === '#text') {
-          setTextValue(this.elem, value)
+          setTextState(this.elem, value)
+        } else if (attr === '#inlineDisplay') {
+          this.elem.style.setProperty('display', ...value)
         } else if (attr === '#href') {
           if (isNullishOrEmpty) {
             this.elem.removeAttribute('href')
@@ -504,6 +550,8 @@ export class BatchCommand extends Command {
     super()
     this.text = text || 'Batch Command'
     this.stack = []
+    // Some batches must publish only the completed, aggregate change.
+    this.notifySubcommands = true
   }
 
   /**
@@ -516,7 +564,7 @@ export class BatchCommand extends Command {
     super.apply(handler, () => {
       this.stack.forEach((stackItem) => {
         console.assert(stackItem, 'stack item should not be null')
-        stackItem && stackItem.apply(handler)
+        stackItem && stackItem.apply(this.notifySubcommands ? handler : null)
       })
     })
   }
@@ -531,7 +579,7 @@ export class BatchCommand extends Command {
     super.unapply(handler, () => {
       [...this.stack].reverse().forEach((stackItem) => {
         console.assert(stackItem, 'stack item should not be null')
-        stackItem && stackItem.unapply(handler)
+        stackItem && stackItem.unapply(this.notifySubcommands ? handler : null)
       })
     })
   }
@@ -677,6 +725,38 @@ export class UndoManager {
   }
 
   /**
+   * Reserve one undo step for a batch that will finish asynchronously.
+   * An empty reservation must not discard Redo if the request fails.
+   * @param {BatchCommand} batch
+   * @returns {Function} Supply the final change, or nothing on cancellation.
+   * Returns true only if the change should also be applied to the live drawing.
+   */
+  beginPendingBatch (batch) {
+    const next = this.undoStack[this.undoStackPointer]
+    if (batch.isEmpty()) {
+      this.undoStack.splice(this.undoStackPointer++, 0, batch)
+    } else {
+      this.addCommandToHistory(batch)
+    }
+    return (change) => {
+      const index = this.undoStack.indexOf(batch)
+      if (index < 0) return false
+      const applied = index < this.undoStackPointer
+      if (change) {
+        batch.addSubCommand(change)
+        // Only a successful edit replaces the pre-existing redo branch.
+        const redo = next ? this.undoStack.indexOf(next) : -1
+        if (redo >= this.undoStackPointer) this.undoStack.length = redo
+      }
+      if (!batch.isEmpty()) return applied
+
+      this.undoStack.splice(index, 1)
+      if (applied) this.undoStackPointer--
+      return false
+    }
+  }
+
+  /**
   * Lets the history follow an element that was replaced by a copy, and the
   * elements inside it: coloring a group also changes the lines of its texts.
   * @param {Element} oldElem
@@ -685,10 +765,14 @@ export class UndoManager {
   */
   replaceElement (oldElem, newElem) {
     const copies = new Map([[oldElem, newElem]])
-    const newChildren = newElem.querySelectorAll('*')
-    oldElem.querySelectorAll('*').forEach((child, i) => copies.set(child, newChildren[i]))
+    // A command's nextSibling may be a text or comment node.
+    const original = oldElem.ownerDocument.createTreeWalker(oldElem)
+    const clone = newElem.ownerDocument.createTreeWalker(newElem)
+    while (original.nextNode() && clone.nextNode()) {
+      copies.set(original.currentNode, clone.currentNode)
+    }
     const update = (cmd) => {
-      for (const key of ['elem', 'nextSibling', 'oldNextSibling', 'newNextSibling']) {
+      for (const key of ['elem', 'parent', 'oldParent', 'newParent', 'nextSibling', 'oldNextSibling', 'newNextSibling']) {
         if (copies.has(cmd[key])) cmd[key] = copies.get(cmd[key])
       }
       cmd.stack?.forEach(update)
@@ -719,7 +803,7 @@ export class UndoManager {
       const elem = elems[i]
       if (!elem) { continue }
       elements[i] = elem
-      oldValues[i] = elem.getAttribute(attrName)
+      oldValues[i] = getChangeValue(elem, attrName)
     }
     this.undoableChangeStack[p] = {
       attrName,
@@ -745,7 +829,10 @@ export class UndoManager {
       if (!elem) { continue }
       const changes = {}
       changes[attrName] = changeset.oldValues[i]
-      if (changes[attrName] !== elem.getAttribute(attrName)) {
+      const changed = attrName === '#text'
+        ? !isTextState(elem, changes[attrName])
+        : changes[attrName] !== getChangeValue(elem, attrName)
+      if (changed) {
         batchCmd.addSubCommand(new ChangeElementCommand(elem, changes, attrName))
       }
     }

@@ -219,6 +219,7 @@ export default {
   },
   config: {
     image_props: 'Vlastnosti dokumentu',
+    doc_description: 'Popis',
     doc_title: 'Název',
     doc_dims: 'Vlastní velikost',
     included_images: 'Vložené obrázky',

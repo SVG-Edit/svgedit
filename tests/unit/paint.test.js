@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import Paint from '../../packages/svgcanvas/core/paint.js'
+import SvgCanvas from '../../packages/svgcanvas/svgcanvas.js'
 
 const createLinear = (id) => {
   const grad = document.createElementNS('http://www.w3.org/2000/svg', 'linearGradient')
@@ -271,18 +272,28 @@ describe('Paint', () => {
     base.remove()
   })
 
-  it('should handle mismatched gradient types', () => {
-    const base = createLinear('baseMismatchGrad')
+  it('inherits stops and shared attributes across gradient types without copying geometry', () => {
+    const base = createRadial('sharedColors')
+    base.setAttribute('spreadMethod', 'reflect')
+    base.setAttribute('gradientUnits', 'userSpaceOnUse')
+    const stop = document.createElementNS('http://www.w3.org/2000/svg', 'stop')
+    stop.setAttribute('stop-color', 'blue')
+    base.append(stop)
     document.body.append(base)
 
-    const top = createRadial('topMismatchGrad')
-    top.setAttribute('href', '#baseMismatchGrad')
-
-    const paint = new Paint({ radialGradient: top })
-    // Should not inherit from mismatched type
-    expect(paint.radialGradient?.id).toBe('topMismatchGrad')
-
+    const top = createLinear('line')
+    top.setAttribute('href', '#sharedColors')
+    top.setAttribute('spreadMethod', 'repeat')
+    const { linearGradient } = new Paint({ linearGradient: top })
     base.remove()
+
+    expect(linearGradient.id).toBe('line')
+    expect(linearGradient.getAttribute('gradientUnits')).toBe('userSpaceOnUse')
+    expect(linearGradient.getAttribute('spreadMethod')).toBe('repeat')
+    expect(linearGradient.hasAttribute('cx')).toBe(false)
+    expect(linearGradient.hasAttribute('href')).toBe(false)
+    expect(linearGradient.querySelector('stop').getAttribute('stop-color')).toBe('blue')
+    expect(base.firstElementChild).toBe(stop)
   })
 
   it('should handle circular gradient references', () => {
@@ -566,5 +577,61 @@ describe('Paint', () => {
 
     const paint = new Paint({ linearGradient: grad })
     expect(paint.linearGradient?.id).toBe('dualHref')
+  })
+
+  describe.each([
+    ['the gradient itself', 'linked'],
+    ['a gradient it references', 'chain']
+  ])('when the link is on %s', (_location, id) => {
+    it.each([
+      ['href="" xlink:href="#old"', null, null],
+      ['href="#new" xlink:href="#old"', 'reflect', '#0000ff'],
+      ['xlink:href="#old"', 'repeat', '#ff0000'],
+      ['legacy:href="#old"', 'repeat', '#ff0000']
+    ])('resolves %s and removes the link from the copy', (attributes, spreadMethod, stopColor) => {
+      const drawing = new DOMParser().parseFromString(`
+        <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+             xmlns:legacy="http://www.w3.org/1999/xlink">
+          <linearGradient id="old" spreadMethod="repeat"><stop stop-color="#ff0000"/></linearGradient>
+          <linearGradient id="new" spreadMethod="reflect"><stop stop-color="#0000ff"/></linearGradient>
+          <linearGradient id="linked" ${attributes}/>
+          <linearGradient id="chain" href="#linked"/>
+        </svg>`, 'image/svg+xml')
+      const source = drawing.getElementById(id)
+      const original = drawing.documentElement.outerHTML
+
+      const { linearGradient } = new Paint({ linearGradient: source })
+
+      expect(linearGradient.getAttribute('spreadMethod')).toBe(spreadMethod)
+      expect(linearGradient.querySelector('stop')?.getAttribute('stop-color') ?? null).toBe(stopColor)
+      expect(linearGradient.hasAttribute('href')).toBe(false)
+      expect(linearGradient.hasAttributeNS('http://www.w3.org/1999/xlink', 'href')).toBe(false)
+      expect(linearGradient.hasAttribute('legacy:href')).toBe(false)
+      expect(drawing.documentElement.outerHTML).toBe(original)
+    })
+  })
+
+  it('does not bring back a disabled legacy template through setFillPaint', () => {
+    const host = document.createElement('div')
+    host.innerHTML = '<div id="svg_editor"><div id="workarea"><div id="svgcanvas"></div></div><div id="tools_left"></div></div>'
+    document.body.append(host)
+    try {
+      const canvas = new SvgCanvas(host.querySelector('#svgcanvas'))
+      const shape = canvas.addSVGElementsFromJson({ element: 'rect', attr: { id: 'shape', width: 40, height: 40 } })
+      canvas.addToSelection([shape])
+      const drawing = new DOMParser().parseFromString(`
+        <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+          <radialGradient id="legacy"><stop stop-color="#ff0000"/></radialGradient>
+          <radialGradient id="fill" href="" xlink:href="#legacy"/>
+        </svg>`, 'image/svg+xml')
+
+      canvas.setFillPaint({ radialGradient: drawing.getElementById('fill') })
+
+      const gradient = canvas.getSvgContent().querySelector('defs radialGradient')
+      expect(shape.getAttribute('fill')).toBe(`url(#${gradient.id})`)
+      expect(gradient.querySelector('stop')).toBeNull()
+    } finally {
+      host.remove()
+    }
   })
 })

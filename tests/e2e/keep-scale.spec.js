@@ -76,6 +76,53 @@ test.describe('A scaled shape', () => {
     })
   }
 
+  // The rotation of the shape and the place of its center on the screen
+  const turn = (page) => shape(page).evaluate((elem) => {
+    const { x, y, width, height } = elem.getBBox()
+    const center = new DOMPoint(x + width / 2, y + height / 2).matrixTransform(elem.getScreenCTM())
+    return { angle: window.svgEditor.svgCanvas.getRotationAngle(elem), x: center.x, y: center.y }
+  })
+
+  for (const [name, markup] of Object.entries(shapes)) {
+    test(`with ${name} looks the same after rotating it`, async ({ page }) => {
+      await open(page, markup)
+      const before = await look(page)
+      const start = await turn(page)
+      await page.locator('#angle').evaluate(input => {
+        input.value = 50
+        input.dispatchEvent(new Event('change'))
+      })
+      expect(await look(page)).toEqual(before)
+      const turned = await turn(page)
+      expect(turned.angle).toBeCloseTo(50, 2)
+      expect(turned.x).toBeCloseTo(start.x, 1)
+      expect(turned.y).toBeCloseTo(start.y, 1)
+
+      await page.locator('#tool_undo').click()
+      expect(await look(page)).toEqual(before)
+      expect((await turn(page)).angle).toBeCloseTo(start.angle, 2)
+      await page.locator('#tool_redo').click()
+      expect(await look(page)).toEqual(before)
+      expect((await turn(page)).angle).toBeCloseTo(50, 2)
+    })
+  }
+
+  test('looks the same after rotating it with the mouse', async ({ page }) => {
+    await open(page, shapes['an ellipse made from a circle'])
+    const before = await look(page)
+    const { x, y } = await turn(page)
+    const grip = await page.locator('#selectorGrip_rotate').boundingBox()
+    await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(x + 100, y, { steps: 5 })
+    await page.mouse.up()
+    expect((await turn(page)).angle).toBeCloseTo(90, 0)
+    expect(await look(page)).toEqual(before)
+    await page.locator('#tool_undo').click()
+    expect((await turn(page)).angle).toBe(0)
+    expect(await look(page)).toEqual(before)
+  })
+
   test('looks the same after dragging it', async ({ page }) => {
     await open(page, shapes['a thick outline'])
     const before = await look(page)

@@ -1,5 +1,6 @@
 /* globals svgEditor */
 import { t } from '../locale.js'
+import { getPressedShortcut, normalizeShortcut } from '../shortcut.js'
 const template = document.createElement('template')
 template.innerHTML = `
   <style>
@@ -72,7 +73,7 @@ export class ToolButton extends HTMLElement {
    * @returns {any} observed
    */
   static get observedAttributes () {
-    return ['title', 'disabled-hint', 'src', 'pressed', 'disabled', 'size', 'style']
+    return ['title', 'disabled-hint', 'shortcut-hint', 'src', 'pressed', 'disabled', 'size', 'style']
   }
 
   /**
@@ -89,8 +90,9 @@ export class ToolButton extends HTMLElement {
         this.$div.classList.toggle('disabled', this.disabled)
         // Fall through to refresh the tooltip when the tool becomes available.
       case 'title':
+      case 'shortcut-hint':
       case 'disabled-hint': {
-        const shortcut = this.getAttribute('shortcut')
+        const shortcut = this.getAttribute('shortcut-hint') || this.getAttribute('shortcut')
         const hint = this.disabled && this.getAttribute('disabled-hint')
         const title = t(this.title)
         this.$div.title = hint ? `${title} — ${t(hint)}` : `${title} ${shortcut ? `[${t(shortcut)}]` : ''}`
@@ -228,9 +230,11 @@ export class ToolButton extends HTMLElement {
       document.addEventListener('keydown', (e) => {
         // only track keyboard shortcuts for the body containing the SVG-Editor
         if (e.target.nodeName !== 'BODY') return
-        // normalize key
-        const key = `${(e.metaKey) ? 'meta+' : ''}${(e.ctrlKey) ? 'ctrl+' : ''}${e.key.toUpperCase()}`
-        if (shortcut !== key) return
+        if (normalizeShortcut(t(shortcut)) !== getPressedShortcut(e)) return
+        if (e.repeat && this.hasAttribute('no-repeat')) {
+          e.preventDefault()
+          return
+        }
         // launch the click event
         this.click()
         e.preventDefault()

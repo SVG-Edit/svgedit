@@ -5,7 +5,7 @@
   <div id="editor_panel">
     <div class="tool_sep"></div>
     <se-button id="tool_source" title="tools.tool_source" shortcut="U" src="source.svg"></se-button>
-    <se-button id="tool_wireframe" title="tools.wireframe_mode" shortcut="F" src="wireframe.svg"></se-button>
+    <se-button id="tool_wireframe" title="tools.wireframe_mode" shortcut="F" no-repeat src="wireframe.svg"></se-button>
   </div> <!-- editor_panel -->
   <div id="history_panel">
     <div class="tool_sep"></div>
@@ -34,10 +34,10 @@
   </div>
   <div class="selected_panel">
     <div class="tool_sep"></div>
-    <se-input id="elem_id" data-attr="id" size="10" label="properties.id_label" title="properties.id"></se-input>
+    <se-input id="elem_id" commit data-attr="id" size="10" label="properties.id_label" title="properties.id"></se-input>
   </div>
   <div class="selected_panel">
-    <se-input id="elem_class" data-attr="class" size="10" label="properties.class_label" title="properties.class">
+    <se-input id="elem_class" commit data-attr="class" size="10" label="properties.class_label" title="properties.class">
     </se-input>
     <se-spin-input size="3" id="angle" min=-180 max=180 step=5 src="angle.svg" title="properties.angle">
     </se-spin-input>
@@ -83,7 +83,7 @@
   </div>
   <div class="multiselected_panel">
     <div class="tool_sep"></div>
-    <se-button id="tool_group_elements" title="tools.group_elements" shortcut="G" src="group_elements.svg">
+    <se-button id="tool_group_elements" title="tools.group_elements" shortcut="G" no-repeat src="group_elements.svg">
     </se-button>
     <se-button id="tool_make_link_multi" title="tools.make_link" src="globe_link.svg"></se-button>
     <se-button id="tool_align_left" title="tools.align_left" src="align_left.svg"></se-button>
@@ -117,7 +117,7 @@
       title="properties.image_height"></se-spin-input>
   </div>
   <div class="image_panel">
-    <se-input id="image_url" data-attr="image_url" size="15" label="properties.image_url"></se-input>
+    <se-input id="image_url" commit data-attr="image_url" size="15" label="properties.image_url"></se-input>
   </div>
   <div class="ratio_panel">
     <se-button id="tool_keep_ratio" title="tools.keep_ratio" src="keep_ratio.svg"></se-button>
@@ -153,8 +153,8 @@
   </div>
   <div class="text_panel">
     <!-- Text styles -->
-    <se-button id="tool_bold" title="properties.bold" src="bold.svg" shortcut="B"></se-button>
-    <se-button id="tool_italic" title="properties.italic" src="italic.svg" shortcut="I"></se-button>
+    <se-button id="tool_bold" title="properties.bold" src="bold.svg" shortcut="B" no-repeat></se-button>
+    <se-button id="tool_italic" title="properties.italic" src="italic.svg" shortcut="I" no-repeat></se-button>
     <se-button id="tool_text_decoration_underline" title="properties.text_decoration_underline"
       src="text_decoration_underline.svg"></se-button>
     <se-button id="tool_text_decoration_linethrough" title="properties.text_decoration_linethrough"
@@ -200,7 +200,7 @@
   <textarea id="text" wrap="off" tabindex="-1"></textarea>
   <div class="container_panel">
     <div class="tool_sep"></div>
-    <se-input id="g_title" data-attr="title" size="8" label="properties.label"></se-input>
+    <se-input id="g_title" commit data-attr="title" size="8" label="properties.label"></se-input>
   </div> <!-- container_panel -->
   <div class="use_panel">
     <se-button id="tool_unlink_use" title="tools.tool_unlink_use" src="unlink_use.svg"></se-button>

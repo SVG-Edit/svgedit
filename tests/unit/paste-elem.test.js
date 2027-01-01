@@ -172,6 +172,25 @@ describe('paste-elem', () => {
     expect(svgCanvas.undoMgr.getUndoStackSize()).toBe(undoSize)
   })
 
+  it('remaps every marker in a pasted group to its own copy', async () => {
+    const group = svgCanvas.addSVGElementsFromJson({ element: 'g', attr: { id: 'arrows' } })
+    group.innerHTML = `<defs><marker id="tip"><path d="M0 0L5 5L0 10Z"/></marker></defs>
+      <path d="M10 10L50 50" style="marker-start:url(#tip);marker-end:url(#tip)"/>`
+    svgCanvas.selectOnly([group], true)
+    svgCanvas.copySelectedElements()
+
+    await svgCanvas.pasteElements('in_place')
+
+    const pasted = svgCanvas.getSelectedElements()[0]
+    const id = pasted.querySelector('marker').id
+    expect(id).not.toBe('tip')
+    const line = pasted.querySelector('path[style]')
+    expect(id).toBeTruthy()
+    for (const marker of [line.style.markerStart, line.style.markerEnd]) {
+      expect(svgCanvas.getUrlFromAttr(marker)).toBe(`#${id}`)
+    }
+  })
+
   it('does not duplicate external defs when pasting in the same document', async () => {
     addSymbol('same-document-symbol', '#f00')
     const use = addUse('same-document-use', 'same-document-symbol')
@@ -280,6 +299,59 @@ describe('paste-elem', () => {
     expect(svgCanvas.getSvgContent().querySelectorAll('symbol')).toHaveLength(2)
     expect(svgCanvas.getSvgContent().querySelector('#shared-symbol rect').getAttribute('fill')).toBe('#00f')
     expect(svgCanvas.getSvgContent().querySelector(`#${importedId} rect`).getAttribute('fill')).toBe('#f00')
+  })
+
+  it('leaves the drawing and history alone if the paste position fails', async () => {
+    prepareUseConflict()
+    svgCanvas.bind('resolveClipboardConflicts', () => 'replace-existing')
+    const before = svgCanvas.getSvgContent().innerHTML
+    const size = svgCanvas.undoMgr.getUndoStackSize()
+
+    await expect(svgCanvas.pasteElements(() => { throw new Error('no position') })).rejects.toThrow('no position')
+
+    expect(svgCanvas.getSvgContent().innerHTML).toBe(before)
+    expect(svgCanvas.undoMgr.getUndoStackSize()).toBe(size)
+  })
+
+  it('ignores a pending paste after clearing the drawing in the same SVG root', async () => {
+    prepareUseConflict()
+    const content = svgCanvas.getSvgContent()
+    let respond
+    svgCanvas.bind('resolveClipboardConflicts', () => new Promise(resolve => { respond = resolve }))
+    const pending = svgCanvas.pasteElements('in_place')
+
+    svgCanvas.clear()
+    expect(svgCanvas.getSvgContent()).toBe(content)
+    addSymbol('shared-symbol', '#0f0')
+    const before = content.innerHTML
+    const size = svgCanvas.undoMgr.getUndoStackSize()
+    respond('replace-existing')
+    await pending
+
+    expect(content.innerHTML).toBe(before)
+    expect(svgCanvas.undoMgr.getUndoStackSize()).toBe(size)
+  })
+
+  it('rechecks replacement targets when two conflict dialogs overlap', async () => {
+    prepareUseConflict()
+    const choices = []
+    svgCanvas.bind('resolveClipboardConflicts', () => new Promise(resolve => choices.push(resolve)))
+    const first = svgCanvas.pasteElements('in_place')
+    const second = svgCanvas.pasteElements('in_place')
+    expect(choices).toHaveLength(2)
+    choices[0]('replace-existing')
+    await first
+    choices[1]('replace-existing')
+    await second
+    const content = svgCanvas.getSvgContent()
+    expect(content.querySelectorAll('#shared-symbol')).toHaveLength(1)
+    expect(content.querySelectorAll('use')).toHaveLength(2)
+    expect(new Set([...content.querySelectorAll('use')].map(node => node.id)).size).toBe(2)
+    svgCanvas.undoMgr.undo()
+    expect(content.querySelectorAll('#shared-symbol')).toHaveLength(1)
+    expect(content.querySelectorAll('use')).toHaveLength(1)
+    svgCanvas.undoMgr.undo()
+    expect(content.querySelector('#shared-symbol rect').getAttribute('fill')).toBe('#00f')
   })
 
   it('can replace a direct use target as one undoable paste', async () => {

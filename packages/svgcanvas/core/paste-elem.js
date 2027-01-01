@@ -1,7 +1,4 @@
-import {
-  getStrokedBBoxDefaultVisible,
-  getUrlFromAttr
-} from './utilities.js'
+import { getStrokedBBoxDefaultVisible } from './utilities.js'
 import * as hstry from './history.js'
 import {
   areJsonElementsEquivalent,
@@ -11,6 +8,8 @@ import {
   normalizeClipboardData,
   remapJsonElementIds,
   remapJsonReferences,
+  rewriteJsonStyles,
+  scopeRootSelectors,
   walkJsonElements
 } from './clipboard.js'
 
@@ -27,22 +26,12 @@ const conflictPolicies = new Set([
   'cancel'
 ])
 
-let svgCanvas = null
-
-/**
- * @function module:paste-elem.init
- * @param {module:paste-elem.pasteContext} pasteContext
- * @returns {void}
- */
-export const init = (canvas) => {
-  svgCanvas = canvas
-}
-
 /**
  * Returns every target-document element indexed by ID.
+ * @param {module:svgcanvas.SvgCanvas} svgCanvas
  * @returns {Map<string, Element>}
  */
-const getTargetElementsById = () => {
+const getTargetElementsById = (svgCanvas) => {
   const svgContent = svgCanvas.getSvgContent()
   const elements = new Map()
 
@@ -56,10 +45,11 @@ const getTargetElementsById = () => {
 
 /**
  * Creates unique IDs while also reserving not-yet-inserted clipboard IDs.
+ * @param {module:svgcanvas.SvgCanvas} svgCanvas
  * @param {Set<string>} reservedIds
  * @returns {() => string}
  */
-const createIdGenerator = (reservedIds) => {
+const createIdGenerator = (svgCanvas, reservedIds) => {
   return () => {
     let id
     do {
@@ -98,11 +88,12 @@ const toChangedIds = (idMap) => Object.fromEntries(idMap)
 
 /**
  * Gives extensions a chance to update IDs or discard pasted top-level nodes.
+ * @param {module:svgcanvas.SvgCanvas} svgCanvas
  * @param {module:svgcanvas.SVGAsJSON[]} elements
  * @param {module:svgcanvas.ChangedIDs} changedIDs
  * @returns {module:svgcanvas.SVGAsJSON[]}
  */
-const runIdUpdatedExtensions = (elements, changedIDs) => {
+const runIdUpdatedExtensions = (svgCanvas, elements, changedIDs) => {
   let filtered = elements
 
   svgCanvas.runExtensions(
@@ -125,11 +116,12 @@ const runIdUpdatedExtensions = (elements, changedIDs) => {
 
 /**
  * Adds serialized visible elements to the current layer.
+ * @param {module:svgcanvas.SvgCanvas} svgCanvas
  * @param {module:svgcanvas.SVGAsJSON[]} elements
  * @param {module:history.BatchCommand} batchCmd
  * @returns {Element[]}
  */
-const insertVisibleElements = (elements, batchCmd) => {
+const insertVisibleElements = (svgCanvas, elements, batchCmd) => {
   const pasted = []
   let index = elements.length
 
@@ -148,32 +140,32 @@ const insertVisibleElements = (elements, batchCmd) => {
   return pasted
 }
 
+// Resolve the centre after any conflict dialog, but before changing the drawing.
+const pasteTarget = (type, x, y) => {
+  if (typeof type === 'function') {
+    const point = type()
+    return { x: point.x, y: point.y }
+  }
+  return type === 'point' ? { x, y } : type
+}
+
 /**
  * Positions pasted elements, records history, and announces the change.
+ * @param {module:svgcanvas.SvgCanvas} svgCanvas
  * @param {Element[]} pasted
  * @param {module:history.BatchCommand} batchCmd
- * @param {'in_place'|'point'|void} type
- * @param {Integer|void} x
- * @param {Integer|void} y
+ * @param {'in_place'|module:math.XYObject|void} target
  * @returns {void}
  */
-const finishPaste = (pasted, batchCmd, type, x, y) => {
+const finishPaste = (svgCanvas, pasted, batchCmd, target) => {
   if (!pasted.length) return
   svgCanvas.selectOnly(pasted)
 
-  if (type !== 'in_place') {
-    let ctrX
-    let ctrY
+  if (target !== 'in_place') {
+    const ctrX = target ? target.x : svgCanvas.getLastClickPoint('x')
+    const ctrY = target ? target.y : svgCanvas.getLastClickPoint('y')
 
-    if (!type) {
-      ctrX = svgCanvas.getLastClickPoint('x')
-      ctrY = svgCanvas.getLastClickPoint('y')
-    } else if (type === 'point') {
-      ctrX = x
-      ctrY = y
-    }
-
-    const bbox = getStrokedBBoxDefaultVisible(pasted)
+    const bbox = getStrokedBBoxDefaultVisible(pasted, svgCanvas)
     if (bbox && Number.isFinite(ctrX) && Number.isFinite(ctrY)) {
       const cx = ctrX - (bbox.x + bbox.width / 2)
       const cy = ctrY - (bbox.y + bbox.height / 2)
@@ -190,17 +182,19 @@ const finishPaste = (pasted, batchCmd, type, x, y) => {
 
 /**
  * Preserves the established same-document and legacy clipboard behavior.
+ * @param {module:svgcanvas.SvgCanvas} svgCanvas
  * @param {module:svgcanvas.SVGAsJSON[]} clipboardElements
- * @param {'in_place'|'point'|void} type
+ * @param {'in_place'|'point'|function():module:math.XYObject|void} type
  * @param {Integer|void} x
  * @param {Integer|void} y
  * @returns {void}
  */
-const pasteInSameDocument = (clipboardElements, type, x, y) => {
+const pasteInSameDocument = (svgCanvas, clipboardElements, type, x, y) => {
+  const target = pasteTarget(type, x, y)
   let elements = clipboardElements
   const batchCmd = new BatchCommand('Paste elements')
   /** @type {module:svgcanvas.ChangedIDs} */
-  const changedIDs = {}
+  const changedIDs = Object.create(null)
 
   const checkIDs = (element) => {
     if (element.attr?.id) {
@@ -211,37 +205,14 @@ const pasteInSameDocument = (clipboardElements, type, x, y) => {
   }
   elements.forEach((element) => checkIDs(element))
 
-  const remapReferences = (element) => {
-    const attrs = element?.attr
-    if (attrs) {
-      Object.entries(attrs).forEach(([attrName, attrValue]) => {
-        if (typeof attrValue !== 'string' || !attrValue) return
-        if (
-          (attrName === 'href' || attrName === 'xlink:href') &&
-          attrValue.startsWith('#')
-        ) {
-          const refId = attrValue.slice(1)
-          if (refId in changedIDs) attrs[attrName] = `#${changedIDs[refId]}`
-        }
-        const url = getUrlFromAttr(attrValue)
-        if (url) {
-          const refId = url.slice(1)
-          if (refId in changedIDs) {
-            attrs[attrName] = attrValue.replace(url, `#${changedIDs[refId]}`)
-          }
-        }
-      })
-    }
-    element.children?.forEach((child) => remapReferences(child))
-  }
-  elements.forEach((element) => remapReferences(element))
+  remapJsonReferences(elements, new Map(Object.entries(changedIDs)), svgCanvas.getSvgContent())
 
-  elements = runIdUpdatedExtensions(elements, changedIDs)
+  elements = runIdUpdatedExtensions(svgCanvas, elements, changedIDs)
   if (!elements.length) return
 
-  const pasted = insertVisibleElements(elements, batchCmd)
+  const pasted = insertVisibleElements(svgCanvas, elements, batchCmd)
   svgCanvas.setUseData(svgCanvas.getSvgContent())
-  finishPaste(pasted, batchCmd, type, x, y)
+  finishPaste(svgCanvas, pasted, batchCmd, target)
 }
 
 /**
@@ -301,11 +272,12 @@ const collectReachableRoots = (elements, dependencyIndex, shouldReuse) => {
 
 /**
  * Creates a graph-aware equivalence checker for incoming dependencies.
+ * @param {module:svgcanvas.SvgCanvas} svgCanvas
  * @param {ReturnType<indexDependencies>} dependencyIndex
  * @param {Map<string, Element>} targetElementsById
  * @returns {(id: string) => boolean}
  */
-const createEquivalenceChecker = (dependencyIndex, targetElementsById) => {
+const createEquivalenceChecker = (svgCanvas, dependencyIndex, targetElementsById) => {
   const { nodesById } = dependencyIndex
   const memo = new Map()
   const visiting = new Set()
@@ -355,10 +327,11 @@ const createEquivalenceChecker = (dependencyIndex, targetElementsById) => {
 
 /**
  * Resolves direct use-target conflicts through the host editor.
+ * @param {module:svgcanvas.SvgCanvas} svgCanvas
  * @param {string[]} conflicts
  * @returns {Promise<'use-existing'|'replace-existing'|'keep-both'|'cancel'>}
  */
-const resolveUseConflicts = async (conflicts) => {
+const resolveUseConflicts = async (svgCanvas, conflicts) => {
   if (!conflicts.length) return 'keep-both'
 
   const response = await svgCanvas.call('resolveClipboardConflicts', { conflicts })
@@ -366,40 +339,21 @@ const resolveUseConflicts = async (conflicts) => {
 }
 
 /**
- * Pastes elements and the minimal dependency closure into another document.
+ * Pastes elements and restores the dependencies missing from the destination.
+ * @param {module:svgcanvas.SvgCanvas} svgCanvas
  * @param {{elements: module:svgcanvas.SVGAsJSON[], dependencies: module:svgcanvas.SVGAsJSON[], useTargetIds: string[]}} clipboard
- * @param {'in_place'|'point'|void} type
+ * @param {'in_place'|'point'|function():module:math.XYObject|void} type
  * @param {Integer|void} x
  * @param {Integer|void} y
+ * @param {boolean} sameDocument
  * @returns {Promise<void>}
  */
-const pasteAcrossDocuments = async (clipboard, type, x, y) => {
+const pasteWithDependencies = async (svgCanvas, clipboard, type, x, y, sameDocument) => {
   let elements = clipboard.elements
   const dependencyRoots = clipboard.dependencies.filter((root) => (
     root && typeof root === 'object'
   ))
   const dependencyIndex = indexDependencies(dependencyRoots)
-  const targetElementsById = getTargetElementsById()
-  const allIncomingIds = new Set([
-    ...getJsonNodesById(elements).keys(),
-    ...dependencyIndex.nodesById.keys()
-  ])
-  const reservedIds = new Set([
-    ...targetElementsById.keys(),
-    ...allIncomingIds
-  ])
-  const getNextId = createIdGenerator(reservedIds)
-
-  const selectedIdMap = createFreshIdMap(elements, getNextId)
-  remapJsonReferences(elements, selectedIdMap)
-  remapJsonElementIds(elements, selectedIdMap)
-  elements = runIdUpdatedExtensions(elements, toChangedIds(selectedIdMap))
-  if (!elements.length) return
-
-  const isEquivalent = createEquivalenceChecker(
-    dependencyIndex,
-    targetElementsById
-  )
   const allReachableRoots = collectReachableRoots(
     elements,
     dependencyIndex,
@@ -410,19 +364,51 @@ const pasteAcrossDocuments = async (clipboard, type, x, y) => {
     dependencyIndex.idsByRoot.get(root)?.forEach((id) => reachableRootIds.add(id))
   })
 
-  const useTargetIds = new Set(clipboard.useTargetIds)
+  const useTargetIds = new Set(sameDocument ? [] : clipboard.useTargetIds)
+  const destination = svgCanvas.getSvgContent()
+  const documentId = getClipboardDocumentId(destination)
+  const existing = getTargetElementsById(svgCanvas)
+  const matches = createEquivalenceChecker(svgCanvas, dependencyIndex, existing)
   const conflicts = [...useTargetIds].filter((id) => (
     reachableRootIds.has(id) &&
-    targetElementsById.has(id) &&
-    !isEquivalent(id)
+    existing.has(id) &&
+    !matches(id)
   )).sort()
-  const policy = await resolveUseConflicts(conflicts)
-  if (policy === 'cancel') return
+  const policy = sameDocument ? 'use-existing' : await resolveUseConflicts(svgCanvas, conflicts)
+  if (policy === 'cancel' || destination !== svgCanvas.getSvgContent()) return
+  // Clear reuses the SVG root for a new drawing while a conflict prompt can still be open.
+  if (getClipboardDocumentId(destination) !== documentId) return
+
+  // A second paste can finish while the conflict dialog is waiting.
+  // Allocate IDs and resolve replacements against the current document.
+  const targetElementsById = getTargetElementsById(svgCanvas)
+  const allIncomingIds = new Set([
+    ...getJsonNodesById(elements).keys(),
+    ...dependencyIndex.nodesById.keys()
+  ])
+  const reservedIds = new Set([
+    ...targetElementsById.keys(),
+    ...allIncomingIds
+  ])
+  const getNextId = createIdGenerator(svgCanvas, reservedIds)
+
+  const selectedIdMap = createFreshIdMap(elements, getNextId)
+  remapJsonReferences(elements, selectedIdMap)
+  remapJsonElementIds(elements, selectedIdMap)
+  elements = runIdUpdatedExtensions(svgCanvas, elements, toChangedIds(selectedIdMap))
+  if (!elements.length) return
+
+  const isEquivalent = createEquivalenceChecker(
+    svgCanvas,
+    dependencyIndex,
+    targetElementsById
+  )
+  const target = pasteTarget(type, x, y)
 
   const conflictIds = new Set(conflicts)
   const getDependencyAction = (id) => {
     if (!targetElementsById.has(id)) return 'import'
-    if (isEquivalent(id)) return 'reuse'
+    if (sameDocument || isEquivalent(id)) return 'reuse'
     if (!conflictIds.has(id)) return 'keep-both'
     if (policy === 'use-existing') return 'reuse'
     if (policy === 'replace-existing') return 'replace-existing'
@@ -531,23 +517,24 @@ const pasteAcrossDocuments = async (clipboard, type, x, y) => {
     svgCanvas.setUseData(element)
   })
 
-  const pasted = insertVisibleElements(elements, batchCmd)
+  const pasted = insertVisibleElements(svgCanvas, elements, batchCmd)
   svgCanvas.setUseData(svgCanvas.getSvgContent())
-  finishPaste(pasted, batchCmd, type, x, y)
+  finishPaste(svgCanvas, pasted, batchCmd, target)
 }
 
 /**
  * Pastes clipboard elements and, across documents, their required defs.
+ * @param {module:svgcanvas.SvgCanvas} svgCanvas
  * @function module:svgcanvas.SvgCanvas#pasteElements
- * @param {'in_place'|'point'|void} type
+ * @param {'in_place'|'point'|function():module:math.XYObject|void} type
  * @param {Integer|void} x Expected if type is "point"
  * @param {Integer|void} y Expected if type is "point"
  * @fires module:svgcanvas.SvgCanvas#event:changed
  * @fires module:svgcanvas.SvgCanvas#event:ext_IDsUpdated
  * @returns {Promise<void>}
  */
-export const pasteElementsMethod = async (type, x, y) => {
-  const rawClipboard = sessionStorage.getItem(svgCanvas.getClipboardID())
+export const pasteElementsMethod = async (svgCanvas, type, x, y) => {
+  const rawClipboard = svgCanvas.getClipboardData()
   let parsed
   try {
     parsed = JSON.parse(rawClipboard)
@@ -558,17 +545,23 @@ export const pasteElementsMethod = async (type, x, y) => {
   const clipboard = normalizeClipboardData(parsed)
   if (!clipboard?.elements.length) return
 
+  const content = svgCanvas.getSvgContent()
   const isSameDocument = clipboard.version === 2 &&
-    clipboard.sourceDocumentId === getClipboardDocumentId(svgCanvas.getSvgContent())
+    clipboard.sourceDocumentId === getClipboardDocumentId(content)
 
-  if (
-    clipboard.version === 1 ||
-    isSameDocument ||
-    !clipboard.dependencies.length
-  ) {
-    pasteInSameDocument(clipboard.elements, type, x, y)
+  const rootId = svgCanvas.getCurrentDrawing().getOutputRootId()
+  if (rootId) {
+    rewriteJsonStyles([...clipboard.elements, ...clipboard.dependencies], css => scopeRootSelectors(css, rootId, content))
+  }
+
+  // A cut can outlive a referenced shape or paint server. Prefer live
+  // definitions, but recover missing ones from the clipboard snapshot.
+  const canReuse = isSameDocument && [...getJsonNodesById(clipboard.dependencies).keys()]
+    .every(id => content.getElementById(id))
+  if (!clipboard.dependencies.length || canReuse) {
+    pasteInSameDocument(svgCanvas, clipboard.elements, type, x, y)
     return
   }
 
-  await pasteAcrossDocuments(clipboard, type, x, y)
+  await pasteWithDependencies(svgCanvas, clipboard, type, x, y, isSameDocument)
 }

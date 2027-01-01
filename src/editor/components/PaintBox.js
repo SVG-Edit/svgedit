@@ -1,4 +1,29 @@
 import { jGraduate } from './jgraduate/jQuery.jGraduate.js'
+import { getDrawnShapes, getDrawnStyle, withoutWireframe } from '../drawnStyle.js'
+
+/**
+ * @param {Element} elem
+ * @param {"fill"|"stroke"} type
+ * @returns {Array} The drawn color and its opacity
+ */
+const getDrawnPaint = (elem, type) =>
+  [getDrawnStyle(elem, type), Number.parseFloat(getDrawnStyle(elem, type + '-opacity'))]
+
+/**
+ * @param {string} color - A computed color, such as `rgba(255, 0, 0, 0.5)` or `color(display-p3 1 0 0)`
+ * @returns {number[]} Red, green and blue from 0 to 255, and alpha from 0 to 1
+ */
+const toRgba = color => {
+  const parts = color.match(/^rgba\((\d+), (\d+), (\d+), ([\d.]+)\)$/)
+  if (parts) return parts.slice(1).map(Number)
+  // The picker only has sRGB colors, so let the browser find the nearest one
+  const context = document.createElement('canvas').getContext('2d')
+  context.fillStyle = color
+  context.fillRect(0, 0, 1, 1)
+  const [r, g, b, a] = context.getImageData(0, 0, 1, 1).data
+  return [r, g, b, Math.round(a / 2.55) / 100]
+}
+
 /**
  *
  */
@@ -69,9 +94,10 @@ class PaintBox {
   static getPaint (svgCanvas, color, opac, type) {
     // update the editor's fill paint
     const opts = { alpha: opac }
-    if (color.startsWith('url(#')) {
-      let refElem = svgCanvas.getRefElem(color)
-      refElem = (refElem) ? refElem.cloneNode(true) : document.querySelectorAll('#' + type + '_color defs *')[0]
+    if (svgCanvas.getUrlFromAttr(color)?.startsWith('#')) {
+      // Paint resolves linked stops in the original drawing before cloning.
+      const refElem = svgCanvas.getRefElem(color, svgCanvas.getSvgContent()) ||
+        document.querySelector('#' + type + '_color defs *')
       if (!refElem) {
         console.error(`the color ${color} is referenced by an url that can't be identified - using 'none'`)
         opts.solidColor = 'none'
@@ -80,6 +106,13 @@ class PaintBox {
       }
     } else if (color.startsWith('#')) {
       opts.solidColor = color.substr(1)
+    } else if (/^(?!url)[a-z-]+\(/.test(color)) {
+      const [r, g, b, a] = toRgba(color)
+      // `transparent` has no color to show, like `none`
+      if (a) {
+        opts.solidColor = [r, g, b].map(n => n.toString(16).padStart(2, '0')).join('')
+        opts.alpha = opac * a
+      }
     }
     return new jGraduate.Paint(opts)
   }
@@ -90,7 +123,8 @@ class PaintBox {
      * @returns {any}
      */
   update (svgcanvas, selectedElement) {
-    if (!selectedElement) { return null }
+    // The styles of a deleted element are empty
+    if (!selectedElement?.isConnected) { return null }
 
     const { type } = this
     switch (selectedElement.tagName) {
@@ -102,37 +136,23 @@ class PaintBox {
         return null
       case 'g':
       case 'a': {
-        const childs = selectedElement.getElementsByTagName('*')
-
-        let gPaint = null
-        for (let i = 0, len = childs.length; i < len; i++) {
-          const elem = childs[i]
-          const p = elem.getAttribute(type)
-          if (i === 0) {
-            gPaint = p
-          } else if (gPaint !== p) {
-            gPaint = null
-            break
-          }
-        }
-
-        if (gPaint === null) {
+        const shapes = getDrawnShapes(selectedElement)
+          .filter(shape => !(type === 'fill' && shape.tagName === 'line'))
+        let common
+        const agree = withoutWireframe(selectedElement, () => shapes.every(shape => {
+          const paint = getDrawnPaint(shape, type)
+          common ??= paint
+          return paint.join() === common.join()
+        }))
+        if (!common || !agree) {
         // No common color, don't update anything
           this._paintColor = null
           return null
         }
-        this._paintColor = gPaint
-        this._paintOpacity = 1
+        ;[this._paintColor, this._paintOpacity] = common
         break
-      } default: {
-        this._paintOpacity = Number.parseFloat(selectedElement.getAttribute(type + '-opacity'))
-        if (Number.isNaN(this._paintOpacity)) {
-          this._paintOpacity = 1.0
-        }
-
-        const defColor = type === 'fill' ? 'black' : 'none'
-        this._paintColor = selectedElement.getAttribute(type) || defColor
-      }
+      } default:
+        [this._paintColor, this._paintOpacity] = getDrawnPaint(selectedElement, type)
     }
 
     this._paintOpacity *= 100

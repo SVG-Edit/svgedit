@@ -7,13 +7,25 @@
  */
 
 import { isWebkit } from '../common/browser.js'
-import { getRotationAngle, getBBox, getStrokedBBox, getStrokeOffset } from './utilities.js'
+import { NS } from './namespaces.js'
+import { assignAttributes, getRotationAngle, getBBox, groupStrokeBounds, getStrokeOffsetAtZoom } from './utilities.js'
 import { transformListToTransform, transformBox, transformPoint, matrixMultiply, getTransformList } from './math.js'
 import { warn } from '../common/logger.js'
 
-let svgCanvas
-// change radius if touch screen
-const gripRadius = window.ontouchstart ? 10 : 4
+// Selection UI belongs outside the drawing. The shape factory inserts into
+// the current layer and can reuse or remove artwork with the requested ID.
+const createOverlay = (canvas, name, attrs) => {
+  const root = canvas.getSvgRoot()
+  const doc = root.ownerDocument
+  const element = doc.createElementNS(NS.SVG, name)
+  assignAttributes(element, attrs)
+  if (attrs.id && root.getElementById(attrs.id)) element.removeAttribute('id')
+  return element
+}
+
+let defaultCanvas
+// Size handles for the primary pointer, even without a touchstart handler.
+const gripRadius = window.matchMedia?.('(pointer: coarse)').matches ? 10 : 4
 
 /**
  * Private singleton manager for selector state
@@ -27,8 +39,8 @@ class SelectModule {
    * @returns {void}
    */
   init (canvas) {
-    svgCanvas = canvas
-    this.#selectorManager = new SelectorManager()
+    defaultCanvas = canvas
+    this.#selectorManager = new SelectorManager(canvas)
   }
 
   /**
@@ -48,8 +60,11 @@ export class Selector {
   * @param {Integer} id - Internally identify the selector
   * @param {Element} elem - DOM element associated with this selector
   * @param {module:utilities.BBoxObject} [bbox] - Optional bbox to use for initialization (prevents duplicate `getBBox` call).
+  * @param {SelectorManager} [manager] - Manager that owns the grips for this selector
   */
-  constructor (id, elem, bbox) {
+  constructor (id, elem, bbox, manager = getSelectorManager()) {
+    this.manager = manager
+    const svgCanvas = manager.canvas
     // this is the selector's unique number
     this.id = id
 
@@ -60,23 +75,14 @@ export class Selector {
     this.locked = true
 
     // this holds a reference to the <g> element that holds all visual elements of the selector
-    this.selectorGroup = svgCanvas.createSVGElement({
-      element: 'g',
-      attr: { id: `selectorGroup${this.id}` }
-    })
-
-    // this holds a reference to the path rect
-    this.selectorRect = svgCanvas.createSVGElement({
-      element: 'path',
-      attr: {
-        id: `selectedBox${this.id}`,
-        fill: 'none',
-        stroke: '#22C',
-        'stroke-width': '1',
-        'stroke-dasharray': '5,5',
-        // need to specify this so that the rect is not selectable
-        style: 'pointer-events:none'
-      }
+    this.selectorGroup = createOverlay(svgCanvas, 'g', { id: `selectorGroup${this.id}` })
+    this.selectorRect = createOverlay(svgCanvas, 'path', {
+      id: `selectedBox${this.id}`,
+      fill: 'none',
+      stroke: '#22C',
+      'stroke-width': '1',
+      'stroke-dasharray': '5,5',
+      style: 'pointer-events:none'
     })
     this.selectorGroup.append(this.selectorRect)
 
@@ -113,17 +119,19 @@ export class Selector {
   * @param {boolean} show - Indicates whether grips should be shown or not
   * @returns {void}
   */
-  showGrips (show, mgr = selectModule.getSelectorManager()) {
+  showGrips (show, mgr = this.manager) {
     const bShow = show ? 'inline' : 'none'
     if (show) {
       this.updateGrips()
     }
-    mgr.selectorGripsGroup.setAttribute('display', bShow)
+    if (mgr.selectorGripsGroup.getAttribute('display') !== bShow) {
+      mgr.selectorGripsGroup.setAttribute('display', bShow)
+    }
     const elem = this.selectedElement
     this.hasGrips = show
     if (elem && show) {
       this.selectorGroup.append(mgr.selectorGripsGroup)
-      Selector.updateGripCursors(getRotationAngle(elem))
+      Selector.updateGripCursors(getRotationAngle(elem), mgr)
     }
   }
 
@@ -133,6 +141,7 @@ export class Selector {
   * @returns {void}
   */
   resize (bbox) {
+    const svgCanvas = this.manager.canvas
     const dataStorage = svgCanvas.getDataStorage()
     const selectedBox = this.selectorRect
     const selected = this.selectedElement
@@ -144,7 +153,7 @@ export class Selector {
     let parentTransformationMatrix = null
     let currentElt = selected
     while (currentElt.parentNode) {
-      if (currentElt.parentNode && currentElt.parentNode.tagName === 'g' && currentElt.parentNode.transform) {
+      if (['g', 'switch'].includes(currentElt.parentNode?.tagName) && currentElt.parentNode.transform) {
         if (currentElt.parentNode.transform.baseVal.numberOfItems) {
           const parentMatrix = transformListToTransform(getTransformList(currentElt.parentNode)).matrix
           parentTransformationMatrix = parentTransformationMatrix
@@ -172,15 +181,8 @@ export class Selector {
     if (!bbox) {
       bbox = getBBox(selected)
     }
-    // TODO: getBBox (previous line) already knows to call getStrokedBBox when tagName === 'g'. Remove this?
-    // TODO: getBBox doesn't exclude 'gsvg' and calls getStrokedBBox for any 'g'. Should getBBox be updated?
-    if (tagName === 'g' && !dataStorage.has(selected, 'gsvg')) {
-      // The bbox for a group does not include stroke vals, so we
-      // get the bbox based on its children.
-      const strokedBbox = getStrokedBBox([selected.childNodes])
-      if (strokedBbox) {
-        bbox = strokedBbox
-      }
+    if (bbox && tagName === 'g' && !dataStorage.has(selected, 'gsvg')) {
+      bbox = groupStrokeBounds(selected, bbox, m, zoom)
     }
 
     if (bbox) {
@@ -195,7 +197,7 @@ export class Selector {
       const rot = angle ? svgCanvas.getSvgRoot().createSVGTransform() : null
       rot?.setRotate(-angle, 0, 0)
       // The frame is drawn along the sides of a rotated shape
-      const stroke = getStrokeOffset(selected, rot ? matrixMultiply(rot.matrix, m) : m)
+      const stroke = getStrokeOffsetAtZoom(selected, zoom, rot ? matrixMultiply(rot.matrix, m) : m)
       const offsetX = margin + stroke.x * zoom
       const offsetY = margin + stroke.y * zoom
 
@@ -256,7 +258,7 @@ export class Selector {
       }
       selectedBox.setAttribute('d', dstr)
       this.selectorGroup.setAttribute('transform', xform)
-      const mgr = selectModule.getSelectorManager()
+      const mgr = this.manager
       if (this.hasGrips && mgr.selectorGripsGroup.parentNode === this.selectorGroup) {
         this.updateGrips()
       }
@@ -267,7 +269,7 @@ export class Selector {
     if (!this.gripCoords.n) {
       return
     }
-    const mgr = selectModule.getSelectorManager()
+    const mgr = this.manager
     Object.entries(this.gripCoords).forEach(([dir, coords]) => {
       mgr.selectorGrips[dir].setAttribute('cx', coords[0])
       mgr.selectorGrips[dir].setAttribute('cy', coords[1])
@@ -286,17 +288,18 @@ export class Selector {
   /**
   * Updates cursors for corner grips on rotation so arrows point the right way.
   * @param {Float} angle - Current rotation angle in degrees
+  * @param {SelectorManager} [manager] - Manager whose grips should be updated
   * @returns {void}
   */
-  static updateGripCursors (angle) {
-    const dirArr = Object.keys(selectModule.getSelectorManager().selectorGrips)
+  static updateGripCursors (angle, manager = getSelectorManager()) {
+    const dirArr = Object.keys(manager.selectorGrips)
     let steps = Math.round(angle / 45)
     if (steps < 0) { steps += 8 }
     while (steps > 0) {
       dirArr.push(dirArr.shift())
       steps--
     }
-    Object.values(selectModule.getSelectorManager().selectorGrips).forEach((gripElement, i) => {
+    Object.values(manager.selectorGrips).forEach((gripElement, i) => {
       gripElement.setAttribute('style', `cursor:${dirArr[i]}-resize`)
     })
   }
@@ -309,7 +312,8 @@ export class SelectorManager {
   /**
    * Sets up properties and calls `initGroup`.
    */
-  constructor () {
+  constructor (canvas = defaultCanvas) {
+    this.canvas = canvas
     // this will hold the <g> element that contains all selector rects/grips
     this.selectorParentGroup = null
 
@@ -347,6 +351,7 @@ export class SelectorManager {
   * @returns {void}
   */
   initGroup () {
+    const svgCanvas = this.canvas
     const dataStorage = svgCanvas.getDataStorage()
     // remove old selector parent group if it existed
     if (this.selectorParentGroup?.parentNode) {
@@ -354,14 +359,8 @@ export class SelectorManager {
     }
 
     // create parent selector group and add it to svgroot
-    this.selectorParentGroup = svgCanvas.createSVGElement({
-      element: 'g',
-      attr: { id: 'selectorParentGroup' }
-    })
-    this.selectorGripsGroup = svgCanvas.createSVGElement({
-      element: 'g',
-      attr: { display: 'none' }
-    })
+    this.selectorParentGroup = createOverlay(svgCanvas, 'g', { id: 'selectorParentGroup' })
+    this.selectorGripsGroup = createOverlay(svgCanvas, 'g', { display: 'none' })
     this.selectorParentGroup.append(this.selectorGripsGroup)
     svgCanvas.getSvgRoot().append(this.selectorParentGroup)
 
@@ -372,20 +371,17 @@ export class SelectorManager {
 
     // add the corner grips
     Object.keys(this.selectorGrips).forEach((dir) => {
-      const grip = svgCanvas.createSVGElement({
-        element: 'circle',
-        attr: {
-          id: `selectorGrip_resize_${dir}`,
-          fill: '#22C',
-          r: gripRadius,
-          style: `cursor:${dir}-resize`,
-          // This expands the mouse-able area of the grips making them
-          // easier to grab with the mouse.
-          // This works in Opera and WebKit, but does not work in Firefox
-          // see https://bugzilla.mozilla.org/show_bug.cgi?id=500174
-          'stroke-width': 2,
-          'pointer-events': 'all'
-        }
+      const grip = createOverlay(svgCanvas, 'circle', {
+        id: `selectorGrip_resize_${dir}`,
+        fill: '#22C',
+        r: gripRadius,
+        style: `cursor:${dir}-resize`,
+        // This expands the mouse-able area of the grips making them
+        // easier to grab with the mouse.
+        // This works in Opera and WebKit, but does not work in Firefox
+        // see https://bugzilla.mozilla.org/show_bug.cgi?id=500174
+        'stroke-width': 2,
+        'pointer-events': 'all'
       })
 
       dataStorage.put(grip, 'dir', dir)
@@ -396,29 +392,25 @@ export class SelectorManager {
 
     // add rotator elems
     this.rotateGripConnector =
-      svgCanvas.createSVGElement({
-        element: 'line',
-        attr: {
-          id: ('selectorGrip_rotateconnector'),
-          stroke: '#22C',
-          'stroke-width': '1'
-        }
+      createOverlay(svgCanvas, 'line', {
+        id: ('selectorGrip_rotateconnector'),
+        // The line ends at the center of the north resize grip.
+        'pointer-events': 'none',
+        stroke: '#22C',
+        'stroke-width': '1'
       })
     this.selectorGripsGroup.append(this.rotateGripConnector)
 
     this.rotateGrip =
-      svgCanvas.createSVGElement({
-        element: 'circle',
-        attr: {
-          id: 'selectorGrip_rotate',
-          fill: 'lime',
-          r: gripRadius,
-          stroke: '#22C',
-          'stroke-width': 2,
-          style: svgCanvas.curConfig.imgPath === undefined
-            ? 'cursor:crosshair'
-            : `cursor:url(${svgCanvas.curConfig.imgPath}/rotate.svg) 12 12, auto;`
-        }
+      createOverlay(svgCanvas, 'circle', {
+        id: 'selectorGrip_rotate',
+        fill: 'lime',
+        r: gripRadius,
+        stroke: '#22C',
+        'stroke-width': 2,
+        style: svgCanvas.curConfig.imgPath === undefined
+          ? 'cursor:crosshair'
+          : `cursor:url(${svgCanvas.curConfig.imgPath}/rotate.svg) 12 12, auto;`
       })
     this.selectorGripsGroup.append(this.rotateGrip)
     dataStorage.put(this.rotateGrip, 'type', 'rotate')
@@ -426,31 +418,25 @@ export class SelectorManager {
     if (svgCanvas.getSvgRoot().querySelector(':scope > #canvasBackground')) { return }
 
     const [width, height] = svgCanvas.curConfig.dimensions
-    const canvasbg = svgCanvas.createSVGElement({
-      element: 'svg',
-      attr: {
-        id: 'canvasBackground',
-        width,
-        height,
-        x: 0,
-        y: 0,
-        overflow: (isWebkit() ? 'none' : 'visible'), // Chrome 7 has a problem with this when zooming out
-        style: 'pointer-events:none'
-      }
+    const canvasbg = createOverlay(svgCanvas, 'svg', {
+      id: 'canvasBackground',
+      width,
+      height,
+      x: 0,
+      y: 0,
+      overflow: (isWebkit() ? 'none' : 'visible'), // Chrome 7 has a problem with this when zooming out
+      style: 'pointer-events:none'
     })
 
-    const rect = svgCanvas.createSVGElement({
-      element: 'rect',
-      attr: {
-        width: '100%',
-        height: '100%',
-        x: 0,
-        y: 0,
-        'stroke-width': 1,
-        stroke: '#000',
-        fill: '#FFF',
-        style: 'pointer-events:none'
-      }
+    const rect = createOverlay(svgCanvas, 'rect', {
+      width: '100%',
+      height: '100%',
+      x: 0,
+      y: 0,
+      'stroke-width': 1,
+      stroke: '#000',
+      fill: '#FFF',
+      style: 'pointer-events:none'
     })
     canvasbg.append(rect)
     svgCanvas.getSvgRoot().insertBefore(canvasbg, svgCanvas.getSvgContent())
@@ -460,9 +446,10 @@ export class SelectorManager {
   *
   * @param {Element} elem - DOM element to get the selector for
   * @param {module:utilities.BBoxObject} [bbox] - Optional bbox to use for reset (prevents duplicate getBBox call).
+  * @param {Element|DocumentFragment} [parent] - Where to append a newly created outline.
   * @returns {Selector} The selector based on the given element
   */
-  requestSelector (elem, bbox) {
+  requestSelector (elem, bbox, parent = this.selectorParentGroup) {
     if (!elem) { return null }
 
     const N = this.selectors.length
@@ -481,9 +468,9 @@ export class SelectorManager {
       }
     }
     // if we reached here, no available selectors were found, we create one
-    this.selectors[N] = new Selector(N, elem, bbox)
+    this.selectors[N] = new Selector(N, elem, bbox, this)
     this.firstFreeSelector = N + 1
-    this.selectorParentGroup.append(this.selectors[N].selectorGroup)
+    parent.append(this.selectors[N].selectorGroup)
     this.selectorMap[elem.id] = this.selectors[N]
     return this.selectors[N]
   }
@@ -520,19 +507,15 @@ export class SelectorManager {
   */
   getRubberBandBox () {
     if (!this.rubberBandBox) {
-      this.rubberBandBox =
-        svgCanvas.createSVGElement({
-          element: 'rect',
-          attr: {
-            id: 'selectorRubberBand',
-            fill: '#22C',
-            'fill-opacity': 0.15,
-            stroke: '#22C',
-            'stroke-width': 0.5,
-            display: 'none',
-            style: 'pointer-events:none'
-          }
-        })
+      this.rubberBandBox = createOverlay(this.canvas, 'rect', {
+        id: 'selectorRubberBand',
+        fill: '#22C',
+        'fill-opacity': 0.15,
+        stroke: '#22C',
+        'stroke-width': 0.5,
+        display: 'none',
+        style: 'pointer-events:none'
+      })
       this.selectorParentGroup.append(this.rubberBandBox)
     }
     return this.rubberBandBox

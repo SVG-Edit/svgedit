@@ -1,7 +1,10 @@
 /* eslint-disable max-len */
 /* globals seAlert */
 
+import { canMatch, canMatchWidth } from '../selectMatching.js'
+import { getDrawnShapes, getDrawnStyle } from '../drawnStyle.js'
 import SvgCanvas from '@svgedit/svgcanvas'
+import { getDisplayedRotationAngle, getTransformList } from '@svgedit/svgcanvas/core/math.js'
 import topPanelHTML from './TopPanel.html'
 
 const { $qa, $id, $click, isValidUnit, getTypeMap, convertUnit } = SvgCanvas
@@ -19,6 +22,7 @@ class TopPanel {
   constructor (editor) {
     this.editor = editor
     this.toolElements = new Map()
+    this.imageEmbeds = new WeakMap()
   }
 
   getToolElements (className) {
@@ -127,8 +131,6 @@ class TopPanel {
    * @returns {void}
    */
   update () {
-    let i
-    let len
     // set title
     $qa('#title_panel > p')[0].textContent = this.editor.title
     if (this.selectedElement) {
@@ -140,19 +142,10 @@ class TopPanel {
         case 'g':
         case 'a': {
           // Look for common styles
-          const childs = this.selectedElement.getElementsByTagName('*')
-          let gWidth = null
-          for (i = 0, len = childs.length; i < len; i++) {
-            const swidth = childs[i].getAttribute('stroke-width')
+          const widths = new Set(getDrawnShapes(this.selectedElement)
+            .map(shape => getDrawnStyle(shape, 'stroke-width')))
 
-            if (i === 0) {
-              gWidth = swidth
-            } else if (gWidth !== swidth) {
-              gWidth = null
-            }
-          }
-
-          $id('stroke_width').value = gWidth === null ? '' : gWidth
+          $id('stroke_width').value = widths.size === 1 ? [...widths][0] : ''
           this.editor.bottomPanel.updateColorpickers(false)
           break
         }
@@ -160,20 +153,20 @@ class TopPanel {
           this.editor.bottomPanel.updateColorpickers(false)
 
           $id('stroke_width').value =
-            this.selectedElement.getAttribute('stroke-width') || 1
+            getDrawnStyle(this.selectedElement, 'stroke-width') || 1
           $id('stroke_style').value =
-            this.selectedElement.getAttribute('stroke-dasharray') || 'none'
+            getDrawnStyle(this.selectedElement, 'stroke-dasharray').replace(/, /g, ',') || 'none'
           $id('stroke_style').setAttribute('value', $id('stroke_style').value)
 
           let attr =
-            this.selectedElement.getAttribute('stroke-linejoin') || 'miter'
+            getDrawnStyle(this.selectedElement, 'stroke-linejoin') || 'miter'
 
           if ($id('linejoin_' + attr)) {
             this.setStrokeOpt($id('linejoin_' + attr))
             $id('stroke_linejoin').setAttribute('value', attr)
           }
 
-          attr = this.selectedElement.getAttribute('stroke-linecap') || 'butt'
+          attr = getDrawnStyle(this.selectedElement, 'stroke-linecap') || 'butt'
           if ($id('linecap_' + attr)) {
             this.setStrokeOpt($id('linecap_' + attr))
             $id('stroke_linecap').setAttribute('value', attr)
@@ -184,8 +177,10 @@ class TopPanel {
 
     // All elements including image and group have opacity
     if (this.selectedElement) {
-      const opacPerc =
-        (this.selectedElement.getAttribute('opacity') || 1.0) * 100
+      // While a new shape fades in, only its attribute has the final value
+      const fades = this.selectedElement.getAnimations().length > 0
+      const opacity = (fades && this.selectedElement.getAttribute('opacity')) || getDrawnStyle(this.selectedElement, 'opacity')
+      const opacPerc = (opacity || 1.0) * 100
       $id('opacity').value = opacPerc
       $id('elem_id').value = this.selectedElement.id
       $id('elem_class').value = this.selectedElement.getAttribute('class') ?? ''
@@ -207,7 +202,11 @@ class TopPanel {
       curhref
     )
     if (url) {
-      this.setImageURL(url)
+      // The canvas records the new image after the selection callback returns.
+      const image = this.editor.selectedElement
+      queueMicrotask(() => {
+        if (this.editor.selectedElement === image) this.setImageURL(url)
+      })
     } else if (cancelDeletes) {
       this.editor.svgCanvas.deleteSelectedElements()
     }
@@ -234,6 +233,16 @@ class TopPanel {
 
     const isNode = currentMode === 'pathedit'
     const menuItems = document.getElementById('se-cmenu_canvas')
+    const matchable = elem && !isNode && !this.multiselected && canMatch(elem)
+    menuItems.setAttribute(
+      matchable ? 'enablemenuitems' : 'disablemenuitems',
+      '#same_fill,#same_stroke,#same_type'
+    )
+    menuItems.setAttribute(
+      matchable && canMatchWidth(elem) ? 'enablemenuitems' : 'disablemenuitems',
+      '#same_stroke_width'
+    )
+
     this.hideTool('selected_panel')
     this.hideTool('multiselected_panel')
     this.hideTool('g_panel')
@@ -252,8 +261,8 @@ class TopPanel {
     if (elem) {
       const elname = elem.nodeName
 
-      const angle = this.editor.svgCanvas.getRotationAngle(elem)
-      $id('angle').value = angle
+      // The field shows the summed angle (or the single rotate() as written)
+      $id('angle').value = getDisplayedRotationAngle(getTransformList(elem))
 
       const blurval = this.editor.svgCanvas.getBlur(elem) * 10
       $id('blur').value = blurval
@@ -276,15 +285,21 @@ class TopPanel {
           let x
           let y
 
-          // Get BBox vals for g, polyline and path
-          if (['g', 'polyline', 'path'].includes(elname)) {
+          // Get BBox vals for elements without an x and y
+          if (['g', 'a', 'switch', 'polyline', 'path'].includes(elname)) {
             const bb = this.editor.svgCanvas.getStrokedBBox([elem])
             if (bb) {
               ;({ x, y } = bb)
             }
           } else {
-            x = elem.getAttribute('x')
-            y = elem.getAttribute('y')
+            x = elem.getAttribute('x') ?? 0
+            y = elem.getAttribute('y') ?? 0
+            if (unit) {
+              // Lengths such as `10%` or `2cm` in user units. Text has a list of them.
+              const toNumber = ({ baseVal }) => (baseVal.numberOfItems ? baseVal.getItem(0) : baseVal).value ?? 0
+              x = toNumber(elem.x)
+              y = toNumber(elem.y)
+            }
           }
 
           if (unit) {
@@ -314,7 +329,8 @@ class TopPanel {
         // Only these shapes can be converted to a path
         this.toggleButton('tool_topath', ['circle', 'ellipse', 'line', 'polygon', 'polyline', 'rect'].includes(elname))
         this.toggleButton('tool_reorient', elname === 'path')
-        $id('tool_reorient').disabled = angle === 0
+        // Reorient acts on the first rotation, so the button follows the same angle
+        $id('tool_reorient').disabled = this.editor.svgCanvas.getRotationAngle(elem) === 0
       } else {
         const point = this.path.getNodePoint()
         $id('tool_add_subpath').pressed = false
@@ -409,41 +425,40 @@ class TopPanel {
             this.editor.svgCanvas.hasTextDecoration('line-through')
           $id('tool_text_decoration_overline').pressed =
             this.editor.svgCanvas.hasTextDecoration('overline')
-          $id('tool_font_family').value = elem.getAttribute('font-family')
+          const fontFamily = getDrawnStyle(elem, 'font-family')
+          // The browser reports `Serif` as `serif`
+          const listedFont = Array.from($id('tool_font_family').$select.options)
+            .find(({ value }) => value.toLowerCase() === fontFamily.toLowerCase())
+          $id('tool_font_family').value = listedFont?.value ?? fontFamily
           $id('tool_text_anchor').setAttribute(
             'value',
-            elem.getAttribute('text-anchor')
+            getDrawnStyle(elem, 'text-anchor')
           )
-          $id('font_size').value = elem.getAttribute('font-size')
+          $id('font_size').value = getDrawnStyle(elem, 'font-size')
           $id('tool_letter_spacing').value =
-            elem.getAttribute('letter-spacing') ?? 0
+            Number.parseFloat(getDrawnStyle(elem, 'letter-spacing')) || 0
           $id('tool_word_spacing').value =
-            elem.getAttribute('word-spacing') ?? 0
+            Number.parseFloat(getDrawnStyle(elem, 'word-spacing')) || 0
           $id('tool_text_length').value = elem.getAttribute('textLength') ?? 0
           $id('tool_length_adjust').value =
             elem.getAttribute('lengthAdjust') ?? 0
           $id('text').value = this.editor.svgCanvas.getText()
-          if (this.editor.svgCanvas.addedNew) {
-            // Timeout needed for IE9
-            setTimeout(() => {
-              $id('text').focus()
-              $id('text').select()
-            }, 100)
-          }
           // text
-        } else if (
-          tagName === 'image' &&
-          this.editor.svgCanvas.getMode() === 'image'
-        ) {
-          this.editor.svgCanvas.setImageURL(this.editor.svgCanvas.getHref(elem))
+        } else if (tagName === 'image') {
+          const url = this.editor.svgCanvas.getHref(elem) ?? ''
+          // The data of an embedded image is too long to edit
+          $id('image_url').value = /^data:/i.test(url) ? '' : url
+          if (this.editor.svgCanvas.getMode() === 'image') this.editor.svgCanvas.setImageURL(url)
           // image
-        } else if (tagName === 'g' || tagName === 'use') {
-          this.displayTool('container_panel')
-          const title = this.editor.svgCanvas.getTitle()
-          const label = $id('g_title')
-          label.value = title
-          $id('g_title').disabled = tagName === 'use'
         }
+      }
+
+      const canLabel = ['g', 'use', 'image', 'rect', 'circle', 'ellipse', 'line', 'path', 'polygon', 'polyline']
+      if (!isNode && currentMode !== 'pathedit' && canLabel.includes(tagName)) {
+        this.displayTool('container_panel')
+        const label = $id('g_title')
+        label.value = this.editor.svgCanvas.getTitle(elem)
+        label.disabled = tagName === 'use'
       }
       menuItems.setAttribute(
         // A <use> referencing a local <symbol> is how imported SVG content
@@ -572,7 +587,9 @@ class TopPanel {
    * @type {module}
    */
   changeRectRadius (e) {
-    this.editor.svgCanvas.setRectRadius(e.target.value)
+    // The field shows the radius in the unit of the rulers
+    const { baseUnit } = this.editor.configObj.curConfig
+    this.editor.svgCanvas.setRectRadius(e.target.value * getTypeMap()[baseUnit])
   }
 
   /**
@@ -651,7 +668,9 @@ class TopPanel {
   attrChanger (e) {
     const attr = e.target.getAttribute('data-attr')
     let val = e.target.value
-    const valid = isValidUnit(attr, val, this.selectedElement)
+    // Shapes with a negative size are not drawn
+    const valid = isValidUnit(attr, val, this.selectedElement) &&
+      !(['width', 'height', 'r', 'rx', 'ry'].includes(attr) && Number.parseFloat(val) < 0)
 
     if (!valid) {
       e.target.value = this.selectedElement.getAttribute(attr)
@@ -806,7 +825,7 @@ class TopPanel {
    */
   addSubPath () {
     const button = $id('tool_add_subpath')
-    const sp = !button.classList.contains('pressed')
+    const sp = !button.pressed
     button.pressed = sp
     // button.toggleClass('push_button_pressed tool_button');
     this.path.addSubPath(sp)
@@ -946,38 +965,31 @@ class TopPanel {
    */
   setImageURL (url) {
     const { editor } = this
-    if (!url) {
-      url = editor.defaultImageURL
-    }
-    editor.svgCanvas.setImageURL(url)
+    const { svgCanvas } = editor
+    const image = svgCanvas.getSelectedElements()[0]
+    if (image?.localName !== 'image') return
+    if (!url) url = editor.defaultImageURL
+    const request = Symbol('image embed')
+    this.imageEmbeds.set(image, request)
+    svgCanvas.setImageURL(url)
     $id('image_url').value = url
 
     if (url.startsWith('data:')) {
-      // data URI found
       this.hideTool('image_url')
-    } else {
-      // regular URL
-      const promised = editor.svgCanvas.embedImage(url)
-      // eslint-disable-next-line promise/catch-or-return
-      promised
-        // eslint-disable-next-line promise/always-return
-        .then(
-          () => {
-            // switch into "select" mode if we've clicked on an element
-            editor.svgCanvas.setMode('select')
-            editor.svgCanvas.selectOnly(
-              editor.svgCanvas.getSelectedElements(),
-              true
-            )
-          },
-          error => {
-            console.error('error =', error)
-            seAlert(editor.i18next.t('tools.no_embed'))
-            editor.svgCanvas.deleteSelectedElements()
-          }
-        )
-      this.displayTool('image_url')
+      return
     }
+
+    this.displayTool('image_url')
+    const current = () => this.imageEmbeds.get(image) === request &&
+      svgCanvas.getSvgContent().contains(image) && svgCanvas.getHref(image) === url
+    svgCanvas.embedImage(url).then(() => {
+      if (!current() || editor.selectedElement !== image || svgCanvas.getMode() !== 'image') return
+      svgCanvas.setMode('select')
+      svgCanvas.selectOnly([image], true)
+    }, () => {
+      // The selection may now be another shape. Leave the URL edit undoable.
+      if (current()) seAlert(editor.i18next.t('tools.no_embed'))
+    })
   }
 
   /**
