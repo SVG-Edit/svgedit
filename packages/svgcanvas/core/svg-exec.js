@@ -144,6 +144,10 @@ const copyWithoutDimming = canvas => {
   return copy
 }
 
+// Filters and masks can contain several URLs. Only inline values whose
+// references all stay within this drawing.
+const isLocalPaint = value => value && !/url\((?!["']?#)/i.test(value)
+
 // A rule can style a dependency discovered later, e.g. a pattern whose
 // children use a gradient. Match on the original nodes as they are copied,
 // and serialize in stylesheet order only after following all references.
@@ -158,7 +162,12 @@ const fragmentStyles = styles => {
         unmatched.add(rule)
         candidates.set(rule, null)
         if (/[+~]|:has\(|:(?:first|last|only|nth)-/i.test(rule.selectorText)) {
-          const keys = strokeKeys.filter(key => rule.style.getPropertyValue(key))
+          // An omitted descendant can change :has() without a sibling combinator.
+          // Read the declared keys so custom properties and effects such as
+          // masks survive even when a different rule consumes their values.
+          const keys = /:has\(/i.test(rule.selectorText)
+            ? Array.from(rule.style)
+            : strokeKeys.filter(key => rule.style.getPropertyValue(key))
           if (keys.length) candidates.set(rule, keys)
         }
       } else if (rule.cssRules) collect(rule.cssRules)
@@ -186,8 +195,10 @@ const fragmentStyles = styles => {
       // strokes to <use> inheritance and normal declarations below animations.
       const style = getComputedStyle(el)
       for (const key of keys) {
+        const value = style.getPropertyValue(key)
+        if (!isLocalPaint(value)) continue
         const priority = copy.style.getPropertyPriority(key) || rule.style.getPropertyPriority(key)
-        copy.style.setProperty(key, style.getPropertyValue(key), priority)
+        copy.style.setProperty(key, value, priority)
       }
     }
   }
@@ -254,9 +265,7 @@ const getSvgFragment = (canvas, elements) => {
       const style = getComputedStyle(el)
       for (const key of ['fill', 'stroke', 'stroke-width', 'fill-opacity', 'stroke-opacity', 'color', 'clip-path', 'mask-image', 'filter']) {
         const value = style.getPropertyValue(key)
-        // Filters and masks can have multiple URLs. Only copy computed
-        // values when every reference stays within this SVG.
-        if (value && !/url\((?!["']?#)/i.test(value)) {
+        if (isLocalPaint(value)) {
           node.style.setProperty(key, value, 'important')
         }
       }

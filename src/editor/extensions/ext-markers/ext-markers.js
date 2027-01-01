@@ -253,7 +253,10 @@ export default {
       // A rule such as `line { stroke: red }` no longer applies
       const plineStyle = getComputedStyle(pline)
       for (const [name, value] of [...styles, ['fill', 'none']]) {
-        if (plineStyle.getPropertyValue(name) !== value) { pline.style.setProperty(name, value) }
+        if (plineStyle.getPropertyValue(name) === value) continue
+        pline.style.setProperty(name, value)
+        // An important rule for polylines can still override a normal inline style.
+        if (plineStyle.getPropertyValue(name) !== value) pline.style.setProperty(name, value, 'important')
       }
       svgCanvas.addToSelection([pline])
       svgCanvas.addCommandToHistory(batchCmd)

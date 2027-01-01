@@ -2,6 +2,7 @@
 
 ## Unreleased
 - Fix: clearing the gradient opacity field or entering an invalid percentage keeps the last valid opacity.
+- Fix: adding a middle marker keeps the line color and avoids a fill even with important CSS rules for polylines.
 - Fix: linked SVG imports keep styles scoped to the original root ID, including selectors such as `svg#logo`.
 - Fix: the color picker shows the fallback color when a referenced gradient is missing.
 
@@ -76,6 +77,7 @@
 - Fix: gradients keep the color space inherited from `<defs>` when you open a drawing and edit the fill.
 - Fix: duplicating a layer or group keeps links to shapes inside the copy working after the original is deleted.
 - Fix: renaming a shape keeps its fill, stroke and other styles set by ID selectors in the drawing.
+- Fix: exporting a selection keeps paint from CSS `:has()` rules that depend on omitted artwork.
 - Fix: exporting a page with fractional dimensions keeps the final row and column, even for pages narrower or shorter than a pixel.
 - Fix: PNG and PDF exports no longer report missing dashed lines, blur or embedded HTML that the browser renders.
 - Fix: opening and saving an SVG keeps the order of mixed right-to-left and left-to-right text that uses `unicode-bidi`.
@@ -100,6 +102,7 @@
 - Fix: editing a group dims layers with percentage opacity correctly, and ungrouping keeps faint shapes from rounding to zero opacity.
 - Fix: opening a drawing keeps CSS transforms with units, such as `style="transform: rotate(45deg)"`.
 - Fix: moving a main menu item no longer duplicates its keyboard shortcut, and removing it releases the shortcut.
+- Fix: disabled main menu items no longer respond to clicks, and shortcuts skip disabled or hidden commands.
 - Fix: the shortcuts Ctrl+Shift+arrow, Ctrl+Shift+[, Ctrl+Shift+] and Ctrl+Shift+L work, and undo and redo use the Command key on a Mac.
 - Fix: opening a drawing keeps raised and lowered text in place, including labels aligned to a path.
 - Fix: opening a drawing keeps text on the right side of a path, and text with a path of its own.
