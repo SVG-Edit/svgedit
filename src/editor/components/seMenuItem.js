@@ -39,7 +39,7 @@ export class SeMenuItem extends HTMLElement {
    * @returns {any} observed
    */
   static get observedAttributes () {
-    return ['label', 'src']
+    return ['label', 'src', 'disabled']
   }
 
   /**
@@ -53,6 +53,9 @@ export class SeMenuItem extends HTMLElement {
     let shortcut = ''
     if (oldValue === newValue) return
     switch (name) {
+      case 'disabled':
+        this.$menuitem.disabled = newValue !== null
+        break
       case 'src':
         this.$img.style.display = 'inline-block'
         this.$img.setAttribute('src', this.imgPath + '/' + newValue)
@@ -113,7 +116,7 @@ export class SeMenuItem extends HTMLElement {
     if (shortcut) {
       this.onShortcut = (e) => {
         // only track keyboard shortcuts for the body containing the SVG-Editor
-        if (e.target.nodeName !== 'BODY') return
+        if (this.hidden || this.$menuitem.disabled || e.target.nodeName !== 'BODY') return
         if (normalizeShortcut(shortcut) !== getPressedShortcut(e)) return
         this.click()
         e.preventDefault()
