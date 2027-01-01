@@ -452,6 +452,55 @@ const diagram = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:se="http://svg-ed
   </g>
 </svg>`
 
+for (const [kind, source] of [
+  ['SVG', diagram.replace('id="conn_line"', 'id="conn_line" transform="scale(0)"')],
+  ['CSS', diagram.replace('<g ', '<style>#conn_line { scale: 0 }</style><g ')]
+]) {
+  test(`selecting a shape leaves a connector with zero ${kind} scale untouched`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    // Keep a non-central midpoint so that recomputing the points is observable.
+    await setSvgSource(page, source.replace('140,100', '140,73'))
+    const line = page.locator('#conn_line')
+    if (kind === 'CSS') await expect(line).toHaveCSS('scale', '0')
+    const points = () => line.evaluate(elem => Array.from(elem.points, p => [p.x, p.y]))
+    const before = await points()
+    await page.locator('#right').click()
+    expect(await points()).toEqual(before)
+    await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+    expect(await points()).toEqual(before)
+  })
+}
+
+test('selecting and moving a shape keeps a transformed connector attached', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, diagram.replace('points="100,100 140,100 180,100"',
+    'transform="translate(40 20) scale(2)" points="30,40 50,40 70,40"'))
+  const check = async () => {
+    const errors = await page.locator('#conn_line').evaluate(line => {
+      const left = document.getElementById('left').getBoundingClientRect()
+      const right = document.getElementById('right').getBoundingClientRect()
+      const xs = [left.right, (left.right + right.left) / 2, right.left]
+      return Array.from(line.points, (point, i) => {
+        const { x, y } = point.matrixTransform(line.getScreenCTM())
+        return Math.hypot(x - xs[i], y - (left.top + left.height / 2))
+      })
+    })
+    expect(errors).toHaveLength(3)
+    for (const error of errors) expect(error).toBeCloseTo(0, 0)
+  }
+  await check()
+  await page.locator('#right').click()
+  await check()
+  await page.evaluate(() => window.svgEditor.svgCanvas.moveSelectedElementsInDocument(30, 0))
+  await check()
+  await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.undo())
+  await check()
+  await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.redo())
+  await check()
+  await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+  await check()
+})
+
 test('duplicating a layer keeps each connector attached to its own shapes', async ({ page }) => {
   await visitAndApproveStorage(page)
   await setSvgSource(page, diagram)
@@ -567,9 +616,16 @@ test('moving a connector respects the displayed markers and stroke width', async
     el.style.vectorEffect = 'non-scaling-stroke'
     el.ownerSVGElement.style.transform = 'scale(2)'
     const scale = el.getScreenCTM().a
-    return [first, second, mixed, move()[0], scale]
+    const fixed = move()[0]
+    el.setAttribute('transform', 'scale(2)')
+    // Convert the scaled line's points back to the parent's coordinates.
+    const fixedScaled = 2 * move()[0]
+    el.style.vectorEffect = 'none'
+    return [first, second, mixed, fixed, scale, fixedScaled, 2 * move()[0]]
   })
   expect(ends.slice(0, 2)).toEqual([[100, 200], [105, 240]])
   expect(ends[2]).toBeCloseTo(100 + 2.5 * (2 + Math.hypot(480, 240) / Math.SQRT2 / 100), 3)
   expect(ends[3]).toBeCloseTo(100 + 10 / ends[4], 3)
+  expect(ends[5]).toBeCloseTo(ends[3], 3)
+  expect(ends[6]).toBeCloseTo(120, 3)
 })
