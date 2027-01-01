@@ -199,6 +199,30 @@ test.describe('opening and accepting the fill picker', () => {
     return { a, d, center: [a * cx + c * cy + e, b * cx + d * cy + f] }
   })
 
+  test('a percentage radius opens as a number and can be edited', async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, drawing(`<radialGradient id="paint" r="37.5%">${stops}</radialGradient>`))
+    await accept(page, async () => {
+      const radius = page.locator('#fill_color input[id$="_jGraduate_RadiusInput"]')
+      expect(await radius.inputValue()).toBe('37.5')
+      await fill(page, 'RadiusInput', '25%')
+    })
+    const applied = await page.locator('#shape').evaluate(el => {
+      const gradient = document.getElementById(el.getAttribute('fill').slice(5, -1))
+      return gradient.getAttribute('r')
+    })
+    expect(applied).toBe('0.25')
+  })
+
+  test('a user-space radius keeps its percentage unit when edited', async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, drawing(`<radialGradient id="paint" r="30%">${stops}</radialGradient>`))
+    await page.locator('#svgcontent #paint').evaluate(el => el.setAttribute('gradientUnits', 'userSpaceOnUse'))
+    await accept(page, () => fill(page, 'RadiusInput', '45'))
+    const applied = await page.locator('#shape').evaluate(el => document.getElementById(el.getAttribute('fill').slice(5, -1)).getAttribute('r'))
+    expect(applied).toBe('45%')
+  })
+
   test('moves an ellipse to the center that is typed in', async ({ page }) => {
     await visitAndApproveStorage(page)
     await setSvgSource(page, drawing(`<radialGradient id="paint" gradientTransform="translate(0 .25) scale(1 .5)">${stops}</radialGradient>`))

@@ -1035,6 +1035,13 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
     stops = curGradient.getElementsByTagNameNS(ns.svg, 'stop')
   }
 
+  // The radius control is labeled in percent. In user space a fraction
+  // would mean an absolute length, so keep the percent unit on edits.
+  const setRadius = percent => curGradient.setAttribute('r', inUserSpace() ? percent + '%' : percent / 100)
+  const radiusPercent = () => {
+    const scale = inUserSpace() ? MAX : 1
+    return read('r', scale / 2) * 100 / scale
+  }
   let slider
 
   const setSlider = function (e) {
@@ -1051,7 +1058,7 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
         x = (x * 2) ** 2.5
         if (x > 0.98 && x < 1.02) x = 1
         if (x <= 0.01) x = 0.01
-        curGradient.setAttribute('r', x)
+        setRadius(x * 100)
         break
       case 'opacity':
         $this.paint.alpha = Number.parseInt(x * 100)
@@ -1094,7 +1101,7 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
     radius: {
       handle: '#' + id + '_jGraduate_RadiusArrows',
       input: '#' + id + '_jGraduate_RadiusInput',
-      val: (curGradient.getAttribute('r') || 0.5) * 100
+      val: radiusPercent()
     },
     opacity: {
       handle: '#' + id + '_jGraduate_OpacArrows',
@@ -1135,7 +1142,13 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
       let xpos = 0
       switch (type) {
         case 'radius':
-          if (isRad && !isOpening) curGradient.setAttribute('r', val / 100)
+          val = Number(this.value.trim().replace(/%$/, '') || NaN)
+          if (!Number.isFinite(val) || val < 0) {
+            this.value = radiusPercent()
+            return
+          }
+          this.value = val
+          if (isRad && !isOpening) setRadius(val)
           xpos = (((val / 100) ** (1 / 2.5)) / 2) * SLIDERW
           break
 
