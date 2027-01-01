@@ -219,6 +219,10 @@ export class SEPalette extends HTMLElement {
         })
         this.dispatchEvent(paletteEvent)
       }
+      const onContextMenu = evt => {
+        if (evt.button === 2) clickCb(evt)
+      }
+      newDiv.addEventListener('contextmenu', onContextMenu)
       svgEditor.$click(newDiv, clickCb)
       this.$strip.append(newDiv)
 
@@ -235,6 +239,7 @@ export class SEPalette extends HTMLElement {
         if (e.key === 'Enter' || e.key === ' ') clickCb(e)
       })
       svgEditor.$click(swatch, clickCb)
+      swatch.addEventListener('contextmenu', onContextMenu)
       this.popUp.append(swatch)
     })
   }

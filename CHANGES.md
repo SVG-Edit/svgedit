@@ -181,6 +181,7 @@
 - Fix: undo the color and opacity together after using the fill or stroke picker.
 - Fix: one Undo restores both color and opacity after choosing a fill or stroke from the palette.
 - Fix: the fill and stroke boxes show the paint of a shape however it is written, such as `red`, `rgb()`, `#f00` or the black of a shape without a fill, so accepting their picker no longer turns it white.
+- Fix: right-clicking a swatch in the palette strip or expanded palette applies the stroke color.
 - Fix: resizing a plain rectangle that was already scaled keeps its outline thickness while dragging and after release (#404).
 - Fix: an ellipse with only one radius no longer disappears when it is moved, flipped, resized or ungrouped.
 - Fix: shapes inside a nested SVG keep their size when their percentages are read, for example when moving them.
