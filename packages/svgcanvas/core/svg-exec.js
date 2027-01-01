@@ -1729,23 +1729,38 @@ const createExportPDF = svgCanvas => (
  * @returns {string}
  */
 const renameIdSelectors = (css, newIds, rootId, rootTag) => {
-  const rename = (match, start, id, offset, selector) => {
-    if (!id) return match
-    const original = id.replace(/\\(.)/g, '$1')
-    const replacement = newIds[original]
-    if (!replacement) return match
-    // Only the imported root changed type. Leave nested SVGs and class
-    // selectors like .svg#logo alone. Keep the same selector specificity.
-    if (original === rootId && start !== '#' && (!offset || /[\s>+~,(]/.test(selector[offset - 1]))) {
-      return rootTag + start.slice(3) + replacement
+  const rename = selector => {
+    // Track the type in each compound selector. Entering :is() or :not()
+    // starts a separate selector list, then restores the outer type on exit.
+    const types = []
+    const parts = selector.split(/("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\\.|#(?:[\w-]|[^\0-\x7f]|\\.)+|[()\s>+~,])/g)
+    let type
+    for (const [index, part] of parts.entries()) {
+      if (part === '(') {
+        types.push(type)
+        type = undefined
+      } else if (part === ')') {
+        type = types.pop()
+      } else if (/^[\s>+~,]$/.test(part)) {
+        type = undefined
+      } else if (part.startsWith('#')) {
+        const original = part.slice(1).replace(/\\(.)/g, '$1')
+        if (!newIds[original]) continue
+        parts[index] = '#' + newIds[original]
+        if (original === rootId && type !== undefined) {
+          parts[type] = parts[type].replace(/svg(?=[.:[]|$)/, rootTag)
+        }
+      } else if ((!index || /^[\s>+~,(]$/.test(parts[index - 1])) && /^(?:[\w*-]*\|)?svg(?=[.:[]|$)/.test(part)) {
+        type = index
+      }
     }
-    return start + replacement
+    return parts.join('')
   }
   // Only what comes right before a brace is a selector. In front of a semicolon,
   // `#fff` is a color, even if an element has that id. Quoted text stays as it is.
   return css.replace(/([^{};]+)(\{?)/g, (match, text, brace) =>
     brace && !text.trimStart().startsWith('@')
-      ? text.replace(/"[^"]*"|'[^']*'|((?:svg(?:\.(?:[\w-]|[^\0-\x7f]|\\.)+)*)?#)((?:[\w-]|[^\0-\x7f]|\\.)+)/g, rename) + brace
+      ? rename(text) + brace
       : match
   )
 }

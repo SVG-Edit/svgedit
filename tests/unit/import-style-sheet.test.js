@@ -57,13 +57,13 @@ describe('importing an SVG with a style sheet', function () {
 
   it('keeps the remapped root ID on the symbol and leaves nested SVG selectors alone', () => {
     svgCanvas.importSvgString(`<svg xmlns="http://www.w3.org/2000/svg" id="logo" class="badge" width="100" height="100">
-      <style>svg.badge#logo svg#inner { fill: red }</style>
+      <style>s|svg:is(.badge, .other):not(.hidden)#logo svg#inner, svg.badge#logo svg#inner { fill: red }</style>
       <svg id="inner"><rect width="40" height="40"/></svg>
     </svg>`)
     const symbol = svgCanvas.getSvgContent().querySelector('symbol')
     const inner = symbol.querySelector('svg')
     expect(symbol.id).not.toBe('logo')
-    expect(symbol.querySelector('style').textContent).toBe(`symbol.badge#${symbol.id} svg#${inner.id} { fill: red }`)
+    expect(symbol.querySelector('style').textContent).toBe(`s|symbol:is(.badge, .other):not(.hidden)#${symbol.id} svg#${inner.id}, symbol.badge#${symbol.id} svg#${inner.id} { fill: red }`)
   })
 
   it('updates ids in selectors', function () {
