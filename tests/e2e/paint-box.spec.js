@@ -22,7 +22,7 @@ test.beforeEach(async ({ page }) => {
 // Content with a shape #painted, and its paint: color, opacity
 const paints = {
   'a color name': [`<rect id="painted" ${size} fill="red"/>`, '#ff0000', '1'],
-  'a missing paint server fallback': [`<rect id="painted" ${size} fill="url(#missing) red" fill-opacity="0.5"/>`, '#ff0000', '0.5'],
+  'a missing paint server fallback': [`<rect id="painted" ${size} fill="url(#missing) red" fill-opacity="0.5"/>`, '#ff0000', '0.5', '#ff0000'],
   'an rgb() color': [`<rect id="painted" ${size} fill="rgb(255, 0, 0)"/>`, '#ff0000', '1'],
   'a short hex color': [`<rect id="painted" ${size} fill="#f00"/>`, '#ff0000', '1'],
   'a translucent color': [`<rect id="painted" ${size} fill="rgba(255, 0, 0, 0.5)" fill-opacity="0.5"/>`, '#ff0000', '0.25'],
@@ -39,7 +39,7 @@ const paints = {
   'the gradient of its group': [`<g fill="url(#ink)"><rect id="painted" ${size}/></g>`, 'url(#gradbox_fill)', '1']
 }
 
-for (const [name, [content, fill, opacity]] of Object.entries(paints)) {
+for (const [name, [content, fill, opacity, committedFill]] of Object.entries(paints)) {
   test(`the fill box shows ${name}, and accepting it keeps the look`, async ({ page }) => {
     await setSvgSource(page, drawing(content))
     const look = () => page.locator('#painted').evaluate(async elem => {
@@ -58,6 +58,7 @@ for (const [name, [content, fill, opacity]] of Object.entries(paints)) {
     await page.locator('#fill_color #picker').click()
     await page.locator(`#fill_color ${fill.startsWith('url') ? 'input[id$="_jGraduate_Ok"]' : 'input.Ok'}`).click()
 
+    if (committedFill) await expect(page.locator('#painted')).toHaveAttribute('fill', committedFill)
     const after = await look()
     expect(Math.max(...before.map((value, i) => Math.abs(value - after[i])))).toBeLessThan(4)
   })
