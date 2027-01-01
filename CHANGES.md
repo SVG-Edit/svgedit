@@ -2,9 +2,11 @@
 
 ## Unreleased
 - Fix: changing paint, strokes, corner radii, links, zoom, namespaces or blur filters on one SVG canvas leaves other canvases and their undo histories alone (#1052).
+- Fix: the radial gradient picker shows a saved focus point and keeps it editable when switching tabs.
 - Fix: undo after saving brings back artwork and descriptions referenced inside a removed definition.
 - Fix: the gradient picker displays percentage radii as numbers and preserves user-space percentages on edits.
 - Fix: Cut Preview uses the displayed position, size and corner radii of rectangles styled with CSS.
+- Fix: the rulers show `0` instead of `0K` at the origin when their numbers have decimals, as in inches.
 - Fix: Cut Preview follows path data set by CSS, including paths hidden with `d: none`.
 - Fix: the gradient picker shows the saved spread method and keeps your selection when switching gradient types.
 - Fix: the eyedropper copies the miter limit so sharp stroke joins keep their shape.
@@ -81,6 +83,7 @@
 - Fix: copying a very small rotation from a group to its children keeps the offset from the rotation center.
 - Fix: fitting a large page or selection uses tenths of a percent so the drawing fits even below 1% zoom.
 - Fix: zooming to the selection or layer fits the visible artwork at its position and scale on the page.
+- Fix: zoom fitting and page alignment account for the page viewBox, its alignment and SVG or CSS transforms on the page and layers.
 - Fix: drawing a star or polygon follows the pointer when the zoom is not 100%.
 - Fix: opening a drawing in Firefox keeps the size of patterns with percentages in a nested SVG or a symbol.
 - Fix: undo brings back an arrowhead or other marker that was removed or replaced, and removing one keeps it on other shapes that use it.
@@ -173,6 +176,7 @@
 - Fix: keep filter frequencies and transfer curves when rounding SVG coordinates.
 - Fix: changing a shape’s blur leaves other shapes using the same filter and unrelated definitions with matching IDs intact.
 - Fix: preserve spaces and line breaks in embedded HTML when opening and saving drawings.
+- Fix: opening and saving drawings keeps spaces in titles and descriptions, even when unsupported inline markup is removed.
 - Fix: importing an SVG keeps form labels connected to their own controls when the drawing already uses the same IDs.
 - Fix: duplicating a shape or layer keeps embedded HTML and connects copied labels to their own form controls.
 - Fix: embedded controls keep slider ranges, read-only fields and the names and disabled state of choices when opening and saving.

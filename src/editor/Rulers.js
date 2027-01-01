@@ -168,6 +168,9 @@ class Rulers {
           label = num.toFixed(decs)
         }
 
+        // With decimals, the origin is '0.0' or '-0.0', which is not the number 0
+        if (Number(label) === 0) label = 0
+
         // Change 1000s to Ks
         if (label !== 0 && label !== 1000 && label % 1000 === 0) {
           label = (label / 1000) + 'K'
