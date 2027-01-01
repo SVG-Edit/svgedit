@@ -137,3 +137,33 @@ for (const action of ['delete', 'cut', 'delete layer']) {
     expect(await read()).toEqual(after)
   })
 }
+
+for (const method of ['clone', 'paste']) {
+  test(`${method} keeps a non-breaking space inside a label ID`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">
+      <g class="layer"><title>Art</title>
+        <g id="icon" role="img" aria-labelledby="bus&#160;stop route">
+          <title id="bus&#160;stop">Bus stop</title><desc id="route">42</desc>
+          <rect width="40" height="40"/>
+        </g>
+      </g>
+    </svg>`)
+    await page.evaluate(async method => {
+      const canvas = window.svgEditor.svgCanvas
+      const original = document.getElementById('icon')
+      canvas.selectOnly([original])
+      if (method === 'clone') canvas.cloneSelectedElements(30, 10)
+      else {
+        canvas.copySelectedElements()
+        await canvas.pasteElements('in_place')
+      }
+      canvas.selectOnly([original])
+      canvas.deleteSelectedElements()
+    }, method)
+    const icon = page.locator('#svgcontent g[role="img"]')
+    const ids = await icon.locator('title, desc').evaluateAll(parts => parts.map(part => part.id))
+    expect(ids).toHaveLength(2)
+    expect(await icon.getAttribute('aria-labelledby')).toBe(ids.join(' '))
+  })
+}

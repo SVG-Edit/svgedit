@@ -38,7 +38,7 @@ import { determinant, keepsLengths, withGradientsInPlace, withStartTransform } f
 import { isGecko } from '../common/browser.js'
 import { copySelectionStyle } from './selection.js'
 import { copyNodes } from './copy-elem.js'
-import { createClipboardPayload, getElementReferences, remapStyleSelectors } from './clipboard.js'
+import { createClipboardPayload, getElementReferences, labelIdPattern, remapStyleSelectors } from './clipboard.js'
 import { getAutoSizes } from './coords.js'
 import { addLinkedChanges, cancelSourceMoves, findLinkedMoves, getOwnOffset } from './linked-moves.js'
 
@@ -1947,7 +1947,7 @@ const copyReferencedGroup = (canvas, group, batchCmd) => {
   })
   for (const name of ['aria-labelledby', 'aria-describedby']) {
     const value = group.getAttribute(name)
-    if (value) definition.setAttribute(name, value.replace(/\S+/g, id => copiedIds.get(id) ?? id))
+    if (value) definition.setAttribute(name, value.replace(labelIdPattern, id => copiedIds.get(id) ?? id))
   }
 
   const styles = content.querySelectorAll('style')

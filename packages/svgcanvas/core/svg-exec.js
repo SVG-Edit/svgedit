@@ -37,6 +37,8 @@ import { ungroupIntoBatch } from './selected-elem.js'
 import { inheritsGradientSpace, styleSheetMatcher, syncFormControlState } from './sanitize.js'
 import {
   addLabelReferences,
+  idListPattern,
+  labelIdPattern,
   addUrlReferences,
   getClipboardDocumentId,
   getElementReferences,
@@ -294,7 +296,7 @@ const getSvgFragment = (canvas, elements) => {
     cssRules.references.clear()
     for (const el of [node, ...node.querySelectorAll('[aria-labelledby], [aria-describedby]')]) {
       for (const attr of ['aria-labelledby', 'aria-describedby']) {
-        for (const id of el.getAttribute(attr)?.match(/\S+/g) || []) labels.add(id)
+        for (const id of el.getAttribute(attr)?.match(labelIdPattern) || []) labels.add(id)
       }
     }
     for (const id of ids) {
@@ -1851,7 +1853,7 @@ const remapIds = (canvas, g, onlyId, groupId) => {
 
   // Connector endpoints and ARIA references are lists of IDs. Replace each token once.
   for (const attr of idLists) {
-    attr.value = attr.value.replace(/\S+/g, id => newIds[id] ?? id)
+    attr.value = attr.value.replace(idListPattern(attr.name), id => newIds[id] ?? id)
   }
 
   for (const style of g.getElementsByTagName('style')) {
