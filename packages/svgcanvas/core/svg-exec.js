@@ -32,6 +32,7 @@ import { convertUnit, shortFloat, convertToNum } from './units.js'
 import { isGecko, isChrome, isWebkit } from '../common/browser.js'
 import * as pathModule from './path.js'
 import { NS } from './namespaces.js'
+import { preservesTextSpacing } from './text-content.js'
 import * as draw from './draw.js'
 import { ungroupIntoBatch } from './selected-elem.js'
 import { inheritsGradientSpace, styleSheetMatcher, syncFormControlState } from './sanitize.js'
@@ -640,8 +641,7 @@ const createSvgToString = canvas => (elem, indent) => {
     if (elem.hasChildNodes()) {
       out.push('>')
       indent++
-      // Trimming or indenting text can change SVG labels and embedded HTML.
-      const inText = elem.namespaceURI === NS.HTML || elem.localName === 'foreignObject' || Boolean(elem.closest('text'))
+      const inText = preservesTextSpacing(elem)
       let bOneLine = inText
 
       for (let i = 0; i < childs.length; i++) {
