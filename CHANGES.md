@@ -162,6 +162,7 @@
 - Fix: keyboard paste centres shapes in the visible area even inside a transformed layer or group.
 - Fix: pasting a linked copy after deleting its source restores the missing artwork and keeps links to surviving shapes.
 - Fix: pasted SVG groups and shapes keep their own accessible names and descriptions when the originals are removed.
+- Fix: copied and imported artwork keeps label references containing non-breaking spaces.
 - Fix: a new connector uses the stroke, dashes and opacity that are set, like other lines do.
 - Fix: Duplicate Layer keeps the layer’s position, opacity and inherited paint when copying its artwork.
 - Fix: deleting the original selection, group or layer no longer breaks linked shapes, text on a path, gradients, patterns, clips, masks, filters or markers in the copy.
