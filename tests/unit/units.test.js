@@ -123,6 +123,11 @@ describe('units', function () {
     assert.equal(units.convertToNum('width', '1IN'), 96)
   })
 
+  it.each(['q', 'Q'])('validates and converts quarter-millimetres written as %s', function (unit) {
+    assert.equal(units.isValidUnit('width', `101.6${unit}`), true)
+    assert.closeTo(units.convertToNum('width', `101.6${unit}`), 96, 1e-9)
+  })
+
   it('Test svgedit.units.convertToNum() with x2/y2 percentages', function () {
     // x2 is a horizontal attribute (width 800), y2 vertical (height 600)
     assert.equal(units.convertToNum('x2', '50%'), 400)

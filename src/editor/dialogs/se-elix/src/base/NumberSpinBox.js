@@ -68,7 +68,9 @@ class NumberSpinBox extends HTMLElement {
 
   changeBy (direction) {
     const previous = this.value
-    const numeric = parseFloat(previous)
+    const length = /^([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)(px|cm|mm|q|in|pt|pc|em|ex|rem|%)?$/i.exec(previous.trim())
+    const numeric = length ? Number(length[1]) : parseFloat(previous)
+    const unit = length?.[2] ?? ''
     const step = this.step
     // A whole step must preserve a fractional starting value, e.g. 12.5 + 5.
     const precision = Math.max(decimalPlaces(numeric), decimalPlaces(step))
@@ -83,7 +85,7 @@ class NumberSpinBox extends HTMLElement {
       if (this.max !== null) next = Math.min(this.max, next)
       if (this.min !== null && next < this.min) return
     }
-    const value = String(next)
+    const value = String(next) + unit
     if (value === previous) return
     this.value = value
     this.dispatchEvent(new CustomEvent('change', { bubbles: true }))
