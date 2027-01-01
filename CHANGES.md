@@ -80,6 +80,7 @@
 - Fix: copying a very small rotation from a group to its children keeps the offset from the rotation center.
 - Fix: fitting a large page or selection uses tenths of a percent so the drawing fits even below 1% zoom.
 - Fix: zooming to the selection or layer fits the visible artwork at its position and scale on the page.
+- Fix: zoom fitting and page alignment account for the page viewBox, its alignment and SVG or CSS transforms on the page and layers.
 - Fix: drawing a star or polygon follows the pointer when the zoom is not 100%.
 - Fix: opening a drawing in Firefox keeps the size of patterns with percentages in a nested SVG or a symbol.
 - Fix: undo brings back an arrowhead or other marker that was removed or replaced, and removing one keeps it on other shapes that use it.

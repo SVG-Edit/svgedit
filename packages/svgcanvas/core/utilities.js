@@ -1276,17 +1276,29 @@ export const isVisibleArtwork = element => {
   return style.visibility === 'visible'
 }
 
-// Include the layer's own CSS or SVG transform when mapping screen coordinates
-// back to the page.
+export const hasLayerTransform = (layer, style = getComputedStyle(layer)) =>
+  layer.hasAttribute('transform') || [layer.style.transform, style.transform, style.scale, style.rotate, style.translate]
+    .some(value => value && value !== 'none')
+
+// A nested SVG's own screen matrix can describe its viewport in Firefox.
+// An untransformed child includes the rendered viewBox, preserveAspectRatio
+// and page transforms, but leaves the layer's transform in the artwork.
 export const screenToPage = layer => {
-  // A nested SVG's screen matrix may describe the viewport rather than
-  // its content. Compare the children to their own layer instead.
-  const screen = layer.getScreenCTM()
+  let screen
+  if (layer.parentNode !== layer.ownerSVGElement || hasLayerTransform(layer)) {
+    const reference = layer.ownerDocument.createElementNS(NS.SVG, 'g')
+    reference.style.setProperty('all', 'initial', 'important')
+    layer.ownerSVGElement.append(reference)
+    try {
+      screen = reference.getScreenCTM()
+    } finally {
+      reference.remove()
+    }
+  } else {
+    screen = layer.getScreenCTM()
+  }
   if (!screen || screen.a * screen.d === screen.b * screen.c) return null
-  const style = getComputedStyle(layer)
-  const [x, y] = style.transformOrigin.split(' ').map(parseFloat)
-  const transform = style.transform === 'none' ? new DOMMatrix() : new DOMMatrix(style.transform)
-  return new DOMMatrix().translate(x, y).multiply(transform).translate(-x, -y).multiply(screen.inverse())
+  return new DOMMatrix().multiply(screen).inverse()
 }
 
 // Native group bounds include hidden geometry. Measure the visible shapes in
@@ -1376,7 +1388,8 @@ export const getVisibleElements = (parentElement, canvas = svgCanvas) => {
       // Move the whole layer if shifting just its children would leave
       // a transform, clipping path, mask or filter behind.
       const style = getComputedStyle(element)
-      if ([style.transform, style.clipPath, style.maskImage, style.filter].some(value => value && value !== 'none')) return [element]
+      if (hasLayerTransform(element, style) ||
+        [style.clipPath, style.maskImage, style.filter].some(value => value && value !== 'none')) return [element]
       return getVisibleElements(element, canvas).filter(isVisibleArtwork)
     })
   }
