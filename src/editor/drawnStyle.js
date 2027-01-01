@@ -34,8 +34,8 @@ export const withoutWireframe = (elem, read) => {
  */
 export const getDrawnStyle = (elem, name) => {
   const value = withoutWireframe(elem, () => getComputedStyle(elem).getPropertyValue(name))
-  // Leave the ID in a gradient or pattern reference alone
-  if (value.startsWith('url(')) return value.replace(/^url\("(.*?)"\)/, 'url($1)')
+  // Keep quotes when the reference would be invalid in a bare CSS URL.
+  if (value.startsWith('url(')) return value.replace(/^url\("([^"'()\\\s]*)"\)/, 'url($1)')
   return value
     .replace(/(\d)px\b/g, '$1')
     .replace(/^rgb\((\d+), (\d+), (\d+)\)$/, (_, ...rgb) =>
