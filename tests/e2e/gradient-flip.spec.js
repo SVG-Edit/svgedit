@@ -24,6 +24,23 @@ test('flipping a shape also flips a gradient without coordinates', async ({ page
   await expect(flipped).toHaveAttribute('x2', '0%')
 })
 
+test('flipping a gradient keeps its fallback color through undo and redo', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">
+    <defs><linearGradient id="ink"><stop stop-color="blue"/><stop offset="1" stop-color="green"/></linearGradient></defs>
+    <rect id="shape" x="30" y="20" width="80" height="50" fill="url(#ink) red"/>
+  </svg>`)
+  const shape = page.locator('#shape')
+  await shape.click()
+  await page.locator('#tool_flip_h').click()
+  const mirrored = await page.locator('#svgcontent linearGradient:not(#ink)').getAttribute('id')
+  await expect(shape).toHaveAttribute('fill', `url(#${mirrored}) red`)
+  await page.locator('#tool_undo').click()
+  await expect(shape).toHaveAttribute('fill', 'url(#ink) red')
+  await page.locator('#tool_redo').click()
+  await expect(shape).toHaveAttribute('fill', `url(#${mirrored}) red`)
+})
+
 test('undoing a flip brings back the gradients of a shape', async ({ page }) => {
   await visitAndApproveStorage(page)
   await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">

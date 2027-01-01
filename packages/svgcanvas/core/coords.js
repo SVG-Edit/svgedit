@@ -246,7 +246,8 @@ export const remapElement = (selected, changes, m, svgCanvas = defaultCanvas) =>
       }
       newgrad.id = generatedId
       findDefs(svgCanvas.getSvgContent?.()).append(newgrad)
-      selected.setAttribute(type, `url(#${newgrad.id})`)
+      // Replace only the reference so the fallback paint survives a flip.
+      selected.setAttribute(type, attrVal.replace('#' + grad.id, () => '#' + newgrad.id))
     }
   })
 
