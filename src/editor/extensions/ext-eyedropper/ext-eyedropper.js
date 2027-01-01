@@ -172,8 +172,9 @@ export default {
                 // inline style once for the entire undo step.
                 if (read(elem, attrname) === newvalue) return
                 if (!('style' in changes)) changes.style = elem.getAttribute('style')
-                elem.style.setProperty(attrname, newvalue, elem.style.getPropertyPriority(attrname))
-                if (read(elem, attrname) !== newvalue) elem.style.setProperty(attrname, newvalue, 'important')
+                const cssValue = attrname === 'stroke-width' && Number.isFinite(Number(newvalue)) ? newvalue + 'px' : newvalue
+                elem.style.setProperty(attrname, cssValue, elem.style.getPropertyPriority(attrname))
+                if (read(elem, attrname) !== newvalue) elem.style.setProperty(attrname, cssValue, 'important')
               }
 
               if (currentStyle.fillPaint) { change(target, 'fill', currentStyle.fillPaint) }
@@ -205,6 +206,12 @@ export default {
               const limit = currentStyle.miterLimit
               if (limit && limit !== getDrawnStyle(target, 'stroke-miterlimit')) {
                 change(target, 'stroke-miterlimit', limit)
+              }
+
+              // End only transitions on the sampled properties. Future edits
+              // still use the target's original transition rules.
+              for (const animation of target.getAnimations()) {
+                if (Object.hasOwn(changes, animation.transitionProperty)) animation.cancel()
               }
 
               // The shape can have the picked style already

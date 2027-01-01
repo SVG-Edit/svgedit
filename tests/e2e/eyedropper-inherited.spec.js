@@ -206,3 +206,14 @@ test('the eyedropper replaces CSS paint on the target and restores it in one und
   await page.locator('#tool_redo').click()
   expect(await look(painted)).toEqual(expected)
 })
+
+test('the eyedropper applies paint immediately without removing transitions', async ({ page }) => {
+  await setSvgSource(page, wrap(`<g fill="lime" stroke-width="3">${source}</g>`))
+  const painted = page.locator('#painted')
+  await painted.evaluate(el => { el.style.cssText = 'transition: fill 60s; stroke-width: 7px !important' })
+  await page.evaluate(() => window.svgEditor.svgCanvas.selectOnly([document.getElementById('sample')], true))
+  await page.locator('#tool_eyedropper').click()
+  await painted.click()
+  expect(await look(painted)).toEqual(await look(page.locator('#sample')))
+  await expect(painted).toHaveCSS('transition-duration', '60s')
+})
