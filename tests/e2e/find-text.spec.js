@@ -378,6 +378,7 @@ test('Find and Replace cancels if a new span splits a previewed match', async ({
     accent.before(span)
   })
   await dialog.getByRole('button', { name: 'Replace checked' }).click()
+  await expect(dialog).toBeHidden()
   expect(await page.locator('#sign').textContent()).toBe('BusBuildings stop')
   expect(await page.locator('#other').textContent()).toBe('Bus')
   expect(await undoSize(page)).toBe(size)
