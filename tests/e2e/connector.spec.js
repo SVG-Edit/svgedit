@@ -452,6 +452,80 @@ const diagram = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:se="http://svg-ed
   </g>
 </svg>`
 
+const selectRightCircle = async page => {
+  const right = page.locator('#right')
+  const selected = () => right.evaluate(circle => window.svgEditor.svgCanvas.getSelectedElements().includes(circle))
+  expect(await selected()).toBe(false)
+  await right.click()
+  expect(await selected()).toBe(true)
+}
+
+for (const [kind, source] of [
+  ['SVG', diagram.replace('id="conn_line"', 'id="conn_line" transform="scale(0)"')],
+  ['CSS', diagram.replace('<g ', '<style>#conn_line { scale: 0 }</style><g ')]
+]) {
+  test(`selecting a shape leaves a connector with zero ${kind} scale untouched`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    // Keep a non-central midpoint so that recomputing the points is observable.
+    await setSvgSource(page, source.replace('140,100', '140,73'))
+    const line = page.locator('#conn_line')
+    if (kind === 'CSS') await expect(line).toHaveCSS('scale', '0')
+    const points = () => line.evaluate(elem => Array.from(elem.points, p => [p.x, p.y]))
+    const before = await points()
+    await selectRightCircle(page)
+    expect(await points()).toEqual(before)
+    await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+    expect(await points()).toEqual(before)
+  })
+}
+
+for (const [kind, source] of [
+  ['SVG', diagram.replace('points="100,100 140,100 180,100"',
+    'transform="translate(40 20) scale(2)" points="30,40 50,40 70,40"')],
+  ['CSS fill-box', diagram.replace('100,100 140,100 180,100', '180,100 140,100 100,100')
+    .replace('<g ', '<style>#conn_line { transform-box: fill-box; transform-origin: 50% 50%; transform: rotate(180deg) }</style><g ')]
+]) {
+  test(`selecting and moving a shape keeps a ${kind} connector attached`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, source)
+    const check = async gap => {
+      const result = await page.locator('#conn_line').evaluate((line, rotated) => {
+        const left = document.getElementById('left').getBoundingClientRect()
+        const right = document.getElementById('right').getBoundingClientRect()
+        const xs = [left.right, (left.right + right.left) / 2, right.left]
+        const y = left.top + left.height / 2
+        const rect = line.getBoundingClientRect()
+        const points = Array.from(line.points)
+        // The half turn swaps the two endpoints. Firefox's screen matrix
+        // omits the box offset, so check these points in the parent instead.
+        if (rotated) points.reverse()
+        const frame = (rotated ? line.parentElement : line).getScreenCTM()
+        const errors = points.map((point, i) => {
+          const actual = point.matrixTransform(frame)
+          return Math.hypot(actual.x - xs[i], actual.y - y)
+        })
+        const center = Math.hypot(rect.left + rect.width / 2 - xs[1], rect.top + rect.height / 2 - y)
+        return { gap: right.left - left.right, errors, center }
+      }, kind === 'CSS fill-box')
+      expect(result.gap).toBeCloseTo(gap, 0)
+      expect(result.center).toBeCloseTo(0, 0)
+      expect(result.errors).toHaveLength(3)
+      for (const error of result.errors) expect(error).toBeCloseTo(0, 0)
+    }
+    await check(80)
+    await selectRightCircle(page)
+    await check(80)
+    await page.evaluate(() => window.svgEditor.svgCanvas.moveSelectedElementsInDocument(30, 0))
+    await check(110)
+    await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.undo())
+    await check(80)
+    await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.redo())
+    await check(110)
+    await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+    await check(110)
+  })
+}
+
 test('duplicating a layer keeps each connector attached to its own shapes', async ({ page }) => {
   await visitAndApproveStorage(page)
   await setSvgSource(page, diagram)
@@ -567,9 +641,16 @@ test('moving a connector respects the displayed markers and stroke width', async
     el.style.vectorEffect = 'non-scaling-stroke'
     el.ownerSVGElement.style.transform = 'scale(2)'
     const scale = el.getScreenCTM().a
-    return [first, second, mixed, move()[0], scale]
+    const fixed = move()[0]
+    el.setAttribute('transform', 'scale(2)')
+    // Convert the scaled line's points back to the parent's coordinates.
+    const fixedScaled = 2 * move()[0]
+    el.style.vectorEffect = 'none'
+    return [first, second, mixed, fixed, scale, fixedScaled, 2 * move()[0]]
   })
   expect(ends.slice(0, 2)).toEqual([[100, 200], [105, 240]])
   expect(ends[2]).toBeCloseTo(100 + 2.5 * (2 + Math.hypot(480, 240) / Math.SQRT2 / 100), 3)
   expect(ends[3]).toBeCloseTo(100 + 10 / ends[4], 3)
+  expect(ends[5]).toBeCloseTo(ends[3], 3)
+  expect(ends[6]).toBeCloseTo(120, 3)
 })
