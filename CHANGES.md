@@ -175,6 +175,7 @@
 - Fix: importing a drawing uses its displayed size and the current page height, including after a page resize.
 - Fix: embedded form controls keep their accessible names and descriptions when a drawing is reopened.
 - Fix: box selection no longer removes artwork that shares an ID with a selection outline. Selecting large drawings is faster and linked shapes stay selected as the box moves.
+- Fix: switching back from Fit to Content in Document Properties restores the previous width and height.
 - Feature: add or edit the SVG description in Document Properties.
 - Fix: keep the role, accessible name and description of SVG drawings and preserve `aria-hidden` on decorative icons.
 - Fix: deleting or cutting text, artwork or a layer removes broken references to its labels and descriptions.
