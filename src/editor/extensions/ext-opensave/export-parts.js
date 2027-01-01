@@ -3,7 +3,11 @@ import { strToU8, Zip, ZipDeflate } from 'fflate'
 import template from './export-parts.html'
 
 // Never treat a layer name as a directory in the archive.
-const safeName = name => name.replace(/[\\/:*?"<>|]|\p{Cc}/gu, '_').trim().slice(0, 60)
+const safeName = name => {
+  const cleaned = name.replace(/[\\/:*?"<>|]|\p{Cc}/gu, '_').trim()
+  // Count code points so the cut cannot split a surrogate pair.
+  return Array.from(cleaned).slice(0, 60).join('')
+}
 
 export async function openPartExport (editor) {
   const canvas = editor.svgCanvas
