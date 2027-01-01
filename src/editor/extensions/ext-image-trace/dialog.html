@@ -1,0 +1,93 @@
+<style>
+  * { box-sizing: border-box }
+  [hidden] { display: none !important }
+  dialog {
+    font: 14px/1.45 system-ui, sans-serif; color: #192636; background: white;
+    border: 0; border-radius: 14px; padding: 22px; width: min(930px, 96vw);
+    max-height: 94vh; box-shadow: 0 16px 60px #08182844; accent-color: #185da9;
+  }
+  dialog::backdrop { background: #0a1a2c88 }
+  h2 { margin: 0; font-size: 21px }
+  p { margin: 4px 0 16px; color: #46576a }
+  header, footer, section, label, #palette { display: flex; align-items: center; gap: 10px }
+  header, label { justify-content: space-between }
+  section, #palette { flex-wrap: wrap }
+  section { font-size: 13px; color: #46576a }
+  button, select {
+    border: 1px solid #b6c4d2; background: white; color: inherit; font: inherit;
+    padding: 7px 12px; border-radius: 7px; cursor: pointer
+  }
+  button:hover, select:hover { background: #edf4fa }
+  button:disabled { opacity: .5; cursor: default }
+  #close { font-size: 24px; padding: 0 8px; border: 0 }
+  #insert { background: #14589d; color: white; font-weight: 600; border-color: transparent }
+  #insert:enabled:hover { background: #10447b }
+  main, fieldset, figure { display: grid; gap: 14px; min-width: 0; margin: 0; padding: 0; border: 0 }
+  main { grid-template-columns: 1fr 1fr 230px; margin: 18px 0 }
+  figure { grid-template-rows: auto 1fr auto; gap: 6px }
+  figcaption { font-weight: 600 }
+  .sheet {
+    display: grid; place-items: center; min-height: 240px; position: relative;
+    background: repeating-conic-gradient(#edf0f4 0 25%, white 0 50%) 0 / 18px 18px;
+    border: 1px solid #d6dfe8; border-radius: 8px; overflow: hidden
+  }
+  svg, canvas { position: absolute; width: 100%; height: 100%; object-fit: contain }
+  small { font-size: 12px; color: #46576a; min-height: 18px; overflow-wrap: anywhere }
+  fieldset { align-content: start; gap: 12px; font-size: 13px }
+  select { padding: 5px }
+  input { margin: 0 }
+  input[type=range] { width: 100%; grid-column: 1 / -1 }
+  .range { display: grid; grid-template-columns: 1fr auto; gap: 4px }
+  .check { justify-content: start }
+  #palette { gap: 5px }
+  input[type=color] { width: 30px; height: 30px; padding: 1px; background: white; border: 1px solid #b6c4d2; border-radius: 5px; cursor: pointer }
+  footer { border-top: 1px solid #d6dfe8; padding-top: 14px; justify-content: flex-end; flex-wrap: wrap }
+  [role=status] { margin-right: auto; font-size: 13px; color: #85430c }
+  @media (max-width: 760px) {
+    main { grid-template-columns: 1fr 1fr }
+    .sheet { min-height: 145px }
+    fieldset { grid-column: 1 / -1; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)) }
+    dialog { padding: 14px }
+  }
+</style>
+<dialog aria-labelledby="title">
+  <header><h2 id="title" data-label="name"></h2><button id="close">×</button></header>
+  <p data-label="hint"></p>
+  <section>
+    <input type="file" accept="image/png,image/jpeg,image/webp" hidden>
+    <button id="choose" autofocus data-label="choose"></button>
+    <span data-label="formats"></span>
+  </section>
+  <main>
+    <figure>
+      <figcaption data-label="original"></figcaption>
+      <div class="sheet"><canvas></canvas></div>
+      <small id="source"></small>
+    </figure>
+    <figure>
+      <figcaption data-label="preview"></figcaption>
+      <div class="sheet"><svg></svg></div>
+      <small id="stats"></small>
+    </figure>
+    <fieldset>
+      <label><span data-label="mode"></span>
+        <select id="mode"><option value="color" data-label="color"></option><option value="ink" data-label="ink"></option></select>
+      </label>
+      <label class="range"><span data-label="colors"></span><span aria-hidden="true"></span><input id="colors" type="range" min="2" max="12" value="6"></label>
+      <label class="range" hidden><span data-label="threshold"></span><span aria-hidden="true"></span><input id="threshold" type="range" min="0" max="255" value="128"></label>
+      <label class="check"><input id="background" type="checkbox"><span data-label="background"></span></label>
+      <label class="check" hidden><input id="invert" type="checkbox"><span data-label="invert"></span></label>
+      <label><span data-label="detail"></span>
+        <select id="detail"><option value="160" data-label="low"></option><option value="320" selected data-label="medium"></option><option value="640" data-label="high"></option></select>
+      </label>
+      <label class="range"><span data-label="smoothing"></span><span aria-hidden="true"></span><input id="smoothing" type="range" min="0" max="3" step="0.1" value="1.2"></label>
+      <label class="check"><input type="checkbox" id="noise" checked><span data-label="noise"></span></label>
+      <div id="palette"></div>
+    </fieldset>
+  </main>
+  <footer>
+    <span role="status"></span>
+    <button id="cancel" data-label="cancel"></button>
+    <button id="insert" data-label="insert" disabled></button>
+  </footer>
+</dialog>
