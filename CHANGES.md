@@ -62,6 +62,7 @@
 - Fix: gradients keep the color space inherited from `<defs>` when you open a drawing and edit the fill.
 - Fix: duplicating a layer or group keeps links to shapes inside the copy working after the original is deleted.
 - Fix: renaming a shape keeps its fill, stroke and other styles set by ID selectors in the drawing.
+- Fix: exporting a selection keeps paint from CSS `:has()` rules that depend on omitted artwork.
 - Fix: exporting a page with fractional dimensions keeps the final row and column, even for pages narrower or shorter than a pixel.
 - Fix: PNG and PDF exports no longer report missing dashed lines, blur or embedded HTML that the browser renders.
 - Fix: opening and saving an SVG keeps the order of mixed right-to-left and left-to-right text that uses `unicode-bidi`.

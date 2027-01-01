@@ -149,13 +149,16 @@ const fragmentStyles = styles => {
   const candidates = new Map()
   const strokeKeys = ['stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit']
   const references = new Map()
+  const relationalKeys = [...strokeKeys, 'fill', 'stroke', 'stroke-width', 'fill-opacity', 'stroke-opacity', 'color']
   const collect = rules => {
     for (const rule of rules) {
       if (rule.selectorText) {
         unmatched.add(rule)
         candidates.set(rule, null)
         if (/[+~]|:has\(|:(?:first|last|only|nth)-/i.test(rule.selectorText)) {
-          const keys = strokeKeys.filter(key => rule.style.getPropertyValue(key))
+          // An omitted descendant can change :has() without a sibling combinator.
+          const properties = /:has\(/i.test(rule.selectorText) ? relationalKeys : strokeKeys
+          const keys = properties.filter(key => rule.style.getPropertyValue(key))
           if (keys.length) candidates.set(rule, keys)
         }
       } else if (rule.cssRules) collect(rule.cssRules)
