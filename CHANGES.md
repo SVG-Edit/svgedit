@@ -2,6 +2,7 @@
 
 ## Unreleased
 - Fix: clearing the gradient opacity field or entering an invalid percentage keeps the last valid opacity.
+- Fix: selecting a group updates the common stroke dash, cap and join controls.
 - Fix: adding a middle marker keeps the line color and avoids a fill even with important CSS rules for polylines.
 - Fix: linked SVG imports keep styles scoped to the original root ID, including selectors such as `svg#logo`.
 - Fix: the color picker shows the fallback color when a referenced gradient is missing.

@@ -45,6 +45,21 @@ test('the stroke controls and opacity show the style of a class', async ({ page 
   await expect(page.locator('#opacity')).toHaveJSProperty('value', '100')
 })
 
+test('selecting a group refreshes the common dash, cap and join controls', async ({ page }) => {
+  await select(page, 'styled')
+  await select(page, 'group')
+  await expect(page.locator('#stroke_style')).toHaveJSProperty('value', 'none')
+  await expect(page.locator('#stroke_linecap')).toHaveAttribute('value', 'butt')
+  await expect(page.locator('#stroke_linejoin')).toHaveAttribute('value', 'miter')
+
+  await select(page, 'plain')
+  await page.locator('#group').evaluate(group => group.classList.add('dashed'))
+  await select(page, 'group')
+  await expect(page.locator('#stroke_style')).toHaveJSProperty('value', '5,5')
+  await expect(page.locator('#stroke_linecap')).toHaveAttribute('value', 'square')
+  await expect(page.locator('#stroke_linejoin')).toHaveAttribute('value', 'round')
+})
+
 test('the opacity is the drawn one when a class overrides the attribute', async ({ page }) => {
   await page.evaluate(() => document.getElementById('styled').setAttribute('opacity', '0.2'))
   await select(page, 'styled')

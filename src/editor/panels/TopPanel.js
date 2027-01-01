@@ -2,7 +2,7 @@
 /* globals seAlert */
 
 import { canMatch, canMatchWidth } from '../selectMatching.js'
-import { getDrawnShapes, getDrawnStyle } from '../drawnStyle.js'
+import { getDrawnShapes, getDrawnStyle, withoutWireframe } from '../drawnStyle.js'
 import SvgCanvas from '@svgedit/svgcanvas'
 import { getDisplayedRotationAngle, getTransformList } from '@svgedit/svgcanvas/core/math.js'
 import topPanelHTML from './TopPanel.html'
@@ -139,37 +139,31 @@ class TopPanel {
         case 'image':
         case 'foreignObject':
           break
-        case 'g':
-        case 'a': {
-          // Look for common styles
-          const widths = new Set(getDrawnShapes(this.selectedElement)
-            .map(shape => getDrawnStyle(shape, 'stroke-width')))
-
-          $id('stroke_width').value = widths.size === 1 ? [...widths][0] : ''
-          this.editor.bottomPanel.updateColorpickers(false)
-          break
-        }
         default: {
           this.editor.bottomPanel.updateColorpickers(false)
-
-          $id('stroke_width').value =
-            getDrawnStyle(this.selectedElement, 'stroke-width') || 1
-          $id('stroke_style').value =
-            getDrawnStyle(this.selectedElement, 'stroke-dasharray').replace(/, /g, ',') || 'none'
+          const selected = this.selectedElement
+          const shapes = ['g', 'a'].includes(selected.tagName) ? getDrawnShapes(selected) : [selected]
+          const common = (name, fallback) => {
+            if (!shapes.length) return ''
+            const value = getDrawnStyle(shapes[0], name) || fallback
+            for (let i = 1; i < shapes.length; i++) {
+              if ((getDrawnStyle(shapes[i], name) || fallback) !== value) return ''
+            }
+            return value
+          }
+          const [width, dashes, join, cap] = withoutWireframe(selected, () => [
+            common('stroke-width', '1'), common('stroke-dasharray', 'none'),
+            common('stroke-linejoin', 'miter'), common('stroke-linecap', 'butt')
+          ])
+          $id('stroke_width').value = width
+          $id('stroke_style').value = dashes.replace(/, /g, ',')
           $id('stroke_style').setAttribute('value', $id('stroke_style').value)
 
-          let attr =
-            getDrawnStyle(this.selectedElement, 'stroke-linejoin') || 'miter'
-
-          if ($id('linejoin_' + attr)) {
-            this.setStrokeOpt($id('linejoin_' + attr))
-            $id('stroke_linejoin').setAttribute('value', attr)
-          }
-
-          attr = getDrawnStyle(this.selectedElement, 'stroke-linecap') || 'butt'
-          if ($id('linecap_' + attr)) {
-            this.setStrokeOpt($id('linecap_' + attr))
-            $id('stroke_linecap').setAttribute('value', attr)
+          for (const [name, value] of [['linejoin', join], ['linecap', cap]]) {
+            const option = $id(name + '_' + value)
+            if (!option) continue
+            this.setStrokeOpt(option)
+            $id('stroke_' + name).setAttribute('value', value)
           }
         }
       }
