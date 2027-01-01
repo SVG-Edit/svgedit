@@ -6,6 +6,29 @@ test.describe('SVG core utilities', () => {
     await page.waitForFunction(() => Boolean(window.svgHarness))
   })
 
+  test('layer bounds exclude SVG and CSS transforms on the nested viewport', async ({ page }) => {
+    const boxes = await page.evaluate(() => {
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+      document.body.append(svg)
+      svg.innerHTML = `
+        <svg x="10" y="20" width="200" height="100" viewBox="0 0 100 50" transform="translate(60 30) scale(1.25)">
+          <g class="layer" transform="scale(2)"><rect x="10" y="5" width="20" height="10"/></g>
+        </svg>`
+      const layer = svg.querySelector('g')
+      const { getPageBounds, screenToPage } = window.svgHarness.utilities
+      const measure = () => getPageBounds(layer, 1, screenToPage(layer))
+      const transformed = measure()
+      layer.ownerSVGElement.style.transform = 'translate(30px, 60px) scale(1.5)'
+      return [transformed, measure()]
+    })
+    for (const box of boxes) {
+      expect(box.x).toBeCloseTo(20)
+      expect(box.y).toBeCloseTo(10)
+      expect(box.width).toBeCloseTo(40)
+      expect(box.height).toBeCloseTo(20)
+    }
+  })
+
   test('translated bounds include the translation before or after rotation', async ({ page }) => {
     const boxes = await page.evaluate(() => {
       const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')

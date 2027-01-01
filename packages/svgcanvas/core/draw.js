@@ -1093,6 +1093,8 @@ export const createLayer = (name, hrService, canvas = svgCanvas) => {
  * @returns {void}
  */
 export const cloneLayer = (name, hrService, canvas = svgCanvas) => {
+  // Undim the shapes around an edited group first, or the copies keep the dimming.
+  leaveContext(canvas)
   // Clone the current layer and make the cloned layer the new current layer
   const newLayer = canvas
     .getCurrentDrawing()
@@ -1103,7 +1105,6 @@ export const cloneLayer = (name, hrService, canvas = svgCanvas) => {
   }
 
   canvas.clearSelection(false, canvas)
-  leaveContext(canvas)
   canvas.call('changed', [newLayer])
 }
 
@@ -1133,7 +1134,12 @@ export const deleteCurrentLayer = (canvas = svgCanvas) => {
     removeLabelReferences(canvas.getSvgContent(), [removedLayer], batchCmd)
     canvas.addCommandToHistory(batchCmd)
     canvas.clearSelection(false, canvas)
-    canvas.call('changed', [parent])
+    try {
+      leaveContext(canvas)
+    } finally {
+      // The layer is gone, so report it even if a contextset listener throws.
+      canvas.call('changed', [parent])
+    }
     return true
   }
   return false

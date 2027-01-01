@@ -364,6 +364,34 @@ describe('sanitize', function () {
     assert.equal(text.textContent, 'A  +  B')
   })
 
+  it('keeps word boundaries when unwrapping unsupported markup in a layer title', function () {
+    const layer = createSvgElement('g')
+    layer.classList.add('layer')
+    const title = createSvgElement('title')
+    const part = createSvgElement('unknown')
+    part.textContent = ' Park '
+    title.append('North', part, 'entrance')
+    layer.append(title)
+    svg.append(layer)
+
+    sanitize.sanitizeSvg(svg)
+
+    assert.isNull(title.firstElementChild)
+    assert.equal(title.textContent, 'North Park entrance')
+  })
+
+  it.each(['title', 'desc'])('keeps spaces in a plain %s inside text', function (name) {
+    const text = createSvgElement('text')
+    const label = createSvgElement(name)
+    label.textContent = '  North Park  '
+    text.append(label)
+    svg.append(text)
+
+    sanitize.sanitizeSvg(svg)
+
+    assert.equal(label.textContent, '  North Park  ')
+  })
+
   it('sanitizeSvg() removes unsupported elements but keeps children', function () {
     const unknown = createSvgElement('foo')
     const rect = createSvgElement('rect')

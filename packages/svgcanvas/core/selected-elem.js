@@ -20,6 +20,8 @@ import {
   resolveHrefId,
   getVisibleElements,
   isVisibleArtwork,
+  hasLayerTransform,
+  screenToPage,
   findDefs,
   getRefElem,
   getBBox as utilsGetBBox,
@@ -38,7 +40,7 @@ import { determinant, keepsLengths, withGradientsInPlace, withStartTransform } f
 import { isGecko } from '../common/browser.js'
 import { copySelectionStyle } from './selection.js'
 import { copyNodes } from './copy-elem.js'
-import { createClipboardPayload, getElementReferences, remapStyleSelectors } from './clipboard.js'
+import { createClipboardPayload, getElementReferences, labelIdPattern, remapStyleSelectors } from './clipboard.js'
 import { getAutoSizes } from './coords.js'
 import { addLinkedChanges, cancelSourceMoves, findLinkedMoves, getOwnOffset } from './linked-moves.js'
 
@@ -486,18 +488,9 @@ const alignSelectedElements = (svgCanvas, type, relativeTo, undoable = true) => 
     if (!frames.has(parent)) {
       const layer = parent.closest('g.layer')
       let frame
-      const style = layer && getComputedStyle(layer)
-      if (layer && (parent !== layer || [style.transform, style.scale, style.rotate, style.translate].some(value => value && value !== 'none'))) {
-        if (!page) {
-          // The transform property omits individual CSS transforms. Map the
-          // page through the outer SVG so the layer matrix includes them all.
-          const root = svgCanvas.getSvgRoot().getScreenCTM()
-          if (!root || root.a * root.d === root.b * root.c) return
-          const offset = svgCanvas.getOffset()
-          const origin = svgCanvas.getPageOrigin()
-          page = new DOMMatrix().multiply(root).translate(offset.x, offset.y)
-            .scale(svgCanvas.getZoom()).translate(-origin.x, -origin.y).inverse()
-        }
+      if (layer && (parent !== layer || hasLayerTransform(layer))) {
+        page ??= screenToPage(layer)
+        if (!page) return
         const screen = parent.getScreenCTM()
         if (!screen) return
         const matrix = page.multiply(screen)
@@ -1953,7 +1946,7 @@ const copyReferencedGroup = (canvas, group, batchCmd) => {
   })
   for (const name of ['aria-labelledby', 'aria-describedby']) {
     const value = group.getAttribute(name)
-    if (value) definition.setAttribute(name, value.replace(/\S+/g, id => copiedIds.get(id) ?? id))
+    if (value) definition.setAttribute(name, value.replace(labelIdPattern, id => copiedIds.get(id) ?? id))
   }
 
   const styles = content.querySelectorAll('style')

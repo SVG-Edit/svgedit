@@ -290,3 +290,77 @@ test('the grid keeps space between lines when zoomed out to 0.1%', async ({ page
   await expect.poll(() => readZoom(page)).toBeCloseTo(0.001, 4)
   await expect(page.locator('#gridpattern')).toHaveAttribute('width', '96')
 })
+
+test('fitting artwork includes individual CSS scale at 150% zoom and a nonzero page origin', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="30 10 800 600">
+    <style>#front { scale: 2 }</style>
+    <g class="layer"><title>Back</title>
+      <rect x="700" y="400" width="60" height="100"/>
+    </g>
+    <g class="layer" id="front"><title>Art</title>
+      <rect id="badge" x="40" y="20" width="100" height="60"/>
+      <rect x="210" y="110" width="30" height="30"/>
+    </g>
+  </svg>`)
+  const fits = await page.locator('#badge').evaluate(rect => {
+    const editor = window.svgEditor
+    const canvas = editor.svgCanvas
+    canvas.setZoom(1.5)
+    editor.updateCanvas(true)
+    canvas.selectOnly([rect], true)
+    return ['selection', 'layer', 'content'].map(mode => {
+      const { bbox, zoom } = canvas.setBBoxZoom(mode, 800, 600)
+      return { bbox, zoom, applied: canvas.getZoom() }
+    })
+  })
+  const expectFit = ({ bbox, zoom, applied }, width, height, expectedZoom) => {
+    expect(bbox.x).toBeCloseTo(80)
+    expect(bbox.y).toBeCloseTo(40)
+    expect(bbox.width).toBeCloseTo(width)
+    expect(bbox.height).toBeCloseTo(height)
+    expect(zoom).toBeCloseTo(expectedZoom)
+    expect(applied).toBe(zoom)
+  }
+  const [selection, layer, content] = fits
+  expectFit(selection, 200, 120, 3.4)
+  expectFit(layer, 400, 240, 1.7)
+  expectFit(content, 680, 460, 1)
+})
+
+for (const [attribute, value] of [
+  ['preserveAspectRatio', 'xMaxYMid meet'],
+  ['preserveAspectRatio', 'xMidYMax slice'],
+  ['preserveAspectRatio', 'none'],
+  ['style', 'transform: translate(30px, 60px) scale(1.5) !important']
+]) {
+  test(`fitting and alignment use page coordinates with ${attribute}="${value}"`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="30 10 800 600">
+      <g class="layer" transform="scale(2)"><title>Art</title>
+        <rect id="badge" x="40" y="20" width="100" height="60"/>
+      </g>
+    </svg>`)
+    const result = await page.locator('#badge').evaluate((rect, [attribute, value]) => {
+      const canvas = window.svgEditor.svgCanvas
+      const svg = canvas.getSvgContent()
+      if (attribute === 'preserveAspectRatio') svg.setAttribute('width', '1200')
+      svg.setAttribute(attribute, value)
+      canvas.selectOnly([rect], true)
+      const { bbox, zoom } = canvas.setBBoxZoom('selection', 800, 600)
+      const applied = canvas.getZoom()
+      canvas.alignSelectedElements('l', 'page')
+      canvas.alignSelectedElements('t', 'page')
+      const aligned = rect.getBBox()
+      return { x: aligned.x, y: aligned.y, bbox, zoom, applied }
+    }, [attribute, value])
+    expect(result.bbox.width).toBeCloseTo(200)
+    expect(result.bbox.height).toBeCloseTo(120)
+    expect(result.bbox.x).toBeCloseTo(80)
+    expect(result.bbox.y).toBeCloseTo(40)
+    expect(result.zoom).toBeCloseTo(3.4)
+    expect(result.applied).toBe(result.zoom)
+    expect(result.x).toBeCloseTo(15)
+    expect(result.y).toBeCloseTo(5)
+  })
+}
