@@ -847,8 +847,8 @@ const setStrokeWidthMethod = (val) => {
     return tokens !== null && tokens.length > 0 && tokens.length <= 4 &&
       tokens.length % 2 === 0 && tokens.every(isNumber)
   }
-  const isSingleStraightSegment = e => {
-    const tokens = geometryTokens(e.getAttribute('d'))
+  const isSingleStraightSegment = data => {
+    const tokens = geometryTokens(data)
     if (!tokens || !/^[mM]$/.test(tokens[0] || '') ||
       !isNumber(tokens[1]) || !isNumber(tokens[2])) return false
     const rest = tokens.slice(3)
@@ -869,10 +869,13 @@ const setStrokeWidthMethod = (val) => {
       return isTwoPointPolyline(e) || computedFill(e) === 'none'
     }
     if (e.nodeName !== 'path') return false
-    if (isSingleStraightSegment(e)) return true
+    // Prefer the rendered path when CSS supplies geometry.
+    const computed = window.getComputedStyle(e).getPropertyValue('d')
+    const data = computed.startsWith('path("') ? computed.slice(6, -2) : e.getAttribute('d') || ''
+    if (isSingleStraightSegment(data)) return true
     if (computedFill(e) !== 'none') return false
     let open = false
-    for (const command of (e.getAttribute('d') || '').match(/[mMzZ]/g) || []) {
+    for (const command of data.match(/[mMzZ]/g) || []) {
       if (command.toLowerCase() === 'm') {
         if (open) return true
         open = true
