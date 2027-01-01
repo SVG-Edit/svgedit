@@ -452,6 +452,14 @@ const diagram = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:se="http://svg-ed
   </g>
 </svg>`
 
+const selectRightCircle = async page => {
+  const right = page.locator('#right')
+  const selected = () => right.evaluate(circle => window.svgEditor.svgCanvas.getSelectedElements().includes(circle))
+  expect(await selected()).toBe(false)
+  await right.click()
+  expect(await selected()).toBe(true)
+}
+
 for (const [kind, source] of [
   ['SVG', diagram.replace('id="conn_line"', 'id="conn_line" transform="scale(0)"')],
   ['CSS', diagram.replace('<g ', '<style>#conn_line { scale: 0 }</style><g ')]
@@ -464,42 +472,59 @@ for (const [kind, source] of [
     if (kind === 'CSS') await expect(line).toHaveCSS('scale', '0')
     const points = () => line.evaluate(elem => Array.from(elem.points, p => [p.x, p.y]))
     const before = await points()
-    await page.locator('#right').click()
+    await selectRightCircle(page)
     expect(await points()).toEqual(before)
     await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
     expect(await points()).toEqual(before)
   })
 }
 
-test('selecting and moving a shape keeps a transformed connector attached', async ({ page }) => {
-  await visitAndApproveStorage(page)
-  await setSvgSource(page, diagram.replace('points="100,100 140,100 180,100"',
-    'transform="translate(40 20) scale(2)" points="30,40 50,40 70,40"'))
-  const check = async () => {
-    const errors = await page.locator('#conn_line').evaluate(line => {
-      const left = document.getElementById('left').getBoundingClientRect()
-      const right = document.getElementById('right').getBoundingClientRect()
-      const xs = [left.right, (left.right + right.left) / 2, right.left]
-      return Array.from(line.points, (point, i) => {
-        const { x, y } = point.matrixTransform(line.getScreenCTM())
-        return Math.hypot(x - xs[i], y - (left.top + left.height / 2))
-      })
-    })
-    expect(errors).toHaveLength(3)
-    for (const error of errors) expect(error).toBeCloseTo(0, 0)
-  }
-  await check()
-  await page.locator('#right').click()
-  await check()
-  await page.evaluate(() => window.svgEditor.svgCanvas.moveSelectedElementsInDocument(30, 0))
-  await check()
-  await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.undo())
-  await check()
-  await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.redo())
-  await check()
-  await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
-  await check()
-})
+for (const [kind, source] of [
+  ['SVG', diagram.replace('points="100,100 140,100 180,100"',
+    'transform="translate(40 20) scale(2)" points="30,40 50,40 70,40"')],
+  ['CSS fill-box', diagram.replace('100,100 140,100 180,100', '180,100 140,100 100,100')
+    .replace('<g ', '<style>#conn_line { transform-box: fill-box; transform-origin: 50% 50%; transform: rotate(180deg) }</style><g ')]
+]) {
+  test(`selecting and moving a shape keeps a ${kind} connector attached`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, source)
+    const check = async gap => {
+      const result = await page.locator('#conn_line').evaluate((line, rotated) => {
+        const left = document.getElementById('left').getBoundingClientRect()
+        const right = document.getElementById('right').getBoundingClientRect()
+        const xs = [left.right, (left.right + right.left) / 2, right.left]
+        const y = left.top + left.height / 2
+        const rect = line.getBoundingClientRect()
+        const points = Array.from(line.points)
+        // The half turn swaps the two endpoints. Firefox's screen matrix
+        // omits the box offset, so check these points in the parent instead.
+        if (rotated) points.reverse()
+        const frame = (rotated ? line.parentElement : line).getScreenCTM()
+        const errors = points.map((point, i) => {
+          const actual = point.matrixTransform(frame)
+          return Math.hypot(actual.x - xs[i], actual.y - y)
+        })
+        const center = Math.hypot(rect.left + rect.width / 2 - xs[1], rect.top + rect.height / 2 - y)
+        return { gap: right.left - left.right, errors, center }
+      }, kind === 'CSS fill-box')
+      expect(result.gap).toBeCloseTo(gap, 0)
+      expect(result.center).toBeCloseTo(0, 0)
+      expect(result.errors).toHaveLength(3)
+      for (const error of result.errors) expect(error).toBeCloseTo(0, 0)
+    }
+    await check(80)
+    await selectRightCircle(page)
+    await check(80)
+    await page.evaluate(() => window.svgEditor.svgCanvas.moveSelectedElementsInDocument(30, 0))
+    await check(110)
+    await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.undo())
+    await check(80)
+    await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.redo())
+    await check(110)
+    await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+    await check(110)
+  })
+}
 
 test('duplicating a layer keeps each connector attached to its own shapes', async ({ page }) => {
   await visitAndApproveStorage(page)
