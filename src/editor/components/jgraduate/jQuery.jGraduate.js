@@ -1226,6 +1226,10 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
   }
 
   // --------------
+  let alphaEdited = false
+  colPicker.addEventListener('input', event => {
+    if (event.target.matches('.Alpha input, input.AHex')) alphaEdited = true
+  })
   const alphaByte = Math.round(gradalpha * 255 / 100)
   const thisAlpha = alphaByte.toString(16).padStart(2, '0')
   color = $this.paint.solidColor === 'none' ? '' : $this.paint.solidColor + thisAlpha
@@ -1249,7 +1253,9 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
       $this.paint.type = 'solidColor'
       // The picker stores a byte, but the SVG may have a fractional percentage.
       const alpha = clr.val('ahex') ? clr.val('a') : 255
-      $this.paint.alpha = isSolid && alpha === alphaByte ? gradalpha : Math.round(alpha / 255 * 100)
+      if (!isSolid || alphaEdited || alpha !== alphaByte) {
+        $this.paint.alpha = Math.round(alpha / 255 * 100)
+      }
       $this.paint.solidColor = clr.val('hex') ? clr.val('hex') : 'none'
       $this.paint.radialGradient = null
       okClicked()
