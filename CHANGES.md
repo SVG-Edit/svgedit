@@ -22,6 +22,7 @@
 - Fix: the disabled rectangle and ellipse tools stay inactive when clicked or chosen with R or E.
 - Fix: scrolling sideways with Alt held no longer zooms in on the drawing.
 - Fix: after opening a drawing, the zoom field and arrows start at the new drawing's zoom level.
+- Fix: linked SVG imports keep styles scoped to the original root ID, including selectors such as `svg#logo`.
 - Fix: importing an SVG keeps gradients referenced by percent-encoded URLs in attributes and style sheets.
 - Fix: opening SVG text respects the font shorthand when it resets kerning, font features and variable font settings.
 - Fix: opening and saving a drawing keeps the clip path and mask on a reused symbol.
