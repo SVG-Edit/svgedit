@@ -1,6 +1,7 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
+- Fix: linked SVG imports keep styles scoped to the original root ID, including selectors such as `svg#logo`.
 - Fix: the color picker shows the fallback color when a referenced gradient is missing.
 
 ## 7.6.0

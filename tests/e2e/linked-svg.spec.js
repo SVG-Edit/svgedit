@@ -105,3 +105,22 @@ test('undo restores the nested SVG wrapper and its contents', async ({ page }) =
   await expect(wrapper).toHaveCount(0)
   expect(await shape.boundingBox()).toEqual(before)
 })
+
+test('linked import keeps colors scoped to the original SVG root ID', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  const pixels = await page.evaluate(async () => {
+    const canvas = window.svgEditor.svgCanvas
+    canvas.importSvgString(`<svg xmlns="http://www.w3.org/2000/svg" id="logo" width="80" height="40">
+      <style>#logo .left { fill: red } svg#logo .right { fill: blue }</style>
+      <rect class="left" width="40" height="40"/>
+      <rect class="right" x="40" width="40" height="40"/>
+    </svg>`, true)
+    const image = new Image()
+    image.src = 'data:image/svg+xml,' + encodeURIComponent(canvas.getSvgString())
+    await image.decode()
+    const ctx = document.createElement('canvas').getContext('2d')
+    ctx.drawImage(image, 0, 0)
+    return [20, 60].map(x => [...ctx.getImageData(x, 20, 1, 1).data])
+  })
+  expect(pixels).toEqual([[255, 0, 0, 255], [0, 0, 255, 255]])
+})

@@ -1245,7 +1245,8 @@ const createImportSvgString = (svgCanvas, asShapes = false) => (xmlString, prese
           svg.append(scope)
         }
       }
-      if (groupId) remapIds(svgCanvas, svg, undefined, groupId)
+      const rootId = groupId || svg.id
+      if (rootId) remapIds(svgCanvas, svg, undefined, rootId, groupId ? 'g' : 'symbol')
       else svgCanvas.uniquifyElems(svg)
 
       ts = importTransform(svgCanvas, svg)
@@ -1261,7 +1262,8 @@ const createImportSvgString = (svgCanvas, asShapes = false) => (xmlString, prese
       }
       // The color of the page stays behind, only the artwork is imported
       symbol.style.removeProperty('background-color')
-      symbol.id = svgCanvas.getNextId()
+      // The imported root ID has already been remapped in its style sheets.
+      if (!symbol.id) symbol.id = svgCanvas.getNextId()
 
       // A transient symbol must not replace a cached linked import.
       if (!asShapes) svgCanvas.setImportIds(xmlString, { symbol, xform: ts })
@@ -1729,27 +1731,43 @@ const createExportPDF = svgCanvas => (
  * @function module:svg-exec.renameIdSelectors
  * @param {string} css
  * @param {PlainObject<string, string>} newIds - New ids by their old ones
- * @param {string} [groupId] - Original ID of an SVG root converted to a group
+ * @param {string} [rootId] - Original ID of the imported SVG root
+ * @param {string} [rootTag] - Tag replacing the imported root
  * @returns {string}
  */
-const renameIdSelectors = (css, newIds, groupId) => {
-  const rename = (match, start, id, offset, selector) => {
-    if (!id) return match
-    const original = id.replace(/\\(.)/g, '$1')
-    const replacement = newIds[original]
-    if (!replacement) return match
-    // Only the imported root changed type. Leave nested SVGs and class
-    // selectors like .svg#logo alone. A group keeps the same specificity.
-    if (original === groupId && start !== '#' && (!offset || /[\s>+~,(]/.test(selector[offset - 1]))) {
-      return 'g' + start.slice(3) + replacement
+const renameIdSelectors = (css, newIds, rootId, rootTag) => {
+  const rename = selector => {
+    // Track the type in each compound selector. Entering :is() or :not()
+    // starts a separate selector list, then restores the outer type on exit.
+    const types = []
+    const parts = selector.split(/("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\\.|#(?:[\w-]|[^\0-\x7f]|\\.)+|[()\s>+~,])/g)
+    let type
+    for (const [index, part] of parts.entries()) {
+      if (part === '(') {
+        types.push(type)
+        type = undefined
+      } else if (part === ')') {
+        type = types.pop()
+      } else if (/^[\s>+~,]$/.test(part)) {
+        type = undefined
+      } else if (part.startsWith('#')) {
+        const original = part.slice(1).replace(/\\(.)/g, '$1')
+        if (!newIds[original]) continue
+        parts[index] = '#' + newIds[original]
+        if (original === rootId && type !== undefined) {
+          parts[type] = parts[type].replace(/svg(?=[.:[]|$)/, rootTag)
+        }
+      } else if ((!index || /^[\s>+~,(]$/.test(parts[index - 1])) && /^(?:[\w*-]*\|)?svg(?=[.:[]|$)/.test(part)) {
+        type = index
+      }
     }
-    return start + replacement
+    return parts.join('')
   }
   // Only what comes right before a brace is a selector. In front of a semicolon,
   // `#fff` is a color, even if an element has that id. Quoted text stays as it is.
   return css.replace(/([^{};]+)(\{?)/g, (match, text, brace) =>
     brace && !text.trimStart().startsWith('@')
-      ? text.replace(/"[^"]*"|'[^']*'|((?:svg(?:\.(?:[\w-]|[^\0-\x7f]|\\.)+)*)?#)((?:[\w-]|[^\0-\x7f]|\\.)+)/g, rename) + brace
+      ? rename(text) + brace
       : match
   )
 }
@@ -1762,7 +1780,7 @@ const renameIdSelectors = (css, newIds, groupId) => {
  */
 const createUniquifyElems = canvas => g => remapIds(canvas, g)
 
-export const remapIds = (canvas, g, shouldRemap, groupId) => {
+export const remapIds = (canvas, g, shouldRemap, rootId, rootTag) => {
   const ids = Object.create(null)
   const urlAttrs = [...canvas.getrefAttrs(), 'style']
   const urlRefs = []
@@ -1862,7 +1880,7 @@ export const remapIds = (canvas, g, shouldRemap, groupId) => {
   }
 
   for (const style of g.getElementsByTagName('style')) {
-    const css = renameIdSelectors(style.textContent, newIds, groupId)
+    const css = renameIdSelectors(style.textContent, newIds, rootId, rootTag)
     style.textContent = remapUrlReferences(css, urlIds)
   }
 }
