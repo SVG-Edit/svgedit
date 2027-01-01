@@ -200,6 +200,7 @@
 - Fix: keep unchanged page dimensions exact, reject invalid sizes and round outward when fitting the page to small shapes.
 - Fix: editing titles or fitting the page to a drawing only affects its own canvas. Undoing a fit also works when the page size stays the same.
 - Fix: keep icons on the page when their viewBox starts away from 0,0.
+- Fix: exporting layers to ZIP keeps Unicode characters intact at the filename length limit.
 - Enhancement: export selected artwork or one layer as SVG, or save the visible layers as separate SVGs in a ZIP archive.
 - Fix: exported selections and layers keep dashed outlines even when their style depends on a neighboring layer.
 - Fix: show the translated heading and missing warning descriptions in the image export notice.
