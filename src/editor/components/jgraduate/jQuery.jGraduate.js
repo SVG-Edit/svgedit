@@ -995,7 +995,9 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
     if (!radial) return
     for (const axis of ['x', 'y']) {
       const name = 'f' + axis
-      const value = curGradient.getAttribute(name) ?? attrInput['c' + axis].value
+      const center = attrInput['c' + axis].value
+      const saved = curGradient.getAttribute(name)
+      const value = saved !== null && Number.isFinite(coordinate(saved)) ? saved : center
       const position = coordinate(value)
       attrInput[name].value = showFocus ? (inUserSpace() ? value : position) : ''
       focusCoord.style[axis === 'x' ? 'left' : 'top'] = (inUserSpace() ? position : position * MAX) + 'px'
@@ -1011,9 +1013,14 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
       curGradient.removeAttribute('fx')
       curGradient.removeAttribute('fy')
     } else {
-      const [x, y] = previousFocus ?? [attrInput.cx.value, attrInput.cy.value]
-      if (x !== null) curGradient.setAttribute('fx', x)
-      if (y !== null) curGradient.setAttribute('fy', y)
+      const [x, y] = previousFocus ?? [null, null]
+      if (x === null && y === null) {
+        curGradient.setAttribute('fx', attrInput.cx.value)
+        curGradient.setAttribute('fy', attrInput.cy.value)
+      } else {
+        if (x !== null) curGradient.setAttribute('fx', x)
+        if (y !== null) curGradient.setAttribute('fy', y)
+      }
     }
     updateFocus()
   })

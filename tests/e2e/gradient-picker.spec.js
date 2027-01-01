@@ -228,6 +228,34 @@ test.describe('opening and accepting the fill picker', () => {
     expect(saved).toEqual([null, '0.625'])
   })
 
+  test('a radial gradient can enable a separate focus at its center', async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, drawing(`<radialGradient id="paint" cx="25%" cy="75%">${stops}</radialGradient>`))
+    await accept(page, async () => {
+      const match = page.locator('#fill_color input[id$="_jGraduate_match_ctr"]')
+      const focus = page.locator('#fill_color [data-coord="focus"]')
+      await expect(match).toBeChecked()
+      await match.uncheck()
+      await expect(match).not.toBeChecked()
+      await expect(focus).toHaveCSS('left', '64px')
+      await expect(focus).toHaveCSS('top', '192px')
+    })
+  })
+
+  test('an invalid saved focus coordinate displays at the center on that axis', async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, drawing(`<radialGradient id="paint" cx="25%" fy="75%">${stops}</radialGradient>`))
+    await page.locator('#svgcontent #paint').evaluate(el => el.setAttribute('fx', 'invalid'))
+    await accept(page, async () => {
+      const focus = page.locator('#fill_color [data-coord="focus"]')
+      await expect(focus).toBeVisible()
+      await expect(focus).toHaveCSS('left', '64px')
+      await expect(focus).toHaveCSS('top', '192px')
+      await fill(page, 'fx', '0.375')
+      await expect(focus).toHaveCSS('left', '96px')
+    })
+  })
+
   test('editing an inherited focus leaves the referenced gradient alone', async ({ page }) => {
     await visitAndApproveStorage(page)
     await setSvgSource(page, drawing(`<radialGradient id="base" fx="25%">${stops}</radialGradient>
