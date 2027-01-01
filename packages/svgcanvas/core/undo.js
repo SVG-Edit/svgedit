@@ -362,6 +362,10 @@ export const changeSelectedAttributeNoUndoMethod = (attr, newValue, elems, svgCa
     } // if oldValue != newValue
   } // for each elem
 
+  resizeChangedSelection(svgCanvas, selectedElements, changed)
+}
+
+const resizeChangedSelection = (svgCanvas, selectedElements, changed) => {
   // Explicit edits can include shapes outside the selection.
   if (!changed.size) return
   const toResize = selectedElements.filter(elem => changed.has(elem))
@@ -408,7 +412,10 @@ export const changeSelectedAttributeMethod = (attr, val, elems, svgCanvas = acti
       for (const elem of styled) elem.style.setProperty(attr, val, elem.style.getPropertyPriority(attr))
       for (const elem of styled.filter(overridden)) elem.style.setProperty(attr, val, 'important')
       const styles = svgCanvas.undoMgr.finishUndoableChange()
-      if (!styles.isEmpty()) batchCmd.addSubCommand(styles)
+      if (!styles.isEmpty()) {
+        batchCmd.addSubCommand(styles)
+        resizeChangedSelection(svgCanvas, selectedElements, new Set(styled))
+      }
     }
   }
   if (!batchCmd.isEmpty()) {
