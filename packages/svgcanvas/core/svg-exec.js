@@ -125,6 +125,7 @@ export const init = canvas => {
 // Editing a group dims everything outside it. Copy the drawing with its real
 // opacities and leave the group open.
 const copyWithoutDimming = canvas => {
+  canvas.getDataStorage().get(canvas, 'clearLayerHighlight')?.()
   const content = canvas.getSvgContent()
   const copy = content.cloneNode(true)
   if (canvas.getCurrentGroup()) {
@@ -144,6 +145,30 @@ const copyWithoutDimming = canvas => {
   return copy
 }
 
+// A selector list takes its specificity from the matching alternatives.
+// Commas inside functions, attribute selectors and escapes are not separators.
+const matchingSelectors = (el, text) => {
+  const selectors = []
+  let start = 0
+  let depth = 0
+  let quote = ''
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (c === '\\') i++
+    else if (quote) {
+      if (c === quote) quote = ''
+    } else if (c === '"' || c === "'") quote = c
+    else if (c === '(' || c === '[') depth++
+    else if (c === ')' || c === ']') depth--
+    else if (c === ',' && !depth) {
+      selectors.push(text.slice(start, i))
+      start = i + 1
+    }
+  }
+  selectors.push(text.slice(start))
+  return selectors.filter(selector => el.matches(selector))
+}
+
 // Filters and masks can contain several URLs. Only inline values whose
 // references all stay within this drawing.
 const isLocalPaint = value => value && !/url\((?!["']?#)/i.test(value)
@@ -153,8 +178,13 @@ const isLocalPaint = value => value && !/url\((?!["']?#)/i.test(value)
 // and serialize in stylesheet order only after following all references.
 const fragmentStyles = styles => {
   const unmatched = new Set()
+  const conditionalMarkers = new Map()
+  const markerKeys = ['marker-start', 'marker-mid', 'marker-end']
   const candidates = new Map()
-  const strokeKeys = ['stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit']
+  const strokeKeys = [
+    'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit',
+    ...markerKeys
+  ]
   const references = new Map()
   const collect = rules => {
     for (const rule of rules) {
@@ -184,7 +214,17 @@ const fragmentStyles = styles => {
         matches = el.matches(rule.selectorText)
         if (!matches) continue
       } catch {
-        // Preserve selectors with namespace prefixes matches() cannot resolve.
+        // matches() cannot resolve namespace prefixes. Keep the original
+        // rule and capture any markers actually painted by the browser.
+        if (keys?.some(key => markerKeys.includes(key))) {
+          if (unmatched.delete(rule)) addUrlReferences(rule.cssText, references)
+          const style = getComputedStyle(el)
+          for (const key of markerKeys) {
+            const value = style.getPropertyValue(key)
+            if (/^url\(["']?#/i.test(value)) copy.style.setProperty(key, value, rule.style.getPropertyPriority(key))
+          }
+          continue
+        }
       }
       if (unmatched.delete(rule)) addUrlReferences(rule.cssText, references)
       if (!matches || !keys) {
@@ -195,6 +235,13 @@ const fragmentStyles = styles => {
       // strokes to <use> inheritance and normal declarations below animations.
       const style = getComputedStyle(el)
       for (const key of keys) {
+        // A media query can change when the fragment opens in its own
+        // viewport. Keep marker declarations inside their original condition.
+        if (rule.parentRule && markerKeys.includes(key)) {
+          if (!conditionalMarkers.has(rule)) conditionalMarkers.set(rule, new Map())
+          conditionalMarkers.get(rule).set(copy, matchingSelectors(el, rule.selectorText))
+          continue
+        }
         const value = style.getPropertyValue(key)
         if (!isLocalPaint(value)) continue
         const priority = copy.style.getPropertyPriority(key) || rule.style.getPropertyPriority(key)
@@ -204,6 +251,22 @@ const fragmentStyles = styles => {
   }
   const serializeRule = rule => {
     if (unmatched.has(rule)) return ''
+    if (conditionalMarkers.has(rule)) {
+      const targets = [...conditionalMarkers.get(rule)].map(([node, selectors]) => {
+        const attr = 'data-marker-rule-' + [...conditionalMarkers.keys()].indexOf(rule)
+        if (!node.id) node.setAttribute(attr, '')
+        const target = node.id ? '#' + CSS.escape(node.id) : '[' + attr + ']'
+        // :where identifies the copy without adding weight. The universal
+        // alternative keeps :is matching after the sibling is removed.
+        return ':where(' + target + '):is(*,' + selectors.join(',') + ')'
+      })
+      const declarations = markerKeys.map(key => {
+        const value = rule.style.getPropertyValue(key)
+        if (!isLocalPaint(value)) return ''
+        return key + ': ' + value + (rule.style.getPropertyPriority(key) ? ' !important' : '') + ';'
+      }).join('')
+      return rule.cssText + targets.join(',') + '{' + declarations + '}'
+    }
     if (rule.selectorText || !rule.cssRules) return rule.cssText
     const nested = [...rule.cssRules].map(serializeRule).join('')
     if (!nested) return ''
@@ -227,6 +290,7 @@ const fragmentStyles = styles => {
  * @returns {string} Empty for a missing or detached selection
  */
 const getSvgFragment = (canvas, elements) => {
+  canvas.getDataStorage().get(canvas, 'clearLayerHighlight')?.()
   const source = canvas.getSvgContent()
   const draft = canvas.getDrawnPath()
   const selected = new Set(elements.filter(el => el && el !== draft && el !== source && source.contains(el)))
@@ -338,6 +402,7 @@ const getSvgFragment = (canvas, elements) => {
  * @returns {string} The SVG image for output
  */
 const createSvgCanvasToString = canvas => () => {
+  canvas.getDataStorage().get(canvas, 'clearLayerHighlight')?.()
   // Live form-control edits exist only as properties; write them into the
   // attributes before any copy for saving is made from them.
   syncFormControlState(canvas.getSvgContent())

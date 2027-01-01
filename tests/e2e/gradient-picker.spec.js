@@ -55,6 +55,22 @@ test.describe('opening and accepting the fill picker', () => {
     await page.locator('#fill_color input[id$="_jGraduate_Ok"]').click()
   }
 
+  test('invalid gradient opacity edits keep the last valid percentage', async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, drawing(`<linearGradient id="paint">${stops}</linearGradient>`))
+    await accept(page, async () => {
+      const opacity = page.locator('#fill_color input[id$="_jGraduate_OpacInput"]')
+      await opacity.fill('40%')
+      await expect(opacity).toHaveValue('40%')
+      for (const value of ['', 'abc', '-5', '101']) {
+        await opacity.fill(value)
+        await opacity.blur()
+        await expect(opacity).toHaveValue('40')
+      }
+    })
+    await expect(page.locator('#shape')).toHaveCSS('fill-opacity', '0.4')
+  })
+
   test('applies a spread change without switching gradient types', async ({ page }) => {
     await visitAndApproveStorage(page)
     await setSvgSource(page, drawing(`<linearGradient id="paint" spreadMethod="reflect">${stops}</linearGradient>`))
