@@ -146,10 +146,12 @@ const copyWithoutDimming = canvas => {
 // and serialize in stylesheet order only after following all references.
 const fragmentStyles = styles => {
   const unmatched = new Set()
+  const conditionalMarkers = new Map()
+  const markerKeys = ['marker-start', 'marker-mid', 'marker-end']
   const candidates = new Map()
   const strokeKeys = [
     'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit',
-    'marker-start', 'marker-mid', 'marker-end'
+    ...markerKeys
   ]
   const references = new Map()
   const collect = rules => {
@@ -175,7 +177,17 @@ const fragmentStyles = styles => {
         matches = el.matches(rule.selectorText)
         if (!matches) continue
       } catch {
-        // Preserve selectors with namespace prefixes matches() cannot resolve.
+        // matches() cannot resolve namespace prefixes. Keep the original
+        // rule and capture any markers actually painted by the browser.
+        if (keys?.some(key => markerKeys.includes(key))) {
+          if (unmatched.delete(rule)) addUrlReferences(rule.cssText, references)
+          const style = getComputedStyle(el)
+          for (const key of markerKeys) {
+            const value = style.getPropertyValue(key)
+            if (/^url\(["']?#/i.test(value)) copy.style.setProperty(key, value, rule.style.getPropertyPriority(key))
+          }
+          continue
+        }
       }
       if (unmatched.delete(rule)) addUrlReferences(rule.cssText, references)
       if (!matches || !keys) {
@@ -186,6 +198,13 @@ const fragmentStyles = styles => {
       // strokes to <use> inheritance and normal declarations below animations.
       const style = getComputedStyle(el)
       for (const key of keys) {
+        // A media query can change when the fragment opens in its own
+        // viewport. Keep marker declarations inside their original condition.
+        if (rule.parentRule && markerKeys.includes(key)) {
+          if (!conditionalMarkers.has(rule)) conditionalMarkers.set(rule, new Set())
+          conditionalMarkers.get(rule).add(copy)
+          continue
+        }
         const value = style.getPropertyValue(key)
         // Only carry marker references local to the exported drawing.
         if (/url\((?!["']?#)/i.test(value)) continue
@@ -196,6 +215,20 @@ const fragmentStyles = styles => {
   }
   const serializeRule = rule => {
     if (unmatched.has(rule)) return ''
+    if (conditionalMarkers.has(rule)) {
+      const targets = [...conditionalMarkers.get(rule)].map(node => {
+        if (node.id) return '#' + CSS.escape(node.id)
+        const attr = 'data-marker-rule-' + [...conditionalMarkers.keys()].indexOf(rule)
+        node.setAttribute(attr, '')
+        return '[' + attr + ']'
+      })
+      const declarations = markerKeys.map(key => {
+        const value = rule.style.getPropertyValue(key)
+        if (!value || /url\((?!["']?#)/i.test(value)) return ''
+        return key + ': ' + value + (rule.style.getPropertyPriority(key) ? ' !important' : '') + ';'
+      }).join('')
+      return rule.cssText + targets.join(',') + '{' + declarations + '}'
+    }
     if (rule.selectorText || !rule.cssRules) return rule.cssText
     const nested = [...rule.cssRules].map(serializeRule).join('')
     if (!nested) return ''

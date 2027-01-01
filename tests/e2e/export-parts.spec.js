@@ -439,3 +439,32 @@ test('selection and layer exports keep markers matched through an omitted siblin
   })
   expect(pixels).toEqual([[255, 255, 255], [255, 255, 255], [255, 255, 255]])
 })
+
+for (const [name, rule] of [
+  ['namespaced', '@namespace svg url(http://www.w3.org/2000/svg); #back + #front svg|path { marker-end: url(#dot) }'],
+  ['conditional', '@media (max-width: 300px) { #back + #front path { marker-end: url(#dot) } }']
+]) {
+  test(`a ${name} marker survives removing its sibling when exported`, async ({ page }) => {
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="60">
+      <defs><marker id="dot" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="5" refY="5">
+        <circle cx="5" cy="5" r="5" fill="red"/>
+      </marker></defs>
+      <style>${rule}</style>
+      <g class="layer" id="back"><title>Background</title></g>
+      <g class="layer" id="front"><title>Artwork</title><path id="route" d="M20 30H100" stroke="black"/></g>
+    </svg>`)
+    const pixels = await page.evaluate(async () => {
+      const canvas = window.svgEditor.svgCanvas
+      const sample = async svg => {
+        const image = new Image()
+        image.src = 'data:image/svg+xml,' + encodeURIComponent(svg)
+        await image.decode()
+        const ctx = document.createElement('canvas').getContext('2d')
+        ctx.drawImage(image, 0, 0)
+        return ctx.getImageData(100, 32, 1, 1).data[3]
+      }
+      return [await sample(canvas.getSvgString()), await sample(canvas.getSvgFragment([document.getElementById('route')]))]
+    })
+    expect(pixels).toEqual([255, 255])
+  })
+}
