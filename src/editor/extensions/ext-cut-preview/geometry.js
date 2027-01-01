@@ -1,4 +1,5 @@
 import svgpath from 'svgpath'
+import { getRadii } from '@svgedit/svgcanvas/core/shape-lengths.js'
 
 // Compare in drawing coordinates, independent of layer transforms, direction and zoom.
 const pointKey = ({ x, y }) => [x, y].map(n => Math.round(n * 1e6)).join(',')
@@ -78,13 +79,11 @@ function outline (shape, style) {
       return 'M' + points.join('L') + (shape.localName === 'polygon' ? 'Z' : '')
     }
     case 'rect': {
-      const x = length(shape.x)
-      const y = length(shape.y)
-      const w = length(shape.width)
-      const h = length(shape.height)
+      const { x, y, width: w, height: h } = shape.getBBox()
       if (w <= 0 || h <= 0) return ''
-      const rx = Math.min(w / 2, length(shape.hasAttribute('rx') ? shape.rx : shape.ry))
-      const ry = Math.min(h / 2, length(shape.hasAttribute('ry') ? shape.ry : shape.rx))
+      const radii = getRadii(shape)
+      const rx = Math.min(w / 2, radii[0])
+      const ry = Math.min(h / 2, radii[1])
       if (!rx || !ry) return `M${x} ${y}h${w}v${h}h${-w}Z`
       const arc = `a${rx} ${ry} 0 0 1`
       return `M${x + rx} ${y}h${w - 2 * rx}${arc} ${rx} ${ry}v${h - 2 * ry}${arc} ${-rx} ${ry}h${2 * rx - w}${arc} ${-rx} ${-ry}v${2 * ry - h}${arc} ${rx} ${-ry}Z`

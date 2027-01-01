@@ -1,6 +1,8 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
+- Fix: the gradient picker displays percentage radii as numbers and preserves user-space percentages on edits.
+- Fix: Cut Preview uses the displayed position, size and corner radii of rectangles styled with CSS.
 - Fix: Cut Preview follows path data set by CSS, including paths hidden with `d: none`.
 - Fix: the gradient picker shows the saved spread method and keeps your selection when switching gradient types.
 - Fix: the eyedropper copies the miter limit so sharp stroke joins keep their shape.
@@ -18,6 +20,7 @@
 - Fix: percentage gradient stops appear in the right place and can be dragged even without IDs.
 - Fix: gradient handles show their starting positions and follow edits to the coordinate fields.
 - Fix: the zoom arrows keep fractional percentages and stop zooming out at 0.1%.
+- Fix: clearing the zoom field or typing an invalid percentage no longer jumps to 10%.
 - Fix: the grid stays visible as separate lines when zooming out to 0.1% on large drawings.
 - Fix: the disabled rectangle and ellipse tools stay inactive when clicked or chosen with R or E.
 - Fix: scrolling sideways with Alt held no longer zooms in on the drawing.
@@ -36,7 +39,9 @@
 - Fix: Cut Preview uses the displayed center and radii of circles and ellipses styled with CSS.
 - Fix: moving a shape keeps its position relative to the pointer when its coordinates use CSS variables defined on the shape.
 - Fix: position arrows can move shapes through zero and step from negative coordinates without jumping to 1.
+- Fix: closing a loading prompt after the user cancels it no longer opens it again.
 - Fix: closing the editor warns about a text edit while the cursor is still in the label, even after cancelling an earlier close.
+- Fix: the paint picker recognizes gradients whose IDs need quotes in CSS URLs, such as `ink(1)`.
 - Fix: editing gradient stops keeps transparent and partially transparent colors at their original opacity.
 - Fix: the rotation angle shown in the top bar adds up every rotation of a shape, such as `rotate(30) rotate(20)`, as the drawing does.
 - Fix: saving preserves tabs and line breaks in SVG attributes, including custom data used by style sheets.
@@ -100,6 +105,8 @@
 - Fix: the layer opacity API reads and changes opacity set by style sheets without affecting other layers.
 - Fix: merging layers keeps their transforms, opacity, inherited paint and ID references on the original artwork.
 - Fix: Merge Down and Merge All leave layers in place if merging would move artwork behind an intervening `<switch>`.
+- Fix: merging layers keeps each layer’s description with its own artwork.
+- Fix: one Undo removes all copies made by dragging with Alt.
 - Fix: dragging with Alt copies the shape under the pointer or all selected shapes, and drawing with Alt no longer leaves copies of the selected shape behind.
 - Fix: a new star or polygon uses the dashes, line joins and opacity that are set, like other shapes do.
 - Fix: clicking a shape with its own pointer events on a locked or inactive layer no longer throws an error.
@@ -124,6 +131,7 @@
 - Fix: typing an ID, class or group label is one undo step, and an ID can start with the ID of another shape.
 - Fix: opening a drawing keeps the text size set by the CSS `font-size-adjust` property.
 - Fix: the text panel shows the font, size, alignment and spacing text takes from its group or a style sheet, and knows bold text written as `700`.
+- Fix: the text panel shows Spacing when a label uses the default SVG length adjustment, including after Undo.
 - Fix: moving a shape keeps dimensions in `em` and `ex` relative to its own font, even in hidden groups.
 - Fix: the context menu of the canvas closes after choosing a command and with Escape.
 - Fix: arrow keys navigate the canvas menu without moving the artwork. Shift+F10 opens it for the selection.
@@ -169,6 +177,7 @@
 - Fix: importing a drawing uses its displayed size and the current page height, including after a page resize.
 - Fix: embedded form controls keep their accessible names and descriptions when a drawing is reopened.
 - Fix: box selection no longer removes artwork that shares an ID with a selection outline. Selecting large drawings is faster and linked shapes stay selected as the box moves.
+- Fix: switching back from Fit to Content in Document Properties restores the previous width and height.
 - Feature: add or edit the SVG description in Document Properties.
 - Fix: keep the role, accessible name and description of SVG drawings and preserve `aria-hidden` on decorative icons.
 - Fix: deleting or cutting text, artwork or a layer removes broken references to its labels and descriptions.
@@ -181,7 +190,9 @@
 - Enhancement: open the fill and stroke pickers with Enter or Space, switch paint types with the arrow keys and cancel with Escape.
 - Fix: undo the color and opacity together after using the fill or stroke picker.
 - Fix: one Undo restores both color and opacity after choosing a fill or stroke from the palette.
+- Fix: leaving the expanded palette with Shift+Tab closes it when focus moves beyond its toggle.
 - Fix: the fill and stroke boxes show the paint of a shape however it is written, such as `red`, `rgb()`, `#f00` or the black of a shape without a fill, so accepting their picker no longer turns it white.
+- Fix: right-clicking a swatch in the palette strip or expanded palette applies the stroke color.
 - Fix: resizing a plain rectangle that was already scaled keeps its outline thickness while dragging and after release (#404).
 - Fix: an ellipse with only one radius no longer disappears when it is moved, flipped, resized or ungrouped.
 - Fix: shapes inside a nested SVG keep their size when their percentages are read, for example when moving them.
@@ -195,6 +206,7 @@
 - Fix: keep unchanged page dimensions exact, reject invalid sizes and round outward when fitting the page to small shapes.
 - Fix: editing titles or fitting the page to a drawing only affects its own canvas. Undoing a fit also works when the page size stays the same.
 - Fix: keep icons on the page when their viewBox starts away from 0,0.
+- Fix: exporting layers to ZIP keeps Unicode characters intact at the filename length limit.
 - Enhancement: export selected artwork or one layer as SVG, or save the visible layers as separate SVGs in a ZIP archive.
 - Fix: exported selections and layers keep dashed outlines even when their style depends on a neighboring layer.
 - Fix: show the translated heading and missing warning descriptions in the image export notice.
@@ -202,6 +214,7 @@
 - Fix: the document properties keep the choice between embedded pictures and file references, forget cancelled changes, and mark the height when it is not valid.
 - Fix: horizontal and vertical flips follow the page axes in rotated or skewed layers and groups.
 - Fix: undoing a flip also brings back the gradient of the shape.
+- Fix: flipping a shape mirrors gradients referenced with uppercase URL() or leading whitespace.
 - Fix: drawing still works after undoing a new layer with the Layers panel open.
 - Fix: Merge Down and Merge All no longer hide shapes when gradients or a title come right before a layer, and the merged shapes can be clicked right away.
 - Fix: an invalid grid step no longer stops or reverses arrow-key movement or produces invalid drawing coordinates.
@@ -217,6 +230,7 @@
 - Fix: changing the grid color or hiding the rulers in the editor preferences works, and cancelled changes are forgotten.
 - Fix: saving a drawing keeps embedded HTML visible when it is in a `<body>` or another unsupported element.
 - Fix: the eyedropper copies the paint a shape takes from its group or layer, and removes a stroke the source does not have.
+- Fix: applying sampled paint with the eyedropper overrides CSS on the target and restores the original style on undo.
 - Fix: applying a gradient distinguishes stop colors set by styles and CSS classes when checking for an existing fill.
 - Fix: applying a radial gradient keeps a zero center distinct from the default, and reuses a gradient whose coordinates are equal but written differently.
 - Fix: saving a drawing keeps the positions of gradient stops even when coordinates are rounded.
@@ -348,6 +362,7 @@
 - Fix: moving a scaled shape keeps its stroke width, dashes, rounded corners and ellipse shape (#1211).
 - Fix: apply the chosen gradient instead of reusing one with a different transform or spread.
 - Fix: changing the size or position of a shape that is rotated around another point, such as a clock hand, no longer makes it jump, and undo restores it.
+- Fix: importing malformed XML or a standalone shape no longer inserts an empty linked image or adds an undo step.
 - Fix: importing distinct SVG files keeps each drawing's own shapes and styles.
 - Fix (opensave): preserve the canvas's configured coordinate precision when saving an SVG.
 - Fix: pasted groups keep their colors when a style sheet inside the group selects shapes by ID.

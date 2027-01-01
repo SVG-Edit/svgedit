@@ -158,12 +158,24 @@ for (const method of ['clone', 'paste']) {
         canvas.copySelectedElements()
         await canvas.pasteElements('in_place')
       }
-      canvas.selectOnly([original])
-      canvas.deleteSelectedElements()
     }, method)
-    const icon = page.locator('#svgcontent g[role="img"]')
-    const ids = await icon.locator('title, desc').evaluateAll(parts => parts.map(part => part.id))
-    expect(ids).toHaveLength(2)
-    expect(await icon.getAttribute('aria-labelledby')).toBe(ids.join(' '))
+
+    const source = page.locator('#svgcontent #icon')
+    const copy = page.locator('#svgcontent g[role="img"]:not(#icon)')
+    const readIds = locator => locator.locator('title, desc').evaluateAll(parts => parts.map(part => part.id))
+    const sourceIds = await readIds(source)
+    const copyIds = await readIds(copy)
+    expect(sourceIds).toHaveLength(2)
+    expect(copyIds).toHaveLength(2)
+    expect(new Set([...sourceIds, ...copyIds]).size).toBe(4)
+    await expect(copy).toHaveAttribute('aria-labelledby', copyIds.join(' '))
+
+    await page.evaluate(() => {
+      const canvas = window.svgEditor.svgCanvas
+      canvas.selectOnly([document.getElementById('icon')])
+      canvas.deleteSelectedElements()
+    })
+    await expect(source).toHaveCount(0)
+    await expect(copy).toHaveAttribute('aria-labelledby', copyIds.join(' '))
   })
 }
