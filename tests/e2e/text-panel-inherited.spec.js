@@ -72,3 +72,21 @@ test('undo restores the default spacing option for text length', async ({ page }
   await expect(page.locator('#plain')).not.toHaveAttribute('lengthAdjust')
   await expect(adjust).toHaveValue('spacing')
 })
+
+for (const [tool, property, normal, original] of [
+  ['bold', 'font-weight', '400', '700'],
+  ['italic', 'font-style', 'normal', 'italic']
+]) {
+  test(`turning off ${tool} overrides a CSS font shorthand in one undo step`, async ({ page }) => {
+    await select(page, 'styled')
+    const text = page.locator('#styled')
+    await page.locator('#tool_' + tool).click()
+    await expect(text).toHaveCSS(property, normal)
+    await expect(text).toHaveCSS('font-size', '44px')
+    await page.locator('#tool_undo').click()
+    await expect(text).toHaveCSS(property, original)
+    await expect(text).not.toHaveAttribute(property)
+    await page.locator('#tool_redo').click()
+    await expect(text).toHaveCSS(property, normal)
+  })
+}

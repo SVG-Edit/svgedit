@@ -17,7 +17,7 @@ import {
   convertToNum
 } from './units.js'
 import { getParents } from '../common/util.js'
-import { getTextNodes, keepsSpaces } from './text-content.js'
+import { getTextNodes, isFontToggleOverridden, keepsSpaces } from './text-content.js'
 import { getTextValue } from './text-lines.js'
 import { BatchCommand } from './history.js'
 import { isZeroStrokeWidth } from './stroke-width.js'
@@ -952,7 +952,7 @@ const getChangedTextElements = (textElements, attr, newValue) => {
   const normalizedValue = String(newValue)
   return textElements.filter((elem) => {
     const oldValue = attr === '#text' ? getTextValue(elem) : elem.getAttribute(attr)
-    return (oldValue || '') !== normalizedValue
+    return (oldValue || '') !== normalizedValue || isFontToggleOverridden(elem, attr, newValue)
   })
 }
 
