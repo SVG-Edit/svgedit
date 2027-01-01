@@ -38,6 +38,35 @@ test('dragging a shape with Alt drags a copy of that shape', async ({ page }) =>
   await expect.poll(() => places(page)).toEqual(['blue 150 250', 'blue 150 50', 'red 50 50'])
 })
 
+test('undo during an Alt-drag leaves the restored copy ready to move', async ({ page }) => {
+  const { x, y } = await page.locator('#first').boundingBox()
+  const copy = page.locator('#svgcontent rect:not(#first, #second)')
+  const offset = async () => {
+    const box = await copy.boundingBox()
+    return [Math.round(box.x - x), Math.round(box.y - y)]
+  }
+
+  await page.keyboard.down('Alt')
+  await page.mouse.move(x + 30, y + 30)
+  await page.mouse.down()
+  await page.mouse.move(x + 30, y + 230, { steps: 2 })
+  await page.keyboard.up('Alt')
+  await expect(copy).toHaveCount(1)
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect(copy).toHaveCount(0)
+  await page.mouse.up()
+  await page.locator('#tool_redo').click()
+  await expect.poll(offset).toEqual([0, 200])
+
+  await page.mouse.move(x + 30, y + 230)
+  await page.mouse.down()
+  await page.mouse.move(x + 60, y + 230, { steps: 2 })
+  await page.mouse.up()
+  await expect.poll(offset).toEqual([30, 200])
+  await page.locator('#tool_undo').click()
+  await expect.poll(offset).toEqual([0, 200])
+})
+
 test('dragging with Alt copies all selected shapes', async ({ page }) => {
   await page.locator('#first').click()
   await page.locator('#second').click({ modifiers: ['Shift'] })

@@ -1008,11 +1008,6 @@ const mouseUpEvent = (evt, svgCanvas) => {
             svgCanvas.call('changed', changedElements)
           }
 
-          // Clear the stored transforms AND reset the flag together
-          svgCanvas.dragStartTransforms = null
-          svgCanvas.dragLinks = null
-          svgCanvas.hasDragStartTransform = false
-
           const len = selectedElements.length
           for (let i = 0; i < len; ++i) {
             if (!selectedElements[i]) { break }
@@ -1044,6 +1039,10 @@ const mouseUpEvent = (evt, svgCanvas) => {
           })
         }
       }
+      // Undo can clear the selection before the pointer is released.
+      svgCanvas.dragStartTransforms = null
+      svgCanvas.dragLinks = null
+      svgCanvas.hasDragStartTransform = false
       if (mouseUpMode === 'multiselect' && selectedElements.some(Boolean)) {
         svgCanvas.call('selected', selectedElements)
       }
