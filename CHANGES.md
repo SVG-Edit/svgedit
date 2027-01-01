@@ -1,10 +1,16 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
+- Fix: highlighting a layer dims other layers even when an important CSS rule sets their opacity.
 - Fix: clearing the gradient opacity field or entering an invalid percentage keeps the last valid opacity.
+- Fix: exported selections and layers keep markers applied by CSS selectors that depend on omitted siblings.
+- Fix: selecting a group updates the common stroke dash, cap and join controls.
 - Fix: adding a middle marker keeps the line color and avoids a fill even with important CSS rules for polylines.
+- Fix: flipping a shape keeps the fallback color following its gradient URL.
 - Fix: linked SVG imports keep styles scoped to the original root ID, including selectors such as `svg#logo`.
+- Fix: a zero stroke width keeps single line segments visible when CSS supplies the path geometry.
 - Fix: the color picker shows the fallback color when a referenced gradient is missing.
+- Fix: changing stroke dashes, caps or joins overrides CSS and restores the original styling on Undo.
 
 - Fix: editing shape opacity overrides style rules and Undo restores the original styling.
 
