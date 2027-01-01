@@ -37,6 +37,8 @@ import { ungroupIntoBatch } from './selected-elem.js'
 import { inheritsGradientSpace, styleSheetMatcher, syncFormControlState } from './sanitize.js'
 import {
   addLabelReferences,
+  idListPattern,
+  labelIdPattern,
   addUrlReferences,
   getClipboardDocumentId,
   getElementReferences,
@@ -294,7 +296,7 @@ const getSvgFragment = (canvas, elements) => {
     cssRules.references.clear()
     for (const el of [node, ...node.querySelectorAll('[aria-labelledby], [aria-describedby]')]) {
       for (const attr of ['aria-labelledby', 'aria-describedby']) {
-        for (const id of el.getAttribute(attr)?.match(/\S+/g) || []) labels.add(id)
+        for (const id of el.getAttribute(attr)?.match(labelIdPattern) || []) labels.add(id)
       }
     }
     for (const id of ids) {
@@ -939,7 +941,7 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
 
     // The editor assigns this ID to the root below. Remap only the colliding
     // element, including references to it from outside its own subtree.
-    if (ids.has('svgcontent')) remapIds(canvas, content, 'svgcontent')
+    if (ids.has('svgcontent')) remapIds(canvas, content, n => n !== content && n.id === 'svgcontent')
 
     // Selectors with the document's root ID must match the editor's root ID
     // until the drawing is saved.
@@ -1760,7 +1762,7 @@ const renameIdSelectors = (css, newIds, groupId) => {
  */
 const createUniquifyElems = canvas => g => remapIds(canvas, g)
 
-const remapIds = (canvas, g, onlyId, groupId) => {
+export const remapIds = (canvas, g, shouldRemap, groupId) => {
   const ids = Object.create(null)
   const urlAttrs = [...canvas.getrefAttrs(), 'style']
   const urlRefs = []
@@ -1781,7 +1783,7 @@ const remapIds = (canvas, g, onlyId, groupId) => {
     // if it's an element node
     if (n.nodeType === 1) {
       // and the element has an ID
-      if (n.id && (!onlyId || (n !== g && n.id === onlyId))) {
+      if (n.id && (!shouldRemap || shouldRemap(n))) {
         // and we haven't tracked this ID yet
         if (!(n.id in ids)) {
           // add this id to our map
@@ -1856,7 +1858,7 @@ const remapIds = (canvas, g, onlyId, groupId) => {
 
   // Connector endpoints and ARIA references are lists of IDs. Replace each token once.
   for (const attr of idLists) {
-    attr.value = attr.value.replace(/\S+/g, id => newIds[id] ?? id)
+    attr.value = attr.value.replace(idListPattern(attr.name), id => newIds[id] ?? id)
   }
 
   for (const style of g.getElementsByTagName('style')) {

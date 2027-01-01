@@ -2,6 +2,7 @@
 
 ## Unreleased
 - Fix: changing paint, strokes, corner radii, links, zoom, namespaces or blur filters on one SVG canvas leaves other canvases and their undo histories alone (#1052).
+- Fix: undo after saving brings back artwork and descriptions referenced inside a removed definition.
 - Fix: the gradient picker displays percentage radii as numbers and preserves user-space percentages on edits.
 - Fix: Cut Preview uses the displayed position, size and corner radii of rectangles styled with CSS.
 - Fix: Cut Preview follows path data set by CSS, including paths hidden with `d: none`.
@@ -33,6 +34,7 @@
 - Fix: the eyedropper copies the position of the dashes along a dashed stroke.
 - Fix: the eyedropper can replace a dashed outline set by CSS with a solid or differently dashed one.
 - Fix: Find and Replace recognizes whole words across styled spans with a zero vertical offset.
+- Fix: Find and Replace cancels the edit if a checked result is on a layer locked after preview.
 - Fix: accepting a gradient stop without changing its color keeps the transparency in an RGBA color.
 - Fix: accepting a gradient with zero fill opacity keeps it transparent.
 - Fix: rounding coordinates on save keeps the lengths and positions of dashes measured relative to pathLength.
@@ -120,6 +122,7 @@
 - Fix: aligning a shape and its selection frame use the outline it takes from its group, and no outline when it has none.
 - Fix: text without a font family or size has the same font and size in the editor as in a browser, and HTML in a `foreignObject` is no longer centered.
 - Fix: connectors stay attached to their own shapes when importing, unlinking, cloning or pasting a grouped diagram.
+- Fix: selecting or moving a shape keeps a transformed connector attached to it.
 - Fix: deleting a shape also deletes its connectors, and one undo brings them all back.
 - Fix: renaming a connected shape keeps its line attached through undo, redo and reopening.
 - Fix: unlinking the last copy of a nested SVG keeps the original drawing and the position of the copy.
@@ -161,6 +164,7 @@
 - Fix: keyboard paste centres shapes in the visible area even inside a transformed layer or group.
 - Fix: pasting a linked copy after deleting its source restores the missing artwork and keeps links to surviving shapes.
 - Fix: pasted SVG groups and shapes keep their own accessible names and descriptions when the originals are removed.
+- Fix: copied and imported artwork keeps label references containing non-breaking spaces.
 - Fix: a new connector uses the stroke, dashes and opacity that are set, like other lines do.
 - Fix: Duplicate Layer keeps the layer’s position, opacity and inherited paint when copying its artwork.
 - Fix: deleting the original selection, group or layer no longer breaks linked shapes, text on a path, gradients, patterns, clips, masks, filters or markers in the copy.
@@ -264,6 +268,7 @@
 - Fix: rotating shapes or applying a pending transform to a selection leaves other canvases and their undo histories alone.
 - Fix: a drawing opened inside an editor ready callback now loads before the ready event fires.
 - Fix: undo and redo restore the document size and the layer list in the built editor.
+- Fix: duplicating a layer while editing a group no longer makes the copies faint, and deleting the layer there no longer loses the next shape you draw.
 - Fix: a second click on the add sub-path button switches the tool off again.
 - Fix: choosing another tool also leaves the add sub-path tool, so the next path is a new one and not added to the last.
 - Fix: clicking the Path tool or pressing P while adding a sub-path starts a separate path.

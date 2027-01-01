@@ -147,6 +147,23 @@ describe('layers and groups on one of several canvases', () => {
     expect(a.getCurrentGroup()).toBeNull()
   })
 
+  it('reports a deleted layer even if a contextset listener throws', () => {
+    const paper = a.getCurrentDrawing().getCurrentLayer()
+    a.createLayer('Ink')
+    const group = a.addSVGElementsFromJson({ element: 'g', attr: { id: 'ink-group' } })
+    a.setContext(group)
+    const changed = []
+    a.bind('changed', (win, elems) => { changed.push(elems) })
+    a.bind('contextset', () => { throw new Error('listener failed') })
+
+    expect(() => a.deleteCurrentLayer()).toThrow('listener failed')
+    expect(layerNames(a)).toEqual(['Layer 1'])
+    expect(changed).toEqual([[paper.parentNode]])
+    expect(a.getCurrentGroup()).toBeNull()
+    const rect = a.addSVGElementsFromJson({ element: 'rect', attr: { id: 'new-rect', width: 5, height: 5 } })
+    expect(rect.parentNode).toBe(paper)
+  })
+
   it('leaves a group only when switching out of its layer on that canvas', () => {
     const paper = a.getCurrentDrawing().getCurrentLayer()
     paper.setAttribute('opacity', '0.6')
