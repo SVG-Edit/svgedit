@@ -323,7 +323,8 @@ class SeZoom extends HTMLElement {
    * @returns {void}
    */
   triggerInputChanged () {
-    const percent = Number(this.inputElement.value)
+    const value = this.inputElement.value.trim()
+    const percent = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(value) ? Number(value) : NaN
     if (!Number.isFinite(percent) || percent <= 0) {
       this.inputElement.value = this.value
       return

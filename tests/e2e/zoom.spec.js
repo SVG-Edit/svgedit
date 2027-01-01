@@ -94,7 +94,7 @@ test.describe('Zoom tool', () => {
     await input.fill('125.5')
     await input.press('Enter')
     await expect.poll(() => readZoom(page)).toBeCloseTo(1.255, 4)
-    for (const value of ['', 'abc', '0', '-2', 'Infinity']) {
+    for (const value of ['0x10', '0b10', '0o10', '', 'abc', '0', '-2', 'Infinity']) {
       await input.fill(value)
       await input.press('Enter')
       await expect(input).toHaveValue('125.5', { timeout: 2500 })
