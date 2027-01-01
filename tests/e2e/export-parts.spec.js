@@ -166,6 +166,31 @@ test('selection keeps paint from :has() when the matching child is omitted', asy
   expect(pixel).toEqual([255, 0, 0, 255])
 })
 
+test('selection keeps :has() effects and variables without inlining remote paint', async ({ page }) => {
+  await page.route('https://example.invalid/**', route => route.abort())
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20">
+    <defs><clipPath id="cut"><rect width="10" height="20"/></clipPath></defs>
+    <style>
+      #front:has(.flag) #bar {
+        --ink: red; opacity: .5; clip-path: url(#cut); filter: blur(1px);
+        stroke: url(https://example.invalid/paint.svg#ink);
+      }
+      #bar { fill: var(--ink) }
+    </style>
+    <g class="layer" id="front"><title>Artwork</title>
+      <rect id="bar" width="20" height="20"/>
+      <circle class="flag" cx="30" cy="10" r="5"/>
+    </g>
+  </svg>`)
+  const svg = await exportBar(page, 'selection')
+  const paint = await page.evaluate(source => {
+    const doc = new DOMParser().parseFromString(source, 'image/svg+xml')
+    const style = doc.getElementById('bar').style
+    return [style.getPropertyValue('--ink').trim(), style.opacity, style.clipPath, style.filter, style.stroke]
+  }, svg)
+  expect(paint).toEqual(['red', '0.5', expect.stringContaining('#cut'), 'blur(1px)', ''])
+})
+
 test('an accessible name keeps its label without copying private layer content', async ({ page }) => {
   const svg = await page.evaluate(() => {
     const artwork = document.getElementById('extra')
