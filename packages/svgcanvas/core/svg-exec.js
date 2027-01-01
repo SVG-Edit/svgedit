@@ -32,11 +32,14 @@ import { convertUnit, shortFloat, convertToNum } from './units.js'
 import { isGecko, isChrome, isWebkit } from '../common/browser.js'
 import * as pathModule from './path.js'
 import { NS } from './namespaces.js'
+import { preservesTextSpacing } from './text-content.js'
 import * as draw from './draw.js'
 import { ungroupIntoBatch } from './selected-elem.js'
 import { inheritsGradientSpace, styleSheetMatcher, syncFormControlState } from './sanitize.js'
 import {
   addLabelReferences,
+  idListPattern,
+  labelIdPattern,
   addUrlReferences,
   getClipboardDocumentId,
   getElementReferences,
@@ -294,7 +297,7 @@ const getSvgFragment = (canvas, elements) => {
     cssRules.references.clear()
     for (const el of [node, ...node.querySelectorAll('[aria-labelledby], [aria-describedby]')]) {
       for (const attr of ['aria-labelledby', 'aria-describedby']) {
-        for (const id of el.getAttribute(attr)?.match(/\S+/g) || []) labels.add(id)
+        for (const id of el.getAttribute(attr)?.match(labelIdPattern) || []) labels.add(id)
       }
     }
     for (const id of ids) {
@@ -640,8 +643,7 @@ const createSvgToString = canvas => (elem, indent) => {
     if (elem.hasChildNodes()) {
       out.push('>')
       indent++
-      // Trimming or indenting text can change SVG labels and embedded HTML.
-      const inText = elem.namespaceURI === NS.HTML || elem.localName === 'foreignObject' || Boolean(elem.closest('text'))
+      const inText = preservesTextSpacing(elem)
       let bOneLine = inText
 
       for (let i = 0; i < childs.length; i++) {
@@ -939,7 +941,7 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
 
     // The editor assigns this ID to the root below. Remap only the colliding
     // element, including references to it from outside its own subtree.
-    if (ids.has('svgcontent')) remapIds(canvas, content, 'svgcontent')
+    if (ids.has('svgcontent')) remapIds(canvas, content, n => n !== content && n.id === 'svgcontent')
 
     // Selectors with the document's root ID must match the editor's root ID
     // until the drawing is saved.
@@ -1200,6 +1202,11 @@ const createImportSvgString = (svgCanvas, asShapes = false) => (xmlString, prese
     } else {
       // convert string into XML document
       const newDoc = text2xml(xmlString)
+
+      // DOMParser returns a document even for malformed XML. Reject it before
+      // allocating IDs or creating a linked instance in the current drawing.
+      const root = newDoc.documentElement
+      if (root?.localName !== 'svg' || root.namespaceURI !== NS.SVG) return null
 
       svgCanvas.prepareSvg(newDoc)
       const newContent = newDoc.documentElement
@@ -1773,7 +1780,7 @@ const renameIdSelectors = (css, newIds, rootId, rootTag) => {
  */
 const createUniquifyElems = canvas => g => remapIds(canvas, g)
 
-const remapIds = (canvas, g, onlyId, rootId, rootTag) => {
+export const remapIds = (canvas, g, shouldRemap, rootId, rootTag) => {
   const ids = Object.create(null)
   const urlAttrs = [...canvas.getrefAttrs(), 'style']
   const urlRefs = []
@@ -1794,7 +1801,7 @@ const remapIds = (canvas, g, onlyId, rootId, rootTag) => {
     // if it's an element node
     if (n.nodeType === 1) {
       // and the element has an ID
-      if (n.id && (!onlyId || (n !== g && n.id === onlyId))) {
+      if (n.id && (!shouldRemap || shouldRemap(n))) {
         // and we haven't tracked this ID yet
         if (!(n.id in ids)) {
           // add this id to our map
@@ -1869,7 +1876,7 @@ const remapIds = (canvas, g, onlyId, rootId, rootTag) => {
 
   // Connector endpoints and ARIA references are lists of IDs. Replace each token once.
   for (const attr of idLists) {
-    attr.value = attr.value.replace(/\S+/g, id => newIds[id] ?? id)
+    attr.value = attr.value.replace(idListPattern(attr.name), id => newIds[id] ?? id)
   }
 
   for (const style of g.getElementsByTagName('style')) {

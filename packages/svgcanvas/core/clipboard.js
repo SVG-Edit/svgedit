@@ -8,9 +8,13 @@ let documentSequence = 0
 const hrefAttributeNames = new Set(['href', 'xlink:href'])
 const ariaIdLists = new Set(['aria-labelledby', 'aria-describedby'])
 
+// ARIA ID lists use ASCII whitespace. A non-breaking space is part of the ID.
+export const labelIdPattern = /[^\t\n\f\r ]+/g
+export const idListPattern = name => ariaIdLists.has(name) ? labelIdPattern : /\S+/g
+
 export const addLabelReferences = (references, name, value) => {
   if (!ariaIdLists.has(name) || typeof value !== 'string') return
-  for (const id of value.match(/\S+/g) || []) addReference(references, id, 'visual')
+  for (const id of value.match(labelIdPattern) || []) addReference(references, id, 'visual')
 }
 
 export const urlAttributes = new Set([
@@ -458,7 +462,7 @@ export const remapJsonReferences = (roots, idMap, source) => {
         // The connector extension handles top-level lines in IDsUpdated.
         // Nested lines need the same mapping as other lists of local IDs.
         if (ariaIdLists.has(attrName) || (node !== root && attrName === 'se:connector')) {
-          node.attr[attrName] = attrValue.replace(/\S+/g, id => idMap.get(id) ?? id)
+          node.attr[attrName] = attrValue.replace(idListPattern(attrName), id => idMap.get(id) ?? id)
         }
         // A label of a form field in a foreignObject
         if (attrName === 'for' && node.element === 'label') node.attr[attrName] = idMap.get(attrValue) ?? attrValue
