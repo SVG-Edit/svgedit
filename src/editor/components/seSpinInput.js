@@ -78,7 +78,7 @@ export class SESpinInput extends HTMLElement {
     const normalized = String(value).trim()
     if (normalized === '') return false
 
-    const length = !this.hasAttribute('unitless') && !this.hasAttribute('percentage') && normalized.match(/^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[-+]?\d+)?(?:px|cm|mm|in|pt|pc|em|ex|%)$/i)
+    const length = !this.hasAttribute('unitless') && !this.hasAttribute('percentage') && normalized.match(/^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[-+]?\d+)?(?:px|cm|mm|q|in|pt|pc|em|ex|rem|%)$/i)
     const number = length ? parseFloat(normalized) : Number(normalized)
     if (!Number.isFinite(number)) return false
 
@@ -163,9 +163,7 @@ export class SESpinInput extends HTMLElement {
       if (this.manualEdit) {
         return
       }
-      this.value = e.target.value
-      this.committedValue = String(this.value)
-      this.#dispatchChange()
+      this.#commitValue(e.target.value)
     })
   }
 
@@ -317,6 +315,10 @@ export class SESpinInput extends HTMLElement {
    * @returns {void}
    */
   connectedCallback () {
+    // Coordinates can cross the page origin. Keep explicit bounds and size limits.
+    if (!this.hasAttribute('min') && ['x', 'y', 'cx', 'cy', 'x1', 'y1', 'x2', 'y2'].includes(this.dataset.attr)) {
+      this.$input.removeAttribute('min')
+    }
     // Wait until the current custom-element reaction stack has completed.
     queueMicrotask(() => this.#connectInputEvents())
   }

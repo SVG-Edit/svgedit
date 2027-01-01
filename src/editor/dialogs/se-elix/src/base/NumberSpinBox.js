@@ -1,3 +1,8 @@
+const decimalPlaces = number => {
+  const [mantissa, exponent = 0] = String(number).split('e')
+  return Math.max(0, (mantissa.split('.')[1] || '').length - Number(exponent))
+}
+
 // Text-based spin box: SVG fields may contain units that type=number rejects.
 // Preserve the legacy host value, step and shadow-part contract.
 class NumberSpinBox extends HTMLElement {
@@ -63,9 +68,12 @@ class NumberSpinBox extends HTMLElement {
 
   changeBy (direction) {
     const previous = this.value
-    const numeric = parseFloat(previous)
+    const length = /^([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)(px|cm|mm|q|in|pt|pc|em|ex|rem|%)?$/i.exec(previous.trim())
+    const numeric = length ? Number(length[1]) : parseFloat(previous)
+    const unit = length?.[2] ?? ''
     const step = this.step
-    const precision = Math.max(0, (String(step).split('.')[1] || '').length)
+    // A whole step must preserve a fractional starting value, e.g. 12.5 + 5.
+    const precision = Math.max(decimalPlaces(numeric), decimalPlaces(step))
     let next = Number(((Number.isFinite(numeric) ? numeric : 0) + direction * step).toFixed(Math.min(precision, 12)))
     // Match the previous stepping contract: reject a step beyond the bound
     // in the direction of travel, instead of snapping to that bound.
@@ -77,7 +85,7 @@ class NumberSpinBox extends HTMLElement {
       if (this.max !== null) next = Math.min(this.max, next)
       if (this.min !== null && next < this.min) return
     }
-    const value = String(next)
+    const value = String(next) + unit
     if (value === previous) return
     this.value = value
     this.dispatchEvent(new CustomEvent('change', { bubbles: true }))

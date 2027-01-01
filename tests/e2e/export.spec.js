@@ -429,3 +429,32 @@ test('PNG and PDF export support embedded HTML alongside SVG shapes', async ({ p
     expect([...pdf.subarray(offset, offset + 3)]).toEqual(colors[index].slice(0, 3))
   }
 })
+
+test('BMP export returns bitmap bytes for both URLs, even with padded rows', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  const result = await page.evaluate(async () => {
+    const canvas = window.svgEditor.svgCanvas
+    canvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="3" height="2">
+      <rect width="1" height="1" fill="red"/>
+      <rect x="2" y="1" width="1" height="1" fill="blue"/>
+    </svg>`)
+    const { datauri, bloburl, mimeType } = await canvas.rasterExport('BMP', 1, '', { avoidEvent: true })
+    try {
+      return await Promise.all([datauri, bloburl].map(async url => {
+        const blob = await (await fetch(url)).blob()
+        const header = await blob.slice(0, 2).text()
+        const image = new Image()
+        image.src = url
+        await image.decode()
+        const ctx = new OffscreenCanvas(3, 2).getContext('2d')
+        ctx.drawImage(image, 0, 0)
+        const pixel = (x, y) => Array.from(ctx.getImageData(x, y, 1, 1).data)
+        return [mimeType, blob.type, header, image.width, image.height, pixel(0, 0), pixel(1, 0), pixel(2, 1)]
+      }))
+    } finally {
+      URL.revokeObjectURL(bloburl)
+    }
+  })
+  const bitmap = ['image/bmp', 'image/bmp', 'BM', 3, 2, [255, 0, 0, 255], [255, 255, 255, 255], [0, 0, 255, 255]]
+  expect(result).toEqual([bitmap, bitmap])
+})

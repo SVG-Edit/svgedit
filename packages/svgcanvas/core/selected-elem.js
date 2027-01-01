@@ -35,9 +35,10 @@ import {
   getRotationCenterFromRotateTransform
 } from './math.js'
 import { determinant, keepsLengths, withGradientsInPlace, withStartTransform } from './recalculate.js'
+import { isGecko } from '../common/browser.js'
 import { copySelectionStyle } from './selection.js'
 import { copyNodes } from './copy-elem.js'
-import { createClipboardPayload } from './clipboard.js'
+import { createClipboardPayload, getElementReferences, remapStyleSelectors } from './clipboard.js'
 import { getAutoSizes } from './coords.js'
 import { addLinkedChanges, cancelSourceMoves, findLinkedMoves, getOwnOffset } from './linked-moves.js'
 
@@ -1313,14 +1314,15 @@ const restoreGroupPaint = (svgCanvas, paint, batchCmd) => {
  * inherit from it, unless they have their own.
  * @param {SVGAElement|SVGGElement} g
  * @param {BatchCommand} batchCmd - History for the entire ungroup operation
+ * @param {Map<string, string>} [paint] - Only transfer these stylesheet properties when copying a referenced group
  * @returns {void}
  */
-const pushInheritedStyle = (g, batchCmd) => {
+const pushInheritedStyle = (g, batchCmd, paint) => {
   const getLines = elem => (getPresentation(elem, 'text-decoration') || '')
     .split(/\s+/).filter(line => line !== 'none' && !isInherited(line))
-  const groupLines = getLines(g)
+  const groupLines = paint ? [] : getLines(g)
   const variants = localVariants(g)
-  const inherited = inheritedAttributes
+  const inherited = paint || inheritedAttributes
     .map(name => [name, variants.get(name) || getPresentation(g, name)])
     .filter(([, value]) => !isInherited(value))
 
@@ -1633,6 +1635,51 @@ const resolvePercentages = (svgCanvas, root, { width, height }) => {
   }
 }
 
+const paintLengths = {
+  linearGradient: { x1: '0%', y1: '0%', x2: '100%', y2: '0%' },
+  radialGradient: { cx: '50%', cy: '50%', r: '50%', fx: null, fy: null, fr: null },
+  pattern: { x: null, y: null, width: null, height: null }
+}
+
+const resolvePaintPercentages = (svgCanvas, symbol, copy, { width, height }) => {
+  if (!isGecko()) return
+  const container = { getWidth: () => width, getHeight: () => height }
+  const getById = id => id ? svgCanvas.getSvgContent().getElementById(id) : null
+  const references = getElementReferences(copy)
+  for (const paint of copy.querySelectorAll(Object.keys(paintLengths).join())) {
+    const original = getById(paint.id)
+    if (!original || paint.closest('svg')) continue
+    const isNested = original.closest('svg, symbol') === symbol
+    if (isNested && paint.localName === 'pattern') {
+      const artwork = paint.ownerDocument.createElementNS(NS.SVG, 'g')
+      artwork.append(...paint.childNodes)
+      resolvePercentages(svgCanvas, artwork, { width, height })
+      paint.append(...artwork.childNodes)
+    }
+    if (!references.has(paint.id)) continue
+
+    const chain = []
+    const content = svgCanvas.getSvgContent()
+    const getTemplate = elem => {
+      const href = getHref(elem)
+      return href?.startsWith('#') ? getById(resolveHrefId(href, content)) : null
+    }
+    for (let source = original; source && !chain.includes(source); source = getTemplate(source)) chain.push(source)
+    const getOwner = name => chain.find(elem => elem.hasAttribute(name))
+    const units = paint.localName === 'pattern' ? 'patternUnits' : 'gradientUnits'
+    if (getOwner(units)?.getAttribute(units) !== 'userSpaceOnUse') continue
+
+    for (const [name, defaultValue] of Object.entries(paintLengths[paint.localName])) {
+      const owner = getOwner(name)
+      const value = owner ? owner.getAttribute(name) : defaultValue
+      if (!value?.includes('%')) continue
+      const axis = name === 'fr' ? 'r' : name.replace('f', 'c')
+      const length = convertToNum(axis, value, container)
+      if (length !== undefined) paint.setAttribute(name, length)
+    }
+  }
+}
+
 /**
  * Converts a linked `<use>` element to a group.
  * @function module:selected-elem.SvgCanvas#convertToGroup
@@ -1770,7 +1817,10 @@ const convertToGroup = (svgCanvas, elem, batchCmd) => {
         if (variant) g.style.setProperty(name, variant)
       } else if (value) g.setAttribute(name, value)
     }
-    if (isContainer) resolvePercentages(svgCanvas, g, viewport)
+    if (isContainer) {
+      resolvePercentages(svgCanvas, g, viewport)
+      resolvePaintPercentages(svgCanvas, elem, g, viewport)
+    }
     const opacity = styled.reduce((product, source) => product * getOpacityValue(source), 1)
     if (opacity !== 1) g.setAttribute('opacity', opacity)
     const filter = styleOf('filter')
@@ -1871,6 +1921,81 @@ const convertToGroup = (svgCanvas, elem, batchCmd) => {
   }
 }
 
+// Take the snapshot before pushing the group transform and paint onto its
+// children. Internal links in the definition must point to its own children.
+const copyReferencedGroup = (canvas, group, batchCmd) => {
+  if (!group.id || group.localName !== 'g') return null
+  const content = canvas.getSvgContent()
+  const referenced = [...content.getElementsByTagNameNS(NS.SVG, 'use')].some(use => {
+    const href = getHref(use)
+    if (!href?.startsWith('#') || group.contains(use)) return false
+    return resolveHrefId(href, content) === group.id
+  })
+  if (!referenced) return null
+
+  const definition = group.cloneNode(false)
+  const copies = copyNodes([...group.childNodes], () => canvas.getNextId(), content)
+  for (const copy of copies) definition.append(copy)
+
+  // The shallow clone is outside copyNodes' label remapping. Only labels
+  // inside the group move to fresh IDs. External labels keep their IDs.
+  const children = definition.querySelectorAll('*')
+  const originals = group.querySelectorAll('*')
+  const copiedIds = new Map()
+  originals.forEach((child, i) => {
+    if (child.id) copiedIds.set(child.id, children[i].id)
+  })
+  for (const name of ['aria-labelledby', 'aria-describedby']) {
+    const value = group.getAttribute(name)
+    if (value) definition.setAttribute(name, value.replace(/\S+/g, id => copiedIds.get(id) ?? id))
+  }
+
+  const styles = content.querySelectorAll('style')
+  if (styles.length) {
+    const ids = new Map()
+    for (const [id, copy] of copiedIds) ids.set(id, new Set([id, CSS.escape(copy)]))
+
+    // Selectors match the literal fragment spelling, even when the browser
+    // decodes it to resolve an ID. Keep href and xlink:href independent.
+    const hrefs = namespace => {
+      const links = new Map()
+      originals.forEach((child, i) => {
+        const from = child.getAttributeNS(namespace, 'href')
+        const to = children[i].getAttributeNS(namespace, 'href')
+        if (!from?.startsWith('#') || !to?.startsWith('#') || from === to) return
+        const id = from.slice(1)
+        links.set(id, new Set([id, CSS.escape(to.slice(1))]))
+      })
+      return links
+    }
+    const plain = hrefs(null)
+    const legacy = hrefs(NS.XLINK)
+    for (const style of styles) {
+      const css = style.textContent
+      const updated = remapStyleSelectors(css, ids, plain, legacy)
+      if (updated === css) continue
+      style.textContent = updated
+      batchCmd.addSubCommand(new ChangeElementCommand(style, { '#text': css }))
+    }
+  }
+  // A rule such as .layer > #badge stops matching in defs. Keep its
+  // paint outside the referenced subtree so each use can still supply
+  // its own fill and stroke. Attributes and inline styles are already cloned.
+  if (styles.length) {
+    const paint = new Map([...linkedPaint(group)].filter(([name]) => !getPresentation(group, name)))
+    if (paint.size) {
+      const wrapper = group.ownerDocument.createElementNS(NS.SVG, 'g')
+      for (const [name, value] of paint) wrapper.setAttribute(name, value)
+      wrapper.append(definition)
+      // The editable children are leaving the same CSS context. Transfer
+      // only the missing paint now, after taking the independent snapshot.
+      pushInheritedStyle(group, batchCmd, paint)
+      return wrapper
+    }
+  }
+  return definition
+}
+
 /**
  * Unwraps all the elements in a selected group (`g`) element. This requires
  * significant recalculations to apply group's transforms, etc. to its children.
@@ -1925,6 +2050,7 @@ export const ungroupIntoBatch = (svgCanvas, g, batchCmd, viewportClip) => {
   // Removing a hyperlink passes the anchor itself. Never promote a child
   // to its anchor, even if Ungroup is invoked again on the remaining shape.
   if (g.tagName === 'g' || g.tagName === 'a') {
+    const definition = copyReferencedGroup(svgCanvas, g, batchCmd)
     // Before the transform, which can be written into the size of a shape
     const content = g.ownerSVGElement
     const paint = content?.querySelector('style') && withDrawingPaint(content, () => readGroupPaint(g))
@@ -1967,6 +2093,7 @@ export const ungroupIntoBatch = (svgCanvas, g, batchCmd, viewportClip) => {
     const gNextSibling = g.nextSibling
     g.remove()
     batchCmd.addSubCommand(new RemoveElementCommand(g, gNextSibling, parent))
+    if (definition) appendToDefs(svgCanvas, definition, batchCmd)
 
     if (paint?.size) withDrawingPaint(content, () => restoreGroupPaint(svgCanvas, paint, batchCmd))
     return children

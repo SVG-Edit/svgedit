@@ -15,6 +15,7 @@ import {
   transformPoint, hasMatrixTransform, getMatrix, snapToAngle, getTransformList, NEAR_ZERO
 } from './math.js'
 import { copySelectionStyle, getSelectionTarget } from './selection.js'
+import { widenZeroDrawingStroke } from './stroke-width.js'
 import { withStartTransform } from './recalculate.js'
 import { addLinkedChanges, cancelSourceMoves, findLinkedMoves, getOwnOffset, refreshTexts } from './linked-moves.js'
 import * as draw from './draw.js'
@@ -34,16 +35,20 @@ const {
   ChangeElementCommand
 } = hstry
 
-// Only an untransformed child can use its parent's axes for the grip delta.
-// Capture them before adding the temporary resize transforms. A link wrapper
-// may contribute its own scale between the edited group and the child.
+// Capture the child's axes before adding the temporary resize transforms.
+// Include any transforms on the child, its link wrapper and the edited group.
 const getGroupResizeMatrix = (canvas, target) => {
-  if (!canvas.getCurrentGroup?.() || canvas.getStartTransform()) return null
-  const { transform, translate, rotate, scale } = getComputedStyle(target)
-  if ([transform, translate, rotate, scale].some(value => value && value !== 'none')) return null
-  const parentCTM = target.parentElement.getScreenCTM()
-  if (!parentCTM) return null
-  const m = canvas.getrootSctm().multiply(parentCTM)
+  if (!canvas.getCurrentGroup?.()) return null
+  const { transform, translate, rotate, scale, transformOrigin } = getComputedStyle(target)
+  if ([translate, rotate, scale].some(value => value && value !== 'none')) return null
+  if (canvas.getStartTransform()) {
+    const { b, c } = getMatrix(target)
+    if (b || c || getRotationAngle(target)) return null
+    if (transformOrigin !== '0px 0px' || hasGeometryStyle(target, ['transform'])) return null
+  } else if (transform && transform !== 'none') return null
+  const ctm = target.getScreenCTM()
+  if (!ctm) return null
+  const m = canvas.getrootSctm().multiply(ctm)
   const { a, b, c, d } = m
   if (!(a * d - b * c)) return null
   // With a quarter turn the horizontal grip changes the child's height.
@@ -479,9 +484,10 @@ const mouseMoveEvent = (evt, svgCanvas, snapToGrid) => {
       // the shape's coordinates
       tlist = getTransformList(selected)
       if (!tlist) { break }
-      const hasMatrix = hasMatrixTransform(tlist)
       const local = svgCanvas.scaledRectResize
-      box = local?.box ?? (hasMatrix ? svgCanvas.getInitBbox() : getBBox(selected))
+      const matrix = !local && svgCanvas.resizeMatrix
+      const prepend = !matrix && hasMatrixTransform(tlist)
+      box = local?.box ?? (prepend ? svgCanvas.getInitBbox() : getBBox(selected))
       let left = box.x
       let top = box.y
       let { width, height } = box
@@ -499,7 +505,6 @@ const mouseMoveEvent = (evt, svgCanvas, snapToGrid) => {
         }
       }
 
-      const matrix = !local && !hasMatrix && svgCanvas.resizeMatrix
       if (local) {
         dx /= local.scale.a
         dy /= local.scale.d
@@ -567,7 +572,7 @@ const mouseMoveEvent = (evt, svgCanvas, snapToGrid) => {
       translateBack.setTranslate(left + tx, top + ty)
       if (local) {
         local.update(sx, sy, left + tx, top + ty)
-      } else if (hasMatrix) {
+      } else if (prepend) {
         const diff = angle ? 1 : 0
         tlist.replaceItem(translateOrigin, 2 + diff)
         tlist.replaceItem(scale, 1 + diff)
@@ -1489,16 +1494,16 @@ const mouseDownEvent = (evt, svgCanvas, snapToGrid) => {
       previewResizeStroke(svgCanvas, mouseTarget)
       if (svgCanvas.scaledRectResize) break
 
-      // append three dummy transforms to the tlist so that
-      // we can translate,scale,translate in mousemove
-      const pos = getRotationAngle(mouseTarget) ? 1 : 0
-
-      if (hasMatrixTransform(tlist)) {
+      // Append the temporary resize in the child's own coordinates when
+      // we can map the drag there, even if the child uses matrix().
+      svgCanvas.resizeMatrix = getGroupResizeMatrix(svgCanvas, mouseTarget)
+      if (!svgCanvas.resizeMatrix && hasMatrixTransform(tlist)) {
+        const pos = getRotationAngle(mouseTarget) ? 1 : 0
         tlist.insertItemBefore(svgRoot.createSVGTransform(), pos)
         tlist.insertItemBefore(svgRoot.createSVGTransform(), pos)
         tlist.insertItemBefore(svgRoot.createSVGTransform(), pos)
       } else {
-        svgCanvas.resizeMatrix = getGroupResizeMatrix(svgCanvas, mouseTarget) ?? getResizeMatrix(svgCanvas, mouseTarget, tlist)
+        svgCanvas.resizeMatrix ??= getResizeMatrix(svgCanvas, mouseTarget, tlist)
         tlist.appendItem(svgRoot.createSVGTransform())
         tlist.appendItem(svgRoot.createSVGTransform())
         tlist.appendItem(svgRoot.createSVGTransform())
@@ -1508,6 +1513,8 @@ const mouseDownEvent = (evt, svgCanvas, snapToGrid) => {
     case 'fhellipse':
     case 'fhrect':
     case 'fhpath':
+      // The other freehand tools keep a zero width, as their shapes may have it
+      if (svgCanvas.getCurrentMode() === 'fhpath') widenZeroDrawingStroke(svgCanvas)
       svgCanvas.setStart({ x: realX, y: realY })
       svgCanvas.setControllPoint1('x', 0)
       svgCanvas.setControllPoint1('y', 0)
@@ -1515,8 +1522,6 @@ const mouseDownEvent = (evt, svgCanvas, snapToGrid) => {
       svgCanvas.setControllPoint2('y', 0)
       svgCanvas.setStarted(true)
       svgCanvas.setDAttr(realX + ',' + realY + ' ')
-      // Commented out as doing nothing now:
-      // strokeW = parseFloat(curShape.stroke_width) === 0 ? 1 : curShape.stroke_width;
       svgCanvas.addSVGElementsFromJson({
         element: 'polyline',
         curStyles: true,
@@ -1574,7 +1579,7 @@ const mouseDownEvent = (evt, svgCanvas, snapToGrid) => {
       break
     case 'line': {
       svgCanvas.setStarted(true)
-      const strokeW = Number(curShape.stroke_width) === 0 ? 1 : curShape.stroke_width
+      widenZeroDrawingStroke(svgCanvas)
       svgCanvas.addSVGElementsFromJson({
         element: 'line',
         curStyles: true,
@@ -1585,7 +1590,7 @@ const mouseDownEvent = (evt, svgCanvas, snapToGrid) => {
           y2: y,
           id: svgCanvas.getNextId(),
           stroke: curShape.stroke,
-          'stroke-width': strokeW,
+          'stroke-width': curShape.stroke_width,
           'stroke-dasharray': curShape.stroke_dasharray,
           'stroke-linejoin': curShape.stroke_linejoin,
           'stroke-linecap': curShape.stroke_linecap,

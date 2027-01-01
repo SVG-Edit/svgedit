@@ -541,3 +541,35 @@ for (const [pair, both] of [['left&#9;right', true], ['left  right', false]]) {
     await expect(page.locator('#svgcontent polyline')).toHaveCount(1)
   })
 }
+
+test('moving a connector respects the displayed markers and stroke width', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  const marker = '<defs><marker id="arrow" markerWidth="5" markerHeight="5" refX="2.5" refY="2.5"><path d="M0 0L5 2.5L0 5Z"/></marker></defs>'
+  await setSvgSource(page, diagram.replace('<g class=', marker + '<g class='))
+  const line = page.locator('#conn_line')
+  const ends = await line.evaluate(el => {
+    const canvas = window.svgEditor.svgCanvas
+    canvas.selectOnly([document.getElementById('right')])
+    const move = () => {
+      canvas.moveSelectedElementsInDocument(30, 0)
+      return [el.points[0].x, el.points[2].x]
+    }
+    el.setAttribute('stroke-width', '4px')
+    el.setAttribute('marker-end', 'url(#arrow)')
+    const first = move()
+    el.style.markerEnd = 'none'
+    el.style.markerStart = 'url(#arrow)'
+    el.style.strokeWidth = '2px'
+    const second = move()
+    el.style.strokeWidth = 'calc(1% + 2px)'
+    const mixed = move()[0]
+    el.style.strokeWidth = '4px'
+    el.style.vectorEffect = 'non-scaling-stroke'
+    el.ownerSVGElement.style.transform = 'scale(2)'
+    const scale = el.getScreenCTM().a
+    return [first, second, mixed, move()[0], scale]
+  })
+  expect(ends.slice(0, 2)).toEqual([[100, 200], [105, 240]])
+  expect(ends[2]).toBeCloseTo(100 + 2.5 * (2 + Math.hypot(480, 240) / Math.SQRT2 / 100), 3)
+  expect(ends[3]).toBeCloseTo(100 + 10 / ends[4], 3)
+})
