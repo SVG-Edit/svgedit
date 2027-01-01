@@ -384,6 +384,7 @@
 - Fix: point the React sample package to its built module and check entry files before publishing.
 - Docs: show how to load the sample React extension and serve extension assets (#1088).
 - Fix: unlinking a `use` of a nested SVG keeps gradients and patterns with percentages in user space.
+- Fix: keep package manifests and the lockfile unchanged if npm fails during a release version bump.
 
 ## 7.5.0
 - Feature: copy/paste across documents now carries the referenced definitions (symbols, gradients, filters, masks, clip paths, patterns) so pasted elements render correctly (#1104)
