@@ -1,6 +1,7 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
+- Fix: flipping a shape or accepting the color picker keeps gradient geometry inherited through a percent-encoded link.
 - Fix: ungrouping preserves clip paths and masks referenced by quoted URLs containing parentheses.
 
 ## 7.6.0

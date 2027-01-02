@@ -1,5 +1,5 @@
 import { NS } from './namespaces.js'
-import { getHref } from './utilities.js'
+import { getHref, resolveHrefId } from './utilities.js'
 
 /**
  *
@@ -19,13 +19,13 @@ export default class Paint {
     return str.startsWith('#') ? str.slice(1) : str
   }
 
-  static #getGradientReferenceId (gradient) {
+  static #getGradientReferenceId (gradient, root) {
     // Also accept the unnamespaced spelling created by setAttribute('xlink:href', ...).
     const hrefAttr = getHref(gradient) ?? gradient.getAttribute('xlink:href')
     if (!hrefAttr) return null
     const href = String(hrefAttr).trim()
     if (!href) return null
-    if (href.startsWith('#')) return href.slice(1)
+    if (href.startsWith('#')) return resolveHrefId(href, root)
     const urlMatch = href.match(/url\(\s*['"]?#([^'")\s]+)['"]?\s*\)/)
     if (urlMatch?.[1]) return urlMatch[1]
     const hashIndex = href.lastIndexOf('#')
@@ -43,7 +43,7 @@ export default class Paint {
     const visited = new Set()
     const clone = gradient.cloneNode(true)
 
-    let refId = Paint.#getGradientReferenceId(gradient)
+    let refId = Paint.#getGradientReferenceId(gradient, root)
 
     while (refId && !visited.has(refId)) {
       visited.add(refId)
@@ -78,7 +78,7 @@ export default class Paint {
       }
 
       // Prepare to continue resolving deeper links if present.
-      refId = Paint.#getGradientReferenceId(referenced)
+      refId = Paint.#getGradientReferenceId(referenced, root)
     }
 
     // The clone is now self-contained; remove any href.

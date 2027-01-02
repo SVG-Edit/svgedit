@@ -50,6 +50,7 @@ test.describe('move, flip and resize a shape with a gradient', () => {
   const box = 'id="shape" x="60" y="60" width="100" height="70"'
   for (const [name, shape] of Object.entries({
     'a gradient with an uppercase URL function': `<rect ${box} fill="URL(#box)"/>`,
+    'a gradient with an escaped template reference': `<defs><linearGradient id="linked" href="#%62ox"/></defs><rect ${box} fill="url(#linked)"/>`,
     'a level line': '<line id="shape" x1="60" y1="95" x2="160" y2="95" stroke="url(#user)" stroke-width="20"/>',
     'a gradient in percent': `<rect ${box} fill="url(#percent)"/>`,
     'the fill and outline of an ellipse': '<ellipse id="shape" cx="110" cy="95" rx="50" ry="35" fill="url(#round)" stroke="url(#percent)" stroke-width="12"/>',
@@ -80,8 +81,10 @@ test.describe('move, flip and resize a shape with a gradient', () => {
         await expectDrawing(page, shape, transform)
       }
       expect(await gradients(page)).toBe(count)
-      await page.locator('#tool_redo').click()
-      await expectDrawing(page, shape, 'translate(40 20)')
+      for (const transform of ['translate(40 20)', 'translate(50 50)', 'matrix(-1 0 0 1 270 50)']) {
+        await page.locator('#tool_redo').click()
+        await expectDrawing(page, shape, transform)
+      }
     })
   }
 

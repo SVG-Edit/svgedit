@@ -176,6 +176,20 @@ test.describe('opening and accepting the fill picker', () => {
     })
   }
 
+  for (const [id, href] of [['base', '#%62ase'], ['café', '#caf%C3%A9'], ['caf%C3%A9', '#caf%C3%A9']]) {
+    test(`keeps encoded gradient geometry for ${id} through OK and reopen`, async ({ page }) => {
+      await visitAndApproveStorage(page)
+      await setSvgSource(page, drawing(`<linearGradient id="paint" x1=".4" x2=".6">${stops}</linearGradient>`))
+      const expected = await pixels(page)
+      await setSvgSource(page, drawing(`<linearGradient id="${id}" x1=".4" x2=".6"/><linearGradient id="paint" href="${href}">${stops}</linearGradient>`))
+      expect(largestChange(expected, await pixels(page))).toBeLessThan(5)
+      await accept(page)
+      expect(largestChange(expected, await pixels(page))).toBeLessThan(5)
+      await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+      expect(largestChange(expected, await pixels(page))).toBeLessThan(5)
+    })
+  }
+
   for (const [name, gradient] of Object.entries({
     'an ellipse with a focus in user space': `<radialGradient id="paint" gradientUnits="userSpaceOnUse" cx="69.2" cy="45.3" fx="75.35" fy="41.62" r="32.2">${stops}</radialGradient>`,
     'a rotated ellipse': `<radialGradient id="paint" cx=".4" cy=".6" fx=".5" fy=".5" r=".4" gradientTransform="rotate(33.4 .4 .6) translate(0 .27) scale(1 .555)">${stops}</radialGradient>`,

@@ -1031,12 +1031,13 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
 
     // Keep the same ID on open across browsers that disagree on UTF-8
     // escapes. A literal ID wins if both spellings exist, as on import.
-    for (const use of content.querySelectorAll('use')) {
-      const href = canvas.getHref(use)
+    for (const link of content.querySelectorAll('use, linearGradient, radialGradient')) {
+      const href = canvas.getHref(link)
       if (!href?.startsWith('#') || !/%[89a-f][0-9a-f]/i.test(href)) continue
       const id = resolveHrefId(href, ids)
-      if (id !== href.slice(1) && ids.has(id)) {
-        canvas.setHref(use, '#' + id.replace(/[% \t\r\n]/g, encodeURIComponent))
+      // A literal percent sign in a gradient ID must survive URL decoding.
+      if (ids.has(id) && (link.localName !== 'use' || id !== href.slice(1))) {
+        canvas.setHref(link, '#' + id.replace(/[% \t\r\n]/g, encodeURIComponent))
       }
     }
 

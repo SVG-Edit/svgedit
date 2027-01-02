@@ -11,6 +11,7 @@ import {
   assignAttributes,
   getBBox,
   getRefElem,
+  resolveHrefId,
   getHref,
   setHref,
   findDefs
@@ -60,7 +61,7 @@ export const getGradientAttribute = (grad, attr, root = defaultCanvas.getSvgRoot
     if (grad.hasAttribute(attr)) return grad.getAttribute(attr)
     seen.add(grad)
     const href = getHref(grad)
-    grad = href?.startsWith('#') ? root.getElementById(href.slice(1)) : null
+    grad = href?.startsWith('#') ? root.getElementById(resolveHrefId(href, root)) : null
   }
   return null
 }
