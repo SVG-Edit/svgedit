@@ -376,6 +376,31 @@ test('Save without file handles uses the document name until New', async ({ page
   expect(errors).toEqual([])
 })
 
+for (const zoom of ['100', '200', '50']) {
+  test(`New at ${zoom}% gives the configured page size without an undo step`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600">
+      <rect x="40" y="40" width="100" height="100"/>
+    </svg>`)
+    await page.locator('#zoom #down').click()
+    await page.locator(`#zoom se-text[value="${zoom}"]`).click()
+    await openMainMenu(page)
+    await page.locator('#tool_clear').click()
+    await respond(page, 'Ok')
+    await expect(page.locator('#title_panel > p')).toHaveText('untitled.svg')
+
+    const page640 = { w: 640, h: 480, zoom: 1, viewBox: '0 0 640 480' }
+    const readPage = () => page.evaluate(() => {
+      const canvas = window.svgEditor.svgCanvas
+      const { w, h, zoom } = canvas.getResolution()
+      return { w, h, zoom, viewBox: canvas.getSvgContent().getAttribute('viewBox') }
+    })
+    expect(await readPage()).toEqual(page640)
+    expect(await page.evaluate(() => window.svgEditor.svgCanvas.undoMgr.getUndoStackSize())).toBe(0)
+    await expect(page.locator('#tool_undo')).toHaveAttribute('disabled')
+  })
+}
+
 test('opening a malformed SVG keeps the drawing, history and save target', async ({ page }) => {
   const { title, savedFiles, shortcut } = await openOriginal(page)
   await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
