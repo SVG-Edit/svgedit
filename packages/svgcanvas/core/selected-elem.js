@@ -1194,7 +1194,8 @@ const getClip = (elem, name) => {
   return value && value !== 'none' ? value : null
 }
 
-const isLocalClip = value => /^url\(["']?#[^"')]+["']?\)$/.test(value)
+// A quoted fragment can contain parentheses. Still require one local URL.
+const isLocalClip = value => /^url\((?:"#(?:[^"\\]|\\.)+"|'#(?:[^'\\]|\\.)+'|#[^"'()\s]+)\)$/.test(value)
 
 // Keep a property outside a child's own coordinate system.
 const wrapChild = (svgCanvas, elem, batchCmd) => {
@@ -1220,15 +1221,16 @@ const wrapChild = (svgCanvas, elem, batchCmd) => {
  */
 const pushClip = (svgCanvas, g, name, batchCmd) => {
   const value = getClip(g, name)
-  let ref = isLocalClip(value) ? getRefElem(value, svgCanvas.getSvgRoot()) : null
+  const ref = isLocalClip(value) ? getRefElem(value, svgCanvas.getSvgRoot()) : null
   if (!ref || ref.getAttribute(name === 'mask' ? 'maskContentUnits' : 'clipPathUnits') === 'objectBoundingBox') return
-  if (name === 'mask') ref = getMaskWithGroupArea(svgCanvas, ref, g, batchCmd)
+  const resource = name === 'mask' ? getMaskWithGroupArea(svgCanvas, ref, g, batchCmd) : ref
+  const url = resource === ref ? value : `url(#${resource.id})`
 
   for (const elem of [...g.children]) {
     if (isNotDrawn(elem) || isDefinition(elem)) continue
     const ownValue = elem.getAttribute(name)
     const hasOwnClip = getClip(elem, 'clip-path') || getClip(elem, 'mask')
-    elem.setAttribute(name, `url(#${ref.id})`)
+    elem.setAttribute(name, url)
     const isOverridden = !getClip(elem, name) // by a stylesheet
     ownValue === null ? elem.removeAttribute(name) : elem.setAttribute(name, ownValue)
 
@@ -1239,7 +1241,7 @@ const pushClip = (svgCanvas, g, name, batchCmd) => {
       target = wrapChild(svgCanvas, elem, batchCmd)
     }
     const oldValue = target.getAttribute(name)
-    target.setAttribute(name, `url(#${ref.id})`)
+    target.setAttribute(name, url)
     batchCmd.addSubCommand(new ChangeElementCommand(target, { [name]: oldValue }))
   }
 }
