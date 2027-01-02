@@ -542,9 +542,10 @@ const setZoomMethod = (zoomLevel) => {
 const setColorMethod = (type, val, preventUndo) => applyColor(type, val, preventUndo)
 
 // Resources defined inside a group may also be used by shapes outside it.
+const paintResources = 'defs, symbol, clipPath, mask, marker, pattern, filter, linearGradient, radialGradient'
 const collectGroupPaintTargets = (group, elems) => {
   walkTree(group, elem => {
-    if (elem.localName === 'g' || elem.closest('defs, symbol, clipPath, mask, marker, pattern, filter, linearGradient, radialGradient')) return
+    if (elem.localName === 'g' || elem.closest(paintResources)) return
     elems.push(elem)
   })
 }
@@ -582,8 +583,7 @@ const applyColor = (type, val, preventUndo, opacity) => {
     return svgCanvas.changeSelectedAttributeNoUndo(type, val, elems)
   }
   if (opacity !== undefined || overrides.length) {
-    // A group gets the opacity, but its children get the color. Keep both
-    // changes open until Firefox has finished replacing any rotated text.
+    // Keep both changes open until Firefox has finished replacing any rotated text.
     const { undoMgr } = svgCanvas
     undoMgr.beginUndoableChange(type, elems)
     if (overrides.length) {
@@ -591,8 +591,16 @@ const applyColor = (type, val, preventUndo, opacity) => {
       setOverrides()
     }
     if (opacity !== undefined) {
-      undoMgr.beginUndoableChange(`${type}-opacity`, selectedElements)
-      svgCanvas.setPaintOpacity(type, opacity, true)
+      // An opacity inherited from the group would also repaint shared resources.
+      const targets = []
+      for (const elem of selectedElements) {
+        if (elem?.localName === 'g' && elem.querySelector(paintResources)) {
+          collectGroupPaintTargets(elem, targets)
+        } else if (elem) targets.push(elem)
+      }
+      undoMgr.beginUndoableChange(`${type}-opacity`, targets)
+      svgCanvas.setCurShape(`${type}_opacity`, opacity)
+      if (targets.length) svgCanvas.changeSelectedAttributeNoUndo(`${type}-opacity`, opacity, targets)
     }
     svgCanvas.changeSelectedAttributeNoUndo(type, val, elems)
     const alpha = opacity !== undefined && undoMgr.finishUndoableChange()
