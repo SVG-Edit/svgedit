@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { isFontToggleOverridden, getVisibleText, setVisibleText } from '../../packages/svgcanvas/core/text-content.js'
 
 const parse = (content, attributes = '') => {
@@ -11,9 +11,15 @@ const indented = '\n  <tspan x="0">First</tspan>\n  <tspan x="0" dy="1.2em">Seco
 describe('text-content', () => {
   it('retains the original font toggle API', () => {
     const text = document.createElementNS('http://www.w3.org/2000/svg', 'text')
-    text.style.fontWeight = 'bold'
-    expect(isFontToggleOverridden(text, 'font-weight', 'normal')).toBe(true)
-    expect(isFontToggleOverridden(text, 'font-size', '20')).toBe(false)
+    // Detached SVG elements do not consistently resolve inline font styles in jsdom.
+    const computed = vi.spyOn(globalThis, 'getComputedStyle').mockReturnValue({ fontWeight: '700' })
+    try {
+      expect(isFontToggleOverridden(text, 'font-weight', 'normal')).toBe(true)
+      expect(isFontToggleOverridden(text, 'font-weight', 'bold')).toBe(false)
+      expect(isFontToggleOverridden(text, 'font-size', '20')).toBe(false)
+    } finally {
+      computed.mockRestore()
+    }
   })
 
   it.each([
