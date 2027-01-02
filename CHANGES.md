@@ -1,6 +1,7 @@
 # SVG-Edit CHANGES
 
-## Unreleased
+## 7.6.0
+- Feature: trace a local image into editable SVG paths with a live preview (#1682).
 - Fix: Find and Replace cancels an outdated preview when a new text span splits a match.
 - Fix: confirming text with an input method in Find Layer no longer selects the highlighted layer prematurely.
 - Fix: highlighting a layer dims other layers even when an important CSS rule sets their opacity.
@@ -26,8 +27,6 @@
 - Fix: changing stroke dashes, caps or joins overrides CSS and restores the original styling on Undo.
 - Fix: flipping a shape no longer duplicates the IDs of its gradient stops.
 - Fix: editing shape opacity overrides style rules and Undo restores the original styling.
-
-## 7.6.0
 - Fix: the radial gradient picker shows a saved focus point and keeps it editable when switching tabs.
 - Fix: undo after saving brings back artwork and descriptions referenced inside a removed definition.
 - Fix: the gradient picker displays percentage radii as numbers and preserves user-space percentages on edits.
