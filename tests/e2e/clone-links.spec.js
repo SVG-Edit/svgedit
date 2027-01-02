@@ -75,6 +75,37 @@ test('the copy still paints just the clipped part of a gradient after reopening'
   expect(width).toBe(20)
 })
 
+test('a cloned group keeps the gradient referenced by its own style sheet', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="120">
+    <g class="layer"><title>Layer 1</title>
+      <g id="original">
+        <style>#tile { fill: url(#paint) }</style>
+        <rect id="tile" x="20" y="20" width="80" height="60"/>
+        <defs><linearGradient id="paint"><stop stop-color="red"/><stop offset="1" stop-color="blue"/></linearGradient></defs>
+      </g>
+    </g>
+  </svg>`)
+  await clickDrawing(page, 30, 50)
+  await page.locator('#tool_clone').click()
+  const copy = page.locator('#svgcontent .layer > g:not(#original)')
+  const check = () => copy.evaluate(group => {
+    const fill = getComputedStyle(group.querySelector('rect')).fill
+    const gradient = group.querySelector('linearGradient')
+    return fill.includes('#' + gradient.id + '"') || fill.includes('#' + gradient.id + ')')
+  })
+  expect(await check()).toBe(true)
+  const saved = await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    canvas.selectOnly([canvas.getElement('original')], true)
+    canvas.deleteSelectedElements()
+    return canvas.getSvgString()
+  })
+  await setSvgSource(page, saved)
+  await expect(page.locator('#original')).toHaveCount(0)
+  expect(await check()).toBe(true)
+})
+
 test('duplicating a layer keeps the embedded HTML after deleting the original and reopening', async ({ page }) => {
   await visitAndApproveStorage(page)
   await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">

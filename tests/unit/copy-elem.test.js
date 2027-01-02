@@ -238,6 +238,20 @@ describe('copyElem', () => {
     expect(group.querySelector('path').getAttribute('style')).toBe(style)
   })
 
+  it('reconnects local paint URLs in copied style sheets without rewriting shared URLs', () => {
+    const group = document.createElementNS(NS_SVG, 'g')
+    const css = '#shape { fill: url("#ink(1)") red; stroke: url(#shared); /* url(#ink(1)) */ }'
+    group.innerHTML = `<style>${css}</style><rect id="shape" width="40" height="20"/>
+      <defs><linearGradient id="ink(1)"/></defs>`
+    const copy = copyElem(group, buildIdGenerator())
+    const shapeId = copy.querySelector('rect').id
+    const gradientId = copy.querySelector('linearGradient').id
+    expect(copy.querySelector('style').textContent).toBe(
+      `#${shapeId} { fill: url("#${gradientId}") red; stroke: url(#shared); /* url(#ink(1)) */ }`
+    )
+    expect(group.querySelector('style').textContent).toBe(css)
+  })
+
   it('prevents default click behaviour on cloned images', () => {
     const getNextId = buildIdGenerator()
     const image = document.createElementNS(NS_SVG, 'image')

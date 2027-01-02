@@ -89,7 +89,7 @@ export const copyNodes = (nodes, getNextId, root, onMovingTarget) => {
   const ids = { get: id => copies.get(id)?.id }
   for (const sheet of links.sheets) {
     const css = sheet.textContent
-    const updated = remapStyleSelectors(css, ids, hrefIds, xlinkIds)
+    const updated = remapStyleSelectors(remapUrlReferences(css, copiedIds), ids, hrefIds, xlinkIds)
     if (updated !== css) sheet.textContent = updated
   }
   return result
