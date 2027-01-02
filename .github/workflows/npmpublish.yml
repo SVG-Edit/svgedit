@@ -20,6 +20,7 @@ jobs:
 
   publish-npm:
     needs: build
+    environment: release
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
