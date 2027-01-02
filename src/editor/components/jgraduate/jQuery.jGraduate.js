@@ -1188,7 +1188,7 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
           break
 
         case 'ellip':
-          if (!this.value.trim() || !Number.isFinite(val)) {
+          if (!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(this.value.trim()) || !Number.isFinite(val)) {
             this.value = Math.round((scaleX - scaleY) * 100)
             return
           }
@@ -1205,6 +1205,10 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
           break
 
         case 'angle':
+          if (!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(this.value.trim()) || !Number.isFinite(val)) {
+            this.value = Math.round(angle)
+            return
+          }
           angle = val
           xpos = angle / 180
           xpos += 0.5
