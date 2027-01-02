@@ -96,6 +96,24 @@ provides a relative asset filename instead, resolve it against the extension
 module's `import.meta.url`, not the editor page. Assets inlined in the bundle
 do not need a separate file on the server.
 
+### Repeat artwork from an extension
+
+Use the editor’s own canvas to make a row of labels. This example makes
+three copies 90 units apart. It works at any zoom level and adds a single
+entry to the undo history. The original counts as the first column.
+
+```js
+const canvas = this.svgCanvas
+const copies = canvas.repeatSelection({ columns: 4, rows: 1, stepX: 90, stepY: 0 })
+if (copies) canvas.clearSelection()
+```
+
+Omit `clearSelection()` to keep the new artwork selected. The method
+returns the number of new cells, or zero when it cannot make the grid.
+Select siblings in the active, unlocked layer or group. Use 2 to 100 cells
+in total. The operation skips grids that would add more than 5,000 DOM
+nodes or where CSS transforms could override the placement of copies.
+
 ## Basic format
 
 This is the general format for an extension:

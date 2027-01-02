@@ -121,6 +121,19 @@ export default {
     class_label: 'clase',
     label: 'etiqueta'
   },
+  repeat: {
+    name: 'Repetir selección',
+    columns: 'Columnas',
+    rows: 'Filas',
+    stepX: 'Paso horizontal',
+    stepY: 'Paso vertical',
+    help: 'Los pasos se miden en unidades SVG. Usa valores negativos para repetir hacia la izquierda o arriba. La celda oscura es el original.',
+    copies: 'Copias nuevas',
+    invalid: 'Usa de 2 a 100 celdas en total, incluido el original. Cada paso activo debe ser distinto de cero.',
+    empty: 'Primero selecciona uno o más objetos con la herramienta de selección.',
+    unavailable: 'No se pudo repetir la selección. Prueba con menos copias o selecciona objetos sin transformaciones CSS en una misma capa o grupo desbloqueado.',
+    apply: 'Crear copias'
+  },
   tools: {
     main_menu: 'Menú principal',
     bkgnd_color_opac: 'Cambiar color de fondo / opacidad',

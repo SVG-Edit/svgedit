@@ -40,7 +40,9 @@ import { determinant, keepsLengths, withGradientsInPlace, withStartTransform } f
 import { isGecko } from '../common/browser.js'
 import { copySelectionStyle } from './selection.js'
 import { copyNodes } from './copy-elem.js'
-import { createClipboardPayload, getElementReferences, labelIdPattern, remapStyleSelectors } from './clipboard.js'
+import { cloneOriginals, repeatCount, singleShape } from './repeat.js'
+import { styleSheetMatcher } from './sanitize.js'
+import { createClipboardPayload, getElementReferences, labelIdPattern, remapStyleSelectors, remapUrlReferences } from './clipboard.js'
 import { getAutoSizes } from './coords.js'
 import { addLinkedChanges, cancelSourceMoves, findLinkedMoves, getOwnOffset } from './linked-moves.js'
 
@@ -68,6 +70,7 @@ export const init = canvas => {
   canvas.moveSelectedElements = moveOnCanvas.bind(null, canvas) // Moves selected elements on the X/Y axis.
   canvas.moveSelectedElementsInDocument = (dx, dy, undoable = true) => moveInDocument(canvas, dx, dy, undoable)
   canvas.cloneSelectedElements = cloneSelectedElements.bind(null, canvas) // Create deep DOM copies (clones) of all selected elements and move them slightly
+  canvas.repeatSelection = options => repeatSelection(canvas, options)
   canvas.alignSelectedElements = alignSelectedElements.bind(null, canvas) // Aligns selected elements.
   canvas.updateCanvas = createUpdateCanvas(canvas)
   canvas.cycleElement = cycleElement.bind(null, canvas) // Select the next/previous element within the current layer.
@@ -369,18 +372,89 @@ const finishMove = (canvas, selectedElements, batchCmd, undoable) => {
   return undefined
 }
 
-// Titles and descriptions are children of a link, but not extra shapes.
-const singleShape = link => {
-  const shapes = Array.from(link.children).filter(child => !child.matches('title, desc, metadata'))
-  return shapes.length === 1 ? shapes[0] : null
-}
-
 const preservePaint = (original, copy) => {
   const before = getComputedStyle(original)
   const after = getComputedStyle(copy)
   for (const prop of ['color', 'fill', 'stroke', 'fill-opacity', 'stroke-opacity', 'stroke-width']) {
     if (before[prop] !== after[prop]) copy.style.setProperty(prop, before[prop])
   }
+}
+
+const paintProperties = ['color', 'fill', 'fill-opacity', 'stroke', 'stroke-opacity', 'stroke-width',
+  'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit']
+const gridPaint = [...paintProperties, 'opacity', 'fill-rule', 'paint-order', 'stop-color', 'stop-opacity']
+
+const applyLostPaint = (target, lost, isStyled) => {
+  const old = {}
+  for (const [name, value] of lost) {
+    old[name] = target.getAttribute(name)
+    target.setAttribute(name, value)
+  }
+  // Prefer editable presentation attributes. A surviving class selector
+  // can still outrank them, in which case only override that property.
+  const style = getComputedStyle(target)
+  const overrides = lost.filter(([name, value]) =>
+    (!isStyled || target.style.getPropertyValue(name) || isStyled(target, name)) &&
+    style.getPropertyValue(name) !== value)
+  if (overrides.length) {
+    old.style = target.getAttribute('style')
+    for (const [name, value] of overrides) target.style.setProperty(name, value)
+    for (const [name, value] of overrides) {
+      if (getComputedStyle(target).getPropertyValue(name) !== value) target.style.setProperty(name, value, 'important')
+    }
+  }
+  return old
+}
+
+// A rule outside the selection can depend on the old ID of a group or
+// shape. Restore its paint while keeping gradients local to each cell.
+const preserveGridPaint = (root, originals, copies, isStyled) => {
+  if (!root.querySelector('style')) return
+  const tree = element => [element, ...element.querySelectorAll('*')]
+  const sources = originals.flatMap(tree)
+  withDrawingPaint(root, () => {
+    for (let start = 0; start < copies.length; start += originals.length) {
+      const cell = copies.slice(start, start + originals.length).flatMap(tree)
+      const ids = new Map()
+      sources.forEach((source, i) => {
+        if (source.id) ids.set(source.id, cell[i].id)
+      })
+      sources.forEach((source, i) => {
+        if (source.namespaceURI !== NS.SVG) return
+        const before = getComputedStyle(source)
+        const after = getComputedStyle(cell[i])
+        const lost = []
+        for (const name of gridPaint) {
+          const value = before.getPropertyValue(name)
+          const paint = value.includes('url(') ? remapUrlReferences(value, ids) : value
+          if (paint && paint !== after.getPropertyValue(name)) lost.push([name, paint])
+        }
+        if (lost.length) applyLostPaint(cell[i], lost, isStyled)
+      })
+    }
+  })
+}
+
+const cloneCopies = (canvas, drawing, originals, onMovingTarget) =>
+  copyNodes(originals, () => drawing.getNextId(), canvas.getSvgContent(), onMovingTarget)
+
+const appendClone = (parent, original, copy, batchCmd) => {
+  parent.append(copy)
+  if (original.localName === 'a' && original.id) {
+    // A fresh ID can stop a stylesheet rule from matching the link.
+    // Only carry over paint that the copy would otherwise lose.
+    const wireframe = original.closest('#workarea.wireframe')
+    try {
+      wireframe?.classList.remove('wireframe')
+      preservePaint(original, copy)
+      // A selector such as #link > rect applies only to the child.
+      const shape = singleShape(original)
+      if (shape) preservePaint(shape, singleShape(copy))
+    } finally {
+      wireframe?.classList.add('wireframe')
+    }
+  }
+  batchCmd.addSubCommand(new InsertElementCommand(copy))
 }
 
 /**
@@ -399,51 +473,21 @@ const cloneSelectedElements = (svgCanvas, x, y) => {
 // Leave the caller to record the copies, alone or with the rest of a drag.
 export const cloneSelection = (svgCanvas, x, y) => {
   const batchCmd = new BatchCommand('Clone Elements')
-  // A shape inside a link can be selected alongside a sibling of the link.
-  // Their positions within their own parents don't tell us which paints first.
   const currentGroup = svgCanvas.getCurrentGroup()
-  const originals = svgCanvas.getSelectedElements().filter(Boolean).map(element => {
-    const parent = element.parentNode
-    return parent?.localName === 'a' && parent !== currentGroup && singleShape(parent) === element
-      ? parent
-      : element
-  })
-  originals.sort((a, b) => {
-    if (a === b) return 0
-    return a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1
-  })
+  const originals = cloneOriginals(svgCanvas.getSelectedElements().filter(Boolean), currentGroup)
   svgCanvas.clearSelection(true)
 
   const drawing = svgCanvas.getDrawing()
   const parent = currentGroup || drawing.getCurrentLayer()
   const zoom = svgCanvas.getZoom()
-  const copies = copyNodes(originals, () => drawing.getNextId(), svgCanvas.getSvgContent(), instance => {
+  const copies = cloneCopies(svgCanvas, drawing, originals, instance => {
     // The target moves with the selection. Cancel that extra translation
     // inside the instance's own transform, including when it is scaled.
     const shift = svgCanvas.getSvgRoot().createSVGTransform()
     shift.setTranslate(-x / zoom, -y / zoom)
     getTransformList(instance).appendItem(shift)
   })
-  for (const [index, copy] of copies.entries()) {
-    const original = originals[index]
-    parent.append(copy)
-    if (original.localName === 'a' && original.id) {
-      // A fresh ID can stop a stylesheet rule from matching the link.
-      // Only carry over paint that the copy would otherwise lose.
-      const wireframe = original.closest('#workarea.wireframe')
-      try {
-        wireframe?.classList.remove('wireframe')
-        preservePaint(original, copy)
-        // A selector such as #link > rect applies only to the child.
-        // Compare it after inherited paint has been restored on the link.
-        const shape = singleShape(original)
-        if (shape) preservePaint(shape, singleShape(copy))
-      } finally {
-        wireframe?.classList.add('wireframe')
-      }
-    }
-    batchCmd.addSubCommand(new InsertElementCommand(copy))
-  }
+  copies.forEach((copy, i) => appendClone(parent, originals[i], copy, batchCmd))
 
   if (!batchCmd.isEmpty()) {
     svgCanvas.addToSelection(copies)
@@ -452,6 +496,106 @@ export const cloneSelection = (svgCanvas, x, y) => {
     return batchCmd
   }
 }
+
+const hasCssTransform = isStyled => elem =>
+  ['transform', 'rotate', 'scale'].some(property => elem.style?.getPropertyValue(property) || isStyled(elem, property))
+
+const MAX_REPEAT_NODES = 5000
+
+const canRepeatNodes = (originals, count, hasOverride, root) => {
+  const movingIds = new Set(originals.map(elem => elem.id).filter(Boolean))
+  let remaining = Math.floor(MAX_REPEAT_NODES / count)
+  for (const original of originals) {
+    const walker = original.ownerDocument.createTreeWalker(original)
+    for (let node = original; node; node = walker.nextNode()) {
+      if (--remaining < 0) return false
+      // Moving a mixed label as a whole cannot compensate just its curved run.
+      if (node.localName === 'textPath' && !node.hasAttribute('path') && node.parentNode.childNodes.length > 1) {
+        const href = getHref(node)
+        if (href?.startsWith('#') && movingIds.has(resolveHrefId(href, root))) return false
+      }
+      // Independently moved references can get their own compensating transform.
+      if ((node === original || ['use', 'text'].includes(node.localName)) && hasOverride(node)) return false
+    }
+  }
+  return true
+}
+
+const offsetClone = (elem, x, y, before) => {
+  // Retain the copy's own geometry and avoid changing any shared definitions.
+  const offset = `matrix(1 0 0 1 ${x} ${y})`
+  const transform = elem.getAttribute('transform')
+  const transforms = before ? [offset, transform] : [transform, offset]
+  elem.setAttribute('transform', transforms.filter(Boolean).join(' '))
+}
+
+/**
+ * Repeat a selection in a grid within its current layer or group.
+ * @function module:selected-elem.SvgCanvas#repeatSelection
+ * @param {{ columns: number, rows: number, stepX: number, stepY: number }} options
+ * @returns {number} Number of cells created, excluding the original.
+ */
+const repeatSelection = (canvas, options) => {
+  const count = repeatCount(options)
+  const selection = canvas.getSelectedElements().filter(Boolean)
+  if (!count || !selection.length) return 0
+
+  const currentGroup = canvas.getCurrentGroup()
+  const drawing = canvas.getDrawing()
+  const parent = currentGroup || drawing.getCurrentLayer()
+  const originals = [...new Set(cloneOriginals(selection, currentGroup))]
+  const root = canvas.getSvgContent()
+  // A shared parent gives all shapes the same local drawing units and paint order.
+  if (!root.contains(parent) || drawing.isInLockedLayer(parent) ||
+    originals.some(elem => elem.parentNode !== parent || !elem.transform?.baseVal)) return 0
+  if (!canRepeatNodes(originals, count, hasCssTransform(styleSheetMatcher(root)), root)) return 0
+
+  const { columns, stepX, stepY } = options
+  const copies = []
+  const offsetNodes = new Set()
+  const batch = new BatchCommand('Repeat selection')
+  batch.notifySubcommands = false
+  let selecting = false
+  try {
+    // Clone each cell from the originals so sibling references cannot cross cells.
+    for (let cell = 1; cell <= count; cell++) {
+      const x = (cell % columns) * stepX
+      const y = Math.floor(cell / columns) * stepY
+      const cellCopies = cloneCopies(canvas, drawing, originals, instance => {
+        offsetClone(instance, -x, -y, false)
+        offsetNodes.add(instance)
+      })
+      copies.push(...cellCopies)
+      cellCopies.forEach(copy => {
+        offsetClone(copy, x, y, true)
+        offsetNodes.add(copy)
+      })
+    }
+    for (const copy of copies) {
+      parent.append(copy)
+      batch.addSubCommand(new InsertElementCommand(copy))
+    }
+    // Fresh IDs and a new sibling position can change which CSS rules apply.
+    const isStyled = styleSheetMatcher(root)
+    if ([...offsetNodes].some(hasCssTransform(isStyled))) {
+      copies.forEach(copy => copy.remove())
+      return 0
+    }
+    preserveGridPaint(root, originals, copies, isStyled)
+    selecting = true
+    canvas.selectOnly(copies, true)
+  } catch (err) {
+    copies.forEach(copy => copy.remove())
+    if (selecting) canvas.selectOnly(selection, true)
+    warn('Could not repeat the selection.', err, 'selected-elem')
+    return 0
+  }
+
+  canvas.addCommandToHistory(batch)
+  canvas.call('changed', copies)
+  return count
+}
+
 /**
  * Aligns selected elements.
  * @function module:selected-elem.SvgCanvas#alignSelectedElements
@@ -1259,12 +1403,10 @@ const withDrawingPaint = (content, read) => {
 // Read the paint before pushing attributes down, while those rules still apply.
 const readGroupPaint = group => {
   const paint = new Map()
-  const properties = ['color', 'fill', 'fill-opacity', 'stroke', 'stroke-opacity', 'stroke-width',
-    'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit']
   for (const child of group.children) {
     if (isNotDrawn(child) || isDefinition(child) || child.localName === 'style') continue
     const style = getComputedStyle(child)
-    paint.set(child, properties.map(name => [name, style.getPropertyValue(name)]))
+    paint.set(child, paintProperties.map(name => [name, style.getPropertyValue(name)]))
   }
   return paint
 }
@@ -1288,22 +1430,7 @@ const restoreGroupPaint = (svgCanvas, paint, batchCmd) => {
     // A use inherits from its own ancestors. Keep the old group's paint
     // outside the shared shape so each instance still supplies its color.
     const target = referenced.has(child.id) ? wrapChild(svgCanvas, child, batchCmd) : child
-    const old = {}
-    for (const [name, value] of lost) {
-      old[name] = target.getAttribute(name)
-      target.setAttribute(name, value)
-    }
-    // Prefer editable presentation attributes. A surviving class selector
-    // can still outrank them, in which case only override that property.
-    const style = getComputedStyle(target)
-    const overrides = lost.filter(([name, value]) => style.getPropertyValue(name) !== value)
-    if (overrides.length) {
-      old.style = target.getAttribute('style')
-      for (const [name, value] of overrides) target.style.setProperty(name, value)
-      for (const [name, value] of overrides) {
-        if (style.getPropertyValue(name) !== value) target.style.setProperty(name, value, 'important')
-      }
-    }
+    const old = applyLostPaint(target, lost)
     batchCmd.addSubCommand(new ChangeElementCommand(target, old))
   }
 }

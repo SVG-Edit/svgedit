@@ -38,6 +38,10 @@ if (editor.svgCanvas) {
   editor.svgCanvas.alignSelectedElements('distrib_verti', 'smallest')
   editor.svgCanvas.flipSelectedElements(-1, 1)
   editor.svgCanvas.flipSelectedElements(1, -1)
+  const copies: number = editor.svgCanvas.repeatSelection({ columns: 3, rows: 2, stepX: 40, stepY: 25 })
+  void copies
+  // @ts-expect-error Steps are SVG units, not CSS lengths.
+  editor.svgCanvas.repeatSelection({ columns: 2, rows: 1, stepX: '20px', stepY: 0 })
   const moved = editor.svgCanvas.moveSelectedElements(10, 20)
   type MoveResult = Assert<Equal<typeof moved, HistoryCommand | undefined>>
   // @ts-expect-error Unknown alignment

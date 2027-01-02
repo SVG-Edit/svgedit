@@ -277,19 +277,22 @@ describe('utilities bbox', function () {
     elem.remove()
   })
 
-  it('Test getBBoxWithTransform applies pure translate transforms', function () {
-    const { getBBoxWithTransform } = utilities
-
+  it.each([
+    ['translate(-386 287)', 550, 327],
+    ['matrix(1 0 0 1 -386 287)', 550, 327],
+    ['translate(0 100)', 936, 140],
+    ['matrix(1 0 0 1 0 100)', 936, 140],
+    ['translate(0 100) translate(0 -100)', 936, 40]
+  ])('getBBoxWithTransform applies %s exactly once (#198)', function (transform, x, y) {
     const elem = mockCreateSVGElement({
       element: 'g',
-      attr: { id: 'translated-group', transform: 'translate(-386 287)' }
+      attr: { id: 'translated-group', transform }
     })
     elem.getBBox = () => ({ x: 936, y: 40, width: 148, height: 64 })
     svgroot.append(elem)
-
-    const bbox = getBBoxWithTransform(elem, mockaddSVGElementsFromJson, mockPathActions)
-
-    assert.deepEqual(bbox, { x: 550, y: 327, width: 148, height: 64 })
+    const bbox = utilities.getBBoxWithTransform(elem, mockaddSVGElementsFromJson, mockPathActions)
+    assert.deepEqual(bbox, { x, y, width: 148, height: 64 })
+    assert.equal(mockaddSVGElementsFromJsonCallCount, 0)
   })
 
   it('Test getBBoxWithTransform with rotation and matrix transforms', function () {

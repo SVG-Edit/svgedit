@@ -2,6 +2,7 @@
 import SvgCanvas from '@svgedit/svgcanvas'
 import { isValidPageLength } from './pageSize.js'
 import { showFindText } from './dialogs/findText.js'
+import { showRepeatSelection } from './dialogs/repeatSelection.js'
 
 const { $id, $click, convertUnit } = SvgCanvas
 const homePage = 'https://github.com/SVG-Edit/svgedit'
@@ -249,6 +250,7 @@ class MainMenu {
         <se-menu-item id="tool_export" label="tools.export_img" src="export.svg"></se-menu-item>
         <se-menu-item id="tool_docprops" label="tools.docprops" shortcut="shift+D" src="docprop.svg"></se-menu-item>
         <se-menu-item id="tool_find_text" label="findText.name" src="text.svg"></se-menu-item>
+        <se-menu-item id="tool_repeat_selection" label="repeat.name" src="clone.svg"></se-menu-item>
         <se-menu-item id="tool_editor_prefs" label="config.editor_prefs" src="editPref.svg"></se-menu-item>
         <se-menu-item id="tool_editor_homepage" label="tools.editor_homepage" src="logo.svg"></se-menu-item>
     </se-menu>`
@@ -259,6 +261,7 @@ class MainMenu {
      * Associate all button actions as well as non-button keyboard shortcuts.
      */
     $id('tool_find_text').addEventListener('click', () => showFindText(this.editor))
+    $id('tool_repeat_selection').addEventListener('click', () => showRepeatSelection(this.editor))
     $click($id('tool_export'), function () {
       document
         .getElementById('se-export-dialog')
