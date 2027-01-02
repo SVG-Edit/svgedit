@@ -72,3 +72,31 @@ test('undo restores the default spacing option for text length', async ({ page }
   await expect(page.locator('#plain')).not.toHaveAttribute('lengthAdjust')
   await expect(adjust).toHaveValue('spacing')
 })
+
+for (const [tool, property, normal, original] of [
+  ['bold', 'font-weight', '400', '700'],
+  ['italic', 'font-style', 'normal', 'italic']
+]) {
+  test(`turning off ${tool} overrides a CSS font shorthand in one undo step`, async ({ page }) => {
+    const text = page.locator('#styled')
+    await text.evaluate((node, name) => node.setAttribute(name, 'normal'), property)
+    await select(page, 'styled')
+    await text.evaluate(node => {
+      const selector = window.svgEditor.svgCanvas.selectorManager.requestSelector(node)
+      const resize = selector.resize.bind(selector)
+      selector.resize = (...args) => {
+        window.fontResized = true
+        return resize(...args)
+      }
+    })
+    await page.locator('#tool_' + tool).click()
+    await expect.poll(() => page.evaluate(() => window.fontResized)).toBe(true)
+    await expect(text).toHaveCSS(property, normal)
+    await expect(text).toHaveCSS('font-size', '44px')
+    await page.locator('#tool_undo').click()
+    await expect(text).toHaveCSS(property, original)
+    await expect(text).toHaveAttribute(property, 'normal')
+    await page.locator('#tool_redo').click()
+    await expect(text).toHaveCSS(property, normal)
+  })
+}

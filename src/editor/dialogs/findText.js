@@ -247,11 +247,22 @@ export const showFindText = async editor => {
     if (!edits.length) return
     const elements = [...new Set(edits.map(edit => edit.element))]
     const checkedElements = [...new Set(checked.map(match => match.element))]
-    const matchesAreCurrent = () => checkedElements.every(element =>
-      canvas.getSvgContent().contains(element) && !drawing.isInLockedLayer(element)) &&
-      elements.every(element => !words.checked || previewedLabels.get(element) === element.innerHTML) &&
-      edits.every(({ element, nodes, before }) =>
-        nodes.every(node => element.contains(node)) && nodes.map(node => node.data).join('') === before)
+    const matchesAreCurrent = () => {
+      if (!checkedElements.every(element =>
+        canvas.getSvgContent().contains(element) && !drawing.isInLockedLayer(element))) return false
+      // A new span can split a match without changing any of the original
+      // nodes. Check their current order and boundaries once per label.
+      const runs = new Map()
+      for (const element of elements) {
+        if (words.checked && previewedLabels.get(element) !== element.innerHTML) return false
+        for (const { nodes } of textRuns(element)) runs.set(nodes[0], nodes)
+      }
+      return edits.every(({ element, nodes, before }) => {
+        const current = runs.get(nodes[0])
+        return element.contains(nodes[0]) && current?.length === nodes.length &&
+          nodes.every((node, i) => current[i] === node) && nodes.map(node => node.data).join('') === before
+      })
+    }
     if (!matchesAreCurrent()) {
       dialog.close()
       return

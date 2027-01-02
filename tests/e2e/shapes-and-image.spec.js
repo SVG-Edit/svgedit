@@ -7,6 +7,51 @@ test.describe('Shapes and images', () => {
     await visitAndApproveStorage(page)
   })
 
+  test('a failed category keeps usable tiles and an old menu cannot cancel a new index', async ({ page }) => {
+    const library = page.locator('#tool_shapelib')
+    await library.click()
+    await expect(library.locator('[data-shape="heart"]')).toBeVisible()
+    await page.route('**/shapelib/arrow.json', route => route.fulfill({ body: 'invalid JSON' }))
+    await library.evaluate(el => el.updateLib('arrow'))
+    await expect(library.locator('[data-shape="heart"]')).toBeVisible()
+    const { promise, resolve } = Promise.withResolvers()
+    await page.route('**/alternate/index.json', resolve)
+    await page.route('**/alternate/new.json', route => route.fulfill({ json: { data: { square: 'M0 0H20V20H0Z' } } }))
+    await library.evaluate(el => el.setAttribute('lib', '/alternate/'))
+    const index = await promise
+    await library.locator('[data-menu="animal"]').click()
+    await index.fulfill({ json: { lib: ['new'] } })
+    await expect(library.locator('[data-menu="new"]')).toHaveClass(/pressed/)
+    await expect(library.locator('[data-shape="square"]')).toBeVisible()
+  })
+
+  test('a late response cannot replace the selected shape library', async ({ page }) => {
+    const library = page.locator('#tool_shapelib')
+    await library.click()
+    await expect(library.locator('[data-shape="heart"]')).toBeVisible()
+    const { promise, resolve } = Promise.withResolvers()
+    await page.route('**/shapelib/arrow.json', resolve)
+    await library.evaluate(el => {
+      const load = el.updateLib.bind(el)
+      el.updateLib = (name, ...args) => {
+        const pending = load(name, ...args)
+        if (name === 'arrow') el.arrowsLoaded = pending
+        return pending
+      }
+    })
+    await library.locator('[data-menu="arrow"]').click()
+    const arrows = await promise
+    await library.locator('[data-menu="animal"]').click()
+    await expect(library.locator('[data-shape="bat"]')).toBeVisible()
+    const bat = await library.evaluate(el => el.data.bat)
+    await arrows.continue()
+    await library.evaluate(el => el.arrowsLoaded)
+    await expect(library.locator('[data-menu="animal"]')).toHaveClass(/pressed/)
+    expect(await library.locator('[data-shape="bat"]').count()).toBe(1)
+    await library.locator('[data-shape="bat"]').click()
+    expect(await library.getAttribute('data-draw')).toBe(bat)
+  })
+
   test('edits a heart drawn from the shape library without reopening the drawing', async ({ page }) => {
     const library = page.locator('#tool_shapelib')
     await library.click()
