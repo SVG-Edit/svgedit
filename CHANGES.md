@@ -5,6 +5,7 @@
 - Fix: confirming text with an input method in Find Layer no longer selects the highlighted layer prematurely.
 - Fix: highlighting a layer dims other layers even when an important CSS rule sets their opacity.
 - Fix: clearing the gradient opacity field or entering an invalid percentage keeps the last valid opacity.
+- Fix: accepting a solid color without changing its opacity preserves fractional percentages.
 - Fix: Bold and Italic can turn off formatting supplied by a CSS font rule.
 - Fix: zoom arrows step from the percentage just typed, even before leaving the field.
 - Fix: setting ellipticity back to zero restores a circular radial gradient.
