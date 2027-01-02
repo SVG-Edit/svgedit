@@ -1205,6 +1205,10 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
           break
 
         case 'angle':
+          if (!this.value.trim() || !Number.isFinite(val)) {
+            this.value = Math.round(angle)
+            return
+          }
           angle = val
           xpos = angle / 180
           xpos += 0.5

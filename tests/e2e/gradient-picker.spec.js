@@ -234,6 +234,21 @@ test.describe('opening and accepting the fill picker', () => {
     })
   }
 
+  for (const value of ['', 'oops']) {
+    test(`keeps the last gradient angle after entering "${value}"`, async ({ page }) => {
+      await visitAndApproveStorage(page)
+      await setSvgSource(page, drawing(`<radialGradient id="paint" gradientTransform="rotate(35 .5 .5) translate(0 .25) scale(1 .5)">${stops}</radialGradient>`))
+      const before = await pixels(page)
+      await accept(page, async () => {
+        const field = page.locator('#fill_color input[id$="_jGraduate_AngleInput"]')
+        const previous = await field.inputValue()
+        await fill(page, 'AngleInput', value)
+        await expect(field).toHaveValue(previous)
+      })
+      expect(largestChange(before, await pixels(page))).toBeLessThan(5)
+    })
+  }
+
   test('zero ellipticity clears an inherited ellipse', async ({ page }) => {
     await visitAndApproveStorage(page)
     await setSvgSource(page, drawing(`<radialGradient id="base" gradientTransform="translate(0 .25) scale(1 .5)">${stops}</radialGradient><radialGradient id="paint" href="#base"/>`))
