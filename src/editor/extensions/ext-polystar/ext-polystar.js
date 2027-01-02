@@ -359,7 +359,7 @@ export default {
           newFO.setAttribute('starRadiusMultiplier', RadiusMultiplier)
 
           let polyPoints = ''
-          for (let s = 0; point >= s; s++) {
+          for (let s = 0; s < point; s++) {
             let angle = 2.0 * Math.PI * (s / point)
             if (orient === 'point') {
               angle -= Math.PI / 2
