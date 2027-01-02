@@ -152,4 +152,26 @@ describe('path nodes', function () {
     svgCanvas.undoMgr.undo()
     expect(svgCanvas.getElement('shape').getAttribute('d').match(/\d+/g)).toEqual(closed.match(/\d+/g))
   })
+
+  it.each([
+    ['an arc', 'A 60 40 15 0 1 240 120', 'A 60 40 15 0 1 240 120'],
+    ['a quadratic', 'Q 180 180 240 120', 'Q 180 180 240 120'],
+    ['a smooth cubic', 'S 220 180 240 120', 'S 220 180 240 120'],
+    ['another cubic', 'C 120 180 220 180 240 120', 'C 105 190 220 180 240 120']
+  ])('moves a linked cubic handle before %s', function (_, next, expected) {
+    editPath(`M 40 120 C 40 60 120 60 120 120 ${next}`)
+    const path = svgCanvas.getPathObj()
+    path.selectPt(1, 2)
+    path.moveCtrl(15, -10)
+    expect(path.elem.getAttribute('d')).toBe(`M 40 120 C 40 60 135 50 120 120 ${expected}`)
+  })
+
+  it('mirrors a linked handle into the preceding smooth cubic', function () {
+    editPath('M 40 120 C 40 60 120 60 120 120 S 200 180 200 120 C 200 60 280 60 280 120')
+    const path = svgCanvas.getPathObj()
+    path.selectPt(3, 1)
+    path.moveCtrl(20, 10)
+    const smooth = path.elem.pathSegList.getItem(2)
+    expect([smooth.x2, smooth.y2]).toEqual([180, 170])
+  })
 })

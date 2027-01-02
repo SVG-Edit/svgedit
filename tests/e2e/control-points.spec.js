@@ -183,4 +183,35 @@ test.describe('Control points', () => {
       await page.mouse.up()
     }
   })
+
+  test('dragging linked cubic handles preserves the adjacent arc and smooth cubic', async ({ page }) => {
+    await setSvgSource(page, `<svg width="520" height="320" xmlns="http://www.w3.org/2000/svg">
+      <path id="mixed" d="M40 160 A50 35 15 0 1 140 160 C160 80 240 80 260 160 S360 240 380 160"
+        fill="none" stroke="black" stroke-width="6"/>
+    </svg>`)
+    await page.evaluate(() => window.svgEditor.svgCanvas.setConfig({ gridSnapping: false }))
+    const path = page.locator('#mixed')
+    const commands = async () => (await path.getAttribute('d')).match(/[a-z]|-?[\d.]+/gi)
+    const before = await commands()
+    await clickDrawing(page, 200, 100, { clickCount: 2 })
+    await expect(page.locator('#tool_node_link')).toHaveAttribute('pressed')
+
+    for (const [handle, dx, dy] of [[1, 20, -16], [2, -16, -12]]) {
+      const box = await page.locator(`#ctrlpointgrip_2c${handle}`).boundingBox()
+      const x = box.x + box.width / 2
+      const y = box.y + box.height / 2
+      await page.mouse.move(x, y)
+      await page.mouse.down()
+      await page.mouse.move(x + dx, y + dy, { steps: 4 })
+      await page.mouse.up()
+    }
+    const after = 'M 40 160 A 50 35 15 0 1 140 160 C 180 64 224 68 260 160 S 360 240 380 160'.split(' ')
+    expect(await commands()).toEqual(after)
+    await page.locator('#tool_undo').click()
+    await page.locator('#tool_undo').click()
+    expect(await commands()).toEqual(before)
+    await page.locator('#tool_redo').click()
+    await page.locator('#tool_redo').click()
+    expect(await commands()).toEqual(after)
+  })
 })

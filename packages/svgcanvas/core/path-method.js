@@ -697,12 +697,14 @@ export class Segment {
     if (num === 2) {
       anum = 1
       seg = this.next
-      if (!seg) { return }
+      // A following S already reflects this handle implicitly.
+      if (seg?.type !== 6) { return }
       pt = this.item
     } else {
       anum = 2
       seg = this.prev
-      if (!seg) { return }
+      // Both C and S have an explicit second handle.
+      if (seg?.type !== 6 && seg?.type !== 16) { return }
       pt = seg.item
     }
 
@@ -710,13 +712,7 @@ export class Segment {
     item['x' + anum] = pt.x + (pt.x - this.item['x' + num])
     item['y' + anum] = pt.y + (pt.y - this.item['y' + num])
 
-    const pts = [
-      item.x, item.y,
-      item.x1, item.y1,
-      item.x2, item.y2
-    ]
-
-    replacePathSegMethod(seg.type, seg.index, pts)
+    replacePathSegMethod(seg.type, seg.index, ptObjToArrMethod(seg.type, item))
     seg.update(true)
   }
 
