@@ -444,6 +444,7 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
 
   // Showing the settings must not write them back: the fields round and clamp the values.
   let isOpening = true
+  let originalTransform = ''
   let scaleX = 1; let scaleY = 1; let angle = 0
   const inUserSpace = () => curGradient.getAttribute('gradientUnits') === 'userSpaceOnUse'
   // The preview SVG has a MAX by MAX viewport. User-space percentages
@@ -737,7 +738,10 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
   function importRadialTransform () {
     const transforms = [...curGradient.gradientTransform.baseVal]
     // The numbers of a user space gradient that the canvas could not convert are not fractions.
-    if (!transforms.length || curGradient.getAttribute('gradientUnits') === 'userSpaceOnUse') return
+    if (!transforms.length) return
+    // Keep transforms the picker cannot decompose, e.g. a shear.
+    originalTransform = curGradient.getAttribute('gradientTransform')
+    if (inUserSpace()) return
     const cx = read('cx', 0.5)
     const cy = read('cy', 0.5)
     const old = { cx, cy, fx: read('fx', cx), fy: read('fy', cy), r: read('r', 0.5) }
@@ -746,6 +750,7 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
       transforms.map(({ matrix }) => matrix).reduce((all, matrix) => all.multiply(matrix))
     )
     if (!centered) return
+    originalTransform = ''
     ;({ angle, scaleX, scaleY } = centered)
     // A gradient that the picker made is in this form already: leave its numbers as they are.
     if (Object.keys(old).every((attr) => Math.abs(old[attr] - centered[attr]) < 1e-6)) return
@@ -776,7 +781,12 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
   function writeRadialTransform (cX, cY) {
     const rot = angle ? 'rotate(' + angle + ',' + cX + ',' + cY + ') ' : ''
     if (scaleX === 1 && scaleY === 1) {
-      curGradient.removeAttribute('gradientTransform')
+      // Rotation still affects an off-center focus. An explicit identity
+      // prevents a linked template from reintroducing its ellipse.
+      const linked = curGradient.hasAttribute('href') || curGradient.hasAttribute('xlink:href')
+      const transform = originalTransform || rot.trim() || (linked ? 'scale(1)' : '')
+      if (transform) curGradient.setAttribute('gradientTransform', transform)
+      else curGradient.removeAttribute('gradientTransform')
     } else {
       const x = -cX * (scaleX - 1)
       const y = -cY * (scaleY - 1)
@@ -1178,11 +1188,11 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
           break
 
         case 'ellip':
-          scaleX = scaleY = 1
-          if (val === 0) {
-            xpos = SLIDERW * 0.5
-            break
+          if (!this.value.trim() || !Number.isFinite(val)) {
+            this.value = Math.round((scaleX - scaleY) * 100)
+            return
           }
+          scaleX = scaleY = 1
           if (val > 99.5) val = 99.5
           if (val > 0) {
             scaleY = 1 - (val / 100)
