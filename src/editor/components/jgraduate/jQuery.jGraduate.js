@@ -567,6 +567,14 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
    * @returns {SVGStopElement}
    */
   function mkStop (n, colr, opac, sel, stopElem) {
+    const existing = stopElem ? [] : [...curGradient.querySelectorAll('stop')]
+    const next = existing.find(other => other.offset.baseVal > n)
+    // Beyond the last stop the gradient continues with its final color.
+    if (!stopElem && !colr && existing.length) {
+      const style = getComputedStyle(existing.findLast(other => other.offset.baseVal === n) || next || existing.at(-1))
+      colr = style.stopColor
+      opac = style.stopOpacity
+    }
     const stop = stopElem || mkElem('stop', {
       id: 'jq_stop_' + Math.floor((Math.random() * 10000) + 1),
       'stop-color': colr,
@@ -662,21 +670,7 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
       )
     })
     if (stopElem) return stop
-    const jqStopEls = curGradient.querySelectorAll('stop')
-    for (const jqStopEl of jqStopEls) {
-      if (jqStopEl.offset.baseVal > n) {
-        if (!colr) {
-          const newcolor = jqStopEl.getAttribute('stop-color')
-          const newopac = jqStopEl.getAttribute('stop-opacity')
-          stop.setAttribute('stop-color', newcolor)
-          path.setAttribute('fill', newcolor)
-          stop.setAttribute('stop-opacity', newopac === null ? 1 : newopac)
-          path.setAttribute('fill-opacity', newopac === null ? 1 : newopac)
-        }
-        curGradient.insertBefore(stop, jqStopEl)
-        break
-      }
-    }
+    if (next) curGradient.insertBefore(stop, next)
     if (sel) selectStop(path)
     return stop
   }
@@ -861,12 +855,10 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
   })
   svgEditor.$click(stopMakerSVG, function (evt) {
     if (startedOnHandle) return
-    stopOffset = findPos(stopMakerDiv)
-    const { target } = evt
-    if (target.tagName === 'path') return
-    let x = evt.pageX - stopOffset.left - 8
-    x = x < 10 ? 10 : x > MAX + 10 ? MAX + 10 : x
-    mkStop(x / MAX, 0, 0, true)
+    if (evt.target.tagName === 'path') return
+    const bar = stopMakerSVG.querySelector('line').getBoundingClientRect()
+    const offset = Math.max(0, Math.min(1, (evt.clientX - bar.left) / bar.width))
+    mkStop(offset, 0, 0, true)
     evt.stopPropagation()
   })
 
