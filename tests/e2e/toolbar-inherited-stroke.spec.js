@@ -172,3 +172,17 @@ test('group controls ignore hidden shapes and clear mixed use styles', async ({ 
     await expect(control.locator('#selected-value img')).toHaveCount(0)
   }
 })
+
+test('a width edit overrides a class without adding styles to plain shapes', async ({ page }) => {
+  await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    canvas.selectOnly(['plain', 'styled'].map(id => document.getElementById(id)), true)
+    canvas.setStrokeWidth('3pt')
+  })
+  await expect(page.locator('#styled')).toHaveCSS('stroke-width', '4px')
+  await expect(page.locator('#plain')).toHaveCSS('stroke-width', '4px')
+  expect(await page.locator('#plain').evaluate(elem => elem.style.strokeWidth)).toBe('')
+  await page.locator('#tool_undo').click()
+  await expect(page.locator('#styled')).toHaveCSS('stroke-width', '7px')
+  await expect(page.locator('#plain')).toHaveCSS('stroke-width', '1px')
+})

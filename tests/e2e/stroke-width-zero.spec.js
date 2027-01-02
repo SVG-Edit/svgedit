@@ -49,6 +49,19 @@ test.describe('Zero stroke width', () => {
   const width = async (page, selector) =>
     await page.locator(selector).getAttribute('stroke-width') ?? '1'
   const field = page => page.locator('#stroke_width')
+  test('width edits override CSS and undo together for a mixed selection', async ({ page }) => {
+    await page.locator('#box').evaluate(box => { box.style.strokeWidth = '8px' })
+    await page.locator('#svgcontent style').first().evaluate(style => { style.textContent += '#rule { stroke-width: 8px !important }' })
+    await select(page, 'box', 'rule')
+    await enter(page, '0')
+    const widths = () => page.locator('#box, #rule').evaluateAll(nodes => nodes.map(node => getComputedStyle(node).strokeWidth))
+    expect(await widths()).toEqual(['0px', '1px'])
+    await page.locator('#tool_undo').click()
+    expect(await widths()).toEqual(['8px', '8px'])
+    await page.locator('#tool_redo').click()
+    expect(await widths()).toEqual(['0px', '1px'])
+  })
+
   test('zero width follows the path drawn by CSS', async ({ page }) => {
     await page.locator('#filled_path').evaluate(path => { path.style.d = 'path("M130 260 H180")' })
     await page.locator('#straight_path').evaluate(path => { path.style.d = 'path("M170 120 H230 V150 Z")' })
