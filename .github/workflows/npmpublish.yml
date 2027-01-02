@@ -21,6 +21,9 @@ jobs:
   publish-npm:
     needs: build
     environment: release
+    concurrency:
+      group: npm-release-publish
+      queue: max
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -31,8 +34,6 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm run check:packages
-      - run: npm publish
+      - run: node scripts/publish-to-npm.mjs
         env:
           NODE_AUTH_TOKEN: ${{secrets.GITHUB_TOKEN}}
-
-

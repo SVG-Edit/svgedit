@@ -15,16 +15,7 @@
 
 ## Publish to npm
 
-1. From the repo root, run `npm run release`. The script will:
-    - Confirm the version bump is already done.
-    - Confirm `CHANGES.md` has been updated.
-    - Run the full release checks (`npm run test-build` → tests, docs, build and package checks); it exits on failure.
-    - Ask before creating a release commit and tag (defaults to `v<version>`); declining aborts the publish.
-    - Publish all workspaces first, then the root package.
-
-You will need to be a member of the npm group to do this step.
-
-Note: this script is intentionally named `release`, not `publish` - `publish` is a
-reserved npm lifecycle hook name, and a root-level script called `publish` gets
-re-invoked by `npm publish` itself when the script's own final step publishes the
-root package, causing recursive self-invocation.
+1. Merge the version bump and changelog into `master` and update your local checkout.
+1. Install the GitHub CLI (`gh`) and sign in with a GitHub account that can run workflows in `SVG-Edit/svgedit`.
+1. From the clean checkout of `master`, run `npm run release` to request the protected on-demand workflow. You can also run it from the Actions tab on `master`, or create a GitHub release from the intended release commit to use the release-triggered workflow.
+1. After the build and tests pass, approve the `release` deployment in GitHub Actions. The job checks the npm `latest` tag for each package, publishes the workspaces first, then publishes the root package. If a newer version is already tagged `latest`, the job stops before publishing.
