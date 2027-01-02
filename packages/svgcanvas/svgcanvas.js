@@ -15,8 +15,11 @@ import * as history from './core/history.js'
 import * as draw from './core/draw.js'
 import { pasteElementsMethod } from './core/paste-elem.js'
 import {
+  addLabelReferences,
+  addUrlReferences,
   hasClipboardElements,
-  resetClipboardDocumentId
+  resetClipboardDocumentId,
+  urlAttributes
 } from './core/clipboard.js'
 import { init as touchInit } from './core/touch.js'
 import { svgRootElement } from './core/svgroot.js'
@@ -50,6 +53,8 @@ import {
   getUrlFromAttr,
   findDefs,
   getHref,
+  getLocalHrefId,
+  resolveHrefId,
   setHref,
   getRefElem,
   getRotationAngle,
@@ -62,7 +67,7 @@ import {
   init as utilsInit,
   getBBox as utilsGetBBox,
   getStrokedBBoxDefaultVisible,
-  blankPageObjectURL,
+  getStrokedBBoxIn,
   $id,
   $qa,
   $qq,
@@ -76,8 +81,8 @@ import {
   hasMatrixTransform,
   transformListToTransform
 } from './core/math.js'
-import { convertToNum, init as unitsInit, getTypeMap, isValidUnit, convertUnit } from './core/units.js'
-import { init as svgInit } from './core/svg-exec.js'
+import { parseOpacity, convertToNum, init as unitsInit, getTypeMap, isValidUnit, convertUnit } from './core/units.js'
+import { init as svgInit, remapIds } from './core/svg-exec.js'
 import { remapElement, init as coordsInit } from './core/coords.js'
 import {
   recalculateDimensions,
@@ -140,7 +145,9 @@ class SvgCanvas {
     this.saveOptions = { round_digits: DEFAULT_ROUND_DIGITS } // Object with save options
     this.importIds = new WeakMap() // Imported symbols by drawing and SVG source
     this.extensions = {} // Object to contain all included extensions
-    this.removedElements = new Map() // Deleted reference elements and their drawings, by id
+    // Undo can return to a previous drawing with the same IDs.
+    this.removedElements = new WeakMap()
+    this.removedContainers = new WeakMap()
     this.started = false // Boolean indicating whether or not a draw action has been this.started
     this.startTransform = null // String with an element's initial transform attribute value
     this.currentMode = 'select' // String indicating the current editor mode
@@ -173,7 +180,6 @@ class SvgCanvas {
     this.bSpline = { x: 0, y: 0 }
     this.nextPos = { x: 0, y: 0 }
     this.idprefix = 'svg_' // Prefix string for element IDs
-    this.encodableImages = {}
 
     this.curConfig = {
       // Default configuration options
@@ -728,11 +734,11 @@ class SvgCanvas {
   }
 
   getEncodableImages (key) {
-    return this.encodableImages[key]
+    return this.getCurrentDrawing().encodableImages.get(key)
   }
 
-  setEncodableImages (key, value) {
-    this.encodableImages[key] = value
+  setEncodableImages (key, value, drawing = this.getCurrentDrawing()) {
+    drawing.encodableImages.set(key, value)
   }
 
   getVisElems () {
@@ -772,7 +778,18 @@ class SvgCanvas {
   }
 
   setRemovedElements (key, value) {
-    this.removedElements.set(key, { elem: value, drawing: this.svgContent })
+    // A use or textPath can point inside a definition, even if the
+    // container itself has no ID. Bring back the whole subtree on undo.
+    const ids = [key, ...Array.from(value.querySelectorAll('[id]'), el => el.id)].filter(Boolean)
+    let cache = this.removedElements.get(this.svgContent)
+    if (!cache) {
+      cache = new Map()
+      this.removedElements.set(this.svgContent, cache)
+    }
+    const removed = { elem: value, parent: value.parentNode, next: value.nextSibling, ids }
+    // Cleanup visits children first. A parent removed later may have no ID.
+    this.removedContainers.set(value, removed)
+    for (const id of ids) cache.set(id, removed)
   }
 
   setSvgContent (value) {
@@ -932,6 +949,7 @@ class SvgCanvas {
     this.selectorManager.initGroup()
     // reset the rubber band box
     this.rubberBox = this.selectorManager.getRubberBandBox()
+    this.getSvgRoot().dispatchEvent(new Event('drawingreplaced'))
     this.call('afterClear')
   }
 
@@ -975,22 +993,48 @@ class SvgCanvas {
   */
   restoreRefElements (elem) {
     const drawing = elem.closest('#svgcontent')
-    // Restored elements can refer to other removed ones, so they join the queue
+    const cache = this.removedElements.get(drawing)
+    if (!cache?.size) return
+    // Restored elements can refer to other removed ones, so they join the queue.
     const queue = [elem]
+    const restore = (removed, requestedId) => {
+      const { elem, parent, next, ids } = removed
+      const ancestor = this.removedContainers.get(parent.getRootNode())
+      if (ancestor) restore(ancestor)
+      const container = drawing.contains(parent) ? parent : findDefs(drawing)
+      // An unrelated ID may have been taken since saving. Keep the live
+      // element intact and update links only within the restored subtree.
+      const collisions = new Set(ids.filter(key => key !== requestedId && this.svgroot.getElementById(key)))
+      container.insertBefore(elem, next?.parentNode === container ? next : null)
+      if (collisions.size) remapIds(this, elem, el => collisions.has(el.id))
+      this.removedContainers.delete(elem)
+      for (const id of ids) {
+        if (cache.get(id) === removed) cache.delete(id)
+      }
+      queue.push(elem)
+    }
     for (const next of queue) {
+      const refs = new Map()
       for (const el of [next, ...next.getElementsByTagName('*')]) {
-        const refs = refAttrs.map(attr => getUrlFromAttr(el.getAttribute(attr)))
-        // A <use>, or a gradient that takes its stops from another one
-        refs.push(getHref(el))
-        for (const ref of refs) {
-          const id = ref?.startsWith('#') ? ref.slice(1) : null
-          const removed = this.removedElements.get(id)
-          // The same id can mean something else in another drawing
-          if (removed?.drawing !== drawing || this.svgroot.getElementById(id)) continue
-          findDefs(drawing).append(removed.elem)
-          this.removedElements.delete(id)
-          queue.push(removed.elem)
+        // Use the same URL parser as saving, including CSS escapes and filter lists.
+        for (const attr of el.attributes) {
+          if (urlAttributes.has(attr.name)) addUrlReferences(attr.value, refs)
+          addLabelReferences(refs, attr.name, attr.value)
         }
+        if (el.localName === 'style') addUrlReferences(el.textContent, refs)
+        const href = getHref(el)
+        if (href?.startsWith('#')) {
+          // A literal UTF-8 fragment can be in the undo cache rather than the drawing.
+          const literal = href.slice(1)
+          const id = cache.has(literal)
+            ? getLocalHrefId(href) ?? literal
+            : resolveHrefId(href, drawing)
+          refs.set(id, 'visual')
+        }
+      }
+      for (const id of refs.keys()) {
+        const removed = cache.get(id)
+        if (removed && !drawing.getElementById(id)) restore(removed, id)
       }
     }
   }
@@ -1229,7 +1273,26 @@ class SvgCanvas {
    */
   setOpacity (val) {
     this.curShape.opacity = val
-    this.changeSelectedAttribute('opacity', val)
+    const elements = this.getSelectedElements().filter(Boolean)
+    this.undoMgr.beginUndoableChange('opacity', elements)
+    this.changeSelectedAttributeNoUndo('opacity', val, elements)
+    const command = this.undoMgr.finishUndoableChange()
+
+    // A class or inline style can win over the presentation attribute.
+    // Read all computed values before writing styles on a large selection.
+    const requested = parseOpacity(String(val))
+    const overridden = elem => Math.abs(Number(getComputedStyle(elem).opacity) - requested) > 1e-6
+    const styled = elements.filter(overridden)
+    if (styled.length) {
+      this.undoMgr.beginUndoableChange('style', styled)
+      for (const elem of styled) {
+        elem.style.setProperty('opacity', String(val), elem.style.getPropertyPriority('opacity'))
+      }
+      for (const elem of styled.filter(overridden)) elem.style.setProperty('opacity', String(val), 'important')
+      const styles = this.undoMgr.finishUndoableChange()
+      if (!styles.isEmpty()) command.addSubCommand(styles)
+    }
+    if (!command.isEmpty()) this.undoMgr.addCommandToHistory(command)
   }
 
   /**
@@ -1380,7 +1443,13 @@ class SvgCanvas {
     this.addSVGElementsFromJson = data => createElementFromJson(this, data)
     this.clearSvgContentElement = () => clearSvgContentElementInit(this)
     this.textActions = textActionsInit(this)
-    this.getStrokedBBox = elems => getStrokedBBoxDefaultVisible(elems, this)
+    this.getStrokedBBox = (elems, reference) => {
+      if (reference && elems?.length === 1 && elems[0].parentElement !== reference) {
+        const bounds = getStrokedBBoxIn(elems[0], reference)
+        if (bounds) return bounds
+      }
+      return getStrokedBBoxDefaultVisible(elems, this)
+    }
     this.getVisibleElements = parent => getVisibleElements(parent, this)
     this.stringToHTML = stringToHTML
     this.insertChildAtIndex = insertChildAtIndex
@@ -1475,7 +1544,6 @@ SvgCanvas.decode64 = decode64
 SvgCanvas.mergeDeep = mergeDeep
 SvgCanvas.getClosest = getClosest
 SvgCanvas.getParents = getParents
-SvgCanvas.blankPageObjectURL = blankPageObjectURL
 SvgCanvas.Paint = Paint
 SvgCanvas.getTypeMap = getTypeMap
 SvgCanvas.convertToNum = convertToNum

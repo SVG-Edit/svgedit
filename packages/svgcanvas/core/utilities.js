@@ -6,6 +6,8 @@
  * @copyright 2010 Alexis Deveria, 2010 Jeff Schiller
  */
 
+import { getLength, getRadii } from './shape-lengths.js'
+import { strokeLength } from './stroke-length.js'
 import { NS } from './namespaces.js'
 import { setUnitAttr, getTypeMap, shortFloat } from './units.js'
 import {
@@ -228,20 +230,6 @@ export const createObjectURL = (blob) => {
 }
 
 /**
- * @property {string} blankPageObjectURL
- */
-export const blankPageObjectURL = (() => {
-  if (typeof Blob === 'undefined') {
-    return ''
-  }
-  const blob = new Blob(
-    ['<html><head><title>SVG-edit</title></head><body>&nbsp;</body></html>'],
-    { type: 'text/html' }
-  )
-  return createObjectURL(blob)
-})()
-
-/**
  * Converts a string to use XML references (for non-ASCII).
  * @function module:utilities.convertToXMLReferences
  * @param {string} input
@@ -250,7 +238,7 @@ export const blankPageObjectURL = (() => {
 export const convertToXMLReferences = input => {
   let output = ''
   ;[...input].forEach(ch => {
-    const c = ch.charCodeAt()
+    const c = ch.codePointAt(0)
     output += c <= 127 ? ch : `&#${c};`
   })
   return output
@@ -692,27 +680,6 @@ const startsAfterCorner = (rect, x, rx) => {
 }
 
 /**
- * @param {SVGElement} elem
- * @param {string} attr - Name of a length attribute, such as `cx`
- * @returns {Float} The length in user units, 0 when the attribute is missing
- */
-const getLength = (elem, attr) => {
-  const value = elem.getAttribute(attr) ?? 0
-  // Let the browser convert units and percentages
-  return isNaN(value) ? elem[attr].baseVal.value : Number(value)
-}
-
-/**
- * A missing radius takes the value of the other one.
- * @param {SVGEllipseElement|SVGRectElement} elem
- * @returns {Float[]} The horizontal and the vertical radius
- */
-const getRadii = (elem) => [
-  getLength(elem, elem.hasAttribute('rx') ? 'rx' : 'ry'),
-  getLength(elem, elem.hasAttribute('ry') ? 'ry' : 'rx')
-]
-
-/**
  * @param {SVGCircleElement|SVGEllipseElement} elem
  * @returns {Float[]} The center and the horizontal and vertical radius: cx, cy, rx, ry
  */
@@ -913,6 +880,26 @@ export const getBBoxOfElementAsPath = (
   return bb
 }
 
+const pathPaintProperties = [
+  'color', 'fill', 'fill-opacity', 'fill-rule', 'stroke', 'stroke-width', 'stroke-opacity',
+  'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-dasharray', 'stroke-dashoffset',
+  'opacity', 'paint-order', 'vector-effect', 'marker-start', 'marker-mid', 'marker-end',
+  'clip-path', 'mask', 'filter', 'visibility', 'display', 'mix-blend-mode'
+]
+
+// An element selector such as rect.badge stops matching once the same
+// artwork is a path. Compare the actual paint outside the wireframe view.
+const pathPaint = elem => {
+  const wireframe = elem.closest('#workarea.wireframe')
+  wireframe?.classList.remove('wireframe')
+  try {
+    const style = getComputedStyle(elem)
+    return pathPaintProperties.map(name => [name, style.getPropertyValue(name)])
+  } finally {
+    wireframe?.classList.add('wireframe')
+  }
+}
+
 /**
  * Convert selected element to a path.
  * @function module:utilities.convertToPath
@@ -928,6 +915,7 @@ export const getBBoxOfElementAsPath = (
  */
 export const convertToPath = (elem, attrs, svgCanvas) => {
   const batchCmd = new svgCanvas.history.BatchCommand('Convert element to Path')
+  const paint = elem.ownerSVGElement?.querySelector('style') && pathPaint(elem)
 
   const path = svgCanvas.addSVGElementsFromJson({
     element: 'path',
@@ -952,6 +940,11 @@ export const convertToPath = (elem, attrs, svgCanvas) => {
   const d = getPathDFromElement(elem)
   if (d) {
     path.setAttribute('d', d)
+    if (elem.localName === 'polygon') {
+      // A closing line gives the first corner a node, but would also add a middle marker.
+      const marker = getComputedStyle(elem).markerMid
+      if (!marker || marker === 'none') svgCanvas.pathActions.fixEnd(path)
+    }
     path.append(...[...elem.childNodes].map(child => child.cloneNode(true)))
 
     // Replace the current element with the converted one
@@ -983,6 +976,24 @@ export const convertToPath = (elem, attrs, svgCanvas) => {
     for (const { name, value, namespaceURI } of elem.attributes) {
       if (name.startsWith('aria-') || ['role', 'lang', 'xml:lang', 'visibility', 'display'].includes(name)) {
         path.setAttributeNS(namespaceURI, name, value)
+      }
+    }
+    if (paint) {
+      const current = new Map(pathPaint(path))
+      const changes = paint.filter(([name, value]) => value && current.get(name) !== value)
+      // The palette and width field edit presentation attributes. Avoid masking
+      // edits with inline paint unless a surviving rule overrides the attribute.
+      const editable = changes.filter(([name]) => ['fill', 'stroke', 'stroke-width'].includes(name))
+      for (const [name, value] of editable) path.setAttribute(name, value)
+      const painted = editable.length ? new Map(pathPaint(path)) : current
+      const overrides = changes.filter(([name, value]) => painted.get(name) !== value)
+      for (const [name, value] of overrides) path.style.setProperty(name, value)
+      if (overrides.length) {
+        // Escalate only properties that a path-specific !important rule overrides.
+        const applied = new Map(pathPaint(path))
+        for (const [name, value] of overrides) {
+          if (applied.get(name) !== value) path.style.setProperty(name, value, 'important')
+        }
       }
     }
     svgCanvas.addToSelection([path], true)
@@ -1068,9 +1079,8 @@ export const getBBoxWithTransform = (
         }
       } else if (elem.tagName === 'rect') {
         // Look for radius
-        const rx = Number(elem.getAttribute('rx'))
-        const ry = Number(elem.getAttribute('ry'))
-        if (rx || ry) {
+        const [rx, ry] = getRadii(elem)
+        if (rx && ry) {
           const roundedRectBox = getBBoxOfElementAsPath(
             elem,
             addSVGElementsFromJson,
@@ -1103,7 +1113,7 @@ const getStrokeWidth = (elem) => {
   // The browser knows a stroke that comes from a group, and the default width
   const style = window.getComputedStyle(elem)
   const width = style.getPropertyValue('stroke-width')
-  const sw = width.endsWith('%') ? 0 : parseFloat(width)
+  const sw = strokeLength(elem, width)
   const hasStroke = !['', 'none'].includes(style.getPropertyValue('stroke')) && !noStroke.includes(elem.tagName)
   if (!sw || !hasStroke) return 0
   if (!['g', 'a', 'svg'].includes(elem.tagName)) return sw
@@ -1131,7 +1141,7 @@ export const getStrokeOffset = (elem, matrix = transformListToTransform(getTrans
 const fixedStrokeRadius = elem => {
   const style = getComputedStyle(elem)
   if (style.vectorEffect !== 'non-scaling-stroke' || style.stroke === 'none') return 0
-  return style.strokeWidth.endsWith('px') ? parseFloat(style.strokeWidth) / 2 : 0
+  return strokeLength(elem, style.strokeWidth) / 2 || 0
 }
 
 /**
@@ -1267,31 +1277,86 @@ export const getStrokedBBox = (elems, addSVGElementsFromJson, pathActions, digit
 }
 
 // Visibility can be overridden by a child. Display cannot.
-export const isVisibleArtwork = element => {
-  if (!element.getBBox || element.localName === 'clipPath' || !element.matches(visElems + ',switch')) return false
+const artworkStyle = element => {
+  if (!element.getBBox || element.localName === 'clipPath' || !element.matches(visElems + ',switch')) return null
   const style = getComputedStyle(element)
-  if (style.display === 'none') return false
+  return style.display === 'none' ? null : style
+}
+
+export const isVisibleArtwork = element => {
+  const style = artworkStyle(element)
+  if (!style) return false
   if (element.matches('g,a')) return Array.from(element.children).some(isVisibleArtwork)
   return style.visibility === 'visible'
 }
 
-// Include the layer's own CSS or SVG transform when mapping screen coordinates
-// back to the page.
+export const hasLayerTransform = (layer, style = getComputedStyle(layer)) =>
+  layer.hasAttribute('transform') || [layer.style.transform, style.transform, style.scale, style.rotate, style.translate]
+    .some(value => value && value !== 'none')
+
+// A nested SVG's own screen matrix can describe its viewport in Firefox.
+// An untransformed child includes the rendered viewBox, preserveAspectRatio
+// and page transforms, but leaves the layer's transform in the artwork.
 export const screenToPage = layer => {
-  // A nested SVG's screen matrix may describe the viewport rather than
-  // its content. Compare the children to their own layer instead.
-  const screen = layer.getScreenCTM()
+  let screen
+  if (layer.parentNode !== layer.ownerSVGElement || hasLayerTransform(layer)) {
+    const reference = layer.ownerDocument.createElementNS(NS.SVG, 'g')
+    reference.style.setProperty('all', 'initial', 'important')
+    layer.ownerSVGElement.append(reference)
+    try {
+      screen = reference.getScreenCTM()
+    } finally {
+      reference.remove()
+    }
+  } else {
+    screen = layer.getScreenCTM()
+  }
   if (!screen || screen.a * screen.d === screen.b * screen.c) return null
-  const style = getComputedStyle(layer)
-  const [x, y] = style.transformOrigin.split(' ').map(parseFloat)
-  const transform = style.transform === 'none' ? new DOMMatrix() : new DOMMatrix(style.transform)
-  return new DOMMatrix().translate(x, y).multiply(transform).translate(-x, -y).multiply(screen.inverse())
+  return new DOMMatrix().multiply(screen).inverse()
 }
 
 // Native group bounds include hidden geometry. Measure the visible shapes in
 // page coordinates, including their strokes.
 export const getPageBounds = (root, zoom, inverse, pathActions) => {
   if (!inverse) return null
+  return artworkBounds(root, inverse, (element, box, matrix) => {
+    // Rotating a curve's enclosing rectangle overestimates its painted bounds.
+    // Measure the outline in the combined axes, without changing the source.
+    let bounds
+    if (pathActions && (matrix.b || matrix.c) && element.matches('path, circle, ellipse, line, polyline, polygon, rect')) {
+      bounds = getBBoxOfElementAsPath(element, () => document.createElementNS(NS.SVG, 'path'), pathActions, matrix)
+    }
+    bounds ||= transformBox(box.x, box.y, box.width, box.height, matrix).aabox
+    return { bounds, stroke: getStrokeOffsetAtZoom(element, zoom, matrix) }
+  })
+}
+
+// Connectors store their points in their parent's coordinates. A target
+// can be inside a group or link with its own transform.
+export const getStrokedBBoxIn = (elem, reference) => {
+  const screen = reference.getScreenCTM?.()
+  if (!screen || screen.a * screen.d === screen.b * screen.c) return null
+  const inverse = screen.inverse()
+  const measure = (shape, box, matrix) => {
+    const stroke = getStrokeOffset(shape, fixedStrokeRadius(shape) ? inverse : matrix)
+    const bounds = transformBox(box.x, box.y, box.width, box.height, matrix).aabox
+    if (shape.matches('circle,ellipse')) {
+      // A rotated ellipse does not reach the corners of its rotated box.
+      // Project its axes and keep the same centre.
+      const width = Math.hypot(matrix.a * box.width, matrix.c * box.height)
+      const height = Math.hypot(matrix.b * box.width, matrix.d * box.height)
+      bounds.x += (bounds.width - width) / 2
+      bounds.y += (bounds.height - height) / 2
+      bounds.width = width
+      bounds.height = height
+    }
+    return { bounds, stroke }
+  }
+  // Fall back to hidden geometry only when the whole target is hidden.
+  return artworkBounds(elem, inverse, measure, !isVisibleArtwork(elem))
+}
+
+const artworkBounds = (root, inverse, measure, includeHidden = false) => {
   let left = Infinity
   let top = Infinity
   let right = -Infinity
@@ -1305,19 +1370,13 @@ export const getPageBounds = (root, zoom, inverse, pathActions) => {
       if (getComputedStyle(element).display !== 'none') Array.from(element.children).forEach(include)
       return
     }
-    if (!isVisibleArtwork(element)) return
+    const style = artworkStyle(element)
+    if (!style || (!includeHidden && style.visibility !== 'visible')) return
     const local = element.getScreenCTM()
     const box = getBBox(element)
     if (!box || !local) return
     const matrix = inverse.multiply(local)
-    // Rotating a curve's enclosing rectangle overestimates its painted bounds.
-    // Measure the outline in the combined axes, without changing the source.
-    let bounds
-    if (pathActions && (matrix.b || matrix.c) && element.matches('path, circle, ellipse, line, polyline, polygon, rect')) {
-      bounds = getBBoxOfElementAsPath(element, () => document.createElementNS(NS.SVG, 'path'), pathActions, matrix)
-    }
-    bounds ||= transformBox(box.x, box.y, box.width, box.height, matrix).aabox
-    const stroke = getStrokeOffsetAtZoom(element, zoom, matrix)
+    const { bounds, stroke } = measure(element, box, matrix)
     left = Math.min(left, bounds.x - stroke.x)
     top = Math.min(top, bounds.y - stroke.y)
     right = Math.max(right, bounds.x + bounds.width + stroke.x)
@@ -1343,7 +1402,8 @@ export const getVisibleElements = (parentElement, canvas = svgCanvas) => {
       // Move the whole layer if shifting just its children would leave
       // a transform, clipping path, mask or filter behind.
       const style = getComputedStyle(element)
-      if ([style.transform, style.clipPath, style.maskImage, style.filter].some(value => value && value !== 'none')) return [element]
+      if (hasLayerTransform(element, style) ||
+        [style.clipPath, style.maskImage, style.filter].some(value => value && value !== 'none')) return [element]
       return getVisibleElements(element, canvas).filter(isVisibleArtwork)
     })
   }
@@ -1630,7 +1690,8 @@ export const insertChildAtIndex = (parent, child, index = 0) => {
 export const $id = id => document.getElementById(id)
 export const $qq = sel => document.querySelector(sel)
 export const $qa = sel => [...document.querySelectorAll(sel)]
+// A tap on a control already generates a click. Running the handler on
+// touchend as well can delete two layers or undo two edits with one tap.
 export const $click = (element, handler) => {
   element.addEventListener('click', handler)
-  element.addEventListener('touchend', handler)
 }

@@ -123,6 +123,24 @@ test.describe('Width and height fields', () => {
     near(await size(page), [192, 40])
   })
 
+  test('the corner radius accepts a typed length with its own unit', async ({ page }) => {
+    await open(page, '<rect id="shape" x="50" y="50" width="200" height="150" rx="10" ry="12"/>')
+    const shape = page.locator('#shape')
+    const radius = page.locator('#rect_rx input')
+    for (const invalid of ['10%', '3bogus']) {
+      await type(page, 'rect_rx', invalid)
+      await expect(radius).toHaveValue('10')
+      expect(await shape.getAttribute('ry')).toBe('12')
+    }
+    await radius.fill('0.5in')
+    await radius.press('Enter')
+    expect(await shape.getAttribute('rx')).toBe('48')
+    expect(await shape.getAttribute('ry')).toBe('48')
+    await page.locator('#tool_undo').click()
+    await expect(shape).toHaveAttribute('rx', '10')
+    await expect(shape).toHaveAttribute('ry', '12')
+  })
+
   test('take the corner radius in the unit of the document', async ({ page }) => {
     await page.evaluate(() => {
       const { configObj, svgCanvas } = window.svgEditor
@@ -172,3 +190,28 @@ test.describe('Width and height fields', () => {
     await expect(page.locator('#tool_keep_ratio')).toBeHidden()
   })
 })
+
+for (const [field, value, id, attribute, expected] of [
+  ['rect_width', '5cm', 'box', 'width', 5 * 96 / 2.54],
+  ['stroke_width', '2px', 'box', 'stroke-width', 2],
+  ['font_size', '12px', 'words', 'font-size', 12]
+]) {
+  test(`a length with a unit can be pasted into ${field}`, async ({ page, browserName }) => {
+    test.skip(browserName === 'firefox', 'insertText() does not act like a paste in Firefox')
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
+      <g class="layer"><title>Layer 1</title>
+        <rect id="box" x="50" y="50" width="100" height="80" fill="red" stroke="blue" stroke-width="5"/>
+        <text id="words" x="250" y="100" font-size="30">Hello</text>
+      </g>
+    </svg>`)
+    await page.locator(`#${id}`).click()
+
+    await page.locator(`#${field} input`).click()
+    // Arrives in one input event, like a paste
+    await page.keyboard.insertText(value)
+    await page.keyboard.press('Enter')
+
+    expect(parseFloat(await page.locator(`#${id}`).getAttribute(attribute))).toBeCloseTo(expected, 1)
+  })
+}

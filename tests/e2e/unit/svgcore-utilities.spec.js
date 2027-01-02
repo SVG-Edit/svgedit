@@ -6,6 +6,29 @@ test.describe('SVG core utilities', () => {
     await page.waitForFunction(() => Boolean(window.svgHarness))
   })
 
+  test('layer bounds exclude SVG and CSS transforms on the nested viewport', async ({ page }) => {
+    const boxes = await page.evaluate(() => {
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+      document.body.append(svg)
+      svg.innerHTML = `
+        <svg x="10" y="20" width="200" height="100" viewBox="0 0 100 50" transform="translate(60 30) scale(1.25)">
+          <g class="layer" transform="scale(2)"><rect x="10" y="5" width="20" height="10"/></g>
+        </svg>`
+      const layer = svg.querySelector('g')
+      const { getPageBounds, screenToPage } = window.svgHarness.utilities
+      const measure = () => getPageBounds(layer, 1, screenToPage(layer))
+      const transformed = measure()
+      layer.ownerSVGElement.style.transform = 'translate(30px, 60px) scale(1.5)'
+      return [transformed, measure()]
+    })
+    for (const box of boxes) {
+      expect(box.x).toBeCloseTo(20)
+      expect(box.y).toBeCloseTo(10)
+      expect(box.width).toBeCloseTo(40)
+      expect(box.height).toBeCloseTo(20)
+    }
+  })
+
   test('translated bounds include the translation before or after rotation', async ({ page }) => {
     const boxes = await page.evaluate(() => {
       const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
@@ -22,6 +45,56 @@ test.describe('SVG core utilities', () => {
     })
     const expected = [[0, 100, 30, 40], [-40, 100, 40, 30], [-140, 0, 40, 30]]
     expect(boxes).toEqual(expected.map(box => box.map(value => expect.closeTo(value, 5))))
+  })
+
+  test('connector bounds measure normal and fixed strokes in the connector layer', async ({ page }) => {
+    const boxes = await page.evaluate(() => {
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+      document.body.append(svg)
+      svg.innerHTML = `
+        <g transform="translate(4 6) scale(2)"/>
+        <g transform="translate(8 14) scale(4)">
+          <rect x="2" y="3" width="10" height="4" stroke="black" stroke-width="4"/>
+        </g>`
+      const layer = svg.firstElementChild
+      const target = svg.querySelector('rect')
+      const measure = () => window.svgHarness.utilities.getStrokedBBoxIn(target, layer)
+      const normal = measure()
+      target.setAttribute('vector-effect', 'non-scaling-stroke')
+      const fixed = measure()
+      // Firefox can return the identity for scale(0). Supply the singular matrix directly.
+      const collapsed = { getScreenCTM: () => new DOMMatrix().scale(0) }
+      return [normal, fixed, window.svgHarness.utilities.getStrokedBBoxIn(target, collapsed)]
+    })
+    // The stroke adds 4 units on each side, or 1 for a fixed 4px stroke.
+    expect(boxes).toEqual([
+      { x: 2, y: 6, width: 28, height: 16 },
+      { x: 5, y: 9, width: 22, height: 10 },
+      null
+    ])
+  })
+
+  test('a connector follows the visible ellipse until the entire group is hidden', async ({ page }) => {
+    const boxes = await page.evaluate(() => {
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+      document.body.append(svg)
+      svg.innerHTML = `
+        <g transform="translate(15 25)">
+          <ellipse rx="7" ry="1" transform="rotate(45)"/>
+          <rect x="30" width="5" height="2" visibility="hidden"/>
+        </g>`
+      const group = svg.firstElementChild
+      const measure = () => window.svgHarness.utilities.getStrokedBBoxIn(group, svg)
+      const visible = measure()
+      group.setAttribute('visibility', 'hidden')
+      const hidden = measure()
+      group.querySelector('rect').setAttribute('display', 'none')
+      return [visible, hidden, measure()]
+    })
+    // At 45 degrees the half-width and half-height are both sqrt((49 + 1) / 2).
+    const close = value => expect.closeTo(value, 4)
+    const ellipse = { x: close(10), y: close(20), width: close(10), height: close(10) }
+    expect(boxes).toEqual([ellipse, { ...ellipse, width: close(40) }, ellipse])
   })
 
   test('units.convertAttrs appends base unit', async ({ page }) => {

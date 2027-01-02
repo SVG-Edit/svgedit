@@ -6,6 +6,24 @@ test.describe('SVG core drawing', () => {
     await page.waitForFunction(() => Boolean(window.svgHarness))
   })
 
+  test('layer opacity reads and updates styled layers independently', async ({ page }) => {
+    const result = await page.evaluate(() => {
+      const { draw, namespaces } = window.svgHarness
+      const svg = document.createElementNS(namespaces.NS.SVG, 'svg')
+      svg.innerHTML = `<style>.art { opacity: 25% !important }</style>
+        <g class="layer art" opacity="0.6"><title>Back</title></g>
+        <g class="layer art"><title>Front</title></g>`
+      document.getElementById('root').append(svg)
+      const drawing = new draw.Drawing(svg, 'p_')
+      drawing.identifyLayers()
+      const before = drawing.getLayerOpacity('Back')
+      drawing.setLayerOpacity('Back', 0.7)
+      return [before, drawing.getLayerOpacity('Back'), getComputedStyle(svg.querySelector('g.art')).opacity,
+        drawing.getLayerOpacity('Front')]
+    })
+    expect(result).toEqual([0.25, 0.7, '0.7', 0.25])
+  })
+
   test('manages ids and adopts orphaned elements into layers', async ({ page }) => {
     const result = await page.evaluate(() => {
       const { draw, namespaces } = window.svgHarness

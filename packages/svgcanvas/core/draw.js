@@ -8,6 +8,8 @@
 import Layer from './layer.js'
 import HistoryRecordingService from './historyrecording.js'
 
+import { styleSheetMatcher } from './sanitize.js'
+import { parseOpacity } from './units.js'
 import { NS } from './namespaces.js'
 import { getElement, getHref, resolveHrefId } from './utilities.js'
 import { copyElem as utilCopyElem } from './copy-elem.js'
@@ -25,31 +27,48 @@ const hasArtwork = el => el.localName === 'g'
   ? Array.from(el.children).some(hasArtwork)
   : el.localName === 'switch' || visElems.includes(el.localName)
 
-// Keep a linked copy scoped to its original artwork. In documents with
-// style sheets an ID can also affect descendants through CSS selectors.
-const hasLayerReference = group => {
-  if (!group.id) return false
-  const root = group.parentNode
-  if (root.querySelector('style')) return true
-  return Array.from(root.querySelectorAll('use')).some(use => {
-    const href = getHref(use)
-    return href?.startsWith('#') && resolveHrefId(href, root) === group.id
-  })
+// Collect targets before Merge All starts moving children and removing titles.
+// Unlike local href fragments, ARIA references are lists of literal IDs.
+const layerReferences = root => {
+  const ids = new Set()
+  for (const link of root.querySelectorAll('use, a')) {
+    const href = getHref(link)
+    if (!href || !/^[\t\n\r ]*#/.test(href)) continue
+    // A link or <use> can match a literal ID or one resolved by the URL
+    // parser. Keep both targets without rewriting the original reference.
+    if (href.startsWith('#')) ids.add(href.slice(1))
+    const fragment = new URL(href, 'https://example.invalid/').hash.slice(1)
+    ids.add(fragment)
+    if (!fragment.includes('%')) continue
+    try {
+      // A literal percent sign need not invalidate nearby UTF-8 escapes.
+      ids.add(decodeURIComponent(fragment.replace(/%(?![\da-f]{2})/gi, '%25')))
+    } catch {
+      // Invalid UTF-8. The literal ID is already protected.
+    }
+  }
+  for (const elem of [root, ...root.querySelectorAll('[aria-labelledby], [aria-describedby]')]) {
+    for (const attr of ['aria-labelledby', 'aria-describedby']) {
+      const tokens = elem.getAttribute(attr)?.match(/[^\t\n\r\f ]+/g)
+      tokens?.forEach(id => ids.add(id))
+    }
+  }
+  return { ids, styled: Boolean(root.querySelector('style')) }
 }
 
 // Flattening a transformed or styled layer would change its children. A
 // styled destination would also apply its own paint to incoming artwork.
 // Ignore the pointer-events bookkeeping that Layer adds to every group.
-const needsGroup = group =>
+const needsGroup = (group, { ids, styled }) =>
   group.classList.length > 1 ||
+  // A description would otherwise apply to the other layer's artwork too.
+  group.querySelector(':scope > desc') !== null ||
   Array.from(group.style).some(name => name !== 'pointer-events') ||
   Array.from(group.attributes).some(attr => !['class', 'style', 'id'].includes(attr.name)) ||
-  hasLayerReference(group)
+  (group.id && (styled || ids.has(group.id))) ||
+  Array.from(group.querySelectorAll(':scope > title[id]')).some(title => ids.has(title.id))
 
 const keepAsGroup = (group, destination, history) => {
-  // Removing a root layer refreshes the layer list during redo. A move
-  // into a nested group alone would leave the old layer in the list.
-  history.removeElement(group, group.nextSibling, group.parentNode)
   const previous = { class: group.getAttribute('class'), style: group.getAttribute('style') }
   group.classList.remove(Layer.CLASS_NAME)
   if (!group.classList.length) group.removeAttribute('class')
@@ -152,6 +171,10 @@ export class Drawing {
      * @type {SVGSVGElement}
      */
     this.svgElem_ = svgElem
+    // The same relative URL can refer to different images in two drawings.
+    // Undo and Redo restore the drawing together with its embedded images.
+    this.encodableImages = new Map()
+    this.imageSources = new Map()
 
     /**
      * The latest object number used in this drawing.
@@ -164,6 +187,13 @@ export class Drawing {
      * @type {string}
      */
     this.idPrefix = optIdPrefix || 'svg_'
+
+    /**
+     * The document's own ID for the root element, which has the ID svgcontent
+     * in the editor. Empty unless a style rule may depend on it.
+     * @type {string}
+     */
+    this.rootId = ''
 
     /**
      * An array of released element ids to immediately reuse.
@@ -232,6 +262,14 @@ export class Drawing {
    */
   getSvgElem () {
     return this.svgElem_
+  }
+
+  /**
+   * @returns {string} The root ID to save, or an empty string to omit it
+   */
+  getOutputRootId () {
+    // A shape may have taken the original ID while the editor used svgcontent.
+    return this.rootId && this.svgElem_.getElementById(this.rootId) ? 'svgcontent' : this.rootId
   }
 
   /**
@@ -471,29 +509,35 @@ export class Drawing {
 
   /**
    * @param {module:history.HistoryRecordingService} hrService
+   * @param {{ids: Set<string>, styled: boolean}} [references] Targets shared by a Merge All operation.
    * @returns {boolean} Whether any layers were merged.
    */
-  mergeLayer (hrService) {
+  mergeLayer (hrService, references = layerReferences(this.svgElem_)) {
     const currentGroup = this.current_layer.getGroup()
     const prevGroup = this.getMergeTarget()
     if (!prevGroup) return false
 
+    this.#endPathEdit()
     hrService.startBatchCommand('Merge Layer')
 
     const index = this.indexCurrentLayer()
     let destination = prevGroup
-    if (needsGroup(prevGroup)) {
+    if (needsGroup(prevGroup, references)) {
       const name = this.all_layers[index - 1].getName()
+      // History rebuilds the layer list after each root change. Record the
+      // removal before creating the wrapper, or Redo sees two layers with
+      // the same title and gives the replacement a permanent suffix.
+      hrService.removeElement(prevGroup, prevGroup.nextSibling, this.svgElem_)
       const layer = new Layer(name, prevGroup, this.svgElem_)
       destination = layer.getGroup()
       hrService.insertElement(destination)
       keepAsGroup(prevGroup, destination, hrService)
       this.all_layers[index - 1] = this.layer_map[name] = layer
     }
-    if (needsGroup(currentGroup)) {
+    hrService.removeElement(currentGroup, currentGroup.nextSibling, this.svgElem_)
+    if (needsGroup(currentGroup, references)) {
       keepAsGroup(currentGroup, destination, hrService)
     } else {
-      hrService.removeElement(currentGroup, currentGroup.nextSibling, this.svgElem_)
       while (currentGroup.firstChild) {
         const child = currentGroup.firstChild
         const oldNextSibling = child.nextSibling
@@ -531,15 +575,23 @@ export class Drawing {
     for (let i = 1; i < this.all_layers.length; i++) {
       if (hasArtworkBetween(this.all_layers[i - 1].getGroup(), this.all_layers[i].getGroup())) return false
     }
+    this.#endPathEdit()
     // Set the current layer to the last layer.
     this.current_layer = this.all_layers[this.all_layers.length - 1]
 
+    const references = layerReferences(this.svgElem_)
     hrService.startBatchCommand('Merge all Layers')
     while (this.all_layers.length > 1) {
-      this.mergeLayer(hrService)
+      this.mergeLayer(hrService, references)
     }
     hrService.endBatchCommand()
     return true
+  }
+
+  // Editing nodes or adding a sub-path leaves the ordinary selection empty.
+  // End the edit before the old layer is locked, copied or removed.
+  #endPathEdit () {
+    this.canvas?.pathActions?.leaveLayer(this.canvas, this.getCurrentLayer())
   }
 
   isLayerLocked (name) {
@@ -587,6 +639,7 @@ export class Drawing {
   setCurrentLayer (name) {
     const layer = this.layer_map[name]
     if (layer && !this.isLayerLocked(name)) {
+      if (layer !== this.current_layer) this.#endPathEdit()
       if (this.current_layer) {
         this.current_layer.deactivate()
       }
@@ -617,6 +670,7 @@ export class Drawing {
   deleteCurrentLayer () {
     if (this.current_layer && this.all_layers.some(item =>
       item !== this.current_layer && !this.lockedLayers.has(item.getGroup()))) {
+      this.#endPathEdit()
       const oldLayerGroup = this.current_layer.removeGroup()
       this.identifyLayers()
       return oldLayerGroup
@@ -727,6 +781,7 @@ export class Drawing {
    */
   createLayer (name, hrService) {
     if (this.current_layer) {
+      this.#endPathEdit()
       this.current_layer.deactivate()
     }
     // Check for duplicate name.
@@ -765,6 +820,7 @@ export class Drawing {
     if (!this.current_layer) {
       return null
     }
+    this.#endPathEdit()
     this.current_layer.deactivate()
     // Check for duplicate name.
     if (
@@ -870,6 +926,12 @@ export class Drawing {
     const layer = this.layer_map[layerName]
     if (layer) {
       layer.setOpacity(opacity)
+      // Group editing temporarily dims sibling layers. Restore the new value
+      // on exit (and export), rather than the one captured on entry.
+      const group = layer.getGroup()
+      if (disabledByCanvas.get(this.canvas)?.includes(group)) {
+        dimForContext(group, this.canvas.getDataStorage())
+      }
     }
   }
 
@@ -1031,6 +1093,8 @@ export const createLayer = (name, hrService, canvas = svgCanvas) => {
  * @returns {void}
  */
 export const cloneLayer = (name, hrService, canvas = svgCanvas) => {
+  // Undim the shapes around an edited group first, or the copies keep the dimming.
+  leaveContext(canvas)
   // Clone the current layer and make the cloned layer the new current layer
   const newLayer = canvas
     .getCurrentDrawing()
@@ -1041,7 +1105,6 @@ export const cloneLayer = (name, hrService, canvas = svgCanvas) => {
   }
 
   canvas.clearSelection(false, canvas)
-  leaveContext(canvas)
   canvas.call('changed', [newLayer])
 }
 
@@ -1071,7 +1134,12 @@ export const deleteCurrentLayer = (canvas = svgCanvas) => {
     removeLabelReferences(canvas.getSvgContent(), [removedLayer], batchCmd)
     canvas.addCommandToHistory(batchCmd)
     canvas.clearSelection(false, canvas)
-    canvas.call('changed', [parent])
+    try {
+      leaveContext(canvas)
+    } finally {
+      // The layer is gone, so report it even if a contextset listener throws.
+      canvas.call('changed', [parent])
+    }
     return true
   }
   return false
@@ -1164,13 +1232,13 @@ export const setLayerVisibility = (layerName, bVisible, canvas = svgCanvas) => {
     warn('setLayerVisibility: layer not found', layerName, 'draw')
     return false
   }
-  const oldDisplay = layerGroup.getAttribute('display')
+  const oldDisplay = canvas.history.getLayerDisplay(layerGroup)
   const layer = drawing.setLayerVisibility(layerName, bVisible)
   if (!layer) {
     return false
   }
   canvas.addCommandToHistory(
-    new ChangeElementCommand(layer, { display: oldDisplay }, 'Layer Visibility')
+    new ChangeElementCommand(layer, oldDisplay, 'Layer Visibility')
   )
 
   if (layer === drawing.getCurrentLayer()) {
@@ -1221,7 +1289,33 @@ const layerMove = (layerName, canvas) => {
   for (const root of selectionRoots(elements, canvas).reverse()) {
     if (root.parentNode && root.parentNode !== layer) roots.add(root)
   }
-  return roots.size ? { layer, roots } : null
+  if (!roots.size) return null
+
+  // Map each source parent into the destination before changing the DOM.
+  // A collapsed destination cannot represent the original positions.
+  const offsets = new Map()
+  if (layer.getScreenCTM) {
+    // Firefox can return the identity screen matrix for a collapsed layer.
+    const css = getComputedStyle(layer).transform
+    const collapsed = m => m.a * m.d === m.b * m.c
+    if (css && css !== 'none' && collapsed(new DOMMatrix(css))) return null
+    const target = layer.getScreenCTM()
+    if (!target || collapsed(target)) return null
+    const inverse = target.inverse()
+    for (const elem of roots) {
+      const parent = elem.parentNode
+      if (offsets.has(parent)) continue
+      const source = parent.getScreenCTM()
+      if (!source) return null
+      const { a, b, c, d, e, f } = inverse.multiply(source)
+      const values = [a, b, c, d, e, f]
+      if (!values.every(Number.isFinite)) return null
+      const same = Math.abs(a - 1) + Math.abs(b) + Math.abs(c) +
+        Math.abs(d - 1) + Math.abs(e) + Math.abs(f) < 1e-9
+      offsets.set(parent, same ? '' : `matrix(${values.join(' ')})`)
+    }
+  }
+  return { layer, roots, offsets }
 }
 
 export const canMoveSelectedToLayer = (layerName, canvas = svgCanvas) => Boolean(layerMove(layerName, canvas))
@@ -1235,13 +1329,37 @@ export const canMoveSelectedToLayer = (layerName, canvas = svgCanvas) => Boolean
 export const moveSelectedToLayer = (layerName, canvas = svgCanvas) => {
   const move = layerMove(layerName, canvas)
   if (!move) return false
-  const { layer, roots } = move
-  const { BatchCommand, MoveElementCommand } = canvas.history
+  const { layer, roots, offsets } = move
+  const { BatchCommand, MoveElementCommand, ChangeElementCommand, InsertElementCommand } = canvas.history
   const batchCmd = new BatchCommand('Move Elements to Layer')
+  const referenced = new Set()
+  let isStyled
+  if ([...offsets.values()].some(Boolean)) {
+    const content = canvas.getSvgContent()
+    isStyled = styleSheetMatcher(content)
+    for (const link of content.querySelectorAll('use, textPath:not([path])')) {
+      const href = getHref(link)
+      if (href?.startsWith('#')) referenced.add(resolveHrefId(href, content))
+    }
+  }
   for (const elem of roots) {
     const oldLayer = elem.parentNode
     const oldNextSibling = elem.nextSibling
-    layer.append(elem)
+    const offset = offsets.get(oldLayer)
+    let destination = layer
+    if (offset && (referenced.has(elem.id) || elem.style.transform || isStyled(elem, 'transform'))) {
+      // A use or textPath includes the target's own transform, and CSS can
+      // override it. In either case apply the layer offset on a parent.
+      destination = layer.ownerDocument.createElementNS(NS.SVG, 'g')
+      destination.setAttribute('transform', offset)
+      layer.append(destination)
+      batchCmd.addSubCommand(new InsertElementCommand(destination))
+    } else if (offset) {
+      const transform = elem.getAttribute('transform')
+      elem.setAttribute('transform', transform ? `${offset} ${transform}` : offset)
+      batchCmd.addSubCommand(new ChangeElementCommand(elem, { transform }))
+    }
+    destination.append(elem)
     batchCmd.addSubCommand(
       new MoveElementCommand(elem, oldNextSibling, oldLayer)
     )
@@ -1279,6 +1397,18 @@ export const mergeAllLayers = (hrService, canvas = svgCanvas) => {
 }
 
 /**
+ * Restore just the opacity that group editing changed, on the live element
+ * or on a copy being exported while the group is still open.
+ * @param {SVGElement} elem
+ * @param {string|null|{value: string, priority: string}} original
+ */
+export const restoreOpacity = (elem, original) => {
+  if (original === null) elem.removeAttribute('opacity')
+  else if (typeof original === 'string') elem.setAttribute('opacity', original)
+  else elem.style.setProperty('opacity', original.value, original.priority)
+}
+
+/**
  * Return from a group context to the regular kind, make any previously
  * disabled elements enabled again.
  * @function module:draw.leaveContext
@@ -1293,11 +1423,7 @@ export const leaveContext = (canvas = svgCanvas) => {
     for (let i = 0; i < len; i++) {
       const elem = disabledElems[i]
       const orig = dataStorage.get(elem, 'orig_opac')
-      if (orig === null || orig === undefined) {
-        elem.removeAttribute('opacity')
-      } else {
-        elem.setAttribute('opacity', orig)
-      }
+      if (orig !== undefined) restoreOpacity(elem, orig)
       // Layer activation controls which layer takes pointer events.
       if (!Layer.isLayer(elem) || elem.parentNode !== canvas.getSvgContent()) {
         elem.style.setProperty('pointer-events', 'inherit')
@@ -1310,6 +1436,25 @@ export const leaveContext = (canvas = svgCanvas) => {
     canvas.clearSelection(true, canvas)
     canvas.setCurrentGroup(null)
     canvas.call('contextset', null)
+  }
+}
+
+const dimForContext = (elem, dataStorage) => {
+  const { style } = elem
+  const original = elem.getAttribute('opacity')
+  const opacity = () => getComputedStyle(elem).opacity
+  const faded = parseOpacity(opacity() || original) * 0.33
+  // Try a presentation attribute first. If the cascade or an animation
+  // overrides it, restore the attribute and override the computed opacity.
+  if (!style.opacity) elem.setAttribute('opacity', faded)
+  const actual = elem.getClientRects().length && opacity()
+  if (style.opacity || (actual && Math.abs(Number(actual) - faded) > 1e-6)) {
+    restoreOpacity(elem, original)
+    const priority = style.getPropertyPriority('opacity')
+    dataStorage.put(elem, 'orig_opac', { value: style.opacity, priority })
+    style.setProperty('opacity', String(faded), 'important')
+  } else {
+    dataStorage.put(elem, 'orig_opac', original)
   }
 }
 
@@ -1373,12 +1518,7 @@ export const setContext = (elem, canvas = svgCanvas) => {
   })
 
   siblings.forEach(function (curthis) {
-    // Store the original's opacity
-    const origOpacity = curthis.getAttribute('opacity')
-    dataStorage.put(curthis, 'orig_opac', origOpacity)
-    const parsedOpacity = Number.parseFloat(origOpacity)
-    const opac = Number.isFinite(parsedOpacity) ? parsedOpacity : 1
-    curthis.setAttribute('opacity', opac * 0.33)
+    dimForContext(curthis, dataStorage)
     curthis.style.setProperty('pointer-events', 'none')
   })
   disabledByCanvas.set(canvas, siblings)

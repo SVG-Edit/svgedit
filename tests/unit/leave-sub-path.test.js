@@ -56,6 +56,82 @@ describe('leave the add sub-path tool', () => {
   }
   const paths = () => [...canvas.getSvgContent().querySelectorAll('path')]
 
+  const addBackground = () => {
+    const background = document.createElementNS('http://www.w3.org/2000/svg', 'g')
+    background.setAttribute('class', 'layer')
+    const title = document.createElementNS(background.namespaceURI, 'title')
+    title.textContent = 'Background'
+    background.append(title)
+    canvas.getSvgContent().prepend(background)
+    canvas.getCurrentDrawing().identifyLayers()
+  }
+
+  it.each(['deleteCurrentLayer', 'mergeLayer', 'mergeAllLayers'])('%s discards the draft before recording history', method => {
+    addBackground()
+    click(400, 100)
+    click(450, 200)
+    expect(paths()).toHaveLength(2)
+    const steps = canvas.undoMgr.getUndoStackSize()
+    expect(canvas[method]()).toBe(true)
+    expect(canvas.getMode()).toBe('select')
+    expect(canvas.getDrawnPath()).toBeNull()
+    expect(paths()).toHaveLength(method === 'deleteCurrentLayer' ? 0 : 1)
+    expect(canvas.undoMgr.getUndoStackSize()).toBe(steps + 1)
+    canvas.undoMgr.undo()
+    expect(paths()).toHaveLength(1)
+    expect(shape().getAttribute('d')).toBe(d)
+  })
+
+  it('keeps the Path tool but starts a fresh path on the new layer', () => {
+    addBackground()
+    canvas.setMode('select')
+    canvas.setMode('path')
+    click(400, 100)
+    click(450, 200)
+    expect(paths()).toHaveLength(2)
+    const drawing = canvas.getCurrentDrawing()
+    expect(drawing.setLayerLocked('Layer 1', true)).toBe(true)
+    expect(canvas.getMode()).toBe('path')
+    expect(canvas.getDrawnPath()).toBeNull()
+    expect(paths()).toHaveLength(1)
+    drawTriangle()
+    expect(drawing.getCurrentLayer().querySelectorAll('path')).toHaveLength(1)
+    expect(shape().getAttribute('d')).toBe(d)
+  })
+
+  it('keeps the edit when the current layer stays active', () => {
+    const drawing = canvas.getCurrentDrawing()
+    expect(drawing.setLayerLocked('Layer 1', true)).toBe(false)
+    expect(drawing.setCurrentLayer('missing')).toBe(false)
+    expect(drawing.setCurrentLayer('Layer 1')).toBe(true)
+    addBackground()
+    expect(drawing.setLayerLocked('Background', true)).toBe(true)
+    expect(drawing.setCurrentLayer('Background')).toBe(false)
+    other.createLayer('Sketch')
+    drawTriangle()
+    expect(shape().getAttribute('d')).not.toBe(d)
+  })
+
+  it.each(['createLayer', 'cloneLayer'])('%s leaves a partial sub-path out of both layers', method => {
+    click(400, 100)
+    click(450, 200)
+    expect(paths()).toHaveLength(2)
+    const steps = canvas.undoMgr.getUndoStackSize()
+    const marker = document.createElementNS('http://www.w3.org/2000/svg', 'circle')
+    marker.id = canvas.getNextId()
+    shape().after(marker)
+    canvas[method]('Sketch')
+    expect(marker.isConnected).toBe(true)
+    expect(canvas.getMode()).toBe('select')
+    expect(canvas.getDrawnPath()).toBeNull()
+    expect(paths()).toHaveLength(method === 'cloneLayer' ? 2 : 1)
+    expect(shape().getAttribute('d')).toBe(d)
+    expect(canvas.undoMgr.getUndoStackSize()).toBe(steps + 1)
+    canvas.undoMgr.undo()
+    expect(paths()).toHaveLength(1)
+    expect(shape().getAttribute('d')).toBe(d)
+  })
+
   it('undoes a completed sub-path without undoing the previous edit', () => {
     const steps = canvas.undoMgr.getUndoStackSize()
     const changed = vi.fn()

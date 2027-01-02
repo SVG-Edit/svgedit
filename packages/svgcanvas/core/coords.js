@@ -12,6 +12,7 @@ import {
   getBBox,
   getRefElem,
   getHref,
+  setHref,
   findDefs
 } from './utilities.js'
 import {
@@ -159,9 +160,16 @@ export const remapElement = (selected, changes, m, svgCanvas = defaultCanvas) =>
   const remapVector = (x, y) => transformVector(x, y, m)
   const scalew = (w) => m.a * w
   const scaleh = (h) => m.d * h
-  const doSnapping =
+  let doSnapping =
     svgCanvas.getGridSnapping?.() &&
     selected?.parentNode?.parentNode?.localName === 'svg'
+
+  // A drag is already snapped in the pointer's coordinate system. Snapping
+  // again in a scaled layer would move the shape on release.
+  if (doSnapping && svgCanvas.dragStartTransforms?.has(selected)) {
+    const screen = selected.parentNode.getScreenCTM()
+    if (screen) doSnapping = isIdentity(svgCanvas.getrootSctm().multiply(screen))
+  }
 
   const movingRect = doSnapping && selected.tagName === 'rect' &&
     (m.e !== 0 || m.f !== 0) &&
@@ -186,7 +194,7 @@ export const remapElement = (selected, changes, m, svgCanvas = defaultCanvas) =>
   // Handle gradients and patterns
   ;['fill', 'stroke'].forEach(type => {
     const attrVal = selected.getAttribute(type)
-    if (attrVal?.startsWith('url(') && (m.a < 0 || m.d < 0)) {
+    if (m.a < 0 || m.d < 0) {
       const root = svgCanvas.getSvgRoot?.()
       const grad = getRefElem(attrVal, root)
       if (!grad) return
@@ -197,7 +205,18 @@ export const remapElement = (selected, changes, m, svgCanvas = defaultCanvas) =>
       // userSpaceOnUse gradients do not need object-bounding-box correction.
       if (getGradientAttribute(grad, 'gradientUnits', root) === 'userSpaceOnUse') return
 
-      const newgrad = grad.cloneNode(true)
+      // Share stops with the original so their IDs and CSS selectors stay valid.
+      const newgrad = grad.cloneNode(false)
+      if (grad.childElementCount) setHref(newgrad, `#${grad.id}`)
+      // A template supplies stops, but animations targeting the gradient
+      // itself must remain children of the flipped paint server.
+      for (const child of grad.children) {
+        if (!['animate', 'animateTransform', 'set'].includes(child.localName)) continue
+        if (getHref(child)) continue
+        const animation = child.cloneNode(true)
+        animation.removeAttribute('id')
+        newgrad.append(animation)
+      }
       const transform = getGradientAttribute(grad, 'gradientTransform', root)
       if (transform) {
         // The transform applies to the coordinates, so flip its result
@@ -227,7 +246,8 @@ export const remapElement = (selected, changes, m, svgCanvas = defaultCanvas) =>
       }
       newgrad.id = generatedId
       findDefs(svgCanvas.getSvgContent?.()).append(newgrad)
-      selected.setAttribute(type, `url(#${newgrad.id})`)
+      // Replace only the reference so the fallback paint survives a flip.
+      selected.setAttribute(type, attrVal.replace('#' + grad.id, () => '#' + newgrad.id))
     }
   })
 
@@ -364,6 +384,13 @@ export const remapElement = (selected, changes, m, svgCanvas = defaultCanvas) =>
     }
     case 'polyline':
     case 'polygon': {
+      if (Number.isFinite(changes.cx) && Number.isFinite(changes.cy)) {
+        const center = remap(changes.cx, changes.cy)
+        changes.cx = center.x
+        changes.cy = center.y
+        selected.setAttribute('cx', center.x)
+        selected.setAttribute('cy', center.y)
+      }
       changes.points.forEach(pt => {
         const { x, y } = remap(pt.x, pt.y)
         pt.x = x

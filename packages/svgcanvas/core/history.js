@@ -409,8 +409,17 @@ export class RemoveElementCommand extends Command {
 * @typedef {PlainObject<module:history.CommandAttributeName, module:text-lines.TextState|null>} module:history.CommandAttributes
 */
 
-// #text and #href represent content, not literal DOM attribute names.
+// Track only the inline display declaration. Restoring the entire style
+// would also reset pointer events after the user switched layers.
+const inlineDisplay = elem => [elem.style.display, elem.style.getPropertyPriority('display')]
+export const getLayerDisplay = elem => ({
+  display: elem.getAttribute('display'),
+  '#inlineDisplay': inlineDisplay(elem)
+})
+
+// These special keys represent content, not literal DOM attribute names.
 const getChangeValue = (elem, attr) => {
+  if (attr === '#inlineDisplay') return inlineDisplay(elem)
   if (attr === '#text') return elem ? getTextState(elem) : ''
   if (attr === '#href') return getHref(elem)
   return elem.getAttribute(attr)
@@ -449,9 +458,11 @@ export class ChangeElementCommand extends Command {
       let bChangedTransform = false
       const oldCenter = getCenterIfRotated(this.elem, Object.keys(this.newValues))
       Object.entries(this.newValues).forEach(([attr, value]) => {
-        const isNullishOrEmpty = value === null || value === undefined || value === ''
+        const isNullishOrEmpty = value === null || value === undefined || (value === '' && attr !== 'style')
         if (attr === '#text') {
           setTextState(this.elem, value)
+        } else if (attr === '#inlineDisplay') {
+          this.elem.style.setProperty('display', ...value)
         } else if (attr === '#href') {
           if (isNullishOrEmpty) {
             this.elem.removeAttribute('href')
@@ -488,9 +499,11 @@ export class ChangeElementCommand extends Command {
       let bChangedTransform = false
       const oldCenter = getCenterIfRotated(this.elem, Object.keys(this.oldValues))
       Object.entries(this.oldValues).forEach(([attr, value]) => {
-        const isNullishOrEmpty = value === null || value === undefined || value === ''
+        const isNullishOrEmpty = value === null || value === undefined || (value === '' && attr !== 'style')
         if (attr === '#text') {
           setTextState(this.elem, value)
+        } else if (attr === '#inlineDisplay') {
+          this.elem.style.setProperty('display', ...value)
         } else if (attr === '#href') {
           if (isNullishOrEmpty) {
             this.elem.removeAttribute('href')
@@ -709,6 +722,18 @@ export class UndoManager {
     }
     this.undoStack.push(cmd)
     this.undoStackPointer = this.undoStack.length
+  }
+
+  /**
+   * Complete a gesture only while its first change is still the latest edit.
+   * @param {BatchCommand} batch - The original batch
+   * @param {Command} change - The final change
+   * @returns {boolean} Whether the change was appended
+   */
+  appendToLastBatch (batch, change) {
+    if (this.getRedoStackSize() || this.undoStack[this.undoStackPointer - 1] !== batch) return false
+    batch.addSubCommand(change)
+    return true
   }
 
   /**

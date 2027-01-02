@@ -1,6 +1,14 @@
-import { getElementReferences, getJsonReferences, remapJsonReferences } from '../../packages/svgcanvas/core/clipboard.js'
+import { getElementReferences, getJsonReferences, remapJsonReferences, remapStyleSelectors } from '../../packages/svgcanvas/core/clipboard.js'
 
 describe('local clipboard references', () => {
+  it('keeps selectors for both the editable original and its definition copy', () => {
+    const ids = new Map([['tile', new Set(['tile', 'copy'])]])
+    const css = '#tile, use[xlink|href="#tile"] { fill: #fff }'
+    expect(remapStyleSelectors(css, ids, ids, ids)).toBe(
+      ':is(#tile, #copy), use:is([xlink|href="#tile"], [xlink|href="#copy"]) { fill: #fff }'
+    )
+  })
+
   it('remaps each copied accessibility ID once and keeps external labels and whitespace', () => {
     const attr = {
       'aria-labelledby': 'first  second shared',
@@ -27,12 +35,40 @@ describe('local clipboard references', () => {
     expect(root.attr.style).toBe("marker-start: url('#start'); marker-end: url(#tail)")
   })
 
+  it('counts the filter target of a percent-encoded URL without decoding twice', () => {
+    const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect')
+    rect.setAttribute('filter', 'url(#badge%5Fblur)')
+    expect(getElementReferences(rect).has('badge_blur')).toBe(true)
+    rect.setAttribute('filter', 'url(#badge%255Fblur)')
+    const refs = getElementReferences(rect)
+    expect(refs.has('badge%5Fblur')).toBe(true)
+    expect(refs.has('badge_blur')).toBe(false)
+  })
+
+  it('keeps both spellings of UTF-8 filter IDs and leaves invalid escapes literal', () => {
+    const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect')
+    rect.setAttribute('filter', 'url(#caf%C3%A9_blur) url(#bad%C3%28) url(#next)')
+    expect([...getElementReferences(rect).keys()]).toEqual(['caf%C3%A9_blur', 'café_blur', 'bad%C3%28', 'next'])
+    rect.setAttribute('filter', 'url(#caf%25C3%25A9_blur)')
+    expect([...getElementReferences(rect).keys()]).toEqual(['caf%25C3%25A9_blur', 'caf%C3%A9_blur'])
+  })
+
   it('leaves malformed and external references alone', () => {
     const style = 'fill: url(#paint(1)); stroke: url("other.svg#paint(1)"); marker-end: url("#tip\')'
     const root = { element: 'path', attr: { style } }
     expect(getJsonReferences(root).size).toBe(0)
     remapJsonReferences([root], new Map([['paint(1)', 'ink'], ['tip', 'start']]))
     expect(root.attr.style).toBe(style)
+  })
+
+  it('decodes a pasted URL once without changing a literal ID or a shared reference', () => {
+    const attr = { fill: 'url(#ink%5Ffill)', 'aria-labelledby': 'ink%5Ffill' }
+    const sheet = { element: 'style', children: ['rect { clip-path: url("#cut%255Fout"); stroke: url(#shared%255Fpaint) }'] }
+    const ids = new Map([['ink_fill', 'paint'], ['ink%5Ffill', 'label'], ['cut_out', 'wrong'], ['cut%5Fout', 'clip'], ['shared%5Fpaint', 'shared%5Fpaint']])
+    remapJsonReferences([{ element: 'rect', attr }, sheet], ids)
+    expect(attr.fill).toBe('url(#paint)')
+    expect(attr['aria-labelledby']).toBe('label')
+    expect(sheet.children[0]).toBe('rect { clip-path: url("#clip"); stroke: url(#shared%255Fpaint) }')
   })
 
   it('leaves URL-shaped labels, CSS strings and comments alone', () => {

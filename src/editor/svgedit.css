@@ -56,6 +56,18 @@
   left: 0;
 }
 
+/* The editor positions the root of a drawing itself. A style rule in the
+   drawing that moves its root would push everything off the page. In a
+   layer, !important also wins over the !important rules of the drawing. */
+@layer svgedit {
+  #svgcontent {
+    rotate: none !important;
+    scale: none !important;
+    transform: none !important;
+    translate: none !important;
+  }
+}
+
 /* Chromium 158 treats an SVG image's auto attribute as zero, but honors
    the CSS value. Keep specificity at zero so drawing styles still win. */
 :where(#svgcontent image[width="auto" i]) {
@@ -239,12 +251,33 @@ hr {
   cursor: pointer;
 }
 
-#layerlist td.layervis * {
+#layerlist .layervis button,
+#layerlist .layername button {
   display: block;
+  width: 100%;
+  min-height: 22px;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
 }
 
-#layerlist td.layerinvis * {
-  display: none;
+#layerlist button:focus-visible {
+  outline: 2px solid #145aae;
+  outline-offset: -2px;
+}
+
+#layerlist td.layervis img {
+  display: block;
+  margin: auto;
+}
+
+#layerlist td.layerinvis img {
+  visibility: hidden;
 }
 
 #layerlist td.layername {
@@ -488,6 +521,11 @@ hr {
 
 #workarea.wireframe #canvasBackground>rect {
   fill: #FFF !important;
+}
+
+#canvasBackground.page_color #background_pattern,
+#canvasBackground.page_color #background_image {
+  display: none;
 }
 
 #cur_context_panel {

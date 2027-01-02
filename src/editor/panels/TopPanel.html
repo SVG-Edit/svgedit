@@ -5,7 +5,7 @@
   <div id="editor_panel">
     <div class="tool_sep"></div>
     <se-button id="tool_source" title="tools.tool_source" shortcut="U" src="source.svg"></se-button>
-    <se-button id="tool_wireframe" title="tools.wireframe_mode" shortcut="F" src="wireframe.svg"></se-button>
+    <se-button id="tool_wireframe" title="tools.wireframe_mode" shortcut="F" no-repeat src="wireframe.svg"></se-button>
   </div> <!-- editor_panel -->
   <div id="history_panel">
     <div class="tool_sep"></div>
@@ -41,7 +41,7 @@
     </se-input>
     <se-spin-input size="3" id="angle" min=-180 max=180 step=5 src="angle.svg" title="properties.angle">
     </se-spin-input>
-    <se-spin-input size="2" id="blur" min=0 max=100 step=5 src="blur.svg" title="properties.blur"></se-spin-input>
+    <se-spin-input size="2" id="blur" unitless min=0 max=100 step=5 src="blur.svg" title="properties.blur"></se-spin-input>
     <se-list id="tool_position" title="tools.align_to_page" label="" width="22px" height="22px">
       <se-list-item id="tool_posleft" value="l" title="tools.align_left" src="align_left.svg" img-height="22px">
       </se-list-item>
@@ -83,7 +83,7 @@
   </div>
   <div class="multiselected_panel">
     <div class="tool_sep"></div>
-    <se-button id="tool_group_elements" title="tools.group_elements" shortcut="G" src="group_elements.svg">
+    <se-button id="tool_group_elements" title="tools.group_elements" shortcut="G" no-repeat src="group_elements.svg">
     </se-button>
     <se-button id="tool_make_link_multi" title="tools.make_link" src="globe_link.svg"></se-button>
     <se-button id="tool_align_left" title="tools.align_left" src="align_left.svg"></se-button>
@@ -161,8 +161,8 @@
   </div>
   <div class="text_panel">
     <!-- Text styles -->
-    <se-button id="tool_bold" title="properties.bold" src="bold.svg" shortcut="B"></se-button>
-    <se-button id="tool_italic" title="properties.italic" src="italic.svg" shortcut="I"></se-button>
+    <se-button id="tool_bold" title="properties.bold" src="bold.svg" shortcut="B" no-repeat></se-button>
+    <se-button id="tool_italic" title="properties.italic" src="italic.svg" shortcut="I" no-repeat></se-button>
     <se-button id="tool_text_decoration_underline" title="properties.text_decoration_underline"
       src="text_decoration_underline.svg"></se-button>
     <se-button id="tool_text_decoration_linethrough" title="properties.text_decoration_linethrough"

@@ -182,6 +182,13 @@ for (const [layout, artwork, expected, sameLayer] of [
 
 for (const [layout, grouped, styled] of [
   ['plain', false, false],
+  ['mixed', false, false],
+  ['nested mixed', false, false],
+  ['scaled mixed', true, false],
+  ['self-contained mixed', false, false],
+  ['relative mixed', false, false],
+  ['grouped mixed', true, false],
+  ['translated mixed', false, false],
   ['grouped', true, false],
   ['linked', false, false],
   ['separately grouped', false, false],
@@ -191,19 +198,26 @@ for (const [layout, grouped, styled] of [
 ]) {
   test(`fitting keeps a ${layout} label on its path across layers`, async ({ page }) => {
     await visitAndApproveStorage(page)
+    const mixed = layout.endsWith('mixed')
     const groupedRoad = layout === 'separately grouped'
     const road = '<path id="road" d="M80 120H320" stroke="blue" stroke-width="4"/>'
-    const run = '<textPath href="#road" startOffset="12">Bus stop</textPath>'
+    const position = layout === 'relative mixed' ? 'x="40%" y="7.5em"' : 'x="180" y="180"'
+    const word = layout === 'nested mixed' ? '<tspan font-weight="bold">Open</tspan>' : 'Open'
+    const span = mixed ? `<tspan ${position} fill="lime">${word}</tspan>` : ''
+    const guide = layout === 'self-contained mixed' ? 'path="M80 120H320" href="#fixed"' : 'href="#road"'
+    const run = `<textPath ${guide} startOffset="12">Bus stop</textPath>` + span
     const places = `<text id="station" fill="red" font-family="Verdana, Helvetica, Arial" font-size="24"><title>Station</title>
       ${layout === 'linked' ? `<a href="#road">${run}</a>` : run}
-    </text><rect x="338" y="102" width="36" height="24" fill="lime"/>`
+    </text><rect x="338" y="102" width="36" height="24" fill="${mixed ? 'black' : 'lime'}"/>`
     await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="490" height="240">
+      ${layout === 'self-contained mixed' ? '<defs><path id="fixed" d="M80 120H320"/></defs>' : ''}
       ${styled ? '<style>#station { transform: scaleX(1.15) }</style>' : ''}
-      ${layout === 'group-scaled' ? '<style>#places { transform: scaleY(.85) }</style>' : ''}
+      ${['translated mixed', 'self-contained mixed'].includes(layout) ? '<style>#station { transform: translateY(-20px) }</style>' : ''}
+      ${['group-scaled', 'scaled mixed'].includes(layout) ? '<style>#places { transform: scaleY(.85) }</style>' : ''}
       <g class="layer"><title>Roads</title>${groupedRoad ? `<g>${road}</g>` : road}</g>
       <g class="layer"><title>Places</title>${grouped ? `<g id="places">${places}</g>` : places}</g>
     </svg>`)
-    const artwork = () => page.evaluate(async () => {
+    const artwork = () => page.evaluate(async mixed => {
       const image = new Image()
       image.src = 'data:image/svg+xml,' + encodeURIComponent(window.svgEditor.svgCanvas.getSvgString())
       await image.decode()
@@ -222,8 +236,11 @@ for (const [layout, grouped, styled] of [
           top[c] = Math.min(top[c], Math.floor(i / 4 / image.width))
         }
       }
-      return { width: image.width, colors: counts.map(count => count > 50), offset: [left[0] - left[2], top[0] - top[2]] }
-    })
+      // Green marks “Open” only in mixed labels. Otherwise it's a rectangle
+      // whose edge can round to a different pixel when the group is scaled.
+      const words = mixed ? [0, 1] : [0]
+      return { width: image.width, colors: counts.map(count => count > 50), offset: words.map(i => [left[i] - left[2], top[i] - top[2]]) }
+    }, mixed)
     const original = await artwork()
     expect(original.colors).toEqual([true, true, true])
     const fitted = { ...original, width: groupedRoad ? 294 : 296 }
@@ -234,10 +251,35 @@ for (const [layout, grouped, styled] of [
     await page.locator('#tool_redo').click()
     expect(await artwork()).toEqual(fitted)
     const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+    if (layout === 'relative mixed') {
+      expect(saved).toMatch(/<tspan [^>]*x="[^"]+%"/)
+      expect(saved).toMatch(/<tspan [^>]*y="[^"]+em"/)
+    }
     await setSvgSource(page, saved)
     expect(await artwork()).toEqual(fitted)
   })
 }
+
+test('fitting moves preserved leading spaces with the label', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="490" height="240">
+    <path id="road" d="M80 120H320" stroke="blue"/>
+    <text id="label" xml:space="preserve" text-decoration="underline" x="150" y="90">    <textPath href="#road">Bus stop</textPath>   <tspan x="180" y="180">Open</tspan></text>
+  </svg>`)
+  const offset = () => page.evaluate(() => {
+    const label = document.getElementById('label')
+    const road = document.getElementById('road')
+    const guide = road.getPointAtLength(0).matrixTransform(road.getCTM())
+    // Check the first underlined space, the B on the path and the O in Open.
+    return [0, 4, label.getNumberOfChars() - 4].map(index => {
+      const start = label.getStartPositionOfChar(index).matrixTransform(label.getCTM())
+      return [start.x - guide.x, start.y - guide.y]
+    })
+  })
+  const before = await offset()
+  await page.evaluate(() => window.svgEditor.svgCanvas.setResolution('fit'))
+  expect(await offset()).toEqual(before.map(point => point.map(value => expect.closeTo(value, 3))))
+})
 
 const photo = '<rect x="40" y="30" width="30" height="20"/>'
 for (const [name, drawing] of [

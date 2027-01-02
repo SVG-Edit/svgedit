@@ -17,6 +17,7 @@ import './components/index.js'
 import './dialogs/index.js'
 
 import { isMac } from '@svgedit/svgcanvas/common/browser'
+import { getPressedShortcut, normalizeShortcut } from './shortcut.js'
 
 import SvgCanvas from '@svgedit/svgcanvas'
 import ConfigObj from './ConfigObj.js'
@@ -28,6 +29,7 @@ import BottomPanel from './panels/BottomPanel.js'
 import LayersPanel from './panels/LayersPanel.js'
 import MainMenu from './MainMenu.js'
 import { getParentsUntil } from '@svgedit/svgcanvas/common/util.js'
+import { getDisplayedRotationAngle, getTransformList } from '@svgedit/svgcanvas/core/math.js'
 
 const { $id, $click, decode64 } = SvgCanvas
 
@@ -159,6 +161,11 @@ class Editor extends EditorStartup {
         }
       },
       {
+        key: ['z', true],
+        repeat: false,
+        fn: () => this.leftPanel.clickZoom()
+      },
+      {
         key: [modKey + 'arrowup', true],
         fn: () => {
           this.zoomImage(2)
@@ -281,7 +288,9 @@ class Editor extends EditorStartup {
       {
         key: ['delete/backspace', true],
         fn: () => {
-          if (this.selectedElement || this.multiselected) {
+          if (this.svgCanvas.getMode() === 'pathedit') {
+            this.svgCanvas.pathActions.deletePathNode()
+          } else if (this.selectedElement || this.multiselected) {
             this.svgCanvas.deleteSelectedElements()
           }
         }
@@ -353,6 +362,7 @@ class Editor extends EditorStartup {
   loadSvgString (str, { noAlert, resetDocument } = {}) {
     const success = this.svgCanvas.setSvgString(str, { resetDocument }) !== false
     if (success) {
+      this.$svgEditor?.querySelector('se-zoom')?.syncFromCanvas(this.svgCanvas.getZoom())
       this.updateCanvas()
       return
     }
@@ -439,7 +449,7 @@ class Editor extends EditorStartup {
         keyval = String(keyval)
         const { fn } = shortcut
         keyval.split('/').forEach((key) => {
-          keyHandler[key] = { fn, pd, repeat: shortcut.repeat !== false }
+          keyHandler[normalizeShortcut(key)] = { fn, pd, repeat: shortcut.repeat !== false }
         })
       }
       return true
@@ -448,10 +458,7 @@ class Editor extends EditorStartup {
     document.addEventListener('keydown', (e) => {
       // only track keyboard shortcuts for the body containing the SVG-Editor
       if (e.target.nodeName !== 'BODY') return
-      // normalize key
-      const key = `${e.altKey ? 'alt+' : ''}${e.shiftKey ? 'shift+' : ''}${
-        e.metaKey ? 'meta+' : ''
-      }${e.ctrlKey ? 'ctrl+' : ''}${e.key.toLowerCase()}`
+      const key = getPressedShortcut(e)
       // return if no shortcut defined for this key
       if (!keyHandler[key] || (e.repeat && !keyHandler[key].repeat)) return
       // launch associated handler and preventDefault if necessary
@@ -715,11 +722,8 @@ class Editor extends EditorStartup {
     if (!this.multiselected) {
       switch (mode) {
         case 'rotate': {
-          const ang = this.svgCanvas.getRotationAngle(elem)
-          $id('angle').value = ang
-          ang === 0
-            ? $id('tool_reorient').classList.add('disabled')
-            : $id('tool_reorient').classList.remove('disabled')
+          $id('angle').value = getDisplayedRotationAngle(getTransformList(elem))
+          TopPanel.updateReorient(this.svgCanvas.getRotationAngle(elem))
           break
         }
       }
@@ -1060,7 +1064,11 @@ class Editor extends EditorStartup {
           dy *= multi
         }
       }
-      this.svgCanvas.moveSelectedElements(dx, dy)
+      if (this.svgCanvas.getMode() === 'pathedit') {
+        this.svgCanvas.pathActions.moveSelectedNodes(dx, dy)
+      } else {
+        this.svgCanvas.moveSelectedElements(dx, dy)
+      }
     }
   }
 
@@ -1136,9 +1144,9 @@ class Editor extends EditorStartup {
 
   /**
    * @param {Event} e
-   * @returns {void} Resolves to `undefined`
+   * @returns {Promise<void>} Resolves to `undefined`
    */
-  cancelOverlays (e) {
+  async cancelOverlays (e) {
     if ($id('dialog_box') != null) $id('dialog_box').style.display = 'none'
     const $editorDialog = $id('se-svg-editor-dialog')
     const editingsource = $editorDialog.getAttribute('dialog') === 'open'
@@ -1152,10 +1160,10 @@ class Editor extends EditorStartup {
     if (editingsource) {
       const origSource = this.svgCanvas.getSvgString()
       if (origSource !== e.detail.value) {
-        const ok = seConfirm(
+        const ok = await seConfirm(
           this.i18next.t('notification.QignoreSourceChanges')
         )
-        if (ok) {
+        if (ok === 'Ok') {
           this.hideSourceEditor()
         }
       } else {
@@ -1378,17 +1386,25 @@ class Editor extends EditorStartup {
    */
   loadFromURL (url, { cache, noAlert } = {}) {
     return this.ready(async () => {
-      // A later URL can still be downloading. Clear and successful document
-      // replacements also change the drawing without starting another fetch.
-      const request = Symbol('loadFromURL')
+      // Startup waits for this promise, even if the original server never responds.
+      const previous = this.latestURLRequest
+      const request = new AbortController()
       this.latestURLRequest = request
+      previous?.abort()
+
       const drawing = this.svgCanvas.getCurrentDrawing()
-      const superseded = () => this.latestURLRequest !== request ||
+      const root = this.svgCanvas.getSvgRoot()
+      const cancel = () => request.abort()
+      root.addEventListener('drawingreplaced', cancel, { once: true })
+      const superseded = () => request.signal.aborted ||
         this.svgCanvas.getCurrentDrawing() !== drawing
 
       let str
       try {
-        const response = await fetch(url, { cache: cache ? 'force-cache' : 'no-cache' })
+        const response = await fetch(url, {
+          cache: cache ? 'force-cache' : 'no-cache',
+          signal: request.signal
+        })
         if (superseded()) return
         if (response.ok) str = await response.text()
       } catch (error) {
@@ -1396,6 +1412,9 @@ class Editor extends EditorStartup {
         if (noAlert) throw new Error('URLLoadFail')
         seAlert(this.i18next.t('notification.URLLoadFail') + ': \n' + error)
         return
+      } finally {
+        root.removeEventListener('drawingreplaced', cancel)
+        if (this.latestURLRequest === request) this.latestURLRequest = null
       }
       if (superseded()) return
       if (str === undefined) {

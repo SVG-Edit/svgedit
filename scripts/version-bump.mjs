@@ -1,18 +1,19 @@
 #!/usr/bin/env node
 import { execSync } from 'node:child_process'
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, isAbsolute, join, relative, sep } from 'node:path'
 import readline from 'node:readline'
 
 const rootDir = process.cwd()
 const rootPackagePath = join(rootDir, 'package.json')
 
-function readJson (path) {
-  return JSON.parse(readFileSync(path, 'utf8'))
-}
-
-function writeJson (path, data) {
-  writeFileSync(path, JSON.stringify(data, null, 2) + '\n')
+function readOptional (path) {
+  try {
+    return readFileSync(path, 'utf8')
+  } catch (err) {
+    if (err.code === 'ENOENT') return null
+    throw err
+  }
 }
 
 function parseSemver (version) {
@@ -86,6 +87,12 @@ async function prompt (question) {
 }
 
 function loadPackages () {
+  const originals = new Map()
+  function readJson (path) {
+    const contents = readFileSync(path, 'utf8')
+    originals.set(path, contents)
+    return JSON.parse(contents)
+  }
   const rootPackage = readJson(rootPackagePath)
   const workspacePatterns = Array.isArray(rootPackage.workspaces)
     ? rootPackage.workspaces
@@ -95,7 +102,7 @@ function loadPackages () {
     const packagePath = join(rootDir, path, 'package.json')
     return { path, packagePath, pkg: readJson(packagePath) }
   })
-  return { rootPackage, workspaces }
+  return { rootPackage, workspaces, originals }
 }
 
 async function chooseVersion (current) {
@@ -134,7 +141,7 @@ async function chooseVersion (current) {
 }
 
 async function main () {
-  const { rootPackage, workspaces } = loadPackages()
+  const { rootPackage, workspaces, originals } = loadPackages()
   const workspaceNames = new Set(workspaces.map(({ pkg }) => pkg.name))
   console.log('Current versions:')
   console.log(`- ${rootPackage.name} (root): ${rootPackage.version}`)
@@ -145,20 +152,40 @@ async function main () {
   const newVersion = await chooseVersion(rootPackage.version)
 
   console.log(`\nUpdating all packages to ${newVersion}...`)
-  rootPackage.version = newVersion
-  updateWorkspaceDependencyVersions(rootPackage, workspaceNames, newVersion)
-  writeJson(rootPackagePath, rootPackage)
-  for (const ws of workspaces) {
-    ws.pkg.version = newVersion
-    updateWorkspaceDependencyVersions(ws.pkg, workspaceNames, newVersion)
-    writeJson(ws.packagePath, ws.pkg)
+  const manifests = [{ packagePath: rootPackagePath, pkg: rootPackage }, ...workspaces]
+  // Let npm work on copies so a failed refresh cannot leave a partial release.
+  const staging = mkdtempSync(join(rootDir, '.version-bump-'))
+  const staged = path => {
+    const name = relative(rootDir, path)
+    if (isAbsolute(name) || name.startsWith('..' + sep)) throw new Error('Workspace outside release directory: ' + path)
+    return join(staging, name)
   }
+  try {
+    for (const { packagePath, pkg } of manifests) {
+      updateWorkspaceDependencyVersions(pkg, workspaceNames, newVersion)
+      pkg.version = newVersion
+      mkdirSync(dirname(staged(packagePath)), { recursive: true })
+      writeFileSync(staged(packagePath), JSON.stringify(pkg, null, 2) + '\n')
+    }
+    const lock = join(rootDir, 'package-lock.json')
+    const previousLock = readOptional(lock)
+    originals.set(lock, previousLock)
+    if (previousLock !== null) writeFileSync(staged(lock), previousLock)
 
-  console.log('Refreshing package-lock.json...')
-  execSync('npm install --package-lock-only --workspaces --include-workspace-root', {
-    stdio: 'inherit',
-    cwd: rootDir
-  })
+    console.log('Refreshing package-lock.json...')
+    execSync('npm install --package-lock-only --workspaces --include-workspace-root', {
+      stdio: 'inherit',
+      cwd: staging
+    })
+
+    for (const [path, original] of originals) {
+      if (readOptional(path) !== original) throw new Error('File changed during release: ' + path)
+    }
+    renameSync(staged(lock), lock)
+    for (const { packagePath } of manifests) renameSync(staged(packagePath), packagePath)
+  } finally {
+    rmSync(staging, { recursive: true, force: true })
+  }
 
   console.log('\nDone.')
   console.log(`\nMake sure to update any relevant documentation and changelogs for version ${newVersion}...`)

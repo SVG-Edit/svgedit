@@ -204,6 +204,18 @@ class SeZoom extends HTMLElement {
     this.setAttribute('value', value)
   }
 
+  // Loading a drawing already reset the canvas. Update the field and the
+  // starting value for the arrows without requesting another zoom.
+  syncFromCanvas (zoom) {
+    clearTimeout(this.changedTimeout)
+    this.syncing = true
+    try {
+      this.value = (zoom * 100).toFixed(1)
+    } finally {
+      this.syncing = false
+    }
+  }
+
   /**
    * @function attributeChangedCallback
    * @param {string} name
@@ -212,25 +224,12 @@ class SeZoom extends HTMLElement {
    * @returns {void}
    */
   attributeChangedCallback (name, oldValue, newValue) {
-    if (oldValue === newValue) {
-      switch (name) {
-        case 'value':
-          if (parseInt(this.inputElement.value) !== newValue) {
-            this.inputElement.value = newValue
-          }
-          break
-      }
-
-      return
-    }
-
-    switch (name) {
-      case 'value':
-        this.inputElement.value = newValue
-        this.dispatchEvent(
-          new CustomEvent('change', { detail: { value: newValue } })
-        )
-        break
+    if (name !== 'value') return
+    this.inputElement.value = newValue
+    if (oldValue !== newValue && !this.syncing) {
+      this.dispatchEvent(
+        new CustomEvent('change', { detail: { value: newValue } })
+      )
     }
   }
 
@@ -319,13 +318,21 @@ class SeZoom extends HTMLElement {
     this.changedTimeout = setTimeout(this.triggerInputChanged.bind(this), 500)
   }
 
+  // The field may still have focus or be waiting for its delayed change.
+  inputPercent () {
+    const value = this.inputElement.value.trim()
+    const percent = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(value) ? Number(value) : NaN
+    return Number.isFinite(percent) && percent > 0 ? Math.max(0.1, percent) : null
+  }
+
   /**
    * @function triggerInputChanged
    * @returns {void}
    */
   triggerInputChanged () {
-    const newValue = this.inputElement.value
-    this.value = newValue
+    const percent = this.inputPercent()
+    if (percent === null) this.inputElement.value = this.value
+    else this.value = percent
   }
 
   /**
@@ -333,7 +340,8 @@ class SeZoom extends HTMLElement {
    * @returns {void}
    */
   increment () {
-    this.value = parseInt(this.value) + 10
+    clearTimeout(this.changedTimeout)
+    this.value = ((this.inputPercent() ?? Number(this.value)) + 10).toFixed(1)
   }
 
   /**
@@ -341,11 +349,8 @@ class SeZoom extends HTMLElement {
    * @returns {void}
    */
   decrement () {
-    if (this.value - 10 <= 0) {
-      this.value = 10
-    } else {
-      this.value = parseInt(this.value) - 10
-    }
+    clearTimeout(this.changedTimeout)
+    this.value = Math.max(0.1, (this.inputPercent() ?? Number(this.value)) - 10).toFixed(1)
   }
 
   /**

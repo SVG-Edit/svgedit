@@ -2,8 +2,9 @@
 /* globals seAlert */
 
 import { canMatch, canMatchWidth } from '../selectMatching.js'
-import { getDrawnShapes, getDrawnStyle } from '../drawnStyle.js'
+import { getDrawnShapes, getDrawnStyle, withoutWireframe } from '../drawnStyle.js'
 import SvgCanvas from '@svgedit/svgcanvas'
+import { getDisplayedRotationAngle, getTransformList } from '@svgedit/svgcanvas/core/math.js'
 import topPanelHTML from './TopPanel.html'
 
 const { $qa, $id, $click, isValidUnit, getTypeMap, convertUnit } = SvgCanvas
@@ -15,6 +16,14 @@ const { $qa, $id, $click, isValidUnit, getTypeMap, convertUnit } = SvgCanvas
  *
  */
 class TopPanel {
+  // Reorient acts on the first rotation, even when the angle field shows a sum.
+  static updateReorient (angle) {
+    const button = $id('tool_reorient')
+    button.disabled = angle === 0
+    if (button.disabled) button.classList.add('disabled')
+    else button.classList.remove('disabled')
+  }
+
   /**
    * @param {PlainObject} editor svgedit handler
    */
@@ -138,37 +147,36 @@ class TopPanel {
         case 'image':
         case 'foreignObject':
           break
-        case 'g':
-        case 'a': {
-          // Look for common styles
-          const widths = new Set(getDrawnShapes(this.selectedElement)
-            .map(shape => getDrawnStyle(shape, 'stroke-width')))
-
-          $id('stroke_width').value = widths.size === 1 ? [...widths][0] : ''
-          this.editor.bottomPanel.updateColorpickers(false)
-          break
-        }
         default: {
           this.editor.bottomPanel.updateColorpickers(false)
-
-          $id('stroke_width').value =
-            getDrawnStyle(this.selectedElement, 'stroke-width') || 1
-          $id('stroke_style').value =
-            getDrawnStyle(this.selectedElement, 'stroke-dasharray').replace(/, /g, ',') || 'none'
+          const selected = this.selectedElement
+          const grouped = ['g', 'a'].includes(selected.tagName)
+          const shapes = grouped
+            ? [...getDrawnShapes(selected), ...selected.querySelectorAll('use')]
+                .filter(shape => shape.getClientRects().length && getComputedStyle(shape).visibility === 'visible')
+            : [selected]
+          const common = (name, fallback) => {
+            if (!shapes.length) return ''
+            const value = getDrawnStyle(shapes[0], name) || fallback
+            for (let i = 1; i < shapes.length; i++) {
+              if ((getDrawnStyle(shapes[i], name) || fallback) !== value) return ''
+            }
+            return value
+          }
+          const [width, dashes, join, cap] = withoutWireframe(selected, () => [
+            common('stroke-width', '1'), common('stroke-dasharray', 'none'),
+            common('stroke-linejoin', 'miter'), common('stroke-linecap', 'butt')
+          ])
+          $id('stroke_width').value = width
+          $id('stroke_style').value = dashes.replace(/, /g, ',')
           $id('stroke_style').setAttribute('value', $id('stroke_style').value)
 
-          let attr =
-            getDrawnStyle(this.selectedElement, 'stroke-linejoin') || 'miter'
-
-          if ($id('linejoin_' + attr)) {
-            this.setStrokeOpt($id('linejoin_' + attr))
-            $id('stroke_linejoin').setAttribute('value', attr)
-          }
-
-          attr = getDrawnStyle(this.selectedElement, 'stroke-linecap') || 'butt'
-          if ($id('linecap_' + attr)) {
-            this.setStrokeOpt($id('linecap_' + attr))
-            $id('stroke_linecap').setAttribute('value', attr)
+          for (const [name, value] of [['linejoin', join], ['linecap', cap]]) {
+            const option = $id(name + '_' + value)
+            const control = $id('stroke_' + name)
+            if (option) this.setStrokeOpt(option)
+            else control.querySelector('.current')?.classList.remove('current')
+            control.setAttribute('value', option ? value : '')
           }
         }
       }
@@ -261,11 +269,14 @@ class TopPanel {
     if (elem) {
       const elname = elem.nodeName
 
-      const angle = this.editor.svgCanvas.getRotationAngle(elem)
-      $id('angle').value = angle
+      // The field shows the summed angle (or the single rotate() as written)
+      $id('angle').value = getDisplayedRotationAngle(getTransformList(elem))
 
-      const blurval = this.editor.svgCanvas.getBlur(elem) * 10
-      $id('blur').value = blurval
+      // Replacing a pending edit also resets the value restored on Escape
+      // or invalid input, even if the field still has focus.
+      const blur = $id('blur')
+      blur.manualEdit = false
+      blur.value = this.editor.svgCanvas.getBlur(elem) * 10
 
       if (
         this.editor.svgCanvas.addedNew &&
@@ -329,7 +340,7 @@ class TopPanel {
         // Only these shapes can be converted to a path
         this.toggleButton('tool_topath', ['circle', 'ellipse', 'line', 'polygon', 'polyline', 'rect'].includes(elname))
         this.toggleButton('tool_reorient', elname === 'path')
-        $id('tool_reorient').disabled = angle === 0
+        TopPanel.updateReorient(this.editor.svgCanvas.getRotationAngle(elem))
       } else {
         const point = this.path.getNodePoint()
         $id('tool_add_subpath').pressed = false
@@ -440,7 +451,7 @@ class TopPanel {
             Number.parseFloat(getDrawnStyle(elem, 'word-spacing')) || 0
           $id('tool_text_length').value = elem.getAttribute('textLength') ?? 0
           $id('tool_length_adjust').value =
-            elem.getAttribute('lengthAdjust') ?? 0
+            elem.getAttribute('lengthAdjust') ?? 'spacing'
           $id('text').value = this.editor.svgCanvas.getText()
           // text
         } else if (tagName === 'image') {
@@ -589,7 +600,18 @@ class TopPanel {
   changeRectRadius (e) {
     // The field shows the radius in the unit of the rulers
     const { baseUnit } = this.editor.configObj.curConfig
-    this.editor.svgCanvas.setRectRadius(e.target.value * getTypeMap()[baseUnit])
+    const canvas = this.editor.svgCanvas
+    const value = String(e.target.value).trim()
+    // This control sets a single length for both axes. A percentage
+    // would resolve to two different radii on a non-square page.
+    if (value.endsWith('%') || !isValidUnit('rx', value)) {
+      this.updateContextPanel()
+      return
+    }
+    const radius = isNaN(value)
+      ? canvas.convertToNum('rx', value, canvas, this.selectedElement)
+      : Number(value) * getTypeMap()[baseUnit]
+    canvas.setRectRadius(radius)
   }
 
   /**
@@ -603,12 +625,10 @@ class TopPanel {
    * @type {module}
    */
   changeRotationAngle (e) {
-    this.editor.svgCanvas.setRotationAngle(e.target.value)
-    if (Number.parseInt(e.target.value) === 0) {
-      $id('tool_reorient').classList.add('disabled')
-    } else {
-      $id('tool_reorient').classList.remove('disabled')
-    }
+    if (!this.selectedElement) return
+    const { svgCanvas } = this.editor
+    svgCanvas.setRotationAngle(e.target.value)
+    TopPanel.updateReorient(svgCanvas.getRotationAngle(this.selectedElement))
   }
 
   /**

@@ -1,6 +1,6 @@
 {
   "name": "@svgedit/svgcanvas",
-  "version": "7.5.0",
+  "version": "7.6.0",
   "description": "SVG Canvas",
   "type": "module",
   "main": "dist/svgcanvas.js",

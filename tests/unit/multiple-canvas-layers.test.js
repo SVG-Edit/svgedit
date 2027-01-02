@@ -45,6 +45,24 @@ describe('layers and groups on one of several canvases', () => {
     expect(b.undoMgr.getUndoStackSize()).toBe(0)
   })
 
+  it('undoes inline display without changing which layer accepts clicks', () => {
+    a.createLayer('Guide')
+    const drawing = a.getCurrentDrawing()
+    const guide = drawing.getLayerByName('Guide')
+    guide.style.setProperty('display', 'none', 'important')
+    expect(drawing.getLayerVisibility('Guide')).toBe(false)
+    a.setLayerVisibility('Guide', true)
+    expect(drawing.getLayerVisibility('Guide')).toBe(true)
+    a.setCurrentLayer('Layer 1')
+    a.undoMgr.undo()
+    expect(guide.style.display).toBe('none')
+    expect(guide.style.getPropertyPriority('display')).toBe('important')
+    expect(guide.style.pointerEvents).toBe('none')
+    a.undoMgr.redo()
+    expect(drawing.getLayerVisibility('Guide')).toBe(true)
+    expect(guide.style.pointerEvents).toBe('none')
+  })
+
   it('clones, moves and merges layers on the canvas that was asked', () => {
     a.cloneLayer('Copy of A')
     expect(layerNames(a)).toEqual(['Layer 1', 'Copy of A'])
@@ -127,6 +145,23 @@ describe('layers and groups on one of several canvases', () => {
     const rect = a.addSVGElementsFromJson({ element: 'rect', attr: { id: 'new-rect', width: 5, height: 5 } })
     expect(rect.parentNode).toBe(paper)
     expect(a.getCurrentGroup()).toBeNull()
+  })
+
+  it('reports a deleted layer even if a contextset listener throws', () => {
+    const paper = a.getCurrentDrawing().getCurrentLayer()
+    a.createLayer('Ink')
+    const group = a.addSVGElementsFromJson({ element: 'g', attr: { id: 'ink-group' } })
+    a.setContext(group)
+    const changed = []
+    a.bind('changed', (win, elems) => { changed.push(elems) })
+    a.bind('contextset', () => { throw new Error('listener failed') })
+
+    expect(() => a.deleteCurrentLayer()).toThrow('listener failed')
+    expect(layerNames(a)).toEqual(['Layer 1'])
+    expect(changed).toEqual([[paper.parentNode]])
+    expect(a.getCurrentGroup()).toBeNull()
+    const rect = a.addSVGElementsFromJson({ element: 'rect', attr: { id: 'new-rect', width: 5, height: 5 } })
+    expect(rect.parentNode).toBe(paper)
   })
 
   it('leaves a group only when switching out of its layer on that canvas', () => {

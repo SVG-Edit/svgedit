@@ -3,6 +3,14 @@ import { NS } from '../../packages/svgcanvas/core/namespaces.js'
 import * as sanitize from '../../packages/svgcanvas/core/sanitize.js'
 import * as utilities from '../../packages/svgcanvas/core/utilities.js'
 
+const fontShorthandResets = {
+  'font-size-adjust': 'none',
+  'font-kerning': 'auto',
+  'font-feature-settings': 'normal',
+  'font-variation-settings': 'normal',
+  'font-optical-sizing': 'auto'
+}
+
 describe('sanitize', function () {
   /** @type {HTMLDivElement} */
   let container
@@ -39,6 +47,58 @@ describe('sanitize', function () {
     console.warn = originalWarn
   })
 
+  it('keeps inherited gradient colors local to each defs', function () {
+    svg.innerHTML = `
+      <defs style="color-interpolation:linearRGB">
+        <linearGradient id="a"/>
+        <radialGradient id="b" color-interpolation="sRGB"/>
+        <radialGradient id="c" color-interpolation="inherit"/>
+        <g color-interpolation="sRGB"><linearGradient id="inner"/></g>
+      </defs>
+      <defs><linearGradient id="d" href="#a"/></defs>`
+    sanitize.sanitizeSvg(svg)
+    const space = id => svg.querySelector(id).getAttribute('color-interpolation')
+    assert.equal(space('#a'), 'linearRGB')
+    assert.equal(space('#b'), 'sRGB')
+    assert.equal(space('#c'), 'linearRGB')
+    assert.equal(space('#inner'), 'sRGB')
+    assert.isNull(space('#d'))
+    assert.isNull(space('defs'))
+  })
+
+  it.each(['pattern', 'marker', 'mask', 'clipPath'])('inherits the color space from a %s', function (tag) {
+    svg.innerHTML = `<defs color-interpolation="sRGB">
+      <${tag} style="color-interpolation:linearRGB"><linearGradient/></${tag}>
+      <radialGradient/>
+    </defs>`
+    sanitize.sanitizeSvg(svg)
+    assert.equal(svg.querySelector('linearGradient').getAttribute('color-interpolation'), 'linearRGB')
+    assert.equal(svg.querySelector('radialGradient').getAttribute('color-interpolation'), 'sRGB')
+  })
+
+  it.each(['INHerit', 'UNSET', 'revert', 'revert-layer', 'bogus'])('inherits through %s on a gradient', function (value) {
+    svg.innerHTML = `<defs color-interpolation="linearRGB">
+      <radialGradient color-interpolation="${value}"/>
+    </defs>`
+    sanitize.sanitizeSvg(svg)
+    assert.equal(svg.querySelector('radialGradient').getAttribute('color-interpolation'), 'linearRGB')
+  })
+
+  it('distinguishes resetting the color space from reverting to the inherited value', function () {
+    svg.innerHTML = `<defs color-interpolation="linearRGB">
+      <g color-interpolation="INITIAL"><linearGradient id="reset"/></g>
+      <g color-interpolation="revert"><linearGradient id="parent"/></g>
+      <g color-interpolation="sRGB" style="color-interpolation:revert-layer"><linearGradient id="attr"/></g>
+      <linearGradient id="custom" color-interpolation="var(--tone, sRGB)"/>
+    </defs>`
+    sanitize.sanitizeSvg(svg)
+    const space = id => svg.querySelector(id).getAttribute('color-interpolation')
+    assert.equal(space('#reset'), 'sRGB')
+    assert.equal(space('#parent'), 'linearRGB')
+    assert.equal(space('#attr'), 'sRGB')
+    assert.equal(space('#custom'), 'var(--tone, sRGB)')
+  })
+
   it('sanitizeSvg() strips ws from style attr', function () {
     const rect = createSvgElement('rect')
     rect.setAttribute('style', 'stroke: blue ;\t\tstroke-width :\t\t40; vector-effect: non-scaling-stroke;')
@@ -63,11 +123,11 @@ describe('sanitize', function () {
     ['ignores an unclosed comment', 'fill:blue;/* stroke:green', { fill: 'blue', stroke: null }],
     ['keeps comment markers inside quotes', 'font-family:"a/*b*/c"', { 'font-family': '"a/*b*/c"' }],
     ['keeps separators inside quotes', 'font-family:"a;b:c",serif;fill:blue', { 'font-family': '"a;b:c",serif', fill: 'blue' }],
-    ['splits a font shorthand', 'font:bold 40px serif', { font: null, 'font-family': 'serif', 'font-size': '40px', 'font-style': 'normal', 'font-weight': 'bold' }],
-    ['lets a later declaration win over a font shorthand', 'font:40px serif;font-weight:bold', { 'font-size': '40px', 'font-weight': 'bold' }],
-    ['lets a font shorthand win over an earlier declaration', 'font-weight:bold;font:40px serif', { 'font-size': '40px', 'font-weight': 'normal' }],
+    ['splits a font shorthand', 'font:bold 40px serif', { font: null, 'font-family': 'serif', 'font-size': '40px', 'font-style': 'normal', 'font-weight': 'bold' }, fontShorthandResets],
+    ['lets a later declaration win over a font shorthand', 'font:40px serif;font-weight:bold', { 'font-size': '40px', 'font-weight': 'bold' }, fontShorthandResets],
+    ['lets a font shorthand win over an earlier declaration', 'font-weight:bold;font:40px serif', { 'font-size': '40px', 'font-weight': 'normal' }, fontShorthandResets],
     ['ignores a font shorthand that is not valid', 'font-size:20px;font:bold', { 'font-size': '20px', 'font-weight': null }]
-  ])('sanitizeSvg() %s when converting style', function (_, style, expected) {
+  ])('sanitizeSvg() %s when converting style', function (_, style, expected, expectedStyle) {
     const text = createSvgElement('text')
     text.setAttribute('style', style)
     svg.append(text)
@@ -76,7 +136,13 @@ describe('sanitize', function () {
     Object.entries(expected).forEach(([name, value]) => {
       assert.equal(text.getAttribute(name), value)
     })
-    assert.equal(text.hasAttribute('style'), false)
+    if (expectedStyle) {
+      // CSS-only font resets cannot be written as SVG presentation attributes.
+      const actual = Object.fromEntries(Array.from(text.style, name => [name, text.style.getPropertyValue(name)]))
+      assert.deepEqual(actual, expectedStyle)
+    } else {
+      assert.equal(text.hasAttribute('style'), false)
+    }
   })
 
   it.each([
@@ -298,6 +364,34 @@ describe('sanitize', function () {
     assert.equal(text.textContent, 'A  +  B')
   })
 
+  it('keeps word boundaries when unwrapping unsupported markup in a layer title', function () {
+    const layer = createSvgElement('g')
+    layer.classList.add('layer')
+    const title = createSvgElement('title')
+    const part = createSvgElement('unknown')
+    part.textContent = ' Park '
+    title.append('North', part, 'entrance')
+    layer.append(title)
+    svg.append(layer)
+
+    sanitize.sanitizeSvg(svg)
+
+    assert.isNull(title.firstElementChild)
+    assert.equal(title.textContent, 'North Park entrance')
+  })
+
+  it.each(['title', 'desc'])('keeps spaces in a plain %s inside text', function (name) {
+    const text = createSvgElement('text')
+    const label = createSvgElement(name)
+    label.textContent = '  North Park  '
+    text.append(label)
+    svg.append(text)
+
+    sanitize.sanitizeSvg(svg)
+
+    assert.equal(label.textContent, '  North Park  ')
+  })
+
   it('sanitizeSvg() removes unsupported elements but keeps children', function () {
     const unknown = createSvgElement('foo')
     const rect = createSvgElement('rect')
@@ -419,9 +513,11 @@ describe('sanitize', function () {
   it('sanitizeSvg() keeps how shapes and text are drawn', function () {
     const kept = {
       circle: { 'marker-start': 'url(#dot)', pathLength: '100' },
+      defs: { 'color-interpolation-filters': 'sRGB' },
       ellipse: { 'marker-mid': 'url(#dot)', pathLength: '100' },
       line: { 'font-size': '24', pathLength: '100' },
       clipPath: { 'clip-path': 'url(#clip)', 'clip-rule': 'evenodd' },
+      symbol: { 'clip-path': 'url(#clip)', mask: 'url(#mask)' },
       marker: { fill: 'red', overflow: 'visible', stroke: 'none' },
       mask: { fill: 'white', 'mask-type': 'alpha', stroke: 'black' },
       pattern: { fill: 'red', stroke: 'blue', 'stroke-width': '3' },
@@ -430,13 +526,14 @@ describe('sanitize', function () {
       polyline: { pathLength: '100' },
       rect: { 'marker-end': 'url(#dot)', pathLength: '100', 'paint-order': 'stroke', 'shape-rendering': 'crispEdges', visibility: 'hidden' },
       image: { 'font-size': '20', 'image-rendering': 'pixelated', visibility: 'hidden' },
-      foreignObject: { 'clip-path': 'url(#clip)', filter: 'url(#blur)', 'font-family': 'monospace', mask: 'url(#mask)', visibility: 'hidden' },
+      svg: { overflow: 'visible' },
+      foreignObject: { 'color-interpolation-filters': 'sRGB', 'clip-path': 'url(#clip)', filter: 'url(#blur)', 'font-family': 'monospace', mask: 'url(#mask)', overflow: 'visible', visibility: 'hidden' },
       use: { 'marker-mid': 'url(#dot)', opacity: '0.5', 'paint-order': 'stroke', visibility: 'hidden' },
-      g: { direction: 'rtl', 'dominant-baseline': 'hanging', 'font-variant': 'small-caps', 'image-rendering': 'pixelated', 'letter-spacing': '6', 'marker-start': 'url(#dot)', visibility: 'hidden' },
+      g: { 'alignment-baseline': 'middle', 'baseline-shift': '20', direction: 'rtl', 'dominant-baseline': 'hanging', 'font-variant': 'small-caps', 'image-rendering': 'pixelated', 'letter-spacing': '6', 'marker-start': 'url(#dot)', visibility: 'hidden' },
       a: { 'font-size': '20', 'text-anchor': 'middle', 'text-decoration': 'underline' },
-      text: { dx: '20', dy: '10', 'font-variant': 'small-caps', rotate: '30', 'text-rendering': 'geometricPrecision', 'unicode-bidi': 'embed', 'writing-mode': 'vertical-rl' },
+      text: { 'baseline-shift': '12', dx: '20', dy: '10', 'font-variant': 'small-caps', rotate: '30', 'text-rendering': 'geometricPrecision', 'unicode-bidi': 'embed', 'writing-mode': 'vertical-rl' },
       tspan: { 'baseline-shift': 'super', 'letter-spacing': '6', 'paint-order': 'stroke', 'text-decoration': 'underline', 'word-spacing': '4' },
-      textPath: { 'clip-path': 'url(#clip)', fill: 'red', filter: 'url(#blur)', mask: 'url(#mask)', opacity: '0.5', 'font-size': '20', 'font-weight': 'bold', 'letter-spacing': '6', stroke: 'blue', 'text-anchor': 'end', textLength: '60' }
+      textPath: { 'alignment-baseline': 'middle', 'baseline-shift': '12', 'clip-path': 'url(#clip)', fill: 'red', filter: 'url(#blur)', mask: 'url(#mask)', opacity: '0.5', 'font-size': '20', 'font-weight': 'bold', 'letter-spacing': '6', stroke: 'blue', 'text-anchor': 'end', textLength: '60' }
     }
     for (const [name, attributes] of Object.entries(kept)) {
       const elem = createSvgElement(name)
@@ -474,6 +571,72 @@ describe('sanitize', function () {
     const span = panel.querySelector('span')
     assert.equal(span.getAttribute('unicode-bidi'), 'embed')
     assert.equal(span.style.getPropertyValue('unicode-bidi'), 'isolate')
+  })
+
+  it('keeps CSS font variants on text and its parent group', function () {
+    const group = svg.appendChild(createSvgElement('g'))
+    const text = group.appendChild(createSvgElement('text'))
+    group.setAttribute('style', 'font-variant-caps:small-caps')
+    text.setAttribute('style', 'font-variant-ligatures:none;font-variant-numeric:tabular-nums')
+
+    sanitize.sanitizeSvg(group)
+
+    assert.equal(group.style.fontVariantCaps, 'small-caps')
+    assert.equal(text.style.fontVariantLigatures, 'none')
+    assert.equal(text.style.fontVariantNumeric, 'tabular-nums')
+  })
+
+  it('keeps textPath variants and resets earlier longhands with font', () => {
+    const text = svg.appendChild(createSvgElement('text'))
+    const path = text.appendChild(createSvgElement('textPath'))
+    path.setAttribute('style', 'font-variant-numeric:tabular-nums')
+    text.setAttribute('style', 'font-variant-caps:small-caps;font-variant-ligatures:none !important;font:24px serif')
+    sanitize.sanitizeSvg(text)
+    assert.equal(path.style.fontVariantNumeric, 'tabular-nums')
+    assert.equal(text.style.fontVariantCaps, '')
+    assert.equal(text.style.fontVariantLigatures, 'none')
+  })
+
+  it('resets font-variant-caps with a later shorthand unless the longhand is important', () => {
+    for (const priority of ['', ' !important']) {
+      const text = svg.appendChild(createSvgElement('text'))
+      text.setAttribute('style', `font-variant-caps:small-caps${priority};font-variant:normal`)
+      sanitize.sanitizeSvg(text)
+      assert.equal(text.style.getPropertyValue('font-variant-caps'), priority ? 'small-caps' : '')
+    }
+  })
+
+  it('keeps important font-variant ahead of later ordinary longhands after reopening', () => {
+    for (const [name, value] of [['caps', 'small-caps'], ['ligatures', 'none'], ['numeric', 'tabular-nums']]) {
+      for (const priority of ['', ' !important']) {
+        const text = svg.appendChild(createSvgElement('text'))
+        const prop = 'font-variant-' + name
+        text.setAttribute('style', `font-variant:normal !important;${prop}:${value}${priority}`)
+        sanitize.sanitizeSvg(text)
+        const reopened = new DOMParser().parseFromString(new XMLSerializer().serializeToString(text), 'image/svg+xml').documentElement
+        sanitize.sanitizeSvg(reopened)
+        assert.equal(reopened.getAttribute('font-variant'), 'normal')
+        assert.equal(reopened.style.getPropertyValue(prop), priority ? value : '')
+      }
+    }
+  })
+
+  it.each([
+    ['font-size-adjust', '0.8'],
+    ['font-kerning', 'none'],
+    ['font-feature-settings', '"kern" 0'],
+    ['font-variation-settings', '"wght" 900'],
+    ['font-optical-sizing', 'none']
+  ])('resolves %s against the font shorthand in declaration and priority order', (prop, value) => {
+    for (const priority of ['', ' !important']) {
+      const text = svg.appendChild(createSvgElement('text'))
+      text.setAttribute('style', `${prop}:${value}${priority};font:40px serif`)
+      sanitize.sanitizeSvg(text)
+      assert.equal(text.style.getPropertyValue(prop), priority ? value : fontShorthandResets[prop])
+      text.setAttribute('style', `font:40px serif !important;${prop}:${value}${priority}`)
+      sanitize.sanitizeSvg(text)
+      assert.equal(text.style.getPropertyValue(prop), priority ? value : fontShorthandResets[prop])
+    }
   })
 
   it('sanitizeSvg() keeps how a style attribute draws text', function () {

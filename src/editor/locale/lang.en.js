@@ -126,6 +126,7 @@ export default {
     find: 'Find',
     with: 'Replace with',
     exact: 'Match case',
+    words: 'Whole words only',
     limit: 'Preview too large. Narrow the search or shorten the replacement.',
     matches: 'Matching text runs',
     replace: 'Replace checked'
@@ -227,6 +228,7 @@ export default {
     find_help: 'Use ↑ and ↓ to browse matches, Enter to select and Esc to clear.',
     no_match: 'No matching layers',
     del: 'Delete Layer',
+    visibility: 'Layer visibility',
     lock: 'Lock layer',
     unlock: 'Unlock layer',
     move_down: 'Move Layer Down',

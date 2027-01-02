@@ -45,10 +45,51 @@ test('the stroke controls and opacity show the style of a class', async ({ page 
   await expect(page.locator('#opacity')).toHaveJSProperty('value', '100')
 })
 
+test('selecting a group refreshes the common dash, cap and join controls', async ({ page }) => {
+  await select(page, 'styled')
+  await select(page, 'group')
+  await expect(page.locator('#stroke_style')).toHaveJSProperty('value', 'none')
+  await expect(page.locator('#stroke_linecap')).toHaveAttribute('value', 'butt')
+  await expect(page.locator('#stroke_linejoin')).toHaveAttribute('value', 'miter')
+
+  await select(page, 'plain')
+  await page.locator('#group').evaluate(group => group.classList.add('dashed'))
+  await select(page, 'group')
+  await expect(page.locator('#stroke_style')).toHaveJSProperty('value', '5,5')
+  await expect(page.locator('#stroke_linecap')).toHaveAttribute('value', 'square')
+  await expect(page.locator('#stroke_linejoin')).toHaveAttribute('value', 'round')
+})
+
 test('the opacity is the drawn one when a class overrides the attribute', async ({ page }) => {
   await page.evaluate(() => document.getElementById('styled').setAttribute('opacity', '0.2'))
   await select(page, 'styled')
   await expect(page.locator('#opacity')).toHaveJSProperty('value', '50')
+})
+
+test('changing opacity overrides a class and Undo restores the cascade', async ({ page }) => {
+  await select(page, 'styled')
+  const shape = page.locator('#styled')
+  const field = page.locator('#opacity input')
+  await field.fill('30%')
+  await field.press('Enter')
+  await expect(shape).toHaveCSS('opacity', '0.3')
+  await page.locator('#tool_undo').click()
+  await expect(shape).toHaveCSS('opacity', '0.5')
+  await expect(shape).not.toHaveAttribute('opacity')
+  await page.locator('#tool_redo').click()
+  await expect(shape).toHaveCSS('opacity', '0.3')
+})
+
+test('opacity edits can override important CSS even when the attribute already matches', async ({ page }) => {
+  await page.locator('#styled').evaluate(shape => {
+    shape.setAttribute('opacity', '0.3')
+    shape.style.setProperty('opacity', '0.7', 'important')
+  })
+  await select(page, 'styled')
+  await page.evaluate(() => window.svgEditor.svgCanvas.setOpacity('30%'))
+  await expect(page.locator('#styled')).toHaveCSS('opacity', '0.3')
+  await page.locator('#tool_undo').click()
+  await expect(page.locator('#styled')).toHaveCSS('opacity', '0.7')
 })
 
 test('the opacity of a new shape is shown while it fades in', async ({ page }) => {
@@ -61,6 +102,36 @@ test('the opacity of a new shape is shown while it fades in', async ({ page }) =
   await expect(page.locator('#opacity')).toHaveJSProperty('value', '100')
   await page.waitForTimeout(300)
   await expect(page.locator('#opacity')).toHaveJSProperty('value', '100')
+})
+
+test('a solid stroke overrides a dashed class and one undo restores it', async ({ page }) => {
+  await select(page, 'styled')
+  const shape = page.locator('#styled')
+  await page.locator('#stroke_style select').selectOption('none')
+  await expect(shape).toHaveCSS('stroke-dasharray', 'none')
+  await page.locator('#tool_undo').click()
+  await expect(shape).toHaveCSS('stroke-dasharray', '5px, 5px')
+  await expect(shape).not.toHaveAttribute('stroke-dasharray')
+  await page.locator('#tool_redo').click()
+  await expect(shape).toHaveCSS('stroke-dasharray', 'none')
+})
+
+test('line caps and joins respect edits over important rules', async ({ page }) => {
+  await page.locator('#styled').evaluate(shape => {
+    shape.style.setProperty('stroke-linecap', 'square', 'important')
+    shape.style.setProperty('stroke-linejoin', 'round', 'important')
+  })
+  await select(page, 'styled')
+  await page.evaluate(() => {
+    window.svgEditor.svgCanvas.setStrokeAttr('stroke-linecap', 'butt')
+    window.svgEditor.svgCanvas.setStrokeAttr('stroke-linejoin', 'bevel')
+  })
+  const shape = page.locator('#styled')
+  await expect(shape).toHaveCSS('stroke-linecap', 'butt')
+  await expect(shape).toHaveCSS('stroke-linejoin', 'bevel')
+  await page.locator('#tool_undo').click()
+  await expect(shape).toHaveCSS('stroke-linejoin', 'round')
+  await expect(shape).toHaveCSS('stroke-linecap', 'butt')
 })
 
 test('the stroke width shows what a shape takes from its group', async ({ page }) => {
@@ -76,4 +147,28 @@ test('the stroke width of a group is the one its shapes have in common', async (
   await select(page, 'plain')
   await select(page, 'group')
   await expect(page.locator('#stroke_width')).toHaveJSProperty('value', '')
+})
+
+test('group controls ignore hidden shapes and clear mixed use styles', async ({ page }) => {
+  await page.locator('#other').evaluate(node => {
+    node.classList.add('dashed')
+    node.style.display = 'none'
+  })
+  await select(page, 'group')
+  await expect(page.locator('#stroke_style')).toHaveJSProperty('value', 'none')
+  await expect(page.locator('#stroke_linecap')).toHaveAttribute('value', 'butt')
+  await select(page, 'styled')
+  await page.locator('#group').evaluate(group => {
+    const use = document.createElementNS(group.namespaceURI, 'use')
+    use.setAttribute('href', '#plain')
+    use.setAttribute('class', 'dashed')
+    group.append(use)
+  })
+  await select(page, 'group')
+  for (const id of ['stroke_linecap', 'stroke_linejoin']) {
+    const control = page.locator('#' + id)
+    await expect(control).toHaveAttribute('value', '')
+    await expect(control.locator('.current')).toHaveCount(0)
+    await expect(control.locator('#selected-value img')).toHaveCount(0)
+  }
 })
