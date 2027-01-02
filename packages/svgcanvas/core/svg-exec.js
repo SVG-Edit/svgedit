@@ -891,6 +891,7 @@ const createSetSvgString = canvas => (xmlString, options = false) => {
     const newContent = newDoc.documentElement
     if (/transform-/i.test(xmlString)) applyTransformOrigins(newContent)
     canvas.scaledRectResize?.cancel()
+    canvas.groupMatrixResize?.cancel()
 
     // Processing needs a live SVG (e.g. for bounding boxes). Keep the original
     // nodes and history intact until the incoming drawing is ready.

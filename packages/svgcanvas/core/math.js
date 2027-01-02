@@ -28,20 +28,11 @@ export const NEAR_ZERO = 1e-10
 // Create a throwaway SVG element for matrix operations
 const svg = document.createElementNS(NS.SVG, 'svg')
 
-const createTransformFromMatrix = (m) => {
-  const createFallback = (matrix) => {
-    const fallback = svg.createSVGMatrix()
-    Object.assign(fallback, {
-      a: matrix.a,
-      b: matrix.b,
-      c: matrix.c,
-      d: matrix.d,
-      e: matrix.e,
-      f: matrix.f
-    })
-    return fallback
-  }
+// Blink requires an SVGMatrix when setting an SVG transform.
+export const toSVGMatrix = ({ a, b, c, d, e, f }) =>
+  Object.assign(svg.createSVGMatrix(), { a, b, c, d, e, f })
 
+const createTransformFromMatrix = (m) => {
   try {
     return svg.createSVGTransformFromMatrix(m)
   } catch (e) {
@@ -51,9 +42,9 @@ const createTransformFromMatrix = (m) => {
       return t
     } catch (err) {
       try {
-        return svg.createSVGTransformFromMatrix(createFallback(m))
+        return svg.createSVGTransformFromMatrix(toSVGMatrix(m))
       } catch (e2) {
-        t.setMatrix(createFallback(m))
+        t.setMatrix(toSVGMatrix(m))
         return t
       }
     }
@@ -386,6 +377,32 @@ export const transformListToTransform = (tlist, min = 0, max = null) => {
 export const getMatrix = elem => {
   const tlist = getTransformList(elem)
   return transformListToTransform(tlist).matrix
+}
+
+// Keep the full precision of the product. Rounding an intermediate
+// ancestor can erase a tiny scale or make a collapsed axis invertible.
+const appendTransforms = (matrix, list) => {
+  for (let i = 0; i < (list?.numberOfItems || 0); i++) {
+    matrix = matrix.multiply(list.getItem(i).matrix)
+  }
+  return matrix
+}
+
+// Use the selector's SVG transforms for resize, too. Firefox may return
+// an identity screen CTM for a singular group.
+export const getSelectorParentMatrix = element => {
+  const lists = []
+  for (let node = element.parentNode; node; node = node.parentNode) {
+    if (!['g', 'switch', 'a'].includes(node.tagName)) continue
+    const list = node.transform?.baseVal
+    if (list?.numberOfItems) lists.push(list)
+  }
+  return lists.length ? lists.reverse().reduce(appendTransforms, new DOMMatrix()) : null
+}
+
+export const getSelectorMatrix = element => {
+  const parent = getSelectorParentMatrix(element)
+  return parent ? toSVGMatrix(appendTransforms(parent, getTransformList(element))) : getMatrix(element)
 }
 
 /**

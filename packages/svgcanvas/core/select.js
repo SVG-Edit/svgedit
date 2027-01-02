@@ -9,7 +9,7 @@
 import { isWebkit } from '../common/browser.js'
 import { NS } from './namespaces.js'
 import { assignAttributes, getRotationAngle, getBBox, groupStrokeBounds, getStrokeOffsetAtZoom } from './utilities.js'
-import { transformListToTransform, transformBox, transformPoint, matrixMultiply, getTransformList } from './math.js'
+import { transformBox, transformPoint, getSelectorMatrix } from './math.js'
 import { warn } from '../common/logger.js'
 
 // Selection UI belongs outside the drawing. The shape factory inserts into
@@ -149,29 +149,7 @@ export class Selector {
     const { tagName } = selected
     const margin = tagName === 'text' ? 3 : 1
 
-    // find the transformations applied to the parent of the selected element
-    let parentTransformationMatrix = null
-    let currentElt = selected
-    while (currentElt.parentNode) {
-      if (['g', 'switch'].includes(currentElt.parentNode?.tagName) && currentElt.parentNode.transform) {
-        if (currentElt.parentNode.transform.baseVal.numberOfItems) {
-          const parentMatrix = transformListToTransform(getTransformList(currentElt.parentNode)).matrix
-          parentTransformationMatrix = parentTransformationMatrix
-            ? matrixMultiply(parentMatrix, parentTransformationMatrix)
-            : parentMatrix
-        }
-      }
-      currentElt = currentElt.parentNode
-    }
-
-    // loop and transform our bounding box until we reach our first rotation
-    const tlist = getTransformList(selected)
-
-    // combines the parent transformation with that of the selected element if necessary
-    const elementMatrix = !tlist || tlist.numberOfItems === 0
-      ? { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }
-      : transformListToTransform(tlist).matrix
-    const m = parentTransformationMatrix ? matrixMultiply(parentTransformationMatrix, elementMatrix) : elementMatrix
+    const m = getSelectorMatrix(selected)
 
     // This should probably be handled somewhere else, but for now
     // it keeps the selection box correctly positioned when zoomed
@@ -197,7 +175,7 @@ export class Selector {
       const rot = angle ? svgCanvas.getSvgRoot().createSVGTransform() : null
       rot?.setRotate(-angle, 0, 0)
       // The frame is drawn along the sides of a rotated shape
-      const stroke = getStrokeOffsetAtZoom(selected, zoom, rot ? matrixMultiply(rot.matrix, m) : m)
+      const stroke = getStrokeOffsetAtZoom(selected, zoom, rot ? rot.matrix.multiply(m) : m)
       const offsetX = margin + stroke.x * zoom
       const offsetY = margin + stroke.y * zoom
 

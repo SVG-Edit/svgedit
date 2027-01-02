@@ -6,18 +6,19 @@
  */
 import {
   assignAttributes, cleanupNewElement, getElement, getRotationAngle, snapToGrid as snap, walkTree,
-  preventClickDefault, setHref, getBBox
+  preventClickDefault, setHref, getBBox, getStrokeOffsetAtZoom
 } from './utilities.js'
 import {
   convertAttrs, convertToNum
 } from './units.js'
 import {
-  transformPoint, hasMatrixTransform, getMatrix, snapToAngle, getTransformList, NEAR_ZERO
+  transformPoint, hasMatrixTransform, getMatrix, snapToAngle, getTransformList, NEAR_ZERO,
+  isIdentity, getSelectorParentMatrix, toSVGMatrix
 } from './math.js'
 import { copySelectionStyle, getSelectionTarget } from './selection.js'
 import { cloneSelection } from './selected-elem.js'
 import { widenZeroDrawingStroke } from './stroke-width.js'
-import { withStartTransform } from './recalculate.js'
+import { determinant, withStartTransform } from './recalculate.js'
 import { addLinkedChanges, cancelSourceMoves, findLinkedMoves, getOwnOffset, refreshTexts } from './linked-moves.js'
 import * as draw from './draw.js'
 import * as pathModule from './path.js'
@@ -39,14 +40,10 @@ const {
 // Capture the child's axes before adding the temporary resize transforms.
 // Include any transforms on the child, its link wrapper and the edited group.
 const getGroupResizeMatrix = (canvas, target) => {
-  if (!canvas.getCurrentGroup?.()) return null
-  const { transform, translate, rotate, scale, transformOrigin } = getComputedStyle(target)
-  if ([translate, rotate, scale].some(value => value && value !== 'none')) return null
   if (canvas.getStartTransform()) {
     const { b, c } = getMatrix(target)
     if (b || c || getRotationAngle(target)) return null
-    if (transformOrigin !== '0px 0px' || hasGeometryStyle(target, ['transform'])) return null
-  } else if (transform && transform !== 'none') return null
+  }
   const ctm = target.getScreenCTM()
   if (!ctm) return null
   const m = canvas.getrootSctm().multiply(ctm)
@@ -140,6 +137,30 @@ const hasGeometryStyle = (rect, names) => {
   }
 }
 
+// A release outside the canvas must discard the preview and its listeners.
+const watchResize = (canvas, complete) => {
+  const controller = new AbortController()
+  const finish = commit => {
+    controller.abort()
+    return complete(commit)
+  }
+  const cancel = evt => {
+    // Releasing the secondary button leaves the primary drag running.
+    if (evt?.type === 'mouseup' && evt.button === 2) return
+    finish(false)
+    canvas.resizeStroke?.cancel()
+    canvas.setStarted(false)
+    canvas.setCurrentMode('select')
+    canvas.setStartTransform(null)
+    canvas.resizeMatrix = null
+  }
+  for (const type of ['mouseup', 'touchend', 'touchcancel', 'pointercancel', 'blur']) {
+    // The touch adapter emits a mouseup while handling touchcancel at the SVG root.
+    window.addEventListener(type, cancel, { signal: controller.signal, capture: type === 'touchcancel' })
+  }
+  return { finish, cancel }
+}
+
 // A rectangle can change size in its own units. Keep a scale it had before
 // the drag: a single stroke-width can't reproduce two different axis scales.
 const startScaledRectResize = (canvas, rect) => {
@@ -178,9 +199,7 @@ const startScaledRectResize = (canvas, rect) => {
       if (next[name] !== rect[name].baseVal.value) rect[name].baseVal.value = next[name]
     }
   }
-  const controller = new AbortController()
   const finish = commit => {
-    controller.abort()
     canvas.scaledRectResize = null
     if (commit) {
       if (names.some(name => old[name] !== rect.getAttribute(name))) return new ChangeElementCommand(rect, old)
@@ -192,19 +211,163 @@ const startScaledRectResize = (canvas, rect) => {
       if (canvas.getSvgContent().contains(rect)) canvas.selectorManager.requestSelector(rect).resize()
     }
   }
-  const cancel = () => {
-    finish(false)
-    canvas.resizeStroke?.cancel()
-    canvas.setStarted(false)
-    canvas.setCurrentMode('select')
-    canvas.setStartTransform(null)
-    canvas.resizeMatrix = null
+  return { rect, box, scale, update, ...watchResize(canvas, finish) }
+}
+
+// Whether CSS controls the element's transform instead of (or in addition to) its SVG attribute.
+const hasCssTransform = (canvas, target) => {
+  const { transform, translate, rotate, scale, transformOrigin } = getComputedStyle(target)
+  if ([translate, rotate, scale].some(value => value && value !== 'none')) return true
+  if (canvas.getStartTransform()) {
+    return transformOrigin !== '0px 0px' || hasGeometryStyle(target, ['transform'])
   }
-  for (const type of ['mouseup', 'touchend', 'touchcancel', 'pointercancel', 'blur']) {
-    // The touch adapter emits a mouseup while handling touchcancel at the SVG root.
-    window.addEventListener(type, cancel, { signal: controller.signal, capture: type === 'touchcancel' })
+  return Boolean(transform && transform !== 'none')
+}
+
+const hasTransformedLink = (target, root) => {
+  for (let node = target.parentNode; node && node !== root; node = node.parentNode) {
+    if (node.tagName === 'a' && node.transform?.baseVal?.numberOfItems) return true
   }
-  return { rect, box, scale, update, finish, cancel }
+  return false
+}
+
+const isFiniteMatrix = matrix =>
+  ['a', 'b', 'c', 'd', 'e', 'f'].every(key => Number.isFinite(matrix[key]))
+
+// Resize a child inside a transformed group or link when its axes cannot be mapped
+// to a simple local scale (e.g. a matrix/skewed/rotated child or a rotated/skewed ancestor).
+// Conjugates the page-space resize through the ancestor transform: P^-1 * R_page * P * E.
+const startGroupMatrixResize = (canvas, target, tlist) => {
+  const parentMatrix = getSelectorParentMatrix(target)
+  if (!parentMatrix || isIdentity(parentMatrix) || !isFiniteMatrix(parentMatrix)) return null
+  const { a, b, c, d } = parentMatrix
+  const sxParent = Math.hypot(a, b)
+  const syParent = Math.hypot(c, d)
+  // Compare the area to both axis lengths so a small uniform scale is valid.
+  if (Math.abs(determinant(parentMatrix)) <= NEAR_ZERO * sxParent * syParent) return null
+
+  // A translation alone does not affect a single rotation's local axes.
+  if (Math.abs(a - 1) <= NEAR_ZERO && Math.abs(d - 1) <= NEAR_ZERO &&
+    Math.abs(b) <= NEAR_ZERO && Math.abs(c) <= NEAR_ZERO &&
+    tlist.numberOfItems === 1 && tlist.getItem(0).type === SVGTransform.SVG_TRANSFORM_ROTATE) return null
+
+  // Keep the existing local-axis resize when a single skew leaves one
+  // axis aligned. Stretching its screen box would also change the shear.
+  if (!hasMatrixTransform(tlist)) {
+    const local = getResizeMatrix(canvas, target, tlist)
+    if (local && (Math.abs(local.b) <= NEAR_ZERO * Math.abs(local.a) ||
+      Math.abs(local.c) <= NEAR_ZERO * Math.abs(local.d))) return null
+  }
+
+  // The selector is already in its unrotated frame. Its screen margin
+  // and a fixed stroke stay constant, while a normal stroke scales too.
+  const svgRoot = canvas.getSvgRoot()
+  const angle = getRotationAngle(target)
+  const { x, y, width, height } = canvas.getInitBbox()
+  const zoom = canvas.getZoom()
+  const margin = (target.tagName === 'text' ? 3 : 1) / zoom
+  const style = getComputedStyle(target)
+  const fixed = style.vectorEffect === 'non-scaling-stroke'
+  const stroke = getStrokeOffsetAtZoom(target, zoom, parentMatrix)
+  const bounds = inset => ({
+    x: x + inset, y: y + inset, width: width - 2 * inset, height: height - 2 * inset
+  })
+  const box = bounds(fixed ? margin + stroke.x : margin)
+  const cx = x + width / 2
+  const cy = y + height / 2
+  const rot = svgRoot.createSVGTransform()
+  rot.setRotate(angle, cx, cy)
+  const frame = parentMatrix.inverse().multiply(rot.matrix)
+  const inverse = frame.inverse()
+  if (!isFiniteMatrix(frame) || !isFiniteMatrix(inverse)) return null
+  const startAttr = canvas.getStartTransform()
+  const first = tlist.numberOfItems ? tlist.getItem(0) : null
+  const prefix = first?.type === SVGTransform.SVG_TRANSFORM_MATRIX ? first.matrix : null
+  let mutated = false
+
+  const update = (sx, sy, ox, oy) => {
+    if (sx === 1 && sy === 1) {
+      restore()
+      return
+    }
+    const scaleAt = (x, y) => new DOMMatrix()
+      .translate(x, y)
+      .scaleNonUniform(sx, sy)
+      .translate(-x, -y)
+    let delta
+    if (sx === sy) {
+      // A uniform scale commutes with any linear transform. Map just its
+      // pivot so roundoff cannot turn it into a skew and prevent baking.
+      const pivot = transformPoint(ox, oy, frame)
+      delta = scaleAt(pivot.x, pivot.y)
+    } else {
+      delta = frame.multiply(scaleAt(ox, oy)).multiply(inverse)
+    }
+    const next = toSVGMatrix(prefix ? delta.multiply(prefix) : delta)
+    if (!isFiniteMatrix(next)) return
+    // Keep every original rotation editable and avoid accumulating
+    // extra matrix entries across repeated resizes.
+    const transform = svgRoot.createSVGTransform()
+    transform.setMatrix(next)
+    if (mutated || prefix) tlist.replaceItem(transform, 0)
+    else tlist.insertItemBefore(transform, 0)
+    mutated = true
+  }
+
+  const restore = () => {
+    if (!mutated) return
+    if (startAttr) {
+      target.setAttribute('transform', startAttr)
+    } else {
+      target.removeAttribute('transform')
+    }
+    mutated = false
+    if (canvas.getSvgContent().contains(target)) {
+      canvas.selectorManager.requestSelector(target).resize()
+    }
+  }
+
+  const finish = commit => {
+    canvas.groupMatrixResize = null
+    if (!commit) restore()
+  }
+
+  // A plain rectangle can absorb uniform scaling into its geometry at
+  // mouseup. Preview that case with its original stroke thickness. Baking
+  // leaves corner radii alone, so a rounded rectangle keeps the matrix.
+  const uniformParent = Math.abs(a * c + b * d) <= NEAR_ZERO * sxParent * syParent &&
+    Math.abs(sxParent - syParent) <= NEAR_ZERO * Math.max(sxParent, syParent)
+  const canBake = !startAttr && target.tagName === 'rect' && uniformParent &&
+    ![style.clipPath, style.maskImage].some(value => value && value !== 'none') &&
+    !hasGeometryStyle(target, ['x', 'y', 'width', 'height']) &&
+    ![style.rx, style.ry].some(value => parseFloat(value) > 0)
+  const geometry = bounds(margin + stroke.x)
+  // Blink clamps rectangle lengths above 2^25 - 4. A corner moves by at
+  // most the diagonal times the scale change. Keep the matrix if writing
+  // geometry could clip the preview on release.
+  let maxDrag = 0
+  if (canBake) {
+    const rect = target.getBBox()
+    const largest = Math.max(Math.abs(rect.x), Math.abs(rect.y), rect.width, rect.height)
+    maxDrag = (2 ** 25 - 4 - largest) * Math.min(geometry.width, geometry.height) / Math.hypot(rect.width, rect.height)
+  }
+  const resize = {
+    target,
+    update,
+    ...watchResize(canvas, finish),
+    bake: false,
+    getBox (uniform, dx, dy) {
+      const bake = uniform && canBake && Math.max(Math.abs(dx), Math.abs(dy)) <= maxDrag
+      if (bake !== resize.bake) {
+        restore()
+        if (bake) previewResizeStroke(canvas, target)
+        else canvas.resizeStroke?.cancel()
+        resize.bake = bake
+      }
+      return bake ? geometry : box
+    }
+  }
+  return resize
 }
 
 // Keep the temporary resize transform out of the stroke without editing SVG
@@ -501,24 +664,29 @@ const mouseMoveEvent = (evt, svgCanvas, snapToGrid) => {
       tlist = getTransformList(selected)
       if (!tlist) { break }
       const local = svgCanvas.scaledRectResize
-      const matrix = !local && svgCanvas.resizeMatrix
-      const prepend = !matrix && hasMatrixTransform(tlist)
-      box = local?.box ?? (prepend ? svgCanvas.getInitBbox() : getBBox(selected))
+      const groupMatrix = !local && svgCanvas.groupMatrixResize?.target === selected
+        ? svgCanvas.groupMatrixResize
+        : null
+      const matrix = !local && !groupMatrix && svgCanvas.resizeMatrix
+      const prepend = !matrix && !groupMatrix && hasMatrixTransform(tlist)
+      // For images, we maintain aspect ratio by default and relax when shift pressed
+      const maintainAspectRatio = (selected.tagName !== 'image' && evt.shiftKey) || (selected.tagName === 'image' && !evt.shiftKey)
+      dx = x - svgCanvas.getStartX()
+      dy = y - svgCanvas.getStartY()
+      const snapResize = svgCanvas.getCurConfig().gridSnapping
+      if (snapResize) {
+        dx = snapToGrid(dx)
+        dy = snapToGrid(dy)
+      }
+      box = local?.box ?? groupMatrix?.getBox(maintainAspectRatio, dx, dy) ?? (prepend ? svgCanvas.getInitBbox() : getBBox(selected))
       let left = box.x
       let top = box.y
       let { width, height } = box
-      dx = (x - svgCanvas.getStartX())
-      dy = (y - svgCanvas.getStartY())
 
-      if (svgCanvas.getCurConfig().gridSnapping) {
-        dx = snapToGrid(dx)
-        dy = snapToGrid(dy)
-        // Only snap the pointer delta when working in the rectangle's own
-        // units. Rounding its starting geometry would move the fixed edge.
-        if (!local) {
-          height = snapToGrid(height)
-          width = snapToGrid(width)
-        }
+      // Rounding the starting geometry would move the fixed edge.
+      if (snapResize && !local && !groupMatrix) {
+        height = snapToGrid(height)
+        width = snapToGrid(width)
       }
 
       if (local) {
@@ -568,7 +736,7 @@ const mouseMoveEvent = (evt, svgCanvas, snapToGrid) => {
       const scale = svgRoot.createSVGTransform()
       const translateBack = svgRoot.createSVGTransform()
 
-      if (!local && svgCanvas.getCurConfig().gridSnapping) {
+      if (snapResize && !local && !groupMatrix) {
         left = snapToGrid(left)
         tx = snapToGrid(tx)
         top = snapToGrid(top)
@@ -576,8 +744,6 @@ const mouseMoveEvent = (evt, svgCanvas, snapToGrid) => {
       }
 
       translateOrigin.setTranslate(-(left + tx), -(top + ty))
-      // For images, we maintain aspect ratio by default and relax when shift pressed
-      const maintainAspectRatio = (selected.tagName !== 'image' && evt.shiftKey) || (selected.tagName === 'image' && !evt.shiftKey)
       if (maintainAspectRatio) {
         if (sx === 1) {
           sx = sy
@@ -588,6 +754,8 @@ const mouseMoveEvent = (evt, svgCanvas, snapToGrid) => {
       translateBack.setTranslate(left + tx, top + ty)
       if (local) {
         local.update(sx, sy, left + tx, top + ty)
+      } else if (groupMatrix) {
+        groupMatrix.update(sx, sy, left + tx, top + ty)
       } else if (prepend) {
         const diff = angle ? 1 : 0
         tlist.replaceItem(translateOrigin, 2 + diff)
@@ -936,6 +1104,8 @@ const mouseUpEvent = (evt, svgCanvas) => {
           : hasPointerDelta
         const local = svgCanvas.scaledRectResize
         const resized = local?.finish(shouldCommitTransform)
+        const groupMatrix = svgCanvas.groupMatrixResize
+        groupMatrix?.finish(shouldCommitTransform)
         if (shouldCommitTransform) {
           // Only recalculate dimensions after actual dragging/resizing to avoid
           // unwanted transform flattening on simple clicks
@@ -967,7 +1137,10 @@ const mouseUpEvent = (evt, svgCanvas) => {
 
             // recalculateDimensions uses startTransform when building its undo command.
             // Set it per element so multi-selection preserves every original transform.
-            const cmd = local?.rect === elem
+            // Keep the frame used by the preview. Baking its matrix into a
+            // path can change the local bounding box even for identical pixels.
+            const keepMatrix = groupMatrix?.target === elem && !groupMatrix.bake
+            const cmd = local?.rect === elem || keepMatrix
               ? resized
               : withStartTransform(
                 svgCanvas,
@@ -1378,7 +1551,9 @@ const mouseDownEvent = (evt, svgCanvas, snapToGrid) => {
   if (placingArtwork && screenCTM.a * screenCTM.d === screenCTM.b * screenCTM.c) return
   // A group's resize handles live on the selection overlay. Start in its
   // axes even when the first layer is mirrored or turned on its side.
-  const frame = dataStorage.get(evt.target, 'type') === 'resize' && svgCanvas.getCurrentGroup()
+  const resizeTarget = dataStorage.get(evt.target, 'type') === 'resize' ? selectedElements[0] : null
+  const groupResize = resizeTarget && (svgCanvas.getCurrentGroup() || hasTransformedLink(resizeTarget, svgContent))
+  const frame = groupResize
     ? svgCanvas.selectorManager.selectorParentGroup.getScreenCTM()?.scale(zoom)
     : screenCTM
   if (!frame) return
@@ -1512,12 +1687,23 @@ const mouseDownEvent = (evt, svgCanvas, snapToGrid) => {
       svgCanvas.setInitBbox(bb)
 
       svgCanvas.scaledRectResize = startScaledRectResize(svgCanvas, mouseTarget)
-      previewResizeStroke(svgCanvas, mouseTarget)
-      if (svgCanvas.scaledRectResize) break
+      if (svgCanvas.scaledRectResize) {
+        previewResizeStroke(svgCanvas, mouseTarget)
+        break
+      }
 
       // Append the temporary resize in the child's own coordinates when
       // we can map the drag there, even if the child uses matrix().
-      svgCanvas.resizeMatrix = getGroupResizeMatrix(svgCanvas, mouseTarget)
+      svgCanvas.groupMatrixResize = null
+      svgCanvas.resizeMatrix = null
+      if (groupResize && !hasCssTransform(svgCanvas, mouseTarget)) {
+        svgCanvas.resizeMatrix = getGroupResizeMatrix(svgCanvas, mouseTarget)
+        if (!svgCanvas.resizeMatrix) {
+          svgCanvas.groupMatrixResize = startGroupMatrixResize(svgCanvas, mouseTarget, tlist)
+          if (svgCanvas.groupMatrixResize) break
+        }
+      }
+      previewResizeStroke(svgCanvas, mouseTarget)
       if (!svgCanvas.resizeMatrix && hasMatrixTransform(tlist)) {
         const pos = getRotationAngle(mouseTarget) ? 1 : 0
         tlist.insertItemBefore(svgRoot.createSVGTransform(), pos)

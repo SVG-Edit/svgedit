@@ -421,6 +421,50 @@ describe('Select Module', () => {
       expect(() => selector.resize()).not.toThrow()
     })
 
+    it('should include transformed link ancestors in selector bounds', () => {
+      const link = document.createElementNS(NS.SVG, 'a')
+      link.setAttribute('transform', 'translate(40 30) scale(2 1.5)')
+      const child = document.createElementNS(NS.SVG, 'rect')
+      child.setAttribute('id', 'linked-rect')
+      child.setAttribute('x', '10')
+      child.setAttribute('y', '20')
+      child.setAttribute('width', '30')
+      child.setAttribute('height', '10')
+      link.append(child)
+      svgContent.append(link)
+
+      const selector = manager.requestSelector(child)
+      // (10..40, 20..30) scaled by (2, 1.5) + (40, 30) => (60..120, 60..75), with 1px margin
+      expect(selector.gripCoords.nw[0]).toBeCloseTo(59, 6)
+      expect(selector.gripCoords.nw[1]).toBeCloseTo(59, 6)
+      expect(selector.gripCoords.se[0]).toBeCloseTo(121, 6)
+      expect(selector.gripCoords.se[1]).toBeCloseTo(76, 6)
+    })
+
+    it('should preserve nested tiny ancestor scales with offsetting child matrices', () => {
+      const outer = document.createElementNS(NS.SVG, 'g')
+      outer.setAttribute('transform', 'translate(125 125) scale(0.000001)')
+      const inner = document.createElementNS(NS.SVG, 'g')
+      inner.setAttribute('transform', 'scale(0.000001)')
+      const child = document.createElementNS(NS.SVG, 'rect')
+      child.setAttribute('id', 'tiny-scale-rect')
+      child.setAttribute('x', '50')
+      child.setAttribute('y', '50')
+      child.setAttribute('width', '60')
+      child.setAttribute('height', '40')
+      child.setAttribute('transform', 'matrix(1000000000000 0 0 1000000000000 0 0)')
+      inner.append(child)
+      outer.append(inner)
+      svgContent.append(outer)
+
+      const selector = manager.requestSelector(child)
+      // 1e-12 * 1e12 = 1, translated by (125, 125) => (175..235, 175..215), with 1px margin
+      expect(selector.gripCoords.nw[0]).toBeCloseTo(174, 4)
+      expect(selector.gripCoords.nw[1]).toBeCloseTo(174, 4)
+      expect(selector.gripCoords.se[0]).toBeCloseTo(236, 4)
+      expect(selector.gripCoords.se[1]).toBeCloseTo(216, 4)
+    })
+
     it('should handle rubber band box for multi-select', () => {
       const rubberBand = manager.getRubberBandBox()
 
