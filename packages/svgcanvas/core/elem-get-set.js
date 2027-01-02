@@ -904,15 +904,14 @@ const setStrokeWidthMethod = (val) => {
 
   if (!elems.length) return
   if (!lines.length) {
-    svgCanvas.changeSelectedAttribute('stroke-width', val, elems)
+    const command = changeStrokeAttribute('stroke-width', val, elems)
+    if (!command.isEmpty()) svgCanvas.addCommandToHistory(command)
   } else {
     // Two widths, still one step to undo
     const batchCmd = new BatchCommand('Change stroke-width')
     for (const [width, group] of [[1, lines], [val, others]]) {
       if (!group.length) continue
-      svgCanvas.undoMgr.beginUndoableChange('stroke-width', group)
-      svgCanvas.changeSelectedAttributeNoUndo('stroke-width', width, group)
-      const cmd = svgCanvas.undoMgr.finishUndoableChange()
+      const cmd = changeStrokeAttribute('stroke-width', width, group)
       if (!cmd.isEmpty()) batchCmd.addSubCommand(cmd)
     }
     if (!batchCmd.isEmpty()) svgCanvas.addCommandToHistory(batchCmd)
@@ -948,32 +947,46 @@ const setStrokeAttrMethod = (attr, val) => {
   if (!['stroke-linecap', 'stroke-linejoin', 'stroke-dasharray'].includes(attr) || !val) {
     svgCanvas.changeSelectedAttribute(attr, val, elems)
   } else {
-    const { undoMgr } = svgCanvas
-    undoMgr.beginUndoableChange(attr, elems)
-    svgCanvas.changeSelectedAttributeNoUndo(attr, val, elems)
-    const command = undoMgr.finishUndoableChange()
-    // A wireframe suppresses dashes even when the artwork has them.
-    const wireframe = elems[0].closest('#workarea.wireframe')
-    wireframe?.classList.remove('wireframe')
-    try {
-      // Computed dash lengths are in px and separated by commas.
-      const normalize = value => value.trim().replace(/(\d)px\b/g, '$1').replace(/[,\s]+/g, ',')
-      const expected = normalize(String(val))
-      const overridden = elem => normalize(getComputedStyle(elem).getPropertyValue(attr)) !== expected
-      const styled = elems.filter(overridden)
-      if (styled.length) {
-        undoMgr.beginUndoableChange('style', styled)
-        for (const elem of styled) elem.style.setProperty(attr, val, elem.style.getPropertyPriority(attr))
-        for (const elem of styled.filter(overridden)) elem.style.setProperty(attr, val, 'important')
-        const styles = undoMgr.finishUndoableChange()
-        if (!styles.isEmpty()) command.addSubCommand(styles)
-      }
-    } finally {
-      wireframe?.classList.add('wireframe')
-    }
+    const command = changeStrokeAttribute(attr, val, elems)
     if (!command.isEmpty()) svgCanvas.addCommandToHistory(command)
   }
   svgCanvas.call('changed', selectedElements)
+}
+
+// Keep any CSS override in the same undo step as the presentation attribute.
+const changeStrokeAttribute = (attr, val, elems) => {
+  const { undoMgr } = svgCanvas
+  undoMgr.beginUndoableChange(attr, elems)
+  svgCanvas.changeSelectedAttributeNoUndo(attr, val, elems)
+  const command = undoMgr.finishUndoableChange()
+  // A wireframe suppresses dashes even when the artwork has them.
+  const wireframe = elems[0].closest('#workarea.wireframe')
+  wireframe?.classList.remove('wireframe')
+  try {
+    // Computed dash lengths are in px and separated by commas.
+    const normalize = value => value.trim().replace(/(\d)px\b/g, '$1').replace(/[,\s]+/g, ',')
+    const expected = normalize(String(val))
+    const overridden = elem => {
+      const actual = getComputedStyle(elem).getPropertyValue(attr)
+      if (!actual || normalize(actual) === expected) return false
+      if (attr !== 'stroke-width') return true
+      // Widths can be entered with a unit. Compare lengths before overriding CSS.
+      const width = convertToNum(attr, val, svgCanvas, elem)
+      const rendered = convertToNum(attr, actual, svgCanvas, elem)
+      return Math.abs(width - rendered) > Math.abs(width) * 1e-5
+    }
+    const styled = elems.filter(overridden)
+    if (styled.length) {
+      undoMgr.beginUndoableChange('style', styled)
+      for (const elem of styled) elem.style.setProperty(attr, val, elem.style.getPropertyPriority(attr))
+      for (const elem of styled.filter(overridden)) elem.style.setProperty(attr, val, 'important')
+      const styles = undoMgr.finishUndoableChange()
+      if (!styles.isEmpty()) command.addSubCommand(styles)
+    }
+  } finally {
+    wireframe?.classList.add('wireframe')
+  }
+  return command
 }
 
 const getSelectedTextElements = (canvas) => {
