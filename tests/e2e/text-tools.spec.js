@@ -62,6 +62,28 @@ test.describe('Text tools', () => {
     await page.locator('#tool_italic').click()
   })
 
+  test('toggling a CSS underline keeps the other lines, color and style', async ({ page }) => {
+    await setSvgSource(page, `<svg width="400" height="200" xmlns="http://www.w3.org/2000/svg">
+      <style>.marked { text-decoration: underline overline dotted red !important }</style>
+      <text id="label" class="marked" x="80" y="100" font-size="32">Label</text>
+    </svg>`)
+    const label = page.locator('#svgcontent #label')
+    await label.click()
+    const underline = page.locator('#tool_text_decoration_underline')
+    await expect(underline).toHaveJSProperty('pressed', true)
+    await underline.click()
+    await expect(label).toHaveCSS('text-decoration-line', 'overline')
+    await expect(label).toHaveCSS('text-decoration-style', 'dotted')
+    await expect(label).toHaveCSS('text-decoration-color', 'rgb(255, 0, 0)')
+    await page.locator('#tool_undo').click()
+    await expect(label).toHaveCSS('text-decoration-line', 'underline overline')
+    await page.locator('#tool_redo').click()
+    await expect(label).toHaveCSS('text-decoration-line', 'overline')
+    await label.click()
+    await underline.click()
+    await expect(label).toHaveCSS('text-decoration-line', 'underline overline')
+  })
+
   test('underline replaces an explicit none and keeps the decoration style', async ({ page }) => {
     await setSvgSource(page, `<svg width="400" height="200" xmlns="http://www.w3.org/2000/svg">
       <text id="label" x="80" y="100" font-size="32" text-decoration="none dotted red">Label</text>

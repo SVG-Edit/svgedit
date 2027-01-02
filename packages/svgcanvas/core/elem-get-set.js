@@ -36,8 +36,8 @@ export const init = (canvas) => {
   canvas.getItalic = createGetItalic(canvas) // Check whether selected element is in italics or not.
   canvas.setItalic = createSetItalic(canvas) // Make the selected element italic or normal.
   canvas.hasTextDecoration = createHasTextDecoration(canvas) // Check whether the selected element has the given text decoration or not.
-  canvas.addTextDecoration = createAddTextDecoration(canvas) // Adds the given value to the text decoration
-  canvas.removeTextDecoration = createRemoveTextDecoration(canvas) // Removes the given value from the text decoration
+  canvas.addTextDecoration = createSetTextDecoration(canvas, true) // Adds the given value to the text decoration
+  canvas.removeTextDecoration = createSetTextDecoration(canvas, false) // Removes the given value from the text decoration
   canvas.setTextAnchor = createSetTextAnchor(canvas) // Set the new text anchor.
   canvas.setLetterSpacing = createSetLetterSpacing(canvas) // Set the new letter spacing.
   canvas.setWordSpacing = createSetWordSpacing(canvas) // Set the new word spacing.
@@ -1049,65 +1049,46 @@ const withoutDecoration = (decoration, value) => {
   })
 }
 
-/**
- * Check if all selected text elements have the given text decoration value or not.
- * @returns {boolean} Indicates whether or not elements have the text decoration value
- */
-const createHasTextDecoration = canvas => (value) => {
-  const textElements = getSelectedTextElements(canvas)
-  return textElements.every(el => {
-    const decoration = el.getAttribute('text-decoration') || ''
-    return withoutDecoration(decoration, value) !== decoration
-  })
+const decorationLines = elem => {
+  const authored = elem.getAttribute('text-decoration') || ''
+  const lines = getComputedStyle(elem).textDecorationLine
+  // An unresolved variable can invalidate the whole shorthand. Keep its
+  // explicit line keywords editable even when no line is rendered.
+  if (lines === 'none' && /var\(/i.test(authored) && !elem.style.textDecorationLine) return authored
+  return lines || authored
 }
+const hasLine = (lines, value) => withoutDecoration(lines, value) !== lines
 
-/**
- * Adds the given text decoration value
- * @param value The text decoration value
- * @returns {void}
- */
-const createAddTextDecoration = canvas => (value) => {
+const createHasTextDecoration = canvas => value =>
+  getSelectedTextElements(canvas).every(elem => hasLine(decorationLines(elem), value))
+
+const createSetTextDecoration = (canvas, add) => value => {
   const { ChangeElementCommand, BatchCommand } = canvas.history
   const textElements = getSelectedTextElements(canvas)
-
   const batchCmd = new BatchCommand()
-  textElements.forEach(elem => {
+  const edit = lines => add
+    ? (withoutDecoration(lines, 'none').trim() + ' ' + value).trim()
+    : withoutDecoration(lines, value).trim()
+
+  for (const elem of textElements) {
+    const lines = decorationLines(elem)
+    if (hasLine(lines, value) === add) continue
     const oldValue = elem.getAttribute('text-decoration') || ''
-    // Add the new text decoration value if it did not exist
-    if (withoutDecoration(oldValue, value) === oldValue) {
-      const base = withoutDecoration(oldValue, 'none').trim()
-      canvas.changeSelectedAttributeNoUndo('text-decoration', `${base} ${value}`.trim(), [elem])
+    if (hasLine(oldValue, value) !== add) {
+      canvas.changeSelectedAttributeNoUndo('text-decoration', edit(oldValue), [elem])
       batchCmd.addSubCommand(new ChangeElementCommand(elem, { 'text-decoration': oldValue }))
     }
-  })
-  if (!batchCmd.isEmpty()) {
-    canvas.undoMgr.addCommandToHistory(batchCmd)
+    // When a rule wins, change only the lines. The shorthand also sets color and style.
+    if (hasLine(decorationLines(elem), value) !== add) {
+      const style = elem.getAttribute('style')
+      const property = 'text-decoration-line'
+      const next = edit(lines) || 'none'
+      elem.style.setProperty(property, next, elem.style.getPropertyPriority(property))
+      if (hasLine(decorationLines(elem), value) !== add) elem.style.setProperty(property, next, 'important')
+      batchCmd.addSubCommand(new ChangeElementCommand(elem, { style }))
+    }
   }
-
-  refreshEmptyTextCursor(canvas, textElements)
-}
-
-/**
- * Removes the given text decoration value
- * @param value The text decoration value
- * @returns {void}
- */
-const createRemoveTextDecoration = canvas => (value) => {
-  const { ChangeElementCommand, BatchCommand } = canvas.history
-  const textElements = getSelectedTextElements(canvas)
-
-  const batchCmd = new BatchCommand()
-  textElements.forEach(elem => {
-    const actualValues = elem.getAttribute('text-decoration') || ''
-    const remaining = withoutDecoration(actualValues, value)
-    if (remaining === actualValues) return
-    canvas.changeSelectedAttributeNoUndo('text-decoration', remaining.trim(), [elem])
-    batchCmd.addSubCommand(new ChangeElementCommand(elem, { 'text-decoration': actualValues }))
-  })
-  if (!batchCmd.isEmpty()) {
-    canvas.undoMgr.addCommandToHistory(batchCmd)
-  }
-
+  if (!batchCmd.isEmpty()) canvas.undoMgr.addCommandToHistory(batchCmd)
   refreshEmptyTextCursor(canvas, textElements)
 }
 
