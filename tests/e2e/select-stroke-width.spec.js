@@ -42,3 +42,18 @@ test('the width command needs an outline and uses the drawing under wireframe', 
   expect(await page.evaluate(() =>
     window.svgEditor.svgCanvas.getSelectedElements().map(elem => elem.id).sort())).toEqual(['match', 'wide'])
 })
+
+test('select same stroke width compares percentages with equivalent user lengths', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400">
+    <g class="layer" stroke="green"><title>Art</title>
+      <rect id="source" x="20" y="20" width="40" height="40" stroke-width="1%"/>
+      <rect id="equal" x="100" y="20" width="40" height="40" stroke-width="4"/>
+      <rect id="thin" x="180" y="20" width="40" height="40" stroke-width="1"/>
+    </g>
+  </svg>`)
+  await page.locator('#svgcontent #source').click({ button: 'right' })
+  await page.locator('#se-same-stroke-width').click()
+  expect(await page.evaluate(() =>
+    window.svgEditor.svgCanvas.getSelectedElements().map(elem => elem.id).sort())).toEqual(['equal', 'source'])
+})
