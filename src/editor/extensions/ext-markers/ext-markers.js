@@ -85,14 +85,8 @@ export default {
     * @returns {Element} The marker element that is linked to the graphic element
     */
     const getLinked = (elem, attr) => {
-      const str = elem.getAttribute(attr)
-      if (!str) { return null }
-      const m = str.match(/\(#(.*)\)/)
-      // "url(#mkr_end_svg_1)" would give m[1] = "mkr_end_svg_1"
-      if (!m || m.length !== 2) {
-        return null
-      }
-      return svgCanvas.getElement(m[1])
+      const url = svgCanvas.getUrlFromAttr(elem.getAttribute(attr))
+      return url?.startsWith('#') ? svgCanvas.getElement(url.slice(1)) : null
     }
 
     /**
