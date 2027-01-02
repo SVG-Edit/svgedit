@@ -3,6 +3,14 @@ import { NS } from '../../packages/svgcanvas/core/namespaces.js'
 import * as sanitize from '../../packages/svgcanvas/core/sanitize.js'
 import * as utilities from '../../packages/svgcanvas/core/utilities.js'
 
+const fontShorthandResets = {
+  'font-size-adjust': 'none',
+  'font-kerning': 'auto',
+  'font-feature-settings': 'normal',
+  'font-variation-settings': 'normal',
+  'font-optical-sizing': 'auto'
+}
+
 describe('sanitize', function () {
   /** @type {HTMLDivElement} */
   let container
@@ -115,11 +123,11 @@ describe('sanitize', function () {
     ['ignores an unclosed comment', 'fill:blue;/* stroke:green', { fill: 'blue', stroke: null }],
     ['keeps comment markers inside quotes', 'font-family:"a/*b*/c"', { 'font-family': '"a/*b*/c"' }],
     ['keeps separators inside quotes', 'font-family:"a;b:c",serif;fill:blue', { 'font-family': '"a;b:c",serif', fill: 'blue' }],
-    ['splits a font shorthand', 'font:bold 40px serif', { font: null, 'font-family': 'serif', 'font-size': '40px', 'font-style': 'normal', 'font-weight': 'bold' }],
-    ['lets a later declaration win over a font shorthand', 'font:40px serif;font-weight:bold', { 'font-size': '40px', 'font-weight': 'bold' }],
-    ['lets a font shorthand win over an earlier declaration', 'font-weight:bold;font:40px serif', { 'font-size': '40px', 'font-weight': 'normal' }],
+    ['splits a font shorthand', 'font:bold 40px serif', { font: null, 'font-family': 'serif', 'font-size': '40px', 'font-style': 'normal', 'font-weight': 'bold' }, fontShorthandResets],
+    ['lets a later declaration win over a font shorthand', 'font:40px serif;font-weight:bold', { 'font-size': '40px', 'font-weight': 'bold' }, fontShorthandResets],
+    ['lets a font shorthand win over an earlier declaration', 'font-weight:bold;font:40px serif', { 'font-size': '40px', 'font-weight': 'normal' }, fontShorthandResets],
     ['ignores a font shorthand that is not valid', 'font-size:20px;font:bold', { 'font-size': '20px', 'font-weight': null }]
-  ])('sanitizeSvg() %s when converting style', function (_, style, expected) {
+  ])('sanitizeSvg() %s when converting style', function (_, style, expected, expectedStyle) {
     const text = createSvgElement('text')
     text.setAttribute('style', style)
     svg.append(text)
@@ -128,7 +136,13 @@ describe('sanitize', function () {
     Object.entries(expected).forEach(([name, value]) => {
       assert.equal(text.getAttribute(name), value)
     })
-    assert.equal(text.hasAttribute('style'), false)
+    if (expectedStyle) {
+      // CSS-only font resets cannot be written as SVG presentation attributes.
+      const actual = Object.fromEntries(Array.from(text.style, name => [name, text.style.getPropertyValue(name)]))
+      assert.deepEqual(actual, expectedStyle)
+    } else {
+      assert.equal(text.hasAttribute('style'), false)
+    }
   })
 
   it.each([
@@ -348,6 +362,34 @@ describe('sanitize', function () {
     sanitize.sanitizeSvg(text)
 
     assert.equal(text.textContent, 'A  +  B')
+  })
+
+  it('keeps word boundaries when unwrapping unsupported markup in a layer title', function () {
+    const layer = createSvgElement('g')
+    layer.classList.add('layer')
+    const title = createSvgElement('title')
+    const part = createSvgElement('unknown')
+    part.textContent = ' Park '
+    title.append('North', part, 'entrance')
+    layer.append(title)
+    svg.append(layer)
+
+    sanitize.sanitizeSvg(svg)
+
+    assert.isNull(title.firstElementChild)
+    assert.equal(title.textContent, 'North Park entrance')
+  })
+
+  it.each(['title', 'desc'])('keeps spaces in a plain %s inside text', function (name) {
+    const text = createSvgElement('text')
+    const label = createSvgElement(name)
+    label.textContent = '  North Park  '
+    text.append(label)
+    svg.append(text)
+
+    sanitize.sanitizeSvg(svg)
+
+    assert.equal(label.textContent, '  North Park  ')
   })
 
   it('sanitizeSvg() removes unsupported elements but keeps children', function () {
@@ -579,12 +621,21 @@ describe('sanitize', function () {
     }
   })
 
-  it('resets font-size-adjust with a later shorthand unless the longhand is important', () => {
+  it.each([
+    ['font-size-adjust', '0.8'],
+    ['font-kerning', 'none'],
+    ['font-feature-settings', '"kern" 0'],
+    ['font-variation-settings', '"wght" 900'],
+    ['font-optical-sizing', 'none']
+  ])('resolves %s against the font shorthand in declaration and priority order', (prop, value) => {
     for (const priority of ['', ' !important']) {
       const text = svg.appendChild(createSvgElement('text'))
-      text.setAttribute('style', `font-size-adjust:0.8${priority};font:40px serif`)
+      text.setAttribute('style', `${prop}:${value}${priority};font:40px serif`)
       sanitize.sanitizeSvg(text)
-      assert.equal(text.style.getPropertyValue('font-size-adjust'), priority ? '0.8' : '')
+      assert.equal(text.style.getPropertyValue(prop), priority ? value : fontShorthandResets[prop])
+      text.setAttribute('style', `font:40px serif !important;${prop}:${value}${priority}`)
+      sanitize.sanitizeSvg(text)
+      assert.equal(text.style.getPropertyValue(prop), priority ? value : fontShorthandResets[prop])
     }
   })
 

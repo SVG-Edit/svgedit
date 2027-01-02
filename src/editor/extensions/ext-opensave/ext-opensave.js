@@ -71,8 +71,7 @@ export default {
       const prompt = document.createElement('se-prompt-dialog')
       prompt.title = this.i18next.t('notification.loadingImage')
       const finishImport = () => {
-        // Setting close toggles the dialog, so don't reopen it after Cancel.
-        if (prompt.dialog.opened) prompt.close = true
+        prompt.close = true
       }
       // Undo can restore the same drawing before a pending read finishes.
       // Retire this import on the first replacement, even if the read stalls.
@@ -324,7 +323,7 @@ export default {
         svgCanvas.insertChildAtIndex($id('main_button'), buttonTemplate, 0)
         const openButtonTemplate = '<se-menu-item id="tool_open" label="opensave.open_image_doc" src="open.svg"></se-menu-item>'
         svgCanvas.insertChildAtIndex($id('main_button'), openButtonTemplate, 1)
-        const saveButtonTemplate = '<se-menu-item id="tool_save" label="opensave.save_doc" shortcut="S" src="saveImg.svg"></se-menu-item>'
+        const saveButtonTemplate = '<se-menu-item id="tool_save" label="opensave.save_doc" shortcut="S" no-repeat src="saveImg.svg"></se-menu-item>'
         svgCanvas.insertChildAtIndex($id('main_button'), saveButtonTemplate, 2)
         const saveAsButtonTemplate = '<se-menu-item id="tool_save_as" label="opensave.save_as_doc" src="saveImg.svg"></se-menu-item>'
         svgCanvas.insertChildAtIndex($id('main_button'), saveAsButtonTemplate, 3)

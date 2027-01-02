@@ -4,14 +4,16 @@
  * @license MIT
  * @copyright 2011 Jeff Schiller
  */
-import { remapStyleSelectors } from './clipboard.js'
+import { escapeCssChar, escapeCssId, remapStyleSelectors } from './clipboard.js'
 import * as draw from './draw.js'
 import * as hstry from './history.js'
 import { NS } from './namespaces.js'
 import { getCenterIfRotated, relocateRotationCenter } from './history.js'
+import { refreshTexts } from './linked-moves.js'
+import { isFontToggleOverridden } from './text-content.js'
 import { alignTextLines, getTextValue, setTextValue } from './text-lines.js'
 import {
-  getBBox as utilsGetBBox, getHref, setHref, getLocalHrefId, getStrokedBBoxDefaultVisible
+  getBBox as utilsGetBBox, getHref, setHref, getLocalHrefId, getRotationAngle, getStrokedBBoxDefaultVisible
 } from './utilities.js'
 import {
   isGecko
@@ -85,7 +87,10 @@ export const getUndoManager = (canvas = activeCanvas) => {
             }
           }
         }
-        const elems = cmd.elements()
+        // Undo can move XML comments along with the artwork. Only elements
+        // have references to restore and belong in the change event.
+        const elems = cmd.elements().filter(elem => elem.nodeType === 1)
+        refreshTexts(cmd.movedTexts)
         // An element can refer to a gradient or filter that saving took out in
         // the meantime. Anything that reacts to the change may look for it.
         elems.filter(elem => elem.isConnected).forEach(elem => canvas.restoreRefElements(elem))
@@ -119,6 +124,10 @@ export const getUndoManager = (canvas = activeCanvas) => {
             canvas.setBlurOffsets(cmd.elem.parentNode, values.stdDeviation)
           }
         }
+        // Shapes inside a rotated group are not edited in place (see dblClickEvent),
+        // so leave a group that is rotated again
+        const group = canvas.getCurrentGroup?.()
+        if (group && getRotationAngle(group)) draw.leaveContext(canvas)
         canvas.call('changed', elems)
       }
     }
@@ -151,8 +160,6 @@ export const ffClone = (elem, svgCanvas = activeCanvas) => {
   svgCanvas.selectorManager.requestSelector(clone).showGrips(true)
   return clone
 }
-
-const escapeCssChar = c => '\\' + c.codePointAt(0).toString(16) + ' '
 
 // Local links, uses, text paths and styles must follow their target in one history step.
 const renameElement = (svgCanvas, elem, newId, recordHistory) => {
@@ -214,7 +221,7 @@ const renameElement = (svgCanvas, elem, newId, recordHistory) => {
       }
     }
     // ID selectors use the literal ID, while href selectors match the encoded fragment.
-    const ids = new Map([[oldId, elem.id.replace(/^[\d-]|[^\w-]/gu, escapeCssChar)]])
+    const ids = new Map([[oldId, escapeCssId(elem.id)]])
     for (const style of content.querySelectorAll('style')) {
       const css = style.textContent
       const updated = remapStyleSelectors(css, ids, hrefs)
@@ -355,6 +362,10 @@ export const changeSelectedAttributeNoUndoMethod = (attr, newValue, elems, svgCa
     } // if oldValue != newValue
   } // for each elem
 
+  resizeChangedSelection(svgCanvas, selectedElements, changed)
+}
+
+const resizeChangedSelection = (svgCanvas, selectedElements, changed) => {
   // Explicit edits can include shapes outside the selection.
   if (!changed.size) return
   const toResize = selectedElements.filter(elem => changed.has(elem))
@@ -391,6 +402,22 @@ export const changeSelectedAttributeMethod = (attr, val, elems, svgCanvas = acti
   changeSelectedAttributeNoUndoMethod(attr, val, elems, svgCanvas)
 
   const batchCmd = svgCanvas.undoMgr.finishUndoableChange()
+  // A CSS font shorthand can outrank the attribute. Override just the
+  // edited longhand and restore the original inline style in the same step.
+  if (attr === 'font-weight' || attr === 'font-style') {
+    const overridden = elem => isFontToggleOverridden(elem, attr, val)
+    const styled = elems.filter(overridden)
+    if (styled.length) {
+      svgCanvas.undoMgr.beginUndoableChange('style', styled)
+      for (const elem of styled) elem.style.setProperty(attr, val, elem.style.getPropertyPriority(attr))
+      for (const elem of styled.filter(overridden)) elem.style.setProperty(attr, val, 'important')
+      const styles = svgCanvas.undoMgr.finishUndoableChange()
+      if (!styles.isEmpty()) {
+        batchCmd.addSubCommand(styles)
+        resizeChangedSelection(svgCanvas, selectedElements, new Set(styled))
+      }
+    }
+  }
   if (!batchCmd.isEmpty()) {
     // svgCanvas.addCommandToHistory(batchCmd);
     svgCanvas.undoMgr.addCommandToHistory(batchCmd)

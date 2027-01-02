@@ -1,4 +1,5 @@
 import svgpath from 'svgpath'
+import { getRadii } from '@svgedit/svgcanvas/core/shape-lengths.js'
 
 // Compare in drawing coordinates, independent of layer transforms, direction and zoom.
 const pointKey = ({ x, y }) => [x, y].map(n => Math.round(n * 1e6)).join(',')
@@ -53,9 +54,23 @@ export const checkContours = (data, matrix, seen, report) => {
 
 const length = value => value.baseVal.value
 
-function outline (shape) {
+function outline (shape, style) {
   switch (shape.localName) {
-    case 'path': return shape.getAttribute('d') || ''
+    case 'path': {
+      // CSS can replace the presentation attribute, including with d: none.
+      const data = style.getPropertyValue('d')
+      if (data === 'none') return null
+      const raw = shape.getAttribute('d') || ''
+      if (!data.startsWith('path("')) return raw
+      // Browsers serialize only the valid prefix of a malformed path.
+      // Keep reporting the error instead of offering a partial cut.
+      const rendered = data.slice(6, -2)
+      if (raw) {
+        const original = svgpath(raw)
+        if (original.err && original.toString() === svgpath(rendered).toString()) return ''
+      }
+      return rendered
+    }
     case 'line': return `M${length(shape.x1)} ${length(shape.y1)}L${length(shape.x2)} ${length(shape.y2)}`
     case 'polygon':
     case 'polyline': {
@@ -64,23 +79,23 @@ function outline (shape) {
       return 'M' + points.join('L') + (shape.localName === 'polygon' ? 'Z' : '')
     }
     case 'rect': {
-      const x = length(shape.x)
-      const y = length(shape.y)
-      const w = length(shape.width)
-      const h = length(shape.height)
+      const { x, y, width: w, height: h } = shape.getBBox()
       if (w <= 0 || h <= 0) return ''
-      const rx = Math.min(w / 2, length(shape.hasAttribute('rx') ? shape.rx : shape.ry))
-      const ry = Math.min(h / 2, length(shape.hasAttribute('ry') ? shape.ry : shape.rx))
+      const radii = getRadii(shape)
+      const rx = Math.min(w / 2, radii[0])
+      const ry = Math.min(h / 2, radii[1])
       if (!rx || !ry) return `M${x} ${y}h${w}v${h}h${-w}Z`
       const arc = `a${rx} ${ry} 0 0 1`
       return `M${x + rx} ${y}h${w - 2 * rx}${arc} ${rx} ${ry}v${h - 2 * ry}${arc} ${-rx} ${ry}h${2 * rx - w}${arc} ${-rx} ${-ry}v${2 * ry - h}${arc} ${rx} ${-ry}Z`
     }
     case 'circle':
     case 'ellipse': {
-      const rx = length(shape.r || shape.rx)
-      const ry = length(shape.r || shape.ry)
-      if (rx <= 0 || ry <= 0) return ''
-      return `M${length(shape.cx) - rx} ${length(shape.cy)}a${rx} ${ry} 0 1 0 ${2 * rx} 0a${rx} ${ry} 0 1 0 ${-2 * rx} 0Z`
+      // The local bounding box includes CSS geometry overrides, but excludes
+      // the transforms applied separately to the preview path.
+      const { x, y, width, height } = shape.getBBox()
+      if (width <= 0 || height <= 0) return ''
+      const arc = `a${width / 2} ${height / 2} 0 1 0`
+      return `M${x} ${y + height / 2}${arc} ${width} 0${arc} ${-width} 0Z`
     }
   }
 }
@@ -180,7 +195,8 @@ export function inspectLayers (layers, canvas) {
       return
     }
     if (style.visibility !== 'visible') return
-    const data = outline(element)
+    const data = outline(element, style)
+    if (data === null) return
     if (data === undefined) return report('unsupported')
     const { a, b, c, d, e, f } = matrix
     if (!data || ![a, b, c, d, e, f].every(Number.isFinite) || matrix.a * matrix.d === matrix.b * matrix.c) return report('invalid')

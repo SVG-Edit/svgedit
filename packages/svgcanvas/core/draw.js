@@ -61,6 +61,8 @@ const layerReferences = root => {
 // Ignore the pointer-events bookkeeping that Layer adds to every group.
 const needsGroup = (group, { ids, styled }) =>
   group.classList.length > 1 ||
+  // A description would otherwise apply to the other layer's artwork too.
+  group.querySelector(':scope > desc') !== null ||
   Array.from(group.style).some(name => name !== 'pointer-events') ||
   Array.from(group.attributes).some(attr => !['class', 'style', 'id'].includes(attr.name)) ||
   (group.id && (styled || ids.has(group.id))) ||
@@ -187,6 +189,13 @@ export class Drawing {
     this.idPrefix = optIdPrefix || 'svg_'
 
     /**
+     * The document's own ID for the root element, which has the ID svgcontent
+     * in the editor. Empty unless a style rule may depend on it.
+     * @type {string}
+     */
+    this.rootId = ''
+
+    /**
      * An array of released element ids to immediately reuse.
      * @type {Integer[]}
      */
@@ -253,6 +262,14 @@ export class Drawing {
    */
   getSvgElem () {
     return this.svgElem_
+  }
+
+  /**
+   * @returns {string} The root ID to save, or an empty string to omit it
+   */
+  getOutputRootId () {
+    // A shape may have taken the original ID while the editor used svgcontent.
+    return this.rootId && this.svgElem_.getElementById(this.rootId) ? 'svgcontent' : this.rootId
   }
 
   /**
@@ -909,6 +926,12 @@ export class Drawing {
     const layer = this.layer_map[layerName]
     if (layer) {
       layer.setOpacity(opacity)
+      // Group editing temporarily dims sibling layers. Restore the new value
+      // on exit (and export), rather than the one captured on entry.
+      const group = layer.getGroup()
+      if (disabledByCanvas.get(this.canvas)?.includes(group)) {
+        dimForContext(group, this.canvas.getDataStorage())
+      }
     }
   }
 
@@ -1070,6 +1093,8 @@ export const createLayer = (name, hrService, canvas = svgCanvas) => {
  * @returns {void}
  */
 export const cloneLayer = (name, hrService, canvas = svgCanvas) => {
+  // Undim the shapes around an edited group first, or the copies keep the dimming.
+  leaveContext(canvas)
   // Clone the current layer and make the cloned layer the new current layer
   const newLayer = canvas
     .getCurrentDrawing()
@@ -1080,7 +1105,6 @@ export const cloneLayer = (name, hrService, canvas = svgCanvas) => {
   }
 
   canvas.clearSelection(false, canvas)
-  leaveContext(canvas)
   canvas.call('changed', [newLayer])
 }
 
@@ -1110,7 +1134,12 @@ export const deleteCurrentLayer = (canvas = svgCanvas) => {
     removeLabelReferences(canvas.getSvgContent(), [removedLayer], batchCmd)
     canvas.addCommandToHistory(batchCmd)
     canvas.clearSelection(false, canvas)
-    canvas.call('changed', [parent])
+    try {
+      leaveContext(canvas)
+    } finally {
+      // The layer is gone, so report it even if a contextset listener throws.
+      canvas.call('changed', [parent])
+    }
     return true
   }
   return false
@@ -1410,6 +1439,25 @@ export const leaveContext = (canvas = svgCanvas) => {
   }
 }
 
+const dimForContext = (elem, dataStorage) => {
+  const { style } = elem
+  const original = elem.getAttribute('opacity')
+  const opacity = () => getComputedStyle(elem).opacity
+  const faded = parseOpacity(opacity() || original) * 0.33
+  // Try a presentation attribute first. If the cascade or an animation
+  // overrides it, restore the attribute and override the computed opacity.
+  if (!style.opacity) elem.setAttribute('opacity', faded)
+  const actual = elem.getClientRects().length && opacity()
+  if (style.opacity || (actual && Math.abs(Number(actual) - faded) > 1e-6)) {
+    restoreOpacity(elem, original)
+    const priority = style.getPropertyPriority('opacity')
+    dataStorage.put(elem, 'orig_opac', { value: style.opacity, priority })
+    style.setProperty('opacity', String(faded), 'important')
+  } else {
+    dataStorage.put(elem, 'orig_opac', original)
+  }
+}
+
 /**
  * Set the current context (for in-group editing).
  * @function module:draw.setContext
@@ -1470,17 +1518,7 @@ export const setContext = (elem, canvas = svgCanvas) => {
   })
 
   siblings.forEach(function (curthis) {
-    // An inline declaration takes precedence over a presentation attribute.
-    const { style } = curthis
-    if (style.opacity) {
-      const priority = style.getPropertyPriority('opacity')
-      dataStorage.put(curthis, 'orig_opac', { value: style.opacity, priority })
-      style.setProperty('opacity', String(parseOpacity(getComputedStyle(curthis).opacity) * 0.33), priority)
-    } else {
-      const original = curthis.getAttribute('opacity')
-      dataStorage.put(curthis, 'orig_opac', original)
-      curthis.setAttribute('opacity', parseOpacity(original) * 0.33)
-    }
+    dimForContext(curthis, dataStorage)
     curthis.style.setProperty('pointer-events', 'none')
   })
   disabledByCanvas.set(canvas, siblings)

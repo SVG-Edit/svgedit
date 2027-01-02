@@ -8,7 +8,7 @@ test('repeat previews a grid, preserves the original and undoes the grid togethe
       <rect id="label" x="120" y="40" width="50" height="20" fill="blue"/>
     </g>
   </svg>`)
-  await page.locator('#label').click()
+  await page.locator('#svgcontent #label').click()
   const shapes = page.locator('#svgcontent .layer > rect')
   const dialog = page.getByRole('dialog', { name: 'Repeat Selection' })
   await openMainMenu(page)
@@ -62,4 +62,73 @@ test('repeated groups keep paint supplied by a rule outside the group', async ({
   await page.evaluate(() => window.svgEditor.svgCanvas.setColor('fill', '#008800'))
   await expect(labels.last()).toHaveCSS('fill', 'rgb(0, 136, 0)')
   await expect(labels.first()).toHaveCSS('fill', 'rgb(255, 0, 0)')
+})
+
+test('repeated connectors stay attached to both copies through Undo, Redo and reopening', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg"
+      xmlns:se="http://svg-edit.googlecode.com" width="640" height="480">
+    <g class="layer"><title>Diagram</title>
+      <polyline id="conn_line" se:connector="left right" points="100,100 140,100 180,100"
+        fill="none" stroke="black"/>
+      <circle id="left" cx="80" cy="100" r="20" fill="red"/>
+      <circle id="right" cx="200" cy="100" r="20" fill="blue"/>
+    </g>
+  </svg>`)
+  await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    canvas.selectOnly(['left', 'right', 'conn_line'].map(id => canvas.getElement(id)), true)
+  })
+  await openMainMenu(page)
+  await page.locator('#tool_repeat_selection').click()
+  const dialog = page.getByRole('dialog', { name: 'Repeat Selection' })
+  await dialog.getByLabel('Columns').fill('2')
+  await dialog.getByLabel('Rows').fill('1')
+  await dialog.getByLabel('Horizontal step').fill('150')
+  await dialog.getByRole('button', { name: 'Create copies' }).click()
+  await expect(dialog).toHaveCount(0)
+
+  const lines = page.locator('#svgcontent polyline')
+  const checkConnections = async () => {
+    await expect(lines).toHaveCount(2)
+    const routes = await lines.evaluateAll(elements => elements.map(line => {
+      const [left, right] = line.getAttributeNS('http://svg-edit.googlecode.com', 'connector').split(/\s+/)
+      const drawing = line.closest('#svgcontent')
+      const leftCircle = drawing.querySelector('#' + CSS.escape(left))
+      const rightCircle = drawing.querySelector('#' + CSS.escape(right))
+      const endpoint = index => line.points.getItem(index).matrixTransform(line.getScreenCTM())
+      const start = endpoint(0)
+      const end = endpoint(line.points.numberOfItems - 1)
+      const leftBox = leftCircle.getBoundingClientRect()
+      const rightBox = rightCircle.getBoundingClientRect()
+      return {
+        ids: [left, right],
+        offset: leftBox.left,
+        scale: leftBox.width / 40,
+        errors: [
+          start.x - leftBox.right, end.x - rightBox.left,
+          start.y - (leftBox.top + leftBox.height / 2),
+          end.y - (rightBox.top + rightBox.height / 2)
+        ]
+      }
+    }))
+    const original = routes.find(route => route.ids[0] === 'left')
+    const copied = routes.find(route => route !== original)
+    expect(original.ids).toEqual(['left', 'right'])
+    expect(copied.ids).not.toContain('left')
+    expect(copied.ids).not.toContain('right')
+    expect((copied.offset - original.offset) / original.scale).toBeCloseTo(150, 0)
+    for (const route of routes) {
+      for (const error of route.errors) expect(Math.abs(error)).toBeLessThan(1)
+    }
+  }
+  await checkConnections()
+  await page.locator('#tool_undo').click()
+  await expect(lines).toHaveCount(1)
+  await expect(page.locator('#svgcontent circle')).toHaveCount(2)
+  await page.locator('#tool_redo').click()
+  await checkConnections()
+  const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+  await setSvgSource(page, saved)
+  await checkConnections()
 })

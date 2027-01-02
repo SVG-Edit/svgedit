@@ -51,3 +51,35 @@ test('image titles stay separate from the URL and the group label', async ({ pag
   await page.locator('#portrait').click({ modifiers: ['Shift'] })
   await expect(input).toBeHidden()
 })
+
+test('inline markup keeps the words in titles and descriptions separated after reopening', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">
+    <desc>Map of <tspan>London</tspan> in winter</desc>
+    <rect id="park" width="40" height="40"><title>North <tspan>Park</tspan> entrance</title></rect>
+  </svg>`)
+  const check = async () => {
+    expect(await page.locator('#svgcontent > desc').textContent()).toBe('Map of London in winter')
+    expect(await page.locator('#park > title').textContent()).toBe('North Park entrance')
+  }
+  await check()
+  await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+  await check()
+})
+
+test('unwrapping labels and reopening keeps spacing without padding layer names', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">
+    <desc>  Map of <unknown>London</unknown> in winter  </desc>
+    <g class="layer" id="roads"><title>  Roads  </title>
+      <text id="sign" y="30"><title>  Exit  </title><desc>  Turn left  </desc>Exit</text>
+    </g>
+  </svg>`)
+  const check = async () => {
+    expect(await page.locator('#svgcontent > desc, #roads > title, #sign > title, #sign > desc').allTextContents())
+      .toEqual(['  Map of London in winter  ', 'Roads', '  Exit  ', '  Turn left  '])
+  }
+  await check()
+  await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+  await check()
+})

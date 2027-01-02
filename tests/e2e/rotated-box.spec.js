@@ -13,6 +13,10 @@ const shapes = {
   'a path with curves': ['<path id="shape" d="M100,100 C100,300 200,300 200,100 Z" transform="rotate(90 150 150)"/>', { x: 50, y: 100, width: 150, height: 100 }],
   'a circle': ['<circle id="shape" cx="125" cy="125" r="25" transform="rotate(45 125 125)"/>', round],
   'a rounded rectangle': ['<rect id="shape" x="100" y="100" width="50" height="50" rx="25" transform="rotate(45 125 125)"/>', round],
+  'a rounded rectangle with a radius in pixels': ['<rect id="shape" x="100" y="100" width="50" height="50" rx="25px" transform="rotate(45 125 125)"/>', round],
+  'a rectangle rounded by a style sheet': ['<style>#shape { ry: 25px }</style><rect id="shape" x="100" y="100" width="50" height="50" transform="rotate(45 125 125)"/>', round],
+  'a rectangle rounded with percentage radii': ['<style>#shape { rx: 5%; ry: 6% }</style><rect id="shape" x="100" y="100" width="50" height="50" transform="rotate(45 125 125)"/>', round],
+  'a rectangle whose radius is reset by CSS': ['<style>#shape { rx: auto }</style><rect id="shape" x="100" y="100" width="50" height="50" rx="25" transform="rotate(45 125 125)"/>', { x: 89.64, y: 89.64, width: 70.71, height: 70.71 }],
   'a rectangle': ['<rect id="shape" x="100" y="100" width="100" height="40" transform="rotate(90 150 120)"/>', { x: 130, y: 70, width: 40, height: 100 }]
 }
 
@@ -105,3 +109,19 @@ for (const [transform, direction, edge] of [['skewX(45)', 'r', 640], ['skewY(45)
     await expect(page.locator('#svgcontent path')).toHaveCount(0)
   })
 }
+
+test('a fractional angle leaves Reorient Path available', async ({ page }) => {
+  await open(page, '<path id="shape" d="M20 20H130V70H20Z"/>')
+  const path = page.locator('#shape')
+  await path.click()
+  const angle = page.locator('#angle input')
+  await angle.fill('0.5')
+  await angle.press('Enter')
+  await expect(path).toHaveAttribute('transform', /rotate\(0\.5/)
+  const reorient = page.locator('#tool_reorient')
+  expect(await reorient.evaluate(el => el.disabled || el.classList.contains('disabled'))).toBe(false)
+  await reorient.click()
+  await expect(path).not.toHaveAttribute('transform', /rotate/)
+  await page.locator('#tool_undo').click()
+  await expect(path).toHaveAttribute('transform', /rotate\(0\.5/)
+})

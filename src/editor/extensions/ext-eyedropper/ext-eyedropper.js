@@ -7,9 +7,12 @@
  * @copyright 2021 OptimistikSAS
  *
  */
-import { getDrawnStyle } from '../../drawnStyle.js'
+import { getDrawnStyle, withoutWireframe } from '../../drawnStyle.js'
 
 const name = 'eyedropper'
+
+// Keep the computed unit (including percentages) when copying dash positions.
+const dashStyle = (elem, name) => withoutWireframe(elem, () => getComputedStyle(elem).getPropertyValue(name))
 
 const loadExtensionTranslation = async function (svgEditor) {
   let translationModule
@@ -89,9 +92,11 @@ export default {
         currentStyle.strokePaint = getDrawnStyle(elem, 'stroke')
         currentStyle.strokeOpacity = getDrawnStyle(elem, 'stroke-opacity')
         currentStyle.strokeWidth = getDrawnStyle(elem, 'stroke-width')
-        currentStyle.strokeDashArray = getDrawnStyle(elem, 'stroke-dasharray')
+        currentStyle.strokeDashArray = dashStyle(elem, 'stroke-dasharray')
+        currentStyle.strokeDashOffset = dashStyle(elem, 'stroke-dashoffset')
         currentStyle.strokeLinecap = getDrawnStyle(elem, 'stroke-linecap')
         currentStyle.strokeLinejoin = getDrawnStyle(elem, 'stroke-linejoin')
+        currentStyle.miterLimit = getDrawnStyle(elem, 'stroke-miterlimit')
         currentStyle.opacity = getDrawnStyle(elem, 'opacity')
       }
     }
@@ -160,9 +165,16 @@ export default {
 
             // If some style is picked - applies it to the target, if no style - picks it from the target
             if (Object.keys(currentStyle).length > 0) {
-              const change = function (elem, attrname, newvalue) {
+              const change = function (elem, attrname, newvalue, read = getDrawnStyle) {
                 if (!(attrname in changes)) changes[attrname] = elem.getAttribute(attrname)
                 elem.setAttribute(attrname, newvalue)
+                // A CSS rule can outrank the attribute. Save the original
+                // inline style once for the entire undo step.
+                if (read(elem, attrname) === newvalue) return
+                if (!('style' in changes)) changes.style = elem.getAttribute('style')
+                const cssValue = attrname === 'stroke-width' && Number.isFinite(Number(newvalue)) ? newvalue + 'px' : newvalue
+                elem.style.setProperty(attrname, cssValue, elem.style.getPropertyPriority(attrname))
+                if (read(elem, attrname) !== newvalue) elem.style.setProperty(attrname, cssValue, 'important')
               }
 
               if (currentStyle.fillPaint) { change(target, 'fill', currentStyle.fillPaint) }
@@ -174,16 +186,32 @@ export default {
               if (currentStyle.strokeLinecap) { change(target, 'stroke-linecap', currentStyle.strokeLinecap) }
               if (currentStyle.strokeLinejoin) { change(target, 'stroke-linejoin', currentStyle.strokeLinejoin) }
 
+              const applyDash = (name, value) => change(target, name, value, dashStyle)
+
               if (currentStyle.strokeDashArray && currentStyle.strokeDashArray !== 'none') {
-                change(target, 'stroke-dasharray', currentStyle.strokeDashArray)
+                applyDash('stroke-dasharray', currentStyle.strokeDashArray)
+                if (currentStyle.strokeDashOffset !== dashStyle(target, 'stroke-dashoffset')) {
+                  applyDash('stroke-dashoffset', currentStyle.strokeDashOffset)
+                }
               } else {
                 if (target.hasAttribute('stroke-dasharray')) {
                   changes['stroke-dasharray'] = target.getAttribute('stroke-dasharray')
                   target.removeAttribute('stroke-dasharray')
                 }
-                if (getDrawnStyle(target, 'stroke-dasharray') !== 'none') {
-                  change(target, 'stroke-dasharray', 'none')
+                if (dashStyle(target, 'stroke-dasharray') !== 'none') {
+                  applyDash('stroke-dasharray', 'none')
                 }
+              }
+
+              const limit = currentStyle.miterLimit
+              if (limit && limit !== getDrawnStyle(target, 'stroke-miterlimit')) {
+                change(target, 'stroke-miterlimit', limit)
+              }
+
+              // End only transitions on the sampled properties. Future edits
+              // still use the target's original transition rules.
+              for (const animation of target.getAnimations()) {
+                if (Object.hasOwn(changes, animation.transitionProperty)) animation.cancel()
               }
 
               // The shape can have the picked style already

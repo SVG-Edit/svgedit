@@ -97,6 +97,15 @@ test('ZIP includes one standalone file per visible layer with safe names', async
   expect(strFromU8(files[1][1])).not.toContain('Other artwork')
 })
 
+test('ZIP filenames preserve a Unicode character at the layer name limit', async ({ page }) => {
+  const name = 'a'.repeat(59) + '🌍'
+  await page.evaluate(name => window.svgEditor.svgCanvas.renameCurrentLayer(name + '🌍'.repeat(10000)), name)
+  const dialog = await openExport(page)
+  await dialog.locator('select').selectOption('zip')
+  const { data } = await download(page, dialog)
+  expect(Object.keys(unzipSync(data))).toContain(`03-${name}.svg`)
+})
+
 test('a navigation link does not include unrelated artwork in the export', async ({ page }) => {
   const result = await page.evaluate(() => {
     const canvas = window.svgEditor.svgCanvas
@@ -144,6 +153,53 @@ test('omits drafts and preserves paint from a removed sibling', async ({ page })
   expect(result[2]).toBe(true)
 })
 
+test('selection keeps paint from :has() when the matching child is omitted', async ({ page }) => {
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20">
+    <style>#front:has(.flag) #bar { fill: red }</style>
+    <g class="layer" id="front"><title>Artwork</title>
+      <rect id="bar" width="20" height="20"/>
+      <circle class="flag" cx="30" cy="10" r="5"/>
+    </g>
+  </svg>`)
+  await expect(page.locator('#bar')).toHaveCSS('fill', 'rgb(255, 0, 0)')
+  const svg = await exportBar(page, 'selection')
+  expect(svg).not.toContain('<circle')
+  const pixel = await page.evaluate(async source => {
+    const image = new Image()
+    image.src = 'data:image/svg+xml,' + encodeURIComponent(source)
+    await image.decode()
+    const ctx = document.createElement('canvas').getContext('2d')
+    ctx.drawImage(image, 0, 0)
+    return [...ctx.getImageData(10, 10, 1, 1).data]
+  }, svg)
+  expect(pixel).toEqual([255, 0, 0, 255])
+})
+
+test('selection keeps :has() effects and variables without inlining remote paint', async ({ page }) => {
+  await page.route('https://example.invalid/**', route => route.abort())
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20">
+    <defs><clipPath id="cut"><rect width="10" height="20"/></clipPath></defs>
+    <style>
+      #front:has(.flag) #bar {
+        --ink: red; opacity: .5; clip-path: url(#cut); filter: blur(1px);
+        stroke: url(https://example.invalid/paint.svg#ink);
+      }
+      #bar { fill: var(--ink) }
+    </style>
+    <g class="layer" id="front"><title>Artwork</title>
+      <rect id="bar" width="20" height="20"/>
+      <circle class="flag" cx="30" cy="10" r="5"/>
+    </g>
+  </svg>`)
+  const svg = await exportBar(page, 'selection')
+  const paint = await page.evaluate(source => {
+    const doc = new DOMParser().parseFromString(source, 'image/svg+xml')
+    const style = doc.getElementById('bar').style
+    return [style.getPropertyValue('--ink').trim(), style.opacity, style.clipPath, style.filter, style.stroke]
+  }, svg)
+  expect(paint).toEqual(['red', '0.5', expect.stringContaining('#cut'), 'blur(1px)', ''])
+})
+
 test('an accessible name keeps its label without copying private layer content', async ({ page }) => {
   const svg = await page.evaluate(() => {
     const artwork = document.getElementById('extra')
@@ -171,33 +227,103 @@ test('a use keeps its source geometry without inheriting the source layer transf
   expect(pixels).toEqual([255, 0, false])
 })
 
+const exportBar = async (page, value) => {
+  await page.evaluate(() => window.svgEditor.svgCanvas.selectOnly([document.getElementById('bar')]))
+  const dialog = await openExport(page)
+  await dialog.locator('select').selectOption(value)
+  const { data } = await download(page, dialog)
+  return value === 'zip' ? strFromU8(unzipSync(data)['02-Artwork.svg']) : data.toString()
+}
+
 for (const [part, value] of [['selection', 'selection'], ['layer', '1'], ['ZIP', 'zip']]) {
-  test(`${part} preserves paint and clipping supplied by a sibling selector`, async ({ page }) => {
+  test(`${part} preserves paint, dashes and clipping supplied by a sibling selector`, async ({ page }) => {
     await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="60">
       <defs>
         <linearGradient id="ink"><stop stop-color="red"/><stop offset="1" stop-color="red"/></linearGradient>
         <clipPath id="cut"><rect width="30" height="40"/></clipPath>
       </defs>
-      <style>#back + #front #bar { fill: url(#ink); clip-path: url(#cut) }</style>
+      <style>#back + #front #bar {
+        fill: url(#ink); clip-path: url(#cut); stroke: blue; stroke-width: 6;
+        stroke-dasharray: 10 10; stroke-dashoffset: 5; stroke-linecap: square;
+      }</style>
       <g class="layer" id="back"><title>Background</title></g>
       <g class="layer" id="front"><title>Artwork</title><rect id="bar" width="100" height="40"/></g>
     </svg>`)
-    await page.evaluate(() => window.svgEditor.svgCanvas.selectOnly([document.getElementById('bar')]))
-    const dialog = await openExport(page)
-    await dialog.locator('select').selectOption(value)
-    const { data } = await download(page, dialog)
-    const svg = value === 'zip' ? strFromU8(unzipSync(data)['02-Artwork.svg']) : data.toString()
+    const svg = await exportBar(page, value)
     const pixels = await page.evaluate(async source => {
       const image = new Image()
       image.src = 'data:image/svg+xml,' + encodeURIComponent(source)
       await image.decode()
       const ctx = document.createElement('canvas').getContext('2d')
       ctx.drawImage(image, 0, 0)
-      return [[...ctx.getImageData(15, 10, 1, 1).data], ctx.getImageData(45, 10, 1, 1).data[3]]
+      const pixel = (x, y) => [...ctx.getImageData(x, y, 1, 1).data]
+      // Sample the square cap, the gap and the next dash along the top edge.
+      const blue = [6, 9, 16].map(x => pixel(x, 1)[2])
+      return { fill: pixel(15, 10), outside: pixel(45, 10)[3], blue }
     }, svg)
-    expect(pixels).toEqual([[255, 0, 0, 255], 0])
+    expect(pixels).toEqual({ fill: [255, 0, 0, 255], outside: 0, blue: [255, 0, 255] })
+  })
+
+  test(`${part} keeps an animated dash offset with a matching declaration`, async ({ page }) => {
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="60" height="20">
+      <style>
+        #back + #front #bar { stroke-dasharray: 10 10 }
+        #bar { stroke-dashoffset: 0; animation: travel 2s linear infinite }
+        @keyframes travel { from { stroke-dashoffset: 0 } to { stroke-dashoffset: 20 } }
+      </style>
+      <g class="layer" id="back"><title>Background</title></g>
+      <g class="layer" id="front"><title>Artwork</title><path id="bar" d="M0 10H60" stroke="blue"/></g>
+    </svg>`)
+    const svg = await exportBar(page, value)
+    await page.setContent(svg)
+    const offsets = await page.locator('#bar').evaluate(el => {
+      const [animation] = el.getAnimations()
+      animation.pause()
+      return [0, 500, 1000].map(time => {
+        animation.currentTime = time
+        return parseFloat(getComputedStyle(el).strokeDashoffset)
+      })
+    })
+    expect(offsets).toEqual([0, 5, 10])
   })
 }
+
+test('the root and layer retain dashes from :has() when a branch is omitted', async ({ page }) => {
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="60" height="20">
+    <style>
+      svg:has(#back) { stroke-dasharray: 10 10 }
+      #front:has(#omit) { stroke-dashoffset: 4 }
+    </style>
+    <g class="layer" id="back"><title>Background</title></g>
+    <g class="layer" id="front"><title>Artwork</title>
+      <path id="line" d="M0 10H60" stroke="blue"/><rect id="omit" width="1" height="1"/>
+    </g>
+  </svg>`)
+  const svg = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgFragment([document.getElementById('line')]))
+  await page.setContent(svg)
+  await expect(page.locator('#line')).toHaveCSS('stroke-dasharray', '10px, 10px')
+  await expect(page.locator('#line')).toHaveCSS('stroke-dashoffset', '4px')
+})
+
+test('a referenced line inherits its dashes from the exported use', async ({ page }) => {
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="60" height="20">
+    <defs><path id="line" d="M0 10H60" stroke="blue" stroke-width="6"/></defs>
+    <style>#back + #front use { stroke-dasharray: 10 10 }</style>
+    <g class="layer" id="back"><title>Background</title></g>
+    <g class="layer" id="front"><title>Artwork</title><use id="copy" href="#line"/></g>
+  </svg>`)
+  const pixels = await page.evaluate(async () => {
+    delete CSSStyleSheet.prototype.replaceSync
+    const svg = window.svgEditor.svgCanvas.getSvgFragment([document.getElementById('copy')])
+    const image = new Image()
+    image.src = 'data:image/svg+xml,' + encodeURIComponent(svg)
+    await image.decode()
+    const ctx = document.createElement('canvas').getContext('2d')
+    ctx.drawImage(image, 0, 0)
+    return [5, 15].map(x => ctx.getImageData(x, 10, 1, 1).data[3])
+  })
+  expect(pixels).toEqual([255, 0])
+})
 
 test('exporting an ungrouped image before it loads keeps its natural size and scale', async ({ page }) => {
   const url = 'https://pictures.example/pending.svg'
@@ -338,5 +464,66 @@ for (const [part, value] of [['selection', 'selection'], ['layer', '1'], ['ZIP',
       return [...ctx.getImageData(10, 10, 1, 1).data]
     }, svg)
     expect(pixel).toEqual([255, 0, 0, 255])
+  })
+}
+
+test('selection and layer exports keep markers matched through an omitted sibling', async ({ page }) => {
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="60">
+    <defs><marker id="dot" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="5" refY="5">
+      <circle cx="5" cy="5" r="5" fill="red"/>
+    </marker></defs>
+    <style>#back + #front #route { marker-start: url(#dot); marker-mid: url(#dot); marker-end: url(#dot) }</style>
+    <g class="layer" id="back"><title>Background</title></g>
+    <g class="layer" id="front"><title>Artwork</title><path id="route" d="M20 30H60H100" stroke="black"/></g>
+  </svg>`)
+  const pixels = await page.evaluate(async () => {
+    const canvas = window.svgEditor.svgCanvas
+    const path = document.getElementById('route')
+    const sample = async svg => {
+      const image = new Image()
+      image.src = 'data:image/svg+xml,' + encodeURIComponent(svg)
+      await image.decode()
+      const ctx = document.createElement('canvas').getContext('2d')
+      ctx.drawImage(image, 0, 0)
+      return [20, 60, 100].map(x => ctx.getImageData(x, 32, 1, 1).data[3])
+    }
+    return [
+      await sample(canvas.getSvgString()),
+      await sample(canvas.getSvgFragment([path])),
+      await sample(canvas.getSvgFragment([path.parentElement]))
+    ]
+  })
+  expect(pixels).toEqual([[255, 255, 255], [255, 255, 255], [255, 255, 255]])
+})
+
+for (const [name, rule, alpha = 255] of [
+  ['namespaced', '@namespace svg url(http://www.w3.org/2000/svg); #back + #front svg|path { marker-end: url(#dot) }'],
+  ['higher specificity', '@media (max-width: 300px) { #back + #front path { marker-end: url(#dot) } } #route { marker-end: none }'],
+  ['lower specificity', '@media (max-width: 300px) { #back + path, .layer + .layer :is(path, line) { marker-end: url(#dot) } } #route { marker-end: none }', 0],
+  ['conditional', '@media (max-width: 300px) { #back + #front path { marker-end: url(#dot) } }']
+]) {
+  test(`a ${name} marker survives removing its sibling when exported`, async ({ page }) => {
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="60">
+      <defs><marker id="dot" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="5" refY="5">
+        <circle cx="5" cy="5" r="5" fill="red"/>
+      </marker></defs>
+      <style>${rule}</style>
+      <g class="layer" id="back"><title>Background</title></g>
+      <g class="layer" id="front"><title>Artwork</title><path id="route" d="M20 30H100" stroke="black"/></g>
+    </svg>`)
+    const pixels = await page.evaluate(async () => {
+      const canvas = window.svgEditor.svgCanvas
+      const sample = async svg => {
+        const image = new Image()
+        image.src = 'data:image/svg+xml,' + encodeURIComponent(svg)
+        await image.decode()
+        const ctx = document.createElement('canvas').getContext('2d')
+        ctx.drawImage(image, 0, 0)
+        return ctx.getImageData(100, 32, 1, 1).data[3]
+      }
+      const path = document.getElementById('route')
+      return [await sample(canvas.getSvgString()), await sample(canvas.getSvgFragment([path])), await sample(canvas.getSvgFragment([path.parentElement]))]
+    })
+    expect(pixels).toEqual([alpha, alpha, alpha])
   })
 }

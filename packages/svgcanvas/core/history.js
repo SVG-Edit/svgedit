@@ -458,7 +458,7 @@ export class ChangeElementCommand extends Command {
       let bChangedTransform = false
       const oldCenter = getCenterIfRotated(this.elem, Object.keys(this.newValues))
       Object.entries(this.newValues).forEach(([attr, value]) => {
-        const isNullishOrEmpty = value === null || value === undefined || value === ''
+        const isNullishOrEmpty = value === null || value === undefined || (value === '' && attr !== 'style')
         if (attr === '#text') {
           setTextState(this.elem, value)
         } else if (attr === '#inlineDisplay') {
@@ -499,7 +499,7 @@ export class ChangeElementCommand extends Command {
       let bChangedTransform = false
       const oldCenter = getCenterIfRotated(this.elem, Object.keys(this.oldValues))
       Object.entries(this.oldValues).forEach(([attr, value]) => {
-        const isNullishOrEmpty = value === null || value === undefined || value === ''
+        const isNullishOrEmpty = value === null || value === undefined || (value === '' && attr !== 'style')
         if (attr === '#text') {
           setTextState(this.elem, value)
         } else if (attr === '#inlineDisplay') {
@@ -722,6 +722,18 @@ export class UndoManager {
     }
     this.undoStack.push(cmd)
     this.undoStackPointer = this.undoStack.length
+  }
+
+  /**
+   * Complete a gesture only while its first change is still the latest edit.
+   * @param {BatchCommand} batch - The original batch
+   * @param {Command} change - The final change
+   * @returns {boolean} Whether the change was appended
+   */
+  appendToLastBatch (batch, change) {
+    if (this.getRedoStackSize() || this.undoStack[this.undoStackPointer - 1] !== batch) return false
+    batch.addSubCommand(change)
+    return true
   }
 
   /**

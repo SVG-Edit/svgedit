@@ -87,6 +87,7 @@ const reorientDisabledInRotateMode = (svgMarkup, id) => {
   const fakeEditor = { svgCanvas, multiselected: false }
   Editor.prototype.elementTransition.call(fakeEditor, window, [elem])
   const disabled = disabledClass.has('disabled')
+  expect(fields.get('tool_reorient').disabled).toBe(disabled)
   cleanUp()
   return disabled
 }

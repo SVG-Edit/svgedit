@@ -78,7 +78,8 @@ export class SESpinInput extends HTMLElement {
     const normalized = String(value).trim()
     if (normalized === '') return false
 
-    const number = Number(normalized)
+    const length = !this.hasAttribute('unitless') && !this.hasAttribute('percentage') && normalized.match(/^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[-+]?\d+)?(?:px|cm|mm|q|in|pt|pc|em|ex|rem|%)$/i)
+    const number = length ? parseFloat(normalized) : Number(normalized)
     if (!Number.isFinite(number)) return false
 
     const min = this.getAttribute('min')
@@ -127,13 +128,7 @@ export class SESpinInput extends HTMLElement {
     const markManualEdit = (e) => {
       if (e.target?.id === 'input') this.manualEdit = true
     }
-    // Capture edits before Elix emits change for a partial value, like the 1 of 12.
-    // Not in every field: that change is what lets a field take a pasted 5cm.
-    // The attributes can be set after the control is connected.
     const defersInput = () => this.hasAttribute('percentage') || this.hasAttribute('unitless')
-    inputRoot.addEventListener('input', (e) => {
-      if (defersInput()) markManualEdit(e)
-    }, true)
     inputRoot.addEventListener('input', markManualEdit)
     inputRoot.addEventListener('keydown', (e) => {
       const input = e.target
@@ -144,33 +139,27 @@ export class SESpinInput extends HTMLElement {
       } else if (e.key === 'Escape') {
         e.preventDefault()
         this.#revertValue()
-      } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-        this.manualEdit = false
       }
-    })
+    }, true)
     inputRoot.addEventListener('blur', (e) => {
       const input = e.target
       if (input?.id !== 'input') return
-      // An arrow key at the limit ends the manual edit without a change
       if (this.manualEdit || (defersInput() && input.value !== this.committedValue)) {
         this.#commitValue(input.value)
       }
     }, true)
 
-    inputRoot.addEventListener('mousedown', (e) => {
-      if (e.target?.id === 'upButton' || e.target?.id === 'downButton') {
-        this.manualEdit = false
-      }
-    }, { capture: true })
-
+    this.$input.addEventListener('step-rejected', () => {
+      // A new selection may replace the field before it loses focus.
+      if (this.manualEdit) this.#commitValue(this.$input.value)
+    })
     this.$input.addEventListener('change', (e) => {
       e.preventDefault()
+      if (e.detail?.stepped) this.manualEdit = false
       if (this.manualEdit) {
         return
       }
-      this.value = e.target.value
-      this.committedValue = String(this.value)
-      this.#dispatchChange()
+      this.#commitValue(e.target.value)
     })
   }
 
@@ -322,7 +311,10 @@ export class SESpinInput extends HTMLElement {
    * @returns {void}
    */
   connectedCallback () {
-    // Descendant connected callbacks render the Elix shadow root synchronously.
+    // Coordinates can cross the page origin. Keep explicit bounds and size limits.
+    if (!this.hasAttribute('min') && ['x', 'y', 'cx', 'cy', 'x1', 'y1', 'x2', 'y2'].includes(this.dataset.attr)) {
+      this.$input.removeAttribute('min')
+    }
     // Wait until the current custom-element reaction stack has completed.
     queueMicrotask(() => this.#connectInputEvents())
   }

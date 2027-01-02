@@ -221,6 +221,40 @@ for (const element of ['a', 'textPath']) {
   })
 }
 
+test('zero vertical offsets do not split words in styled labels', async ({ page }) => {
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+    <text id="route" y="30">Bu<tspan dy="0" fill="red">s stop</tspan></text>
+    <text id="partial" y="70">Mini<tspan dy="0px">bus</tspan></text>
+    <text id="split" y="110">Bu<tspan dy="1.2em">s</tspan></text>
+  </svg>`)
+  const dialog = await open(page)
+  await dialog.getByLabel('Find', { exact: true }).fill('Bus')
+  await dialog.getByLabel('Replace with').fill('Train')
+  await dialog.getByLabel('Whole words only').check()
+  await expect(dialog.locator('ins')).toHaveText(['Train stop'])
+  await dialog.getByRole('button', { name: 'Replace checked' }).click()
+  await expect(page.locator('#route')).toHaveText('Train stop')
+  await expect(page.locator('#partial')).toHaveText('Minibus')
+  await expect(page.locator('#split')).toHaveText('Bus')
+  await page.locator('#tool_undo').click()
+  await expect(page.locator('#route tspan')).toHaveText('s stop')
+})
+
+test('find keeps an animated vertical offset as a line break', async ({ page }) => {
+  await page.locator('#accent').evaluate(span => {
+    span.setAttribute('dy', '0')
+    const shift = document.createElementNS(span.namespaceURI, 'set')
+    shift.setAttribute('attributeName', 'dy')
+    shift.setAttribute('to', '20')
+    span.append(shift)
+  })
+  await expect.poll(() => page.locator('#accent').evaluate(span => span.dy.animVal[0].value)).toBe(20)
+  const dialog = await open(page)
+  await dialog.getByLabel('Find', { exact: true }).fill('Bus stop')
+  await expect(dialog.locator('output')).toHaveText(/0$/)
+  await expect(dialog.locator('#results label')).toHaveCount(0)
+})
+
 test('whole words keep partial matches out of the preview and the edit', async ({ page }) => {
   await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="500" height="200">
     <text id="labels" y="30">Business, Bu<tspan fill="red">s</tspan>, Minibus / BUS</text>
@@ -303,5 +337,49 @@ test('whole words recheck the text next to a link before applying the preview', 
   await dialog.getByRole('button', { name: 'Replace checked' }).click()
   await expect(page.locator('#stop')).toHaveText('MiniBus')
   await expect(page.locator('#title')).toHaveText('Bus')
+  expect(await undoSize(page)).toBe(size)
+})
+
+for (const [name, replacement, lockOnSelection] of [
+  ['a layer locked after preview', 'Rail', false],
+  ['a locked match with identical replacement text', 'Bus', false],
+  ['a layer locked by a selection listener', 'Rail', true]
+]) {
+  test(`${name} cancels the entire replacement`, async ({ page }) => {
+    const dialog = await open(page)
+    await dialog.getByLabel('Find', { exact: true }).fill('Bus')
+    await dialog.getByLabel('Replace with').fill(replacement)
+    await expect(dialog.locator('#results label')).toHaveCount(3)
+    await page.evaluate(lockOnSelection => {
+      const canvas = window.svgEditor.svgCanvas
+      const lock = () => canvas.getCurrentDrawing().setLayerLocked('Labels', true)
+      if (lockOnSelection) canvas.bind('selected', lock)
+      else lock()
+    }, lockOnSelection)
+    const size = await undoSize(page)
+    await dialog.getByRole('button', { name: 'Replace checked' }).click()
+    await expect(dialog).toBeHidden()
+    expect(await page.locator('#fare').textContent()).toBe('BUS $1.50 Bus $1.50')
+    expect(await page.locator('#other').textContent()).toBe('Bus')
+    expect(await page.locator('#sign').textContent()).toBe('BusBus stop')
+    expect(await undoSize(page)).toBe(size)
+  })
+}
+
+test('Find and Replace cancels if a new span splits a previewed match', async ({ page }) => {
+  const size = await undoSize(page)
+  const dialog = await open(page)
+  await dialog.getByLabel('Find', { exact: true }).fill('Bus')
+  await dialog.getByLabel('Replace with').fill('Rail')
+  await expect(dialog.locator('#results label')).toHaveCount(3)
+  await page.locator('#accent').evaluate(accent => {
+    const span = document.createElementNS(accent.namespaceURI, 'tspan')
+    span.textContent = 'ilding'
+    accent.before(span)
+  })
+  await dialog.getByRole('button', { name: 'Replace checked' }).click()
+  await expect(dialog).toBeHidden()
+  expect(await page.locator('#sign').textContent()).toBe('BusBuildings stop')
+  expect(await page.locator('#other').textContent()).toBe('Bus')
   expect(await undoSize(page)).toBe(size)
 })

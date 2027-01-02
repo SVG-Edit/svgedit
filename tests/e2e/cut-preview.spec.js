@@ -197,3 +197,76 @@ for (const [name, rules, start, end, zoom = 2] of [
     expect(points).toEqual([start, end])
   })
 }
+
+test('cut preview follows the path drawn by CSS', async ({ page }) => {
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">
+    <style>#edge { d: path("\\4d 20 30 L120 30 L120 80") } #hidden { d: none }</style>
+    <path id="edge" d="M1 2L4 6"/><path id="hidden" d="M10 20H40"/>
+  </svg>`)
+  const sample = path => path.evaluate(el => {
+    const length = el.getTotalLength()
+    const { x, y } = el.getPointAtLength(length)
+    return [length, x, y]
+  })
+  const drawn = await sample(page.locator('#svgcontent #edge'))
+  expect(drawn).toEqual([150, 120, 80])
+  await open(page)
+  expect(await sample(page.locator('dialog[open] path'))).toEqual(drawn)
+  await expect(page.locator('dialog[open] #warnings')).not.toContainText('hidden')
+})
+
+test('a CSS path can replace an incomplete attribute and invalid CSS falls back to the attribute', async ({ page }) => {
+  await setSvgSource(page, '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><path id="first" d="M0 0H10"/><path id="second" d="M0 20H50"/></svg>')
+  await page.locator('#svgcontent #first').evaluate(el => {
+    el.setAttribute('d', 'M10 10 L')
+    el.style.setProperty('d', 'path("M20 30H120")')
+  })
+  await page.locator('#svgcontent #second').evaluate(el => el.style.setProperty('d', 'path("M0 20H200 L")'))
+  await open(page)
+  const lengths = await page.locator('dialog[open] path').evaluateAll(paths => paths.map(path => path.getTotalLength()))
+  expect(lengths).toEqual([100, 50])
+})
+
+test('cut preview matches the rendered ellipse when CSS sets its radii', async ({ page }) => {
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">
+    <style>#oval { rx: 40px; ry: 20px }</style>
+    <ellipse id="oval" cx="100" cy="80" rx="10" ry="5"/>
+  </svg>`)
+  const bounds = shape => shape.evaluate(el => {
+    const { x, y, width, height } = el.getBBox()
+    return [x, y, width, height]
+  })
+  const expected = await bounds(page.locator('#svgcontent #oval'))
+  expect(expected).toEqual([60, 60, 80, 40])
+  await open(page)
+  const outline = page.locator('dialog[open] path')
+  expect(await bounds(outline)).toEqual(expected)
+  // A rectangle can have the same bounds. Sample between the extrema too.
+  const radii = await outline.evaluate(path => {
+    const length = path.getTotalLength()
+    return Array.from({ length: 16 }, (_, i) => {
+      const { x, y } = path.getPointAtLength(length * i / 16)
+      return Math.hypot((x - 100) / 40, (y - 80) / 20)
+    })
+  })
+  for (const radius of radii) expect(radius).toBeCloseTo(1, 2)
+})
+
+test('cut preview follows the size, position and rounded corners of a CSS rectangle', async ({ page }) => {
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">
+    <style>#panel { x: 40px; y: 30px; width: 120px; height: 80px; rx: calc(5% + 5px) }</style>
+    <rect id="panel" x="10" y="10" width="20" height="10"/>
+  </svg>`)
+  const measure = shape => shape.evaluate(el => {
+    const { x, y, width, height } = el.getBBox()
+    // A 20-unit corner meets its diagonal at about 5.86 units from the edge.
+    const corner = [5, 7].map(d => el.isPointInFill(new DOMPoint(x + d, y + d)))
+    return { box: [x, y, width, height], corner }
+  })
+  const source = await measure(page.locator('#svgcontent #panel'))
+  expect(source.box).toEqual([40, 30, 120, 80])
+  expect(source.corner).toEqual([false, true])
+  await open(page)
+  const cut = await measure(page.locator('dialog[open] path'))
+  expect(cut).toEqual(source)
+})

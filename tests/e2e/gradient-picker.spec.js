@@ -55,6 +55,98 @@ test.describe('opening and accepting the fill picker', () => {
     await page.locator('#fill_color input[id$="_jGraduate_Ok"]').click()
   }
 
+  test('dragging gradient opacity previews and applies the displayed percentage', async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, drawing(`<linearGradient id="paint">${stops}</linearGradient>`))
+    let displayed
+    await accept(page, async () => {
+      const handle = page.locator('#fill_color .jGraduate_OpacArrows')
+      const bar = await page.locator('#fill_color .jGraduate_Opac').boundingBox()
+      await handle.hover()
+      await page.mouse.down()
+      await page.mouse.move(bar.x + bar.width / 2 - 1, bar.y + bar.height / 2)
+      await page.mouse.up()
+      displayed = Number(await page.locator('#fill_color .jGraduate_OpacField input').inputValue()) / 100
+      expect(displayed).toBe(0.5)
+      const preview = page.locator('#fill_color [id$="_jgraduate_rect"]')
+      expect.soft(Number(await preview.getAttribute('fill-opacity'))).toBe(displayed)
+    })
+    await expect(page.locator('#shape')).toHaveCSS('fill-opacity', String(displayed))
+  })
+
+  test('invalid gradient opacity edits keep the last valid percentage', async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, drawing(`<linearGradient id="paint">${stops}</linearGradient>`))
+    await accept(page, async () => {
+      const opacity = page.locator('#fill_color input[id$="_jGraduate_OpacInput"]')
+      await opacity.fill('40%')
+      await expect(opacity).toHaveValue('40%')
+      for (const value of ['', 'abc', '-5', '101']) {
+        await opacity.fill(value)
+        await opacity.blur()
+        await expect(opacity).toHaveValue('40')
+      }
+    })
+    await expect(page.locator('#shape')).toHaveCSS('fill-opacity', '0.4')
+  })
+
+  test('applies a spread change without switching gradient types', async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, drawing(`<linearGradient id="paint" spreadMethod="reflect">${stops}</linearGradient>`))
+    await accept(page, () => page.locator('#fill_color select.jGraduate_spreadMethod').selectOption('repeat'))
+    const spread = await page.locator('#shape').evaluate(el => document.getElementById(el.getAttribute('fill').slice(5, -1)).getAttribute('spreadMethod'))
+    expect(spread).toBe('repeat')
+  })
+
+  test('shows the saved spread and applies a new choice across gradient tabs', async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, drawing(`<linearGradient id="paint" spreadMethod="reflect">${stops}</linearGradient>`))
+    await accept(page, async () => {
+      const spread = page.locator('#fill_color select.jGraduate_spreadMethod')
+      expect.soft(await spread.inputValue()).toBe('reflect')
+      await spread.selectOption('repeat')
+      await page.locator('#fill_color .jGraduate_tab_radgrad').click()
+      await expect(spread).toHaveValue('repeat')
+    })
+    const result = await page.locator('#shape').evaluate(el => {
+      const gradient = document.getElementById(el.getAttribute('fill').slice(5, -1))
+      return [gradient.localName, gradient.getAttribute('spreadMethod')]
+    })
+    expect(result).toEqual(['radialGradient', 'repeat'])
+  })
+
+  test('keeps user-space percentages separate from absolute lengths', async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, drawing(`<linearGradient id="paint">${stops}</linearGradient>`))
+    // Set units on the live gradient to bypass import-time conversion.
+    await page.locator('#svgcontent #paint').evaluate(el => {
+      el.setAttribute('gradientUnits', 'userSpaceOnUse')
+      el.setAttribute('x1', '25%')
+      el.setAttribute('y1', '32')
+    })
+    await accept(page, async () => {
+      const x = page.locator('#fill_color input[id$="_jGraduate_x1"]')
+      const start = page.locator('#fill_color [data-coord="start"]')
+      await expect(x).toHaveValue('25%')
+      await expect(start).toHaveCSS('left', '64px')
+      await expect(start).toHaveCSS('top', '32px')
+      await x.fill('50%')
+      await x.press('Tab')
+      await expect(start).toHaveCSS('left', '128px')
+    })
+    const applied = await page.locator('#shape').evaluate(el => document.getElementById(el.getAttribute('fill').slice(5, -1)).getAttribute('x1'))
+    expect(applied).toBe('50%')
+  })
+
+  test('shows endpoints outside the gradient preview without clamping them', async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, drawing(`<linearGradient id="paint" x1="-25%" x2="1.5">${stops}</linearGradient>`))
+    await accept(page, async () => {
+      await expect(page.locator('#fill_color [data-coord="start"]')).toHaveCSS('left', '-64px')
+      await expect(page.locator('#fill_color [data-coord="end"]')).toHaveCSS('left', '384px')
+    })
+  })
+
   // The colors that the shape shows, without its edges
   const pixels = page => page.evaluate(async () => {
     const { svgCanvas } = window.svgEditor
@@ -107,6 +199,50 @@ test.describe('opening and accepting the fill picker', () => {
     })
   }
 
+  test('typing zero ellipticity restores a circular gradient', async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, drawing(`<radialGradient id="paint">${stops}</radialGradient>`))
+    const before = await pixels(page)
+    await accept(page, async () => {
+      const field = page.locator('#fill_color input[id$="_jGraduate_EllipInput"]')
+      await field.fill('50')
+      await field.blur()
+      await expect(page.locator('#fill_color .jGraduate_GradContainer radialGradient')).toHaveAttribute('gradientTransform', /scale/)
+      await field.fill('0')
+      await field.blur()
+    })
+    expect(largestChange(before, await pixels(page))).toBeLessThan(5)
+  })
+
+  for (const [name, transform, value] of [
+    ['blank ellipse edit', 'scale(1 .5)', ''],
+    ['authored shear', 'skewX(20)', '0'],
+    ['rotated focus', 'rotate(35 .5 .5)', '0']
+  ]) {
+    test(`ellipticity preserves ${name}`, async ({ page }) => {
+      await visitAndApproveStorage(page)
+      await setSvgSource(page, drawing(`<radialGradient id="paint" fx=".3" gradientTransform="${transform}">${stops}</radialGradient>`))
+      const before = await pixels(page)
+      await accept(page, async () => {
+        const field = page.locator('#fill_color input[id$="_jGraduate_EllipInput"]')
+        const previous = await field.inputValue()
+        if (value) await fill(page, 'EllipInput', '40')
+        await fill(page, 'EllipInput', value)
+        if (!value) await expect(field).toHaveValue(previous)
+      })
+      expect(largestChange(before, await pixels(page))).toBeLessThan(5)
+    })
+  }
+
+  test('zero ellipticity clears an inherited ellipse', async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, drawing(`<radialGradient id="base" gradientTransform="translate(0 .25) scale(1 .5)">${stops}</radialGradient><radialGradient id="paint" href="#base"/>`))
+    await accept(page, () => fill(page, 'EllipInput', '0'))
+    const result = await pixels(page)
+    await setSvgSource(page, drawing(`<radialGradient id="paint">${stops}</radialGradient>`))
+    expect(largestChange(result, await pixels(page))).toBeLessThan(5)
+  })
+
   test('rotates an imported ellipse without changing its shape', async ({ page }) => {
     await visitAndApproveStorage(page)
     await setSvgSource(page, drawing(`<radialGradient id="paint" gradientTransform="translate(0 -.3) scale(.5 1.6)">${stops}</radialGradient>`))
@@ -140,6 +276,119 @@ test.describe('opening and accepting the fill picker', () => {
     const cx = Number(gradient.getAttribute('cx'))
     const cy = Number(gradient.getAttribute('cy'))
     return { a, d, center: [a * cx + c * cy + e, b * cx + d * cy + f] }
+  })
+
+  test('a separate vertical focus stays editable across gradient tabs', async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, drawing(`<radialGradient id="paint" cx="0.25" fy="75%">${stops}</radialGradient>`))
+    await accept(page, async () => {
+      const match = page.locator('#fill_color input[id$="_jGraduate_match_ctr"]')
+      const focus = page.locator('#fill_color [data-coord="focus"]')
+      expect(await match.isChecked()).toBe(false)
+      await expect(focus).toBeVisible()
+      await expect(focus).toHaveCSS('left', '64px')
+      await expect(focus).toHaveCSS('top', '192px')
+      await fill(page, 'fy', '0.625')
+      await page.locator('#fill_color .jGraduate_tab_lingrad').click()
+      await expect(focus).toBeHidden()
+      await page.locator('#fill_color .jGraduate_tab_radgrad').click()
+      await expect(match).not.toBeChecked()
+      await expect(focus).toHaveCSS('top', '160px')
+      await match.check()
+      await expect(focus).toBeHidden()
+      await match.uncheck()
+      await expect(focus).toBeVisible()
+      await expect(focus).toHaveCSS('left', '64px')
+    })
+    const saved = await page.locator('#shape').evaluate(el => {
+      const gradient = document.getElementById(el.getAttribute('fill').slice(5, -1))
+      return [gradient.getAttribute('fx'), gradient.getAttribute('fy')]
+    })
+    expect(saved).toEqual([null, '0.625'])
+  })
+
+  test('a radial gradient can enable a separate focus at its center', async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, drawing(`<radialGradient id="paint" cx="25%" cy="75%">${stops}</radialGradient>`))
+    await accept(page, async () => {
+      const match = page.locator('#fill_color input[id$="_jGraduate_match_ctr"]')
+      const focus = page.locator('#fill_color [data-coord="focus"]')
+      await expect(match).toBeChecked()
+      await match.uncheck()
+      await expect(match).not.toBeChecked()
+      await expect(focus).toHaveCSS('left', '64px')
+      await expect(focus).toHaveCSS('top', '192px')
+    })
+  })
+
+  test('an invalid saved focus coordinate displays at the center on that axis', async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, drawing(`<radialGradient id="paint" cx="25%" fy="75%">${stops}</radialGradient>`))
+    await page.locator('#svgcontent #paint').evaluate(el => el.setAttribute('fx', 'invalid'))
+    await accept(page, async () => {
+      const focus = page.locator('#fill_color [data-coord="focus"]')
+      await expect(focus).toBeVisible()
+      await expect(focus).toHaveCSS('left', '64px')
+      await expect(focus).toHaveCSS('top', '192px')
+      await fill(page, 'fx', '0.375')
+      await expect(focus).toHaveCSS('left', '96px')
+    })
+  })
+
+  test('editing an inherited focus leaves the referenced gradient alone', async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, drawing(`<radialGradient id="base" fx="25%">${stops}</radialGradient>
+      <radialGradient id="paint" href="#base"/>`))
+    await accept(page, async () => {
+      await expect(page.locator('#fill_color input[id$="_jGraduate_match_ctr"]')).not.toBeChecked()
+      await expect(page.locator('#fill_color [data-coord="focus"]')).toHaveCSS('left', '64px')
+      await fill(page, 'fx', '0.375')
+    })
+    await expect(page.locator('#svgcontent #base')).toHaveAttribute('fx', '25%')
+    const fx = await page.locator('#shape').evaluate(el => document.getElementById(el.getAttribute('fill').slice(5, -1)).getAttribute('fx'))
+    expect(fx).toBe('0.375')
+  })
+
+  test('a percentage radius opens as a number and can be edited', async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, drawing(`<radialGradient id="paint" r="37.5%">${stops}</radialGradient>`))
+    await accept(page, async () => {
+      const radius = page.locator('#fill_color input[id$="_jGraduate_RadiusInput"]')
+      expect(await radius.inputValue()).toBe('37.5')
+      await fill(page, 'RadiusInput', '25%')
+    })
+    const applied = await page.locator('#shape').evaluate(el => {
+      const gradient = document.getElementById(el.getAttribute('fill').slice(5, -1))
+      return gradient.getAttribute('r')
+    })
+    expect(applied).toBe('0.25')
+  })
+
+  test('a user-space radius keeps its percentage unit when edited', async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, drawing(`<radialGradient id="paint" r="30%">${stops}</radialGradient>`))
+    await page.locator('#svgcontent #paint').evaluate(el => el.setAttribute('gradientUnits', 'userSpaceOnUse'))
+    await accept(page, () => fill(page, 'RadiusInput', '45'))
+    const applied = await page.locator('#shape').evaluate(el => document.getElementById(el.getAttribute('fill').slice(5, -1)).getAttribute('r'))
+    expect(applied).toBe('45%')
+  })
+
+  test('an inherited absolute radius uses the drawing viewport and stays absolute', async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, drawing(`<radialGradient id="base">${stops}</radialGradient><radialGradient id="paint" href="#base"/>`))
+    await page.locator('#svgcontent #base').evaluate(el => {
+      el.setAttribute('gradientUnits', 'userSpaceOnUse')
+      el.setAttribute('r', '40')
+    })
+    const scale = Math.hypot(300, 200) / Math.SQRT2
+    await accept(page, async () => {
+      const radius = page.locator('#fill_color input[id$="_jGraduate_RadiusInput"]')
+      expect(Number(await radius.inputValue())).toBeCloseTo(40 / scale * 100, 5)
+      await fill(page, 'RadiusInput', '25')
+    })
+    const applied = await page.locator('#shape').evaluate(el => document.getElementById(el.getAttribute('fill').slice(5, -1)).getAttribute('r'))
+    expect(Number(applied)).toBeCloseTo(scale / 4, 5)
+    await expect(page.locator('#svgcontent #base')).toHaveAttribute('r', '40')
   })
 
   test('moves an ellipse to the center that is typed in', async ({ page }) => {
@@ -181,4 +430,26 @@ test('the fill picker reads linked stops from the edited drawing', async ({ page
   await page.locator('#swatch').click()
   await expect(page.locator('#fill_color defs stop').first()).toHaveAttribute('stop-color', '#0000ff')
   await expect(page.locator('#svgcontent #linked')).toHaveAttribute('href', '#palette')
+})
+
+test('linear gradient handles follow the endpoint fields and keep percentage positions', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">
+    <defs><linearGradient id="fade" x1="25%" y1="0.5" x2="75%" y2="0.25">
+      <stop stop-color="red"/><stop offset="1" stop-color="blue"/>
+    </linearGradient></defs>
+    <rect id="sample" x="20" y="20" width="160" height="60" fill="url(#fade)"/>
+  </svg>`)
+  await page.locator('#sample').click()
+  await page.locator('#fill_color #picker').click()
+  const start = page.locator('#fill_color [data-coord="start"]')
+  await expect(start).toBeVisible()
+  const position = handle => handle.evaluate(el => [el.offsetLeft, el.offsetTop].map((offset, i) =>
+    (offset - parseFloat(i ? getComputedStyle(el).marginTop : getComputedStyle(el).marginLeft)) / el.parentElement.clientWidth))
+  expect(await position(start)).toEqual([0.25, 0.5])
+  expect(await position(page.locator('#fill_color [data-coord="end"]'))).toEqual([0.75, 0.25])
+  const x = page.locator('#fill_color input[id$="_jGraduate_x1"]')
+  await x.fill('50%')
+  await x.press('Tab')
+  expect(await position(start)).toEqual([0.5, 0.5])
 })

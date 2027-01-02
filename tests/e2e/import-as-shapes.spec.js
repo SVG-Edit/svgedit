@@ -2,6 +2,7 @@ import { expect, test } from './fixtures.js'
 import { openMainMenu, visitAndApproveStorage } from './helpers.js'
 
 const artwork = `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="40" fill="red">
+  <!-- Drawing credit -->
   <rect width="40" height="40"/>
   <g transform="translate(50 0)"><circle cx="20" cy="20" r="15" fill="blue"/></g>
 </svg>`
@@ -29,6 +30,7 @@ test('import as shapes selects independent artwork and undoes the entire import'
   await expect(page.locator('#svgcontent rect, #svgcontent circle, #svgcontent use, #svgcontent symbol')).toHaveCount(0)
   await page.locator('#tool_redo').click()
   await expect(circle).toBeVisible()
+  expect(await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())).toContain('<!-- Drawing credit -->')
   await rect.click()
   await page.locator('#palette #js-se-palette [data-rgb="#0000ff"]').click()
   await expect(rect).toHaveCSS('fill', 'rgb(0, 0, 255)')

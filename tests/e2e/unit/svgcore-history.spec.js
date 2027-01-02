@@ -36,6 +36,37 @@ test.describe('SVG core history/draw smoke', () => {
     expect(stacks.nextUndo.length).toBeGreaterThan(0)
   })
 
+  test('a drag can only finish the most recent copy', async ({ page }) => {
+    const result = await page.evaluate(() => {
+      const { history } = window.svgHarness
+      const manager = new history.UndoManager()
+      const cancel = manager.beginPendingBatch(new history.BatchCommand())
+      const layer = document.createElementNS('http://www.w3.org/2000/svg', 'g')
+      const shape = document.createElementNS(layer.namespaceURI, 'rect')
+      layer.append(shape)
+      const copies = new history.BatchCommand()
+      copies.addSubCommand(new history.InsertElementCommand(shape))
+      manager.addCommandToHistory(copies)
+      // Cancelling the reservation changes the stack depth, but the copy is still last.
+      cancel()
+      shape.setAttribute('x', '40')
+      const move = new history.ChangeElementCommand(shape, { x: null })
+      const accepted = manager.appendToLastBatch(copies, move)
+      manager.undo()
+      const removed = !shape.parentNode && !shape.hasAttribute('x')
+      manager.redo()
+      const restored = shape.parentNode === layer && shape.getAttribute('x') === '40'
+      shape.setAttribute('fill', 'red')
+      manager.addCommandToHistory(new history.ChangeElementCommand(shape, { fill: null }))
+      const afterEdit = manager.appendToLastBatch(copies, move)
+      manager.undo()
+      const withRedo = manager.appendToLastBatch(copies, move)
+      manager.redo()
+      return { accepted, removed, restored, afterEdit, withRedo, fill: shape.getAttribute('fill') }
+    })
+    expect(result).toEqual({ accepted: true, removed: true, restored: true, afterEdit: false, withRedo: false, fill: 'red' })
+  })
+
   test('draw module exports expected functions', async ({ page }) => {
     const exports = await page.evaluate(() => {
       const { draw } = window.svgHarness

@@ -26,6 +26,7 @@
  *    remove some of the restrictions above
  *
 */
+import { getDrawnStyle } from '../../drawnStyle.js'
 
 const name = 'markers'
 
@@ -53,6 +54,8 @@ export default {
     const mtypes = ['start', 'mid', 'end']
     const markerElems = ['line', 'path', 'polyline', 'polygon']
     let settingMarker = false
+    // Keep track of channels switched off by the editor, including across save/reopen.
+    const pendingPaints = 'data-se-marker-pending-paints'
 
     // note - to add additional marker types add them below with a unique id
     // and add the associated icon(s) to marker-icons.svg
@@ -145,7 +148,7 @@ export default {
     */
     const addMarker = (id, seType, el) => {
       if (seType === '' || seType === 'nomarker') { return undefined }
-      const color = el.getAttribute('stroke')
+      const color = getDrawnStyle(el, 'stroke')
       const strokeWidth = 10
       const refX = 50
       const refY = 50
@@ -178,6 +181,9 @@ export default {
       mel.setAttribute('fill', fillcolor)
       mel.setAttribute('stroke', color)
       mel.setAttribute('stroke-width', strokeWidth)
+      if (color === 'none') {
+        mel.setAttribute(pendingPaints, seType.endsWith('_o') ? 'stroke' : 'fill stroke')
+      }
       marker.append(mel)
 
       marker.setAttribute('viewBox', viewBox)
@@ -247,7 +253,10 @@ export default {
       // A rule such as `line { stroke: red }` no longer applies
       const plineStyle = getComputedStyle(pline)
       for (const [name, value] of [...styles, ['fill', 'none']]) {
-        if (plineStyle.getPropertyValue(name) !== value) { pline.style.setProperty(name, value) }
+        if (plineStyle.getPropertyValue(name) === value) continue
+        pline.style.setProperty(name, value)
+        // An important rule for polylines can still override a normal inline style.
+        if (plineStyle.getPropertyValue(name) !== value) pline.style.setProperty(name, value, 'important')
       }
       svgCanvas.addToSelection([pline])
       svgCanvas.addCommandToHistory(batchCmd)
@@ -297,20 +306,29 @@ export default {
      * @returns {void}
     */
     const colorChanged = (elem) => {
-      const color = elem.getAttribute('stroke')
-      if (!color) { return }
+      const color = getDrawnStyle(elem, 'stroke')
+      // A deleted shape has no computed stroke. Keep its marker color for undo.
+      if (!color) return
 
       mtypes.forEach((pos) => {
         const marker = getLinked(elem, 'marker-' + pos)
         if (!marker) { return }
-        if (!marker.attributes.se_type) { return } // not created by this extension
+        const type = marker.getAttribute('se_type')
+        if (type === null) return // not created by this extension
         if (!isOwnMarker(marker, pos, elem)) { return } // made for another shape
         const ch = marker.lastElementChild
         if (!ch) { return }
-        const curfill = ch.getAttribute('fill')
-        const curstroke = ch.getAttribute('stroke')
-        if (curfill && curfill !== 'none') { ch.setAttribute('fill', color) }
-        if (curstroke && curstroke !== 'none') { ch.setAttribute('stroke', color) }
+        const known = Object.hasOwn(markerTypes, type) && type !== 'nomarker'
+        const waiting = known && ch.getAttribute(pendingPaints)?.split(' ')
+        const channels = ['fill', 'stroke'].filter(attr => {
+          const paint = ch.getAttribute(attr)
+          return (paint && paint !== 'none') || (waiting && waiting.includes(attr))
+        })
+        for (const attr of channels) ch.setAttribute(attr, color)
+        if (known) {
+          if (color === 'none' && channels.length) ch.setAttribute(pendingPaints, channels.join(' '))
+          else ch.removeAttribute(pendingPaints)
+        }
       })
     }
 
@@ -381,15 +399,13 @@ export default {
       },
       elementChanged (opts) {
         if (settingMarker) return
-        const elem = opts.elems[0]
-        if (elem && (
-          elem.getAttribute('marker-start') ||
-          elem.getAttribute('marker-mid') ||
-          elem.getAttribute('marker-end')
-        )) {
-          updateReferences(elem)
+        opts.elems.forEach((elem, index) => {
+          if (!elem || !(elem.getAttribute('marker-start') ||
+            elem.getAttribute('marker-mid') || elem.getAttribute('marker-end'))) return
+          // Reference updates can change the selection. Don't repeat them for a batch.
+          if (index === 0) updateReferences(elem)
           colorChanged(elem)
-        }
+        })
       }
     }
   }

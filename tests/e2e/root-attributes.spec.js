@@ -108,3 +108,41 @@ test('renaming a text label keeps the accessible name and description of the cha
   await expect(page.locator('svg')).toHaveAccessibleName('Sales Q1')
   await expect(page.locator('svg')).toHaveAccessibleDescription('Sales doubled in March. Q1 Q2')
 })
+
+test('a diagram keeps styles scoped to its root ID when opened and saved', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" id="chart.v1" width="300" height="200">
+    <style>#chart\\.v1 .edge { stroke: navy } [id="chart.v1"] .node { fill: gold }</style>
+    <path class="edge" d="M40 60H220"/>
+    <rect class="node" x="20" y="40" width="60" height="40"/>
+  </svg>`)
+
+  const paint = () => page.evaluate(() => {
+    const edge = document.querySelector('#svgcontent .edge')
+    const node = document.querySelector('#svgcontent .node')
+    return [getComputedStyle(edge).stroke, getComputedStyle(node).fill]
+  })
+  const colors = ['rgb(0, 0, 128)', 'rgb(255, 215, 0)']
+  expect(await paint()).toEqual(colors)
+
+  const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+  await setSvgSource(page, saved)
+  expect(await paint()).toEqual(colors)
+  await page.setContent(saved)
+  await expect(page.locator('svg[id="chart.v1"] .edge')).toHaveCSS('stroke', colors[0])
+  await expect(page.locator('svg[id="chart.v1"] .node')).toHaveCSS('fill', colors[1])
+})
+
+test('an empty data flag on the root still styles the drawing after saving', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90" data-active="">
+    <style>svg[data-active] rect { fill: teal }</style>
+    <rect width="60" height="20"/>
+  </svg>`)
+  const shape = page.locator('#svgcontent rect')
+  await expect(shape).toHaveCSS('fill', 'rgb(0, 128, 128)')
+  const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+  await setSvgSource(page, saved)
+  await expect(page.locator('#svgcontent')).toHaveAttribute('data-active', '')
+  await expect(shape).toHaveCSS('fill', 'rgb(0, 128, 128)')
+})

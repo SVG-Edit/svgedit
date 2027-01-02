@@ -125,3 +125,49 @@ for (const [name, style, width] of [
     expect(after).toBeCloseTo(before, 1)
   })
 }
+
+test('moving a shape resolves lengths with its own CSS variables', async ({ page }) => {
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+    <style>#shape { --left: 50px; --top: 30px }</style>
+    <rect id="shape" x="var(--left)" y="calc(var(--top) + 5px)" width="60" height="40"/>
+  </svg>`)
+  const shape = page.locator('#shape')
+  const position = () => shape.evaluate(elem => {
+    const { x, y } = elem.getBBox()
+    return { x, y }
+  })
+  expect(await position()).toEqual({ x: 50, y: 35 })
+  await shape.evaluate(elem => {
+    const { svgCanvas } = window.svgEditor
+    svgCanvas.selectOnly([elem], true)
+    svgCanvas.moveSelectedElements(10, 5)
+  })
+  expect(await position()).toEqual({ x: 60, y: 40 })
+  await page.locator('#tool_undo').click()
+  expect(await position()).toEqual({ x: 50, y: 35 })
+})
+
+test('escaped, empty and invalid CSS variables keep their meaning during a move', async ({ page }) => {
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+    <style>
+      rect { --left: 100px; --top: 100px }
+      rect:not([id]) { --probe-only: 100px }
+      #empty { --left: 50px; --top:; }
+      #invalid { --left: initial; --top: var(--missing) }
+    </style>
+    <rect id="empty" x="v\\61 r(--left)" y="var(--top, 30px)" width="60" height="40"/>
+    <rect id="missing" x="var(--probe-only, 25px)" y="120" width="60" height="40"/>
+    <rect id="invalid" x="var(--left, 15px)" y="var(--top, 70px)" width="60" height="40"/>
+  </svg>`)
+  for (const [id, x, y] of [['empty', 50, 0], ['invalid', 15, 70], ['missing', 25, 120]]) {
+    const shape = page.locator('#svgcontent #' + id)
+    const position = () => shape.evaluate(elem => [elem.getBBox().x, elem.getBBox().y])
+    expect(await position()).toEqual([x, y])
+    await shape.evaluate(elem => {
+      const { svgCanvas } = window.svgEditor
+      svgCanvas.selectOnly([elem], true)
+      svgCanvas.moveSelectedElements(10, 5)
+    })
+    expect(await position()).toEqual([x + 10, y + 5])
+  }
+})

@@ -227,15 +227,24 @@ export class ToolButton extends HTMLElement {
     const shortcut = this.getAttribute('shortcut')
     if (shortcut) {
       // register the keydown event
-      document.addEventListener('keydown', (e) => {
+      this.onShortcut = (e) => {
         // only track keyboard shortcuts for the body containing the SVG-Editor
         if (e.target.nodeName !== 'BODY') return
         if (normalizeShortcut(t(shortcut)) !== getPressedShortcut(e)) return
+        if (e.repeat && this.hasAttribute('no-repeat')) {
+          e.preventDefault()
+          return
+        }
         // launch the click event
         this.click()
         e.preventDefault()
-      })
+      }
+      document.addEventListener('keydown', this.onShortcut)
     }
+  }
+
+  disconnectedCallback () {
+    if (this.onShortcut) document.removeEventListener('keydown', this.onShortcut)
   }
 }
 

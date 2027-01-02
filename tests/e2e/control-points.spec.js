@@ -18,6 +18,39 @@ test.describe('Control points', () => {
     await visitAndApproveStorage(page)
   })
 
+  for (const scaled of ['active', 'background']) {
+    test(`dragging a path node follows the pointer with a scaled ${scaled} layer`, async ({ page }) => {
+      const back = scaled === 'background'
+        ? '<g class="layer" transform="scale(2)"><title>Back</title><rect width="10" height="10"/></g>'
+        : ''
+      await setSvgSource(page, `<svg width="480" height="320" xmlns="http://www.w3.org/2000/svg">
+        ${back}
+        <g class="layer" transform="scale(${back ? 1 : 2})"><title>Front</title>
+          <path id="route" d="M50 80L180 80" stroke="blue" stroke-width="8" fill="none"/>
+        </g>
+      </svg>`)
+      await page.evaluate(() => window.svgEditor.svgCanvas.setConfig({ gridSnapping: false }))
+      const end = () => page.locator('#route').evaluate(path => {
+        const p = path.getPointAtLength(path.getTotalLength()).matrixTransform(path.getScreenCTM())
+        return { x: p.x, y: p.y }
+      })
+      const { x, y } = await end()
+      await page.mouse.dblclick(x - 30, y)
+      await expect(page.locator('#pathpointgrip_1')).toBeVisible()
+      await page.mouse.move(x, y)
+      await page.mouse.down()
+      await page.mouse.move(x + 30, y + 16, { steps: 4 })
+      await page.mouse.up()
+      const moved = await end()
+      expect(moved.x - x).toBeCloseTo(30, 0)
+      expect(moved.y - y).toBeCloseTo(16, 0)
+      await page.locator('#tool_undo').click()
+      expect(await end()).toEqual({ x, y })
+      await page.locator('#tool_redo').click()
+      expect(await end()).toEqual(moved)
+    })
+  }
+
   test('deleting a node on a line keeps the separate dot', async ({ page }) => {
     await setSvgSource(page, `<svg width="480" height="360" xmlns="http://www.w3.org/2000/svg">
       <path id="line" d="M60 60z M100 100L200 100L300 100" fill="none"

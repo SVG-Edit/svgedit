@@ -7,6 +7,29 @@
 
 import { NS } from './namespaces.js'
 
+// A font shorthand may override an already matching presentation attribute.
+export const isFontToggleOverridden = (element, name, value) => {
+  if (element?.localName !== 'text') return false
+  if (name === 'font-weight' && (value === 'bold' || value === 'normal')) {
+    const weight = getComputedStyle(element).fontWeight || element.getAttribute(name)
+    return (weight === 'bold' || Number(weight) >= 600) !== (value === 'bold')
+  }
+  if (name === 'font-style' && (value === 'italic' || value === 'normal')) {
+    return (getComputedStyle(element).fontStyle || element.getAttribute(name)) !== value
+  }
+  return false
+}
+
+// Trimming or adding indentation between inline elements changes the words.
+export const preservesTextSpacing = element => {
+  if (element.namespaceURI === NS.HTML || element.localName === 'foreignObject') return true
+  if (element.matches('g.layer > title')) {
+    // Unwrapping unsupported markup can leave adjacent text nodes in a layer name.
+    return Boolean(element.firstElementChild) || element.childNodes.length > 1
+  }
+  return Boolean(element.closest('text, title, desc'))
+}
+
 const segmenter = Intl.Segmenter && new Intl.Segmenter()
 
 /**

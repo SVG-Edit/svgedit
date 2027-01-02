@@ -1,9 +1,12 @@
 name: Node CI
 
-on: [pull_request]
+on:
+  pull_request:
+  push:
+    branches: [master]
 
 concurrency:
-  group: node-ci-${{ github.event.pull_request.number }}
+  group: node-ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -71,6 +74,7 @@ jobs:
           overwrite: true
 
   firefox-shard:
+    if: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -131,7 +135,7 @@ jobs:
   firefox:
     runs-on: ubuntu-latest
     needs: firefox-shard
-    if: ${{ always() }}
+    if: ${{ always() && github.event_name == 'pull_request' }}
     steps:
       - name: Require all Firefox shards to pass
         run: test "${{ needs.firefox-shard.result }}" = success

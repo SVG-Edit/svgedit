@@ -23,7 +23,10 @@ const textRuns = element => {
         // ends of a link or path separate from the surrounding label.
         const path = node.localName === 'textPath'
         const link = node.localName === 'a'
-        if (path || node.matches('[x], [y], [dy]')) startRun(true)
+        // A single zero offset keeps the span on the same baseline.
+        const dy = node.dy?.animVal
+        const shifted = (node.hasAttribute('dy') || dy?.numberOfItems) && !(dy?.numberOfItems === 1 && dy[0].valueInSpecifiedUnits === 0)
+        if (path || node.matches('[x], [y]') || shifted) startRun(true)
         else if (link) startRun(false)
         visit(node)
         if (path || link) startRun(path)
@@ -239,17 +242,37 @@ export const showFindText = async editor => {
   root.querySelector('[type=button]').onclick = () => dialog.close()
   form.onsubmit = event => {
     event.preventDefault()
-    const edits = changes.filter(({ nodes, before, after }) => before !== after && !skipped.has(nodes))
+    const checked = changes.filter(({ nodes }) => !skipped.has(nodes))
+    const edits = checked.filter(({ before, after }) => before !== after)
     if (!edits.length) return
     const elements = [...new Set(edits.map(edit => edit.element))]
-    if (elements.some(element => !canvas.getSvgContent().contains(element) ||
-      (words.checked && previewedLabels.get(element) !== element.innerHTML)) ||
-      edits.some(({ element, nodes, before }) =>
-        nodes.some(node => !element.contains(node)) || nodes.map(node => node.data).join('') !== before)) {
+    const checkedElements = [...new Set(checked.map(match => match.element))]
+    const matchesAreCurrent = () => {
+      if (!checkedElements.every(element =>
+        canvas.getSvgContent().contains(element) && !drawing.isInLockedLayer(element))) return false
+      // A new span can split a match without changing any of the original
+      // nodes. Check their current order and boundaries once per label.
+      const runs = new Map()
+      for (const element of elements) {
+        if (words.checked && previewedLabels.get(element) !== element.innerHTML) return false
+        for (const { nodes } of textRuns(element)) runs.set(nodes[0], nodes)
+      }
+      return edits.every(({ element, nodes, before }) => {
+        const current = runs.get(nodes[0])
+        return element.contains(nodes[0]) && current?.length === nodes.length &&
+          nodes.every((node, i) => current[i] === node) && nodes.map(node => node.data).join('') === before
+      })
+    }
+    if (!matchesAreCurrent()) {
       dialog.close()
       return
     }
     canvas.clearSelection()
+    // Selection listeners can change the drawing or lock a checked layer.
+    if (!matchesAreCurrent()) {
+      dialog.close()
+      return
+    }
     canvas.undoMgr.beginUndoableChange('#text', elements)
     // Empty tspans do not advance the baseline. Update each multiline
     // label once so the editor can carry that spacing to the next line.

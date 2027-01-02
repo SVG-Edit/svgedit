@@ -89,7 +89,7 @@ class LayersPanel {
       if (event.isComposing) return
       // Even an empty search can submit a form around an embedded editor.
       if (event.key === 'Enter') event.preventDefault()
-      if (!search.value) return
+      if (event.keyCode === 229 || !search.value) return
       switch (event.key) {
         case 'ArrowDown':
         case 'ArrowUp':
@@ -457,18 +457,39 @@ class LayersPanel {
    * @returns {void}
    */
   toggleHighlightLayer (layerNameToHighlight) {
-    this.layerFades.forEach((fade) => fade.cancel())
+    const canvas = this.editor.svgCanvas
+    const storage = canvas.getDataStorage()
+    this.layerFades.forEach(cancel => cancel())
     this.layerFades = []
+    storage.remove(canvas, 'clearLayerHighlight')
     if (!layerNameToHighlight) return
 
-    const drawing = this.editor.svgCanvas.getCurrentDrawing()
+    const drawing = canvas.getCurrentDrawing()
     for (let i = 0; i < drawing.getNumLayers(); i++) {
       const name = drawing.getLayerName(i)
       if (name !== layerNameToHighlight) {
         const layer = drawing.getLayerByName(name)
         const opacity = getComputedStyle(layer).opacity * 0.5
-        // An animation leaves the attributes alone, so the fade is never saved with the drawing
-        this.layerFades.push(layer.animate({ opacity: [opacity, opacity] }, { duration: 1, fill: 'forwards' }))
+        const fade = layer.animate({ opacity: [opacity, opacity] }, { duration: 1, fill: 'forwards' })
+        if (Number(getComputedStyle(layer).opacity) <= opacity + 1e-6) {
+          this.layerFades.push(() => fade.cancel())
+          continue
+        }
+        // Important opacity wins over animations. Temporarily override it
+        // without changing the layer's filter or copying the fade to exports.
+        fade.cancel()
+        const { style } = layer
+        const original = style.opacity
+        const priority = style.getPropertyPriority('opacity')
+        const hadStyle = layer.hasAttribute('style')
+        style.setProperty('opacity', String(opacity), 'important')
+        const applied = style.opacity
+        this.layerFades.push(() => {
+          if (style.opacity !== applied || style.getPropertyPriority('opacity') !== 'important') return
+          style.setProperty('opacity', original, priority)
+          if (!hadStyle && !style.length) layer.removeAttribute('style')
+        })
+        storage.put(canvas, 'clearLayerHighlight', () => this.toggleHighlightLayer())
       }
     }
   }

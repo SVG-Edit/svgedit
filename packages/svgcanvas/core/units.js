@@ -53,6 +53,7 @@ let typeMap_ = {}
  * @property {Float} in
  * @property {Float} cm
  * @property {Float} mm
+ * @property {Float} q
  * @property {Float} pt
  * @property {Float} pc
  * @property {Integer} px
@@ -87,6 +88,7 @@ export const init = (elementContainer) => {
     in: inch,
     cm: inch / 2.54,
     mm: inch / 25.4,
+    q: inch / 101.6,
     pt: inch / 72,
     pc: inch / 6,
     px: 1,
@@ -154,7 +156,7 @@ export const shortFloat = (val, digits = elementContainer_.getRoundDigits()) => 
 * Converts the number to given unit or baseUnit.
 * @function module:units.convertUnit
 * @param {string|Float} val
-* @param {"em"|"ex"|"in"|"cm"|"mm"|"pt"|"pc"|"px"|"%"} [unit]
+* @param {"em"|"ex"|"in"|"cm"|"mm"|"q"|"pt"|"pc"|"px"|"%"} [unit]
 * @param {Integer} [digits] - Precision of the canvas being saved
 * @returns {Float}
 */
@@ -235,6 +237,25 @@ const measureLength = (attr, val, container, elem) => {
   const setStyle = (name, value) => probe.style.setProperty(name, value, 'important')
   setStyle('all', 'initial')
   const computed = window.getComputedStyle(svg || elem)
+  parent.append(probe)
+  // The probe is a sibling, so it misses variables declared on the shape itself.
+  // An escape can spell part of the var() function name.
+  if (/var\(|\\/i.test(val)) {
+    // Firefox omits guaranteed-invalid variables from the computed list.
+    // Clear any drawing rules that supply those variables on the probe alone.
+    const names = new Set(computed)
+    for (const name of Array.from(window.getComputedStyle(probe))) {
+      if (name.startsWith('--') && !names.has(name)) setStyle(name, 'initial')
+    }
+    for (const name of names) {
+      if (!name.startsWith('--')) continue
+      const value = computed.getPropertyValue(name)
+      // setProperty with '' removes the override. A valid empty variable blocks
+      // the fallback, whereas a guaranteed-invalid one must allow it.
+      const invalid = !value && (svg || elem).computedStyleMap?.().has(name) === false
+      setStyle(name, value || (invalid ? 'initial' : ' '))
+    }
+  }
   for (const name of ['font-family', 'font-size', 'font-stretch', 'font-style', 'font-weight', 'line-height']) {
     setStyle(name, computed.getPropertyValue(name))
   }
@@ -243,7 +264,6 @@ const measureLength = (attr, val, container, elem) => {
     setStyle('height', '1px')
   }
   setStyle(property, val)
-  parent.append(probe)
   // Not `baseVal`, because Chromium leaves out the percentages in a calc() there
   const box = probe.getBBox()
   probe.remove()
@@ -283,9 +303,10 @@ export const convertToNum = (attr, val, container = elementContainer_, elem = un
     }
     return num * Math.sqrt((width * width) + (height * height)) / Math.sqrt(2)
   }
-  // isValidUnit() accepts uppercase units, so normalize before lookup
-  const unit = val.slice(-2).toLowerCase()
-  const num = val.slice(0, -2)
+  // Q is one character; the other units in the conversion table use two.
+  const unitLength = /q$/i.test(val) ? 1 : 2
+  const unit = val.slice(-unitLength).toLowerCase()
+  const num = val.slice(0, -unitLength)
   // The cached em and ex use the editor's font, which can differ from the shape's.
   if ((unit === 'em' || unit === 'ex') && isFinite(num) && elem?.isConnected && elem.ownerSVGElement) {
     // A probe inside a hidden group can have a zero bounding box. Read the

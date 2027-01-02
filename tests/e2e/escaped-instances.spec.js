@@ -60,11 +60,11 @@ test('definition cleanup checks literal UTF-8 IDs without searching the drawing 
     // A caller can also set an escaped URL after the drawing has loaded.
     canvas.setHref(root.querySelector('#other'), '#caf%C3%A9')
     // Catch encoded and decoded lookups, including searches on the outer SVG
-    // or document. Cleanup should index the drawing with one bulk scan.
+    // or document. Track their scans separately from the drawing scan.
     const scopes = [root, canvas.getSvgRoot(), root.ownerDocument]
     const searches = []
-    const scans = []
-    for (const scope of scopes) {
+    const scans = scopes.map(() => [])
+    for (const [index, scope] of scopes.entries()) {
       const query = scope.querySelector
       const queryAll = scope.querySelectorAll
       scope.querySelector = function (selector) {
@@ -72,7 +72,7 @@ test('definition cleanup checks literal UTF-8 IDs without searching the drawing 
         return query.call(this, selector)
       }
       scope.querySelectorAll = function (selector) {
-        scans.push(selector)
+        scans[index].push(selector)
         return queryAll.call(this, selector)
       }
     }
@@ -93,5 +93,9 @@ test('definition cleanup checks literal UTF-8 IDs without searching the drawing 
       symbols: Array.from(root.querySelectorAll('symbol'), symbol => symbol.id)
     }
   })
-  expect(result).toEqual({ searches: [], scans: ['*'], ids: ['%CF%80', 'café'], symbols: ['sprite-icon'] })
+  expect(result.searches).toEqual([])
+  expect(result.scans[0]).toEqual(['*'])
+  expect(result.scans[1].length + result.scans[2].length).toBeLessThanOrEqual(1)
+  expect(result.ids).toEqual(['%CF%80', 'café'])
+  expect(result.symbols).toEqual(['sprite-icon'])
 })

@@ -39,7 +39,7 @@ export class SePromptDialog extends HTMLElement {
         this.dialog.open()
         break
       case 'close':
-        if (this.dialog.opened) {
+        if (newValue !== null) {
           this.dialog.close()
         } else {
           this.dialog.open()
