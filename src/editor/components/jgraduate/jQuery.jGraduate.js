@@ -557,6 +557,23 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
     attrInput[attr].dispatchEvent(new Event('change'))
   }
 
+  const stopHex = stopColor => {
+    // The picker expects six hex digits even for named colors such as red.
+    const rgb = /^rgba?\((\d+), (\d+), (\d+)/.exec(stopColor)
+    let channels
+    if (rgb) {
+      channels = rgb.slice(1).map(Number)
+    } else {
+      // Convert modern CSS colors to the picker's sRGB without premultiplying alpha.
+      const ctx = document.createElement('canvas').getContext('2d')
+      ctx.fillStyle = stopColor
+      ctx.fillStyle = `rgb(from ${stopColor} r g b / 1)`
+      ctx.fillRect(0, 0, 1, 1)
+      channels = Array.from(ctx.getImageData(0, 0, 1, 1).data).slice(0, 3)
+    }
+    return channels.map(channel => channel.toString(16).padStart(2, '0')).join('')
+  }
+
   // Keep preview-only CSS out of saved stops, including after reordering.
   const savedStyles = new WeakMap()
 
@@ -637,20 +654,7 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
         stopColor.match(/ \/ ([\d.]+)\)$/)?.[1] ?? 1)
       const opacity = Number(stopOpacity) * colorAlpha
       const alpha = Math.round(opacity * 255)
-      // The picker expects six hex digits even for named colors such as red.
-      const rgb = /^rgba?\((\d+), (\d+), (\d+)/.exec(stopColor)
-      let channels
-      if (rgb) {
-        channels = rgb.slice(1).map(Number)
-      } else {
-        // Convert modern CSS colors to the picker's sRGB without premultiplying alpha.
-        const ctx = document.createElement('canvas').getContext('2d')
-        ctx.fillStyle = stopColor
-        ctx.fillStyle = `rgb(from ${stopColor} r g b / 1)`
-        ctx.fillRect(0, 0, 1, 1)
-        channels = Array.from(ctx.getImageData(0, 0, 1, 1).data).slice(0, 3)
-      }
-      const hex = channels.map(channel => channel.toString(16).padStart(2, '0')).join('')
+      const hex = stopHex(stopColor)
       colr = hex + alpha.toString(16).padStart(2, '0')
       const jqPickerElem = $this.querySelector('#' + id + '_jGraduate_stopPicker')
       jqPickerElem.style.left = '100px'
@@ -1276,7 +1280,9 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
   color = $this.paint.solidColor === 'none' ? '' : $this.paint.solidColor + thisAlpha
 
   if (!isSolid) {
-    color = stops[0].getAttribute('stop-color')
+    // A stop styled entirely by CSS has no color attribute. The solid
+    // picker still needs a hex string before it can show the gradient tab.
+    color = stopHex(getComputedStyle(stops[0]).stopColor)
   }
   // This should be done somewhere else, probably
   Object.assign(jPickerDefaults.window, {
