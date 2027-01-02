@@ -1,5 +1,8 @@
 # SVG-Edit CHANGES
 
+## Unreleased
+- Fix: adding a gradient stop at either edge of the slider keeps the endpoint color and stays within the gradient.
+
 ## 7.6.0
 - Feature: trace a local image into editable SVG paths with a live preview (#1682).
 - Fix: Find and Replace cancels an outdated preview when a new text span splits a match.

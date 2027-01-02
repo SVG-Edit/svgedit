@@ -46,3 +46,25 @@ test('the gradient slider positions percentage stops and lets them cross', async
   expect(offsets[1]).toBeCloseTo(0.75, 2)
   expect(offsets[2]).toBe(1)
 })
+
+test('adding stops at the slider edges keeps the endpoint colors and offsets', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">
+    <defs><linearGradient id="paint">
+      <stop offset=".25" stop-color="red"/>
+      <stop offset=".75" stop-color="blue" stop-opacity=".5"/>
+    </linearGradient></defs>
+    <rect id="shape" width="160" height="60" fill="url(#paint)"/>
+  </svg>`)
+  await page.locator('#shape').click()
+  await page.locator('#fill_color #picker').click()
+  const slider = page.locator('#fill_color .jGraduate_StopSlider svg')
+  const bar = await slider.locator('line').boundingBox()
+  for (const x of [bar.x - 3, bar.x + bar.width + 3]) await page.mouse.click(x, bar.y)
+  const stops = page.locator('#fill_color linearGradient[id$="_lg_jgraduate_grad"] > stop')
+  await expect(stops).toHaveCount(4)
+  expect.soft(await stops.evaluateAll(nodes => nodes.map(node => node.offset.baseVal))).toEqual([0, 0.25, 0.75, 1])
+  await expect(stops.first()).toHaveCSS('stop-color', 'rgb(255, 0, 0)')
+  await expect(stops.last()).toHaveCSS('stop-color', 'rgb(0, 0, 255)')
+  await expect(stops.last()).toHaveCSS('stop-opacity', '0.5')
+})
