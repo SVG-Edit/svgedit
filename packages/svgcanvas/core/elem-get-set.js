@@ -1103,10 +1103,13 @@ const createSetTextDecoration = (canvas, add) => value => {
       batchCmd.addSubCommand(new ChangeElementCommand(elem, { 'text-decoration': oldValue }))
     }
     // When a rule wins, change only the lines. The shorthand also sets color and style.
-    if (hasLine(decorationLines(elem), value) !== add) {
+    const next = edit(lines) || 'none'
+    // Import can convert an inline shorthand into a presentation attribute.
+    // Removing one line may leave the others invalidated by an unresolved var().
+    const remainingHidden = next !== 'none' && getComputedStyle(elem).textDecorationLine === 'none'
+    if (remainingHidden || hasLine(decorationLines(elem), value) !== add) {
       const style = elem.getAttribute('style')
       const property = 'text-decoration-line'
-      const next = edit(lines) || 'none'
       const priority = elem.style.getPropertyPriority(property)
       elem.style.removeProperty(property)
       elem.style.setProperty(property, next, priority)
