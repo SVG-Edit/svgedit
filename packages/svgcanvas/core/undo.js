@@ -10,7 +10,7 @@ import * as hstry from './history.js'
 import { NS } from './namespaces.js'
 import { getCenterIfRotated, relocateRotationCenter } from './history.js'
 import { refreshTexts } from './linked-moves.js'
-import { isFontToggleOverridden } from './text-content.js'
+import { isTextStyleOverridden, textStyleValue } from './text-content.js'
 import { alignTextLines, getTextValue, setTextValue } from './text-lines.js'
 import {
   getBBox as utilsGetBBox, getHref, setHref, getLocalHrefId, getRotationAngle, getStrokedBBoxDefaultVisible
@@ -404,13 +404,14 @@ export const changeSelectedAttributeMethod = (attr, val, elems, svgCanvas = acti
   const batchCmd = svgCanvas.undoMgr.finishUndoableChange()
   // A CSS font shorthand can outrank the attribute. Override just the
   // edited longhand and restore the original inline style in the same step.
-  if (attr === 'font-weight' || attr === 'font-style') {
-    const overridden = elem => isFontToggleOverridden(elem, attr, val)
+  const cssValue = textStyleValue(attr, val)
+  if (cssValue) {
+    const overridden = elem => isTextStyleOverridden(elem, attr, val)
     const styled = elems.filter(overridden)
     if (styled.length) {
       svgCanvas.undoMgr.beginUndoableChange('style', styled)
-      for (const elem of styled) elem.style.setProperty(attr, val, elem.style.getPropertyPriority(attr))
-      for (const elem of styled.filter(overridden)) elem.style.setProperty(attr, val, 'important')
+      for (const elem of styled) elem.style.setProperty(attr, cssValue, elem.style.getPropertyPriority(attr))
+      for (const elem of styled.filter(overridden)) elem.style.setProperty(attr, cssValue, 'important')
       const styles = svgCanvas.undoMgr.finishUndoableChange()
       if (!styles.isEmpty()) {
         batchCmd.addSubCommand(styles)

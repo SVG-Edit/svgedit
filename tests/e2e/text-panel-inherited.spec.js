@@ -100,3 +100,25 @@ for (const [tool, property, normal, original] of [
     await expect(text).toHaveCSS(property, normal)
   })
 }
+
+for (const [method, property, value, expected, original] of [
+  ['setFontFamily', 'font-family', 'Serif', 'serif', 'monospace'],
+  ['setFontSize', 'font-size', '28', '28px', '44px'],
+  ['setTextAnchor', 'text-anchor', 'end', 'end', 'middle'],
+  ['setLetterSpacing', 'letter-spacing', '2', '2px', '3px'],
+  ['setWordSpacing', 'word-spacing', '6', '6px', '5px']
+]) {
+  test(`editing ${property} overrides the class even when the attribute matches`, async ({ page }) => {
+    const text = page.locator('#styled')
+    await text.evaluate((node, [name, value]) => node.setAttribute(name, value), [property, value])
+    await select(page, 'styled')
+    await page.evaluate(([method, value]) => window.svgEditor.svgCanvas[method](value), [method, value])
+    expect(await text.evaluate((node, name) => getComputedStyle(node).getPropertyValue(name), property)).toBe(expected)
+    await expect(text).toHaveCSS('font-weight', '700')
+    await page.locator('#tool_undo').click()
+    await expect(text).toHaveCSS(property, original)
+    await expect(text).toHaveAttribute(property, value)
+    await page.locator('#tool_redo').click()
+    await expect(text).toHaveCSS(property, expected)
+  })
+}
