@@ -35,7 +35,7 @@ export default class Paint {
     return null
   }
 
-  static #resolveGradient (gradient) {
+  static #resolveGradient (gradient, onStops) {
     if (!gradient?.cloneNode) return null
     // Linked gradients in separate drawings can share the same IDs. A missing
     // stop template in one drawing must not resolve against another drawing.
@@ -43,6 +43,7 @@ export default class Paint {
     const visited = new Set()
     const clone = gradient.cloneNode(true)
 
+    let source = gradient
     let refId = Paint.#getGradientReferenceId(gradient)
 
     while (refId && !visited.has(refId)) {
@@ -72,6 +73,7 @@ export default class Paint {
 
       // If the referencing gradient has no stops, inherit stops from the referenced gradient.
       if (clone.querySelectorAll('stop').length === 0) {
+        source = referenced
         for (const stop of referenced.querySelectorAll?.('stop') || []) {
           clone.append(stop.cloneNode(true))
         }
@@ -86,6 +88,7 @@ export default class Paint {
     clone.removeAttributeNS(NS.XLINK, 'href')
     clone.removeAttribute('xlink:href')
 
+    onStops?.(source.querySelectorAll('stop'), source !== gradient)
     return clone
   }
 
@@ -147,13 +150,13 @@ export default class Paint {
       this.type = 'linearGradient'
       this.solidColor = null
       this.radialGradient = null
-      this.linearGradient = Paint.#resolveGradient(options.linearGradient)
+      this.linearGradient = Paint.#resolveGradient(options.linearGradient, options.onStops)
       // create linear gradient paint
     } else if (options.radialGradient) {
       this.type = 'radialGradient'
       this.solidColor = null
       this.linearGradient = null
-      this.radialGradient = Paint.#resolveGradient(options.radialGradient)
+      this.radialGradient = Paint.#resolveGradient(options.radialGradient, options.onStops)
       // create solid color paint
     } else if (options.solidColor) {
       this.type = 'solidColor'

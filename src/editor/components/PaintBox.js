@@ -119,7 +119,18 @@ class PaintBox {
         opts.alpha = opac * a
       }
     }
-    return new jGraduate.Paint(opts)
+    // Read the live stops selected by Paint's href traversal before their
+    // clones move outside the drawing's style sheets into the shadow root.
+    let stopStyles
+    opts.onStops = (stops, inherited) => {
+      stopStyles = Array.from(stops, stop => {
+        const { stopColor, stopOpacity } = getComputedStyle(stop)
+        return { stopColor, stopOpacity, inherited }
+      })
+    }
+    const paint = new jGraduate.Paint(opts)
+    if (stopStyles) paint.stopStyles = stopStyles
+    return paint
   }
 
   /**

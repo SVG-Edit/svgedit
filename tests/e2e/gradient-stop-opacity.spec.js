@@ -138,3 +138,55 @@ test('accepting a fully transparent gradient keeps the fill invisible', async ({
   expect(applied).toBe('0.25')
   await expect(shape).toHaveCSS('fill-opacity', '0')
 })
+
+test('editing a stop overrides its class without changing other stops', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">
+    <style>.tinted { stop-color: red !important; stop-opacity: .5 }</style>
+    <defs><linearGradient id="fade">
+      <stop class="tinted" stop-color="black" offset="0"/>
+      <stop stop-color="blue" offset="1"/>
+    </linearGradient></defs>
+    <rect id="sample" x="20" y="20" width="160" height="60" fill="url(#fade)"/>
+  </svg>`)
+  await page.locator('#sample').click()
+  await page.locator('#fill_color #picker').click()
+  await page.locator('#fill_color .jGraduate_StopSlider g path[stroke]').first().dblclick()
+  const picker = page.locator('#fill_color .jGraduate_stopPicker')
+  await expect(picker.locator('input.Hex')).toHaveValue(/^ff0000$/i)
+  await expect(picker.locator('input.AHex')).toHaveValue('80')
+  await picker.locator('input.Hex').fill('00ff00')
+  await picker.locator('input.Hex').press('End')
+  const opacity = picker.locator('tr.Alpha input[type=text]')
+  await opacity.fill('100')
+  await opacity.press('End')
+  await picker.locator('input.Ok').click()
+  await page.locator('#fill_color input[id$="_jGraduate_Ok"]').click()
+  const colors = await page.locator('#sample').evaluate(shape => {
+    const gradient = document.getElementById(shape.getAttribute('fill').slice(5, -1))
+    return Array.from(gradient.querySelectorAll('stop'), stop => {
+      const { stopColor, stopOpacity } = getComputedStyle(stop)
+      return [stopColor, stopOpacity]
+    })
+  })
+  expect(colors).toEqual([['rgb(0, 255, 0)', '1'], ['rgb(0, 0, 255)', '1']])
+})
+
+test('the picker previews inherited stops and combines color alpha with stop opacity', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">
+    <style>.source stop { stop-color: rgba(255, 0, 0, .5); stop-opacity: .5 }</style>
+    <defs>
+      <linearGradient id="template" class="source"><stop offset="0"/><stop offset="1"/></linearGradient>
+      <linearGradient id="fade" href="#template"/>
+    </defs>
+    <rect id="sample" x="20" y="20" width="160" height="60" fill="url(#fade)"/>
+  </svg>`)
+  await page.locator('#sample').click()
+  await page.locator('#fill_color #picker').click()
+  const stop = page.locator('#fill_color linearGradient[id$="_lg_jgraduate_grad"] > stop').first()
+  await expect(stop).toHaveCSS('stop-color', 'rgba(255, 0, 0, 0.5)')
+  await expect(stop).toHaveCSS('stop-opacity', '0.5')
+  await page.locator('#fill_color .jGraduate_StopSlider g path[stroke]').first().dblclick()
+  await expect(page.locator('#fill_color .jGraduate_stopPicker input.AHex')).toHaveValue('40')
+})
