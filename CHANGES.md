@@ -1,5 +1,8 @@
 # SVG-Edit CHANGES
 
+## Unreleased
+- Fix: blur applies to imported shapes whose IDs contain parentheses or other characters unsafe in a filter URL.
+
 ## 7.6.0
 - Feature: trace a local image into editable SVG paths with a live preview (#1682).
 - Fix: Find and Replace cancels an outdated preview when a new text span splits a match.

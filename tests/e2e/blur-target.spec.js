@@ -129,3 +129,24 @@ test('a rejected edit after selection changes restores the new shape’s blur', 
   expect(await field.inputValue()).toBe('0')
   await expect(page.locator('#other')).not.toHaveAttribute('filter')
 })
+
+test('blur works on an imported shape whose ID contains parentheses', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg width="400" height="200" xmlns="http://www.w3.org/2000/svg">
+    <rect id="badge(1)" x="30" y="30" width="80" height="60"/>
+  </svg>`)
+  const shape = page.locator('#svgcontent [id="badge(1)"]')
+  await shape.click()
+  await page.evaluate(() => window.svgEditor.svgCanvas.setBlur(4, true))
+  const check = async () => {
+    expect(await shape.evaluate(el => getComputedStyle(el).filter)).not.toBe('none')
+    expect(await shape.evaluate(el => Number(window.svgEditor.svgCanvas.getBlur(el)))).toBe(4)
+  }
+  await check()
+  await page.locator('#tool_undo').click()
+  await expect(shape).toHaveCSS('filter', 'none')
+  await page.locator('#tool_redo').click()
+  await check()
+  await setSvgSource(page, await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString()))
+  await check()
+})
