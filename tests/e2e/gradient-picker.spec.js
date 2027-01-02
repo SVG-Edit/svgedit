@@ -234,7 +234,7 @@ test.describe('opening and accepting the fill picker', () => {
     })
   }
 
-  for (const value of ['', 'oops']) {
+  for (const value of ['', 'oops', '0x10', '0b11']) {
     test(`keeps the last gradient angle after entering "${value}"`, async ({ page }) => {
       await visitAndApproveStorage(page)
       await setSvgSource(page, drawing(`<radialGradient id="paint" gradientTransform="rotate(35 .5 .5) translate(0 .25) scale(1 .5)">${stops}</radialGradient>`))
