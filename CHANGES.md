@@ -2,6 +2,7 @@
 
 ## Unreleased
 - Fix: the gradient stop picker reads and edits colors and opacity set by a CSS class.
+- Fix: ungrouping preserves clip paths and masks referenced by quoted URLs containing parentheses.
 
 ## 7.6.0
 - Feature: trace a local image into editable SVG paths with a live preview (#1682).
