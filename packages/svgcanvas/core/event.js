@@ -144,7 +144,9 @@ const watchResize = (canvas, complete) => {
     controller.abort()
     return complete(commit)
   }
-  const cancel = () => {
+  const cancel = evt => {
+    // Releasing the secondary button leaves the primary drag running.
+    if (evt?.type === 'mouseup' && evt.button === 2) return
     finish(false)
     canvas.resizeStroke?.cancel()
     canvas.setStarted(false)
@@ -331,12 +333,14 @@ const startGroupMatrixResize = (canvas, target, tlist) => {
   }
 
   // A plain rectangle can absorb uniform scaling into its geometry at
-  // mouseup. Preview that case with its original stroke thickness.
+  // mouseup. Preview that case with its original stroke thickness. Baking
+  // leaves corner radii alone, so a rounded rectangle keeps the matrix.
   const uniformParent = Math.abs(a * c + b * d) <= NEAR_ZERO * sxParent * syParent &&
     Math.abs(sxParent - syParent) <= NEAR_ZERO * Math.max(sxParent, syParent)
   const canBake = !startAttr && target.tagName === 'rect' && uniformParent &&
     ![style.clipPath, style.maskImage].some(value => value && value !== 'none') &&
-    !hasGeometryStyle(target, ['x', 'y', 'width', 'height'])
+    !hasGeometryStyle(target, ['x', 'y', 'width', 'height']) &&
+    ![style.rx, style.ry].some(value => parseFloat(value) > 0)
   const geometry = bounds(margin + stroke.x)
   // Blink clamps rectangle lengths above 2^25 - 4. A corner moves by at
   // most the diagonal times the scale change. Keep the matrix if writing

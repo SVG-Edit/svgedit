@@ -176,3 +176,58 @@ for (const { name, content, dx, dy, handle = 'se', group = 'parent', checkAlign 
     }
   })
 }
+
+const openGroupedRect = async (page, attributes) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">
+    <g class="layer"><title>Layer 1</title><g transform="rotate(30 200 150)">
+      <rect id="subject" x="50" y="50" width="60" height="40" ${attributes}/>
+    </g></g>
+  </svg>`)
+  return page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    canvas.setConfig({ gridSnapping: false })
+    const target = canvas.getElement('subject')
+    canvas.setCurrentGroup(target.parentNode)
+    canvas.selectOnly([target])
+    canvas.selectorManager.requestSelector(target).showGrips(true)
+    const { x, y, width, height } = canvas.selectorManager.selectorGrips.se.getBoundingClientRect()
+    return [x + width / 2, y + height / 2]
+  })
+}
+
+test('keep the corners of a rounded rectangle when a Shift resize ends', async ({ page }) => {
+  const [x, y] = await openGroupedRect(page, 'rx="12"')
+  const radius = () => page.evaluate(() => {
+    const shape = window.svgEditor.svgCanvas.getElement('subject')
+    const { a, b } = shape.getScreenCTM()
+    return shape.rx.baseVal.value * Math.hypot(a, b)
+  })
+  const start = await radius()
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.keyboard.down('Shift')
+  await page.mouse.move(x + 90, y + 80, { steps: 3 })
+  const preview = await radius()
+  expect(preview).toBeGreaterThan(start * 1.5)
+  await page.mouse.up()
+  await page.keyboard.up('Shift')
+  expect(await radius()).toBeCloseTo(preview, 2)
+})
+
+test('keep resizing in a group after the secondary button is released', async ({ page }) => {
+  const [x, y] = await openGroupedRect(page, '')
+  const width = () => page.evaluate(() =>
+    window.svgEditor.svgCanvas.getElement('subject').getBoundingClientRect().width)
+  const start = await width()
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + 40, y + 30, { steps: 3 })
+  await page.evaluate(([clientX, clientY]) => {
+    document.elementFromPoint(clientX, clientY)
+      .dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true, button: 2, buttons: 1, clientX, clientY }))
+  }, [x + 40, y + 30])
+  await page.mouse.move(x + 90, y + 45, { steps: 3 })
+  await page.mouse.up()
+  expect(await width()).toBeGreaterThan(start + 60)
+})
