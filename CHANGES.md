@@ -18,7 +18,7 @@
 - Fix: entering a length in the unitless Blur field no longer removes the existing filter.
 - Fix: the color picker shows the fallback color when a referenced gradient is missing.
 - Fix: changing stroke dashes, caps or joins overrides CSS and restores the original styling on Undo.
-
+- Fix: flipping a shape no longer duplicates the IDs of its gradient stops.
 - Fix: editing shape opacity overrides style rules and Undo restores the original styling.
 
 ## 7.6.0
