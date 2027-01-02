@@ -16,6 +16,14 @@ const { $qa, $id, $click, isValidUnit, getTypeMap, convertUnit } = SvgCanvas
  *
  */
 class TopPanel {
+  // Reorient acts on the first rotation, even when the angle field shows a sum.
+  static updateReorient (angle) {
+    const button = $id('tool_reorient')
+    button.disabled = angle === 0
+    if (button.disabled) button.classList.add('disabled')
+    else button.classList.remove('disabled')
+  }
+
   /**
    * @param {PlainObject} editor svgedit handler
    */
@@ -331,8 +339,7 @@ class TopPanel {
         // Only these shapes can be converted to a path
         this.toggleButton('tool_topath', ['circle', 'ellipse', 'line', 'polygon', 'polyline', 'rect'].includes(elname))
         this.toggleButton('tool_reorient', elname === 'path')
-        // Reorient acts on the first rotation, so the button follows the same angle
-        $id('tool_reorient').disabled = this.editor.svgCanvas.getRotationAngle(elem) === 0
+        TopPanel.updateReorient(this.editor.svgCanvas.getRotationAngle(elem))
       } else {
         const point = this.path.getNodePoint()
         $id('tool_add_subpath').pressed = false
@@ -605,12 +612,10 @@ class TopPanel {
    * @type {module}
    */
   changeRotationAngle (e) {
-    this.editor.svgCanvas.setRotationAngle(e.target.value)
-    if (Number.parseInt(e.target.value) === 0) {
-      $id('tool_reorient').classList.add('disabled')
-    } else {
-      $id('tool_reorient').classList.remove('disabled')
-    }
+    if (!this.selectedElement) return
+    const { svgCanvas } = this.editor
+    svgCanvas.setRotationAngle(e.target.value)
+    TopPanel.updateReorient(svgCanvas.getRotationAngle(this.selectedElement))
   }
 
   /**
