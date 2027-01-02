@@ -28,6 +28,8 @@ still be included. Styles apply to individual shapes inside groups. Row and
 column commands move whole objects, including groups, in order from left
 to right or top to bottom.
 The first object stays in place. Spacing uses drawing units before zoom.
+Row and column spacing skip the entire selection if an object uses the individual
+CSS `scale` property to resize it. Scaling with `transform: scale(...)` is supported.
 Check the preview for objects extending beyond the page. Images and linked
 copies are not edited directly.
 

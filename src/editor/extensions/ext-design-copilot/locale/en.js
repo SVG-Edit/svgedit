@@ -21,6 +21,7 @@ export default {
   empty: 'Select visible shapes or text in an unlocked layer in normal view.',
   invalid: 'No supported edits found. Try a color, opacity, text size or spacing change.',
   error: 'Could not use the on-device model. Try a basic command.',
+  scaledLayout: 'Spacing is unavailable for objects with individual CSS scale. Select unscaled objects and try again.',
   unchanged: 'No matching changes. For spacing, choose at least two objects.',
   stale: 'The drawing changed. Close and reopen Copilot.',
   imageError: 'Could not display the preview.',

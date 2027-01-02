@@ -84,9 +84,19 @@ function authorStyles (content) {
   })
 }
 
+// The individual CSS scale property also scales the translation we prepend
+// to transform. A scale() inside transform leaves that translation alone.
+export function hasIndividualScale (roots) {
+  return roots.some(element => {
+    const { scale } = getComputedStyle(element)
+    return scale && scale !== 'none' && scale !== '1'
+  })
+}
+
 // Work in screen coordinates to include group transforms and rotation, then
 // convert each translation back into the parent's coordinate system.
 function arrange (content, { roots, zoom }, { action, value }) {
+  if (hasIndividualScale(roots)) return null
   const horizontal = action === 'row'
   const overridden = authorStyles(content)
   // Firefox excludes the nested SVG's viewBox from its own screen matrix.

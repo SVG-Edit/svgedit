@@ -275,3 +275,46 @@ test('stylesheet namespaces and nested selectors keep their context during edits
   await expect(card).toHaveCSS('fill', 'rgb(0, 0, 255)')
   await expect(card).toHaveCSS('stroke', 'rgb(0, 128, 0)')
 })
+
+for (const [source, command] of [['drawing', 'Row 16px gap'], ['host', 'Column 16px gap']]) {
+  test(`spacing declines individual CSS scale from the ${source} without moving the selection`, async ({ page }) => {
+    const rule = '#second { scale: 2 !important }'
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="240">
+      ${source === 'drawing' ? '<style>' + rule + '</style>' : ''}
+      <rect id="first" x="20" y="40" width="40" height="30"/>
+      <rect id="second" x="150" y="40" width="40" height="30"/>
+    </svg>`)
+    if (source === 'host') await page.addStyleTag({ content: rule })
+    await page.evaluate(() => {
+      const canvas = window.svgEditor.svgCanvas
+      canvas.selectOnly(['first', 'second'].map(id => canvas.getElement(id)), true)
+    })
+    const second = page.locator('#second')
+    await expect(second).toHaveCSS('scale', '2')
+    const selection = () => page.locator('#first, #second').evaluateAll(nodes => nodes.map(node => node.outerHTML))
+    const before = await selection()
+    const history = await size(page)
+    const dialog = await open(page)
+    await preview(dialog, command)
+    await expect(dialog.getByText('Apply edits')).toBeDisabled()
+    await expect(dialog.locator('output')).toContainText('CSS scale')
+    await expect(dialog.locator('img')).toHaveAttribute('alt', 'Original')
+    expect(await selection()).toEqual(before)
+    expect(await size(page)).toBe(history)
+    await preview(dialog, 'Fill #0d9488')
+    await expect(dialog.getByText('Apply edits')).toBeEnabled()
+  })
+}
+
+test('a host scale added after a spacing preview invalidates Apply', async ({ page }) => {
+  const history = await size(page)
+  const dialog = await open(page)
+  await preview(dialog, 'Row 16px gap')
+  await expect(dialog.getByText('Apply edits')).toBeEnabled()
+  await page.addStyleTag({ content: '#dot { scale: 2 !important }' })
+  await dialog.getByText('Apply edits').click()
+  await expect(dialog.locator('output')).toContainText('drawing changed')
+  await expect(dialog.getByText('Apply edits')).toBeDisabled()
+  await expect(page.locator('#dot')).not.toHaveAttribute('transform', /.+/)
+  expect(await size(page)).toBe(history)
+})

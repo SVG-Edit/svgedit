@@ -1,7 +1,7 @@
 import template from './dialog.html'
 import labels from './locale/en.js'
 import { askModel, availability, downloadModel, parseShortcuts } from './planner.js'
-import { applyChanges, getScope, planChanges, previewImage, summarize } from './edits.js'
+import { applyChanges, getScope, hasIndividualScale, planChanges, previewImage, summarize } from './edits.js'
 
 function openCopilot (editor, labels) {
   const canvas = editor.svgCanvas
@@ -25,6 +25,7 @@ function openCopilot (editor, labels) {
   const original = previewImage(content, new Map())
   let proposed
   let changes
+  let spacing
   let request
   const lifetime = new AbortController()
   const ready = availability(lifetime.signal)
@@ -103,6 +104,10 @@ function openCopilot (editor, labels) {
         return
       }
       const edits = planChanges(content, scope, plan)
+      if (edits === null) {
+        status.textContent = labels.scaledLayout
+        return
+      }
       if (!edits.size) {
         status.textContent = labels.unchanged
         return
@@ -118,6 +123,7 @@ function openCopilot (editor, labels) {
         item.textContent = [labels.actions[action] + filter, from, '→', value + unit].filter(Boolean).join(' ')
         find('ul').append(item)
       }
+      spacing = ['row', 'column'].includes(plan[0].action)
       changes = edits
       status.textContent = labels.changed + ' · ' + changes.size
       compare.hidden = false
@@ -134,6 +140,7 @@ function openCopilot (editor, labels) {
     if (!changes || stale || !dialog.open) return
     const current = getScope(canvas)
     if (content !== canvas.getSvgContent() || !content.isConnected || observer.takeRecords().length ||
+      (spacing && hasIndividualScale(current.roots)) ||
       current.selected !== scope.selected || current.roots.length !== scope.roots.length ||
       current.roots.some((node, index) => node !== scope.roots[index]) ||
       [...changes.keys()].some(node => !content.contains(node) || canvas.getCurrentDrawing().isInLockedLayer(node))) {
