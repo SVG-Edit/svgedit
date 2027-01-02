@@ -18,7 +18,7 @@ export default {
   },
   buttons: [
     {
-      title: 'Спільна Бібліотека'
+      title: 'Бібліотека фігур'
     }
   ]
 }
