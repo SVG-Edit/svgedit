@@ -238,6 +238,51 @@ describe('copyElem', () => {
     expect(group.querySelector('path').getAttribute('style')).toBe(style)
   })
 
+  it('reconnects local paint URLs in copied style sheets without rewriting shared URLs', () => {
+    const group = document.createElementNS(NS_SVG, 'g')
+    const css = '#shape { fill: url("#ink(1)") red; stroke: url(#shared); /* url(#ink(1)) */ }'
+    group.innerHTML = `<style>${css}</style><rect id="shape" width="40" height="20"/>
+      <defs><linearGradient id="ink(1)"/></defs>`
+    const copy = copyElem(group, buildIdGenerator())
+    const shapeId = copy.querySelector('rect').id
+    const gradientId = copy.querySelector('linearGradient').id
+    expect(copy.querySelector('style').textContent).toBe(
+      `#${shapeId}:where(#${copy.id}, #${copy.id} *) { fill: url("#${gradientId}") red; stroke: url(#shared); /* url(#ink(1)) */ }`
+    )
+    expect(group.querySelector('style').textContent).toBe(css)
+  })
+
+  it('limits remapped stylesheet paint to the copied subtree', () => {
+    const svg = document.createElementNS(NS_SVG, 'svg')
+    svg.innerHTML = `<g id="original"><style>.tile, g > rect { fill: url(#paint) }</style>
+      <rect class="tile"/><defs><linearGradient id="paint"/></defs></g>
+      <rect class="tile"/>`
+    const original = svg.querySelector('g')
+    const copy = copyElem(original, buildIdGenerator())
+    svg.append(copy)
+    const css = copy.querySelector('style').textContent
+    const selector = css.split('{')[0].trim()
+    expect([...svg.querySelectorAll(selector)]).toEqual([copy.querySelector('rect')])
+    expect(css).toContain('url(#' + copy.querySelector('linearGradient').id + ')')
+    expect(original.querySelector('style').textContent).toBe('.tile, g > rect { fill: url(#paint) }')
+  })
+
+  it('keeps cloned scopes local through another copy', () => {
+    const svg = document.createElementNS(NS_SVG, 'svg')
+    svg.innerHTML = `<g id="original"><style>.tile { fill: url(#paint) }</style>
+      <rect class="tile"/><defs><linearGradient id="paint"/></defs></g>`
+    const getNextId = buildIdGenerator()
+    const first = copyElem(svg.querySelector('g'), getNextId)
+    svg.append(first)
+    const second = copyElem(first, getNextId)
+    svg.append(second)
+    for (const copy of [first, second]) {
+      const css = copy.querySelector('style').textContent
+      expect([...svg.querySelectorAll(css.split('{')[0])]).toEqual([copy.querySelector('rect')])
+      expect(css).toContain('url(#' + copy.querySelector('linearGradient').id + ')')
+    }
+  })
+
   it('prevents default click behaviour on cloned images', () => {
     const getNextId = buildIdGenerator()
     const image = document.createElementNS(NS_SVG, 'image')

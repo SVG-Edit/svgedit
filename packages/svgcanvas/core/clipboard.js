@@ -293,6 +293,81 @@ export const remapUrlReferences = (value, idMap) => {
 export const escapeCssChar = c => '\\' + c.codePointAt(0).toString(16) + ' '
 export const escapeCssId = id => id.replace(/^[\d-]|[^\w-]/gu, escapeCssChar)
 
+// Append the zero-specificity condition to the subject of each selector,
+// before any pseudo-element. A prefix would exclude selectors with an
+// ancestor outside the copied subtree or change a selector for its root.
+const scopeSelectorList = (prelude, scope) => {
+  const tokens = new RegExp([cssLiteral.source, cssEscape.source,
+    /::|:(?:before|after|first-line|first-letter)\b|[(),[\]]|\s+|[\s\S]/.source].join('|'), 'gi')
+  let result = ''
+  let start = 0
+  let depth = 0
+  let pseudo
+  let subjectEnd = 0
+  const append = end => {
+    const at = pseudo ?? subjectEnd
+    result += prelude.slice(start, at) + (subjectEnd > start ? scope : '') + prelude.slice(at, end)
+    pseudo = undefined
+  }
+  for (const { 0: token, index } of prelude.matchAll(tokens)) {
+    if (token === '(' || token === '[') depth++
+    else if (token === ')' || token === ']') depth--
+    else if (!depth && token === ',') {
+      append(index)
+      result += ','
+      subjectEnd = start = index + 1
+      continue
+    } else if (!depth && token.startsWith(':') && token.length > 1) pseudo ??= index
+    if (!token.startsWith('/*') && !/^\s+$/.test(token)) subjectEnd = index + token.length
+  }
+  append(prelude.length)
+  return result
+}
+
+// Remapping a declaration in a cloned stylesheet must not make selectors
+// such as ".tile" point the original artwork at the copied gradient.
+// Scope only rules with remapped URLs; the other rules retain their normal
+// document-wide cascade. IDs in the scope survive save/reopen and re-cloning.
+export const remapCopiedStyleUrls = (css, idMap, roots) => {
+  const scope = ':where(' + roots.flatMap(id => ['#' + escapeCssId(id), '#' + escapeCssId(id) + ' *']).join(', ') + ')'
+  const tokens = new RegExp([cssLiteral.source, cssEscape.source, /[{};()[\]]/.source].join('|'), 'g')
+  const stack = []
+  let start = 0
+  let depth = 0
+  let result = ''
+  let written = 0
+  for (const { 0: token, index } of css.matchAll(tokens)) {
+    if (token === '(' || token === '[') depth++
+    else if (token === ')' || token === ']') depth--
+    if (depth) continue
+    if (token === '{') {
+      const parent = stack.at(-1)
+      if (parent) parent.nested = true
+      const prelude = css.slice(start, index)
+      const rule = prelude.replace(/\/\*[\s\S]*?\*\//g, '').trimStart()
+      const inRuleList = !parent || parent.grouping
+      const grouping = inRuleList && /^@(?:media|supports|container|layer|scope|starting-style|document)\b/i.test(rule)
+      stack.push({ start, open: index, grouping, style: inRuleList && !rule.startsWith('@') })
+      start = index + 1
+    } else if (token === '}') {
+      const rule = stack.pop()
+      // Global at-rules such as keyframes cannot be scoped by selectors.
+      // Leave their references alone, as well as nested style rules.
+      if (rule?.style && !rule.nested) {
+        const body = css.slice(rule.open + 1, index)
+        const updated = remapUrlReferences(body, idMap)
+        if (updated !== body) {
+          result += css.slice(written, rule.start) +
+            scopeSelectorList(css.slice(rule.start, rule.open), scope) + '{' + updated
+          written = index
+        }
+      }
+      start = index + 1
+    } else if (token === ';') start = index + 1
+  }
+  return result + css.slice(written)
+}
+
 // Only rewrite hashes in rule selectors. The same token in a declaration
 // can be a color, and braces inside strings or comments are literal text.
 const identifier = '((?:[\\w-]|[^\\0-\\x7f]|' + cssEscape.source + ')+)'
