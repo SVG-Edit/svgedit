@@ -36,6 +36,8 @@ export const getDrawnStyle = (elem, name) => {
   const value = withoutWireframe(elem, () => getComputedStyle(elem).getPropertyValue(name))
   // Keep quotes when the reference would be invalid in a bare CSS URL.
   if (value.startsWith('url(')) return value.replace(/^url\("([^"'()\\\s\p{Cc}]*)"\)/u, 'url($1)')
+  // Removing px inside a calculation makes lengths like calc(2% + 4px) invalid.
+  if (/^(?:calc|min|max|clamp)\(/.test(value)) return value
   return value
     .replace(/(\d)px\b/g, '$1')
     .replace(/^rgb\((\d+), (\d+), (\d+)\)$/, (_, ...rgb) =>

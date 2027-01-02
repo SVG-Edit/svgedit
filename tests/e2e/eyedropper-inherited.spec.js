@@ -18,6 +18,7 @@ test.beforeEach(async ({ page }) => {
 for (const [name, content] of Object.entries({
   'that takes its look from a group': `<g fill="lime" fill-opacity="0.5" stroke="black" stroke-width="3" stroke-linejoin="bevel">${source}</g>`,
   'that has no attributes of its own': source,
+  'with a calculated stroke width': source.replace('<rect', '<rect stroke="black" stroke-width="calc(2% + 4px)"'),
   'styled by a style sheet': '<style>.lined { fill: lime; stroke: black; stroke-width: 3px; stroke-dasharray: 8px 4px; opacity: 0.5 }</style>' +
     source.replace('<rect', '<rect class="lined" fill="red" stroke="none"'),
   'filled with the current color of its group': `<g color="lime">${source.replace('<rect', '<rect fill="currentColor"')}</g>`,
