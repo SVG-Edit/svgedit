@@ -21,7 +21,7 @@ export const canMatch = element => Boolean(matchingShape(element))
 const outlineWidth = (element, style) => {
   if (style.stroke === 'none') return null
   const width = strokeLength(element, style.strokeWidth)
-  return width > 0 ? width.toPrecision(12) : null
+  return width > 0 ? width : null
 }
 
 export const canMatchWidth = element => {
@@ -64,7 +64,10 @@ export const selectMatching = (canvas, property) => {
       if (shape !== object && getComputedStyle(object).display === 'none') continue
       const style = getComputedStyle(shape)
       if (style.display === 'none' || style.visibility !== 'visible') continue
-      if (value(shape, style) !== target) continue
+      const candidate = value(shape, style)
+      if (property === 'stroke_width') {
+        if (candidate === null || Math.abs(candidate - target) > Number.EPSILON * Math.max(candidate, target)) continue
+      } else if (candidate !== target) continue
       if (shape === source) includesSource = true
       // Let the normal selection code handle links as it would on click.
       matches.push(object)
