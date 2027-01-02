@@ -847,8 +847,8 @@ const setStrokeWidthMethod = (val) => {
     return tokens !== null && tokens.length > 0 && tokens.length <= 4 &&
       tokens.length % 2 === 0 && tokens.every(isNumber)
   }
-  const isSingleStraightSegment = e => {
-    const tokens = geometryTokens(e.getAttribute('d'))
+  const isSingleStraightSegment = data => {
+    const tokens = geometryTokens(data)
     if (!tokens || !/^[mM]$/.test(tokens[0] || '') ||
       !isNumber(tokens[1]) || !isNumber(tokens[2])) return false
     const rest = tokens.slice(3)
@@ -869,10 +869,16 @@ const setStrokeWidthMethod = (val) => {
       return isTwoPointPolyline(e) || computedFill(e) === 'none'
     }
     if (e.nodeName !== 'path') return false
-    if (isSingleStraightSegment(e)) return true
+    // Prefer the rendered path when CSS supplies geometry.
+    const computed = window.getComputedStyle(e).getPropertyValue('d')
+    if (computed === 'none') return false
+    const data = computed.startsWith('path("')
+      ? computed.slice(6, -2).replace(cssEscape, decodeEscape)
+      : e.getAttribute('d') || ''
+    if (isSingleStraightSegment(data)) return true
     if (computedFill(e) !== 'none') return false
     let open = false
-    for (const command of (e.getAttribute('d') || '').match(/[mMzZ]/g) || []) {
+    for (const command of data.match(/[mMzZ]/g) || []) {
       if (command.toLowerCase() === 'm') {
         if (open) return true
         open = true
@@ -938,10 +944,36 @@ const setStrokeAttrMethod = (attr, val) => {
       }
     }
   }
-  if (elems.length > 0) {
+  if (!elems.length) return
+  if (!['stroke-linecap', 'stroke-linejoin', 'stroke-dasharray'].includes(attr) || !val) {
     svgCanvas.changeSelectedAttribute(attr, val, elems)
-    svgCanvas.call('changed', selectedElements)
+  } else {
+    const { undoMgr } = svgCanvas
+    undoMgr.beginUndoableChange(attr, elems)
+    svgCanvas.changeSelectedAttributeNoUndo(attr, val, elems)
+    const command = undoMgr.finishUndoableChange()
+    // A wireframe suppresses dashes even when the artwork has them.
+    const wireframe = elems[0].closest('#workarea.wireframe')
+    wireframe?.classList.remove('wireframe')
+    try {
+      // Computed dash lengths are in px and separated by commas.
+      const normalize = value => value.trim().replace(/(\d)px\b/g, '$1').replace(/[,\s]+/g, ',')
+      const expected = normalize(String(val))
+      const overridden = elem => normalize(getComputedStyle(elem).getPropertyValue(attr)) !== expected
+      const styled = elems.filter(overridden)
+      if (styled.length) {
+        undoMgr.beginUndoableChange('style', styled)
+        for (const elem of styled) elem.style.setProperty(attr, val, elem.style.getPropertyPriority(attr))
+        for (const elem of styled.filter(overridden)) elem.style.setProperty(attr, val, 'important')
+        const styles = undoMgr.finishUndoableChange()
+        if (!styles.isEmpty()) command.addSubCommand(styles)
+      }
+    } finally {
+      wireframe?.classList.add('wireframe')
+    }
+    if (!command.isEmpty()) svgCanvas.addCommandToHistory(command)
   }
+  svgCanvas.call('changed', selectedElements)
 }
 
 const getSelectedTextElements = (canvas) => {

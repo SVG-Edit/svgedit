@@ -23,7 +23,7 @@ export class ExplorerButton extends HTMLElement {
     this.$handle = this._shadowRoot.querySelector('.handle')
     this.$lib = this._shadowRoot.querySelector('.image-lib')
     this.files = []
-    this.request = new XMLHttpRequest()
+    this.libraryRequest = 0
     this.imgPath = svgEditor.configObj.curConfig.imgPath
 
     // Closes opened (pressed) lib menu on click on the canvas
@@ -179,19 +179,33 @@ export class ExplorerButton extends HTMLElement {
           this.$overall.classList.remove('disabled')
         }
         break
-      case 'lib':
+      case 'lib': {
+        const request = ++this.libraryRequest
+        this.loadingIndex = request
         try {
           const response = await fetch(`${newValue}index.json`)
           const json = await response.json()
+          if (request !== this.libraryRequest) return
           const { lib } = json
-          this.$menu.innerHTML = lib.map((menu, i) => (
-          `<div data-menu="${menu}" class="menu-item ${(i === 0) ? 'pressed' : ''} ">${menu}</div>`
-          )).join('')
-          await this.updateLib(lib[0])
+          if (!await this.updateLib(lib[0], request)) return
+          if (request !== this.libraryRequest) return
+          const categories = lib.map((menu, i) => {
+            const item = document.createElement('div')
+            item.className = 'menu-item'
+            item.classList.toggle('pressed', i === 0)
+            item.dataset.menu = menu
+            item.textContent = menu
+            return item
+          })
+          this.$menu.replaceChildren(...categories)
+          this.libraryDir = newValue
         } catch (error) {
           console.error(error)
+        } finally {
+          if (this.loadingIndex === request) this.loadingIndex = null
         }
         break
+      }
       case 'src':
         this.$img.setAttribute('src', this.imgPath + '/' + newValue)
         break
@@ -288,9 +302,7 @@ export class ExplorerButton extends HTMLElement {
           // this is a click on the handle so let's open/close the menu.
             this.$menu.classList.toggle('open')
             this.$lib.classList.toggle('open-lib')
-          } else {
-            this._shadowRoot.querySelectorAll('.menu > .pressed').forEach((b) => { b.classList.remove('pressed') })
-            ev.target.classList.add('pressed')
+          } else if (ev.target.dataset.menu && !this.loadingIndex) {
             this.updateLib(ev.target.dataset.menu)
           }
           break
@@ -308,29 +320,39 @@ export class ExplorerButton extends HTMLElement {
   /**
    * @function updateLib
    * @param {string} lib
-   * @returns {void}
+   * @param {number} [request] Request shared with the index for its first category
+   * @returns {Promise<boolean>}
    */
-  async updateLib (lib) {
-    const libDir = this.getAttribute('lib')
+  async updateLib (lib, request = ++this.libraryRequest) {
+    const libDir = this.loadingIndex ? this.getAttribute('lib') : this.libraryDir
     try {
       // initialize buttons for all shapes defined for this library
       const response = await fetch(`${libDir}${lib}.json`)
       const json = await response.json()
-      this.data = json.data
+      // A slower category must not replace a more recent selection.
+      if (request !== this.libraryRequest || !response.ok) return false
       const size = json.size ?? 300
       const fill = json.fill ? '#333' : 'none'
       const off = size * 0.05
       const vb = [-off, -off, size + off * 2, size + off * 2].join(' ')
       const stroke = json.fill ? 0 : (size / 30)
-      this.$lib.innerHTML = Object.entries(this.data).map(([key, path]) => {
+      const tiles = Object.entries(json.data).map(([key, path]) => {
         const encoded = btoa(`
         <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24">
           <svg viewBox="${vb}"><path fill="${fill}" stroke="#f8bb00" stroke-width="${stroke}" d="${path}"></path></svg>
         </svg>`)
-        return `<se-button data-shape="${key}"src="data:image/svg+xml;base64,${encoded}"></se-button>`
-      }).join('')
+        const button = document.createElement('se-button')
+        button.dataset.shape = key
+        button.setAttribute('src', 'data:image/svg+xml;base64,' + encoded)
+        return button
+      })
+      this.data = json.data
+      this.$lib.replaceChildren(...tiles)
+      for (const item of this.$menu.children) item.classList.toggle('pressed', item.dataset.menu === lib)
+      return true
     } catch (error) {
       console.error(`could not read file:${libDir}${lib}.json`, error)
+      return false
     }
   }
 }

@@ -28,7 +28,7 @@ const written = () => new Promise(resolve => setTimeout(resolve))
 describe('zero stroke width guard for lines and paths', () => {
   let container
   let canvas
-  let fillSpy
+  let styleSpy
 
   beforeEach(() => {
     ;({ container, canvas } = makeCanvas())
@@ -36,7 +36,10 @@ describe('zero stroke width guard for lines and paths', () => {
     // would compute from style, attribute, then the nearest filled ancestor.
     // The real cascade is covered by the browser tests.
     const computed = window.getComputedStyle.bind(window)
-    fillSpy = vi.spyOn(window, 'getComputedStyle').mockImplementation((element, ...args) => {
+    const hasPathRule = (element, rules) => Array.from(rules).some(rule =>
+      (rule.selectorText && rule.style?.getPropertyValue('d') && element.matches(rule.selectorText)) ||
+      (rule.cssRules && hasPathRule(element, rule.cssRules)))
+    styleSpy = vi.spyOn(window, 'getComputedStyle').mockImplementation((element, ...args) => {
       const style = computed(element, ...args)
       let fill = element.style?.fill || element.getAttribute?.('fill')
       let ancestor = element.parentElement
@@ -45,12 +48,22 @@ describe('zero stroke width guard for lines and paths', () => {
         ancestor = ancestor.parentElement
       }
       Object.defineProperty(style, 'fill', { value: fill || 'black', configurable: true })
+      // jsdom reports the initial d: none even for a path with a d
+      // attribute. Model the presentation attribute unless CSS overrides it.
+      if (element.localName === 'path' && element.hasAttribute('d') && !element.style.d &&
+        style.getPropertyValue('d') === 'none' && !Array.from(document.styleSheets).some(sheet => hasPathRule(element, sheet.cssRules))) {
+        const read = style.getPropertyValue.bind(style)
+        Object.defineProperty(style, 'getPropertyValue', {
+          configurable: true,
+          value: name => name === 'd' ? `path("${element.getAttribute('d')}")` : read(name)
+        })
+      }
       return style
     })
   })
 
   afterEach(() => {
-    fillSpy?.mockRestore()
+    styleSpy?.mockRestore()
     container?.remove()
   })
 
@@ -393,6 +406,21 @@ describe('zero stroke width guard for lines and paths', () => {
     canvas.setStrokeWidth('0')
 
     expect(polyline.getAttribute('stroke-width')).toBe('1')
+  })
+
+  it('distinguishes a path attribute from an explicit CSS d: none', () => {
+    const style = document.createElement('style')
+    style.textContent = '#cssHidden { d: none } #triangle { d: path("M10 10H70V50Z") }'
+    container.append(style)
+    const paths = ['drawn', 'hidden', 'cssHidden', 'triangle'].map(id => canvas.addSVGElementsFromJson({
+      element: 'path', attr: { id, d: 'M10 10H70', fill: 'red', stroke: 'blue', 'stroke-width': 5 }
+    }))
+    paths[1].style.setProperty('d', 'none')
+    canvas.selectOnly(paths)
+    canvas.setStrokeWidth('0')
+    expect(widths(paths)).toEqual(['1', '0', '0', '0'])
+    canvas.undoMgr.undo()
+    expect(widths(paths)).toEqual(['5', '5', '5', '5'])
   })
 
   it('widens single straight segment paths whatever the fill', () => {

@@ -739,3 +739,28 @@ test('a link with a group stays intact and needs no prompt on its own layer', as
   await page.evaluate(() => window.svgEditor.svgCanvas.moveSelectedToLayer('Target'))
   await expect(page.locator('#target > #map > g > #shape')).toHaveCSS('fill', 'rgb(255, 0, 0)')
 })
+
+test('Find Layer leaves the IME confirmation key to the input method', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">
+    <g class="layer" id="back"><title>背景</title></g>
+    <g class="layer" id="front"><title>Foreground</title></g>
+  </svg>`)
+  await page.locator('div#sidepanel_handle').first().click()
+  const search = page.locator('#layer_search')
+  await search.evaluate(input => {
+    const form = document.createElement('form')
+    input.before(form)
+    form.append(input)
+  })
+  await search.fill('背景')
+  const allowed = await search.evaluate(input => input.dispatchEvent(new KeyboardEvent('keydown', {
+    bubbles: true, cancelable: true, key: 'Enter', keyCode: 229, isComposing: false
+  })))
+  expect(allowed).toBe(false)
+  await expect(search).toBeFocused()
+  await expect(search).toHaveValue('背景')
+  await expect(page.locator('#layerlist .layersel .layername')).toHaveText('Foreground')
+  await search.press('Enter')
+  await expect(page.locator('#layerlist .layersel .layername')).toHaveText('背景')
+})
