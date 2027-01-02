@@ -41,6 +41,8 @@ test.describe('move a clipped or masked shape', () => {
   }
 
   const shapes = {
+    'a second filter with an encoded fragment': '<defs><filter id="crop" filterUnits="userSpaceOnUse" x="80" y="70" width="60" height="50"><feOffset/></filter></defs><rect id="shape" x="60" y="60" width="100" height="60" style="filter: brightness(1) url(#cr%6Fp)"/>',
+    'a rectangle cropped by a filter region': '<defs><filter id="crop" filterUnits="userSpaceOnUse" x="80" y="70" width="60" height="50"><feOffset/></filter></defs><rect id="shape" x="60" y="60" width="100" height="60" filter="url(#crop)"/>',
     'a rectangle with a clip path': '<rect id="shape" x="60" y="60" width="100" height="60" clip-path="url(#clip)"/>',
     'a clip path in the style attribute': '<rect id="shape" x="60" y="60" width="100" height="60" style="clip-path:url(#clip)"/>',
     'a clip path from a style sheet': '<style>#shape { clip-path: url(#clip) }</style><rect id="shape" x="60" y="60" width="100" height="60"/>',
