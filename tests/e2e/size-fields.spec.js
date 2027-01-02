@@ -123,6 +123,24 @@ test.describe('Width and height fields', () => {
     near(await size(page), [192, 40])
   })
 
+  test('the corner radius accepts a typed length with its own unit', async ({ page }) => {
+    await open(page, '<rect id="shape" x="50" y="50" width="200" height="150" rx="10" ry="12"/>')
+    const shape = page.locator('#shape')
+    const radius = page.locator('#rect_rx input')
+    for (const invalid of ['10%', '3bogus']) {
+      await type(page, 'rect_rx', invalid)
+      await expect(radius).toHaveValue('10')
+      expect(await shape.getAttribute('ry')).toBe('12')
+    }
+    await radius.fill('0.5in')
+    await radius.press('Enter')
+    expect(await shape.getAttribute('rx')).toBe('48')
+    expect(await shape.getAttribute('ry')).toBe('48')
+    await page.locator('#tool_undo').click()
+    await expect(shape).toHaveAttribute('rx', '10')
+    await expect(shape).toHaveAttribute('ry', '12')
+  })
+
   test('take the corner radius in the unit of the document', async ({ page }) => {
     await page.evaluate(() => {
       const { configObj, svgCanvas } = window.svgEditor

@@ -12,6 +12,7 @@ import {
   getBBox,
   getRefElem,
   getHref,
+  setHref,
   findDefs
 } from './utilities.js'
 import {
@@ -204,7 +205,18 @@ export const remapElement = (selected, changes, m, svgCanvas = defaultCanvas) =>
       // userSpaceOnUse gradients do not need object-bounding-box correction.
       if (getGradientAttribute(grad, 'gradientUnits', root) === 'userSpaceOnUse') return
 
-      const newgrad = grad.cloneNode(true)
+      // Share stops with the original so their IDs and CSS selectors stay valid.
+      const newgrad = grad.cloneNode(false)
+      if (grad.childElementCount) setHref(newgrad, `#${grad.id}`)
+      // A template supplies stops, but animations targeting the gradient
+      // itself must remain children of the flipped paint server.
+      for (const child of grad.children) {
+        if (!['animate', 'animateTransform', 'set'].includes(child.localName)) continue
+        if (getHref(child)) continue
+        const animation = child.cloneNode(true)
+        animation.removeAttribute('id')
+        newgrad.append(animation)
+      }
       const transform = getGradientAttribute(grad, 'gradientTransform', root)
       if (transform) {
         // The transform applies to the coordinates, so flip its result
