@@ -107,6 +107,24 @@ test.describe('Zoom tool', () => {
     await expect.poll(() => readZoom(page)).toBe(0.001)
   })
 
+  test('zoom arrows step from the typed percentage before Enter or blur', async ({ page }) => {
+    const input = page.locator('#zoom input')
+    // Freeze the delayed change handler until the arrows have stepped.
+    const start = new Date('2026-01-01T00:00:00Z')
+    await page.clock.install({ time: start })
+    await page.clock.pauseAt(new Date(start.getTime() + 1000))
+    await input.fill('125.5')
+    await input.press('ArrowUp')
+    expect(await readZoom(page)).toBeCloseTo(1.355, 4)
+    await input.fill('45.5')
+    await input.press('ArrowDown')
+    expect(await readZoom(page)).toBeCloseTo(0.355, 4)
+    await input.fill('invalid')
+    await input.press('ArrowUp')
+    await page.clock.fastForward(600)
+    expect(await readZoom(page)).toBeCloseTo(0.455, 4)
+  })
+
   test('zoom arrows keep fractional percentages and stop at 0.1%', async ({ page }) => {
     const input = page.locator('#zoom input')
     await input.fill('10.5')

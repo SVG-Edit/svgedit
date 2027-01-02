@@ -365,3 +365,21 @@ for (const [name, replacement, lockOnSelection] of [
     expect(await undoSize(page)).toBe(size)
   })
 }
+
+test('Find and Replace cancels if a new span splits a previewed match', async ({ page }) => {
+  const size = await undoSize(page)
+  const dialog = await open(page)
+  await dialog.getByLabel('Find', { exact: true }).fill('Bus')
+  await dialog.getByLabel('Replace with').fill('Rail')
+  await expect(dialog.locator('#results label')).toHaveCount(3)
+  await page.locator('#accent').evaluate(accent => {
+    const span = document.createElementNS(accent.namespaceURI, 'tspan')
+    span.textContent = 'ilding'
+    accent.before(span)
+  })
+  await dialog.getByRole('button', { name: 'Replace checked' }).click()
+  await expect(dialog).toBeHidden()
+  expect(await page.locator('#sign').textContent()).toBe('BusBuildings stop')
+  expect(await page.locator('#other').textContent()).toBe('Bus')
+  expect(await undoSize(page)).toBe(size)
+})
