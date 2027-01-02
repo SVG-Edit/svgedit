@@ -16,6 +16,8 @@
 - Fix: the color picker shows the fallback color when a referenced gradient is missing.
 - Fix: changing stroke dashes, caps or joins overrides CSS and restores the original styling on Undo.
 
+- Fix: editing shape opacity overrides style rules and Undo restores the original styling.
+
 ## 7.6.0
 - Fix: the radial gradient picker shows a saved focus point and keeps it editable when switching tabs.
 - Fix: undo after saving brings back artwork and descriptions referenced inside a removed definition.
