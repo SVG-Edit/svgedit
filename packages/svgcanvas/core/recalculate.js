@@ -127,11 +127,12 @@ const normalizeRetainedTransformList = (selected, tlist, svgroot) => {
   }
 }
 
-// A clip path and a mask are drawn in the coordinates of the element. They
-// follow its transform, but not a change of its own coordinates.
-const isClippedOrMasked = elem => {
-  const { clipPath, maskImage } = getComputedStyle(elem)
-  return [clipPath, maskImage].some(value => value && value !== 'none')
+// These regions follow the transform, but can stay behind when the
+// translation is applied directly to the shape's coordinates.
+const hasFixedRegion = (elem, svgroot) => {
+  const { clipPath, maskImage, filter } = getComputedStyle(elem)
+  if ([clipPath, maskImage].some(value => value && value !== 'none')) return true
+  return getRefElem(filter, svgroot)?.getAttribute('filterUnits') === 'userSpaceOnUse'
 }
 
 // The names of the attributes of a pattern or gradient start with this
@@ -288,7 +289,7 @@ const bakeTransformsIntoAttributes = (svgCanvas, selected, changes, tlist, svgro
   }
 
   if (
-    isClippedOrMasked(selected) ||
+    hasFixedRegion(selected, svgroot) ||
     (hasOffAxisTransform(bakeMatrix) && (
       geometryLimitedElements.has(selected.tagName) ||
       // The box around new coordinates would have other proportions
