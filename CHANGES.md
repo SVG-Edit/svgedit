@@ -2,6 +2,7 @@
 
 ## Unreleased
 - Fix: blur applies to imported shapes whose IDs contain parentheses or other characters unsafe in a filter URL.
+- Fix: ungrouping preserves clip paths and masks referenced by quoted URLs containing parentheses.
 
 ## 7.6.0
 - Feature: trace a local image into editable SVG paths with a live preview (#1682).
