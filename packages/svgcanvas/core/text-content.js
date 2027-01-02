@@ -7,8 +7,20 @@
 
 import { NS } from './namespaces.js'
 
-// A font shorthand may override an already matching presentation attribute.
-export const isFontToggleOverridden = (element, name, value) => {
+// The text panel supplies lengths in SVG user units. CSS needs a unit.
+const textLengths = ['font-size', 'letter-spacing', 'word-spacing']
+export const textStyleValue = (name, value) => {
+  if (textLengths.includes(name)) {
+    const number = String(value).trim().replace(/px$/i, '')
+    if (!number || !Number.isFinite(Number(number))) return null
+    return Number(number) + 'px'
+  }
+  if (['font-weight', 'font-style', 'font-family', 'text-anchor'].includes(name)) return value
+  return null
+}
+
+// A style rule may override an already matching presentation attribute.
+export const isTextStyleOverridden = (element, name, value) => {
   if (element?.localName !== 'text') return false
   if (name === 'font-weight' && (value === 'bold' || value === 'normal')) {
     const weight = getComputedStyle(element).fontWeight || element.getAttribute(name)
@@ -17,8 +29,18 @@ export const isFontToggleOverridden = (element, name, value) => {
   if (name === 'font-style' && (value === 'italic' || value === 'normal')) {
     return (getComputedStyle(element).fontStyle || element.getAttribute(name)) !== value
   }
-  return false
+  const expected = textStyleValue(name, value)
+  if (!expected || name === 'font-weight' || name === 'font-style') return false
+  const actual = getComputedStyle(element).getPropertyValue(name)
+  if (!actual || (actual === 'normal' && expected === '0px')) return false
+  return actual.toLowerCase() !== expected.toLowerCase()
 }
+
+// Retain the public toggle helper for callers that only handle bold and italic.
+export const isFontToggleOverridden = (element, name, value) =>
+  ((name === 'font-weight' && ['normal', 'bold'].includes(value)) ||
+    (name === 'font-style' && ['normal', 'italic'].includes(value))) &&
+  isTextStyleOverridden(element, name, value)
 
 // Trimming or adding indentation between inline elements changes the words.
 export const preservesTextSpacing = element => {
