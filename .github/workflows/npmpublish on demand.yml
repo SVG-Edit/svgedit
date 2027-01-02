@@ -7,6 +7,9 @@ on:
         description: Optional commit SHA to verify before requesting approval
         type: string
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -36,19 +39,23 @@ jobs:
   publish-npm:
     needs: build
     environment: release
+    permissions:
+      contents: read
+      id-token: write
     concurrency:
       group: npm-release-publish
       queue: max
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 26
           registry-url: https://registry.npmjs.org/
+          package-manager-cache: false
       - run: npm ci
       - run: npm run build
       - run: npm run check:packages
       - run: node scripts/publish-to-npm.mjs
-        env:
-          NODE_AUTH_TOKEN: ${{secrets.GITHUB_TOKEN}}

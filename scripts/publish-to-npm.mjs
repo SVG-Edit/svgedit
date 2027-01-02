@@ -30,7 +30,6 @@ async function needsPublish ({ name, version }) {
     redirect: 'error',
     signal: AbortSignal.timeout(30_000)
   })
-  if (response.status === 404) return true
   if (!response.ok) throw new Error(`Cannot read npm metadata for ${name}: HTTP ${response.status}`)
 
   const metadata = await response.json()
@@ -49,10 +48,10 @@ async function needsPublish ({ name, version }) {
 }
 
 async function main () {
-  const rootPackage = readPackage('.')
-  const packages = [...rootPackage.workspaces, '.'].map(directory => ({
-    directory,
-    ...readPackage(directory)
+  // Publish the two public npm packages. The React example is built locally.
+  const packages = ['packages/svgcanvas', '.'].map(directory => ({
+    ...readPackage(directory),
+    directory
   }))
   const pending = []
   for (const pkg of packages) {
