@@ -13,6 +13,7 @@ export interface EditorConfig extends Pick<CanvasConfig,
   userExtensions?: { pathName: string; config?: unknown }[]
   allowedOrigins?: string[]
   showRulers?: boolean
+  showClipboardButtons?: boolean
   dynamicOutput?: boolean
   preventAllURLConfig?: boolean
   preventURLContentLoading?: boolean

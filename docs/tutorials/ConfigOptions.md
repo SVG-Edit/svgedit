@@ -94,6 +94,13 @@ set in the URL as follows:
 .../index.html?dimensions=300,240&canvas_expansion=5&initFill[color]=0000FF
 ```
 
+### Optional clipboard buttons
+
+Set `showClipboardButtons: true` before `svgEditor.init()`, or include
+`?showClipboardButtons=true` if the installation permits URL config. This
+adds Cut, Copy and Paste in Place beside Undo and Redo. The default is off.
+The controls use SVG-Edit's existing clipboard, not the system clipboard.
+
 ## Priority of programmatically-set config vs. URL config
 
 If options are set both using `.setConfig()` as well as in the URL, the
