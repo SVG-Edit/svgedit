@@ -318,18 +318,21 @@ class SeZoom extends HTMLElement {
     this.changedTimeout = setTimeout(this.triggerInputChanged.bind(this), 500)
   }
 
+  // The field may still have focus or be waiting for its delayed change.
+  inputPercent () {
+    const value = this.inputElement.value.trim()
+    const percent = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(value) ? Number(value) : NaN
+    return Number.isFinite(percent) && percent > 0 ? Math.max(0.1, percent) : null
+  }
+
   /**
    * @function triggerInputChanged
    * @returns {void}
    */
   triggerInputChanged () {
-    const value = this.inputElement.value.trim()
-    const percent = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(value) ? Number(value) : NaN
-    if (!Number.isFinite(percent) || percent <= 0) {
-      this.inputElement.value = this.value
-      return
-    }
-    this.value = Math.max(0.1, percent)
+    const percent = this.inputPercent()
+    if (percent === null) this.inputElement.value = this.value
+    else this.value = percent
   }
 
   /**
@@ -337,7 +340,8 @@ class SeZoom extends HTMLElement {
    * @returns {void}
    */
   increment () {
-    this.value = (Number(this.value) + 10).toFixed(1)
+    clearTimeout(this.changedTimeout)
+    this.value = ((this.inputPercent() ?? Number(this.value)) + 10).toFixed(1)
   }
 
   /**
@@ -345,7 +349,8 @@ class SeZoom extends HTMLElement {
    * @returns {void}
    */
   decrement () {
-    this.value = Math.max(0.1, Number(this.value) - 10).toFixed(1)
+    clearTimeout(this.changedTimeout)
+    this.value = Math.max(0.1, (this.inputPercent() ?? Number(this.value)) - 10).toFixed(1)
   }
 
   /**
