@@ -11,3 +11,12 @@ it('retains quotes around a gradient URL containing a literal DEL character', ()
     style.mockRestore()
   }
 })
+
+it.each(['round(nearest, 3%, 2px)', 'calc(2% + 4px)', 'max(2px, 3%)'])('keeps lengths inside %s', value => {
+  const style = vi.spyOn(window, 'getComputedStyle').mockReturnValue({ getPropertyValue: () => value })
+  try {
+    expect(getDrawnStyle(document.createElement('div'), 'stroke-width')).toBe(value)
+  } finally {
+    style.mockRestore()
+  }
+})
