@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getVisibleText, setVisibleText } from '../../packages/svgcanvas/core/text-content.js'
+import { isFontToggleOverridden, getVisibleText, setVisibleText } from '../../packages/svgcanvas/core/text-content.js'
 
 const parse = (content, attributes = '') => {
   const xml = `<svg xmlns="http://www.w3.org/2000/svg"><text${attributes}>${content}</text></svg>`
@@ -9,6 +9,13 @@ const lines = '<tspan x="0">First</tspan><tspan x="0" dy="1.2em">Second</tspan>'
 const indented = '\n  <tspan x="0">First</tspan>\n  <tspan x="0" dy="1.2em">Second</tspan>\n'
 
 describe('text-content', () => {
+  it('retains the original font toggle API', () => {
+    const text = document.createElementNS('http://www.w3.org/2000/svg', 'text')
+    text.style.fontWeight = 'bold'
+    expect(isFontToggleOverridden(text, 'font-weight', 'normal')).toBe(true)
+    expect(isFontToggleOverridden(text, 'font-size', '20')).toBe(false)
+  })
+
   it.each([
     ['Hello', 'Hello'],
     ['a  b ', 'a  b '],

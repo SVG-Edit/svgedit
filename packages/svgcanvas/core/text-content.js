@@ -36,6 +36,12 @@ export const isTextStyleOverridden = (element, name, value) => {
   return actual.toLowerCase() !== expected.toLowerCase()
 }
 
+// Retain the public toggle helper for callers that only handle bold and italic.
+export const isFontToggleOverridden = (element, name, value) =>
+  ((name === 'font-weight' && ['normal', 'bold'].includes(value)) ||
+    (name === 'font-style' && ['normal', 'italic'].includes(value))) &&
+  isTextStyleOverridden(element, name, value)
+
 // Trimming or adding indentation between inline elements changes the words.
 export const preservesTextSpacing = element => {
   if (element.namespaceURI === NS.HTML || element.localName === 'foreignObject') return true
