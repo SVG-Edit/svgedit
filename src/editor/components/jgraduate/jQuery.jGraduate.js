@@ -571,7 +571,7 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
     const next = existing.find(other => other.offset.baseVal > n)
     // Beyond the last stop the gradient continues with its final color.
     if (!stopElem && !colr && existing.length) {
-      const style = getComputedStyle(next || existing.at(-1))
+      const style = getComputedStyle(existing.findLast(other => other.offset.baseVal === n) || next || existing.at(-1))
       colr = style.stopColor
       opac = style.stopOpacity
     }
