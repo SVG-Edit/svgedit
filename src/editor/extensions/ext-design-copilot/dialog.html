@@ -1,0 +1,54 @@
+<style>
+  :host { color-scheme: light }
+  dialog { width: min(820px, 92vw); max-height: 90vh; padding: 0; color: #183345; background: white; border: 0; border-radius: 14px; font: 14px/1.45 system-ui, sans-serif; box-shadow: 0 20px 60px #10213155 }
+  dialog::backdrop { background: #10213180 }
+  header, footer, .actions, .examples { display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
+  header, footer { justify-content: space-between; padding: 14px 20px }
+  header { border-bottom: 1px solid #dce4e9 }
+  h2 { font-size: 18px; margin: 0 }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 42%) }
+  section { padding: 18px; min-width: 0 }
+  figure { margin: 0; display: grid; grid-template-rows: 1fr auto; padding: 18px; background: #eff4f6; gap: 12px; min-width: 0 }
+  img { width: 100%; height: 100%; min-height: 180px; max-height: 370px; object-fit: contain; background: white; border: 1px solid #dbe5ea }
+  figcaption { text-align: center }
+  label { font-weight: 600 }
+  textarea { display: block; width: 100%; box-sizing: border-box; font: inherit; color: inherit; resize: vertical; padding: 10px; border: 1px solid #94aab4; border-radius: 6px; margin: 8px 0 }
+  small { display: block; color: #496170; font-size: 12px; margin: 10px 0 14px }
+  button { cursor: pointer; font: inherit; padding: 7px 13px; color: inherit; border-radius: 6px; border: 1px solid #b9cbd4; background: white }
+  button:hover:enabled { background: #e6f2f4 }
+  button:disabled { opacity: .5; cursor: default }
+  button:focus-visible, textarea:focus-visible { outline: 3px solid #12788d; outline-offset: 2px }
+  .examples button { padding: 4px 8px; font-size: 12px; border-radius: 16px }
+  #apply { color: white; background: #116372; border-color: #116372 }
+  #apply:hover:enabled { background: #084450 }
+  #scope { font-size: 13px; color: #486270 }
+  footer { border-top: 1px solid #dce4e9 }
+  output { flex: 1 1 210px; font-size: 13px }
+  ul { padding-left: 18px; margin-bottom: 0; font-size: 13px; overflow-wrap: anywhere }
+  @media (max-width: 650px) { main { display: block } img { height: 23vh; min-height: 100px } figure { padding: 10px } }
+</style>
+<dialog aria-labelledby="heading">
+  <header><h2 id="heading" data-label="name"></h2><span id="scope"></span></header>
+  <main>
+    <figure>
+      <img alt="">
+      <figcaption><span id="caption" data-label="before"></span> <button id="compare" hidden></button></figcaption>
+    </figure>
+    <section>
+      <label for="request" data-label="request"></label>
+      <textarea id="request" autofocus maxlength="600" rows="3" aria-describedby="mode"></textarea>
+      <div class="examples"></div>
+      <small id="mode"></small>
+      <div class="actions">
+        <button id="preview" data-label="preview"></button>
+        <button id="download" data-label="download" hidden></button>
+      </div>
+      <ul></ul>
+    </section>
+  </main>
+  <footer>
+    <output aria-live="polite"></output>
+    <button id="cancel" data-label="cancel"></button>
+    <button id="apply" data-label="apply" disabled></button>
+  </footer>
+</dialog>

@@ -14,6 +14,53 @@ To configure which extensions load at startup, call
 creates the editor. See [Setting options programmatically]{@tutorial ConfigOptions}
 for the initialization order.
 
+## AI Design Copilot
+
+Open `index.html?extensions=ext-design-copilot` and choose **SVG-Edit → AI Design Copilot**.
+To enable it in an embedded editor, include `ext-design-copilot` in the
+`extensions` array before calling `init()`. It is off by default.
+
+Select objects first to limit edits to them. With nothing selected, Copilot
+works on shapes and text in the current layer or open group, including nested
+SVGs. It skips objects hidden by display, visibility or zero opacity. The scope
+uses layout and computed styles. Clipped, masked or unpainted objects can
+still be included. Styles apply to individual shapes inside groups. Row and
+column commands move whole objects, including groups, in order from left
+to right or top to bottom.
+The first object stays in place. Spacing uses drawing units before zoom.
+Row and column spacing skip the entire selection if an object uses the individual
+CSS `scale` property to resize it. Scaling with `transform: scale(...)` is supported.
+Check the preview for objects extending beyond the page. Images and linked
+copies are not edited directly.
+
+Use **Preview edits** (Ctrl+Enter or Command+Enter), then **Show original**
+to compare. **Apply edits** commits the whole preview as one Undo step.
+Changing the request discards the preview. Escape or Cancel leaves the
+drawing alone. Reopen Copilot if the drawing changes in another view.
+
+These English commands work without a model. Combine style changes with
+`and` or a semicolon. Run layout separately.
+
+- `Fill #0d9488 and opacity 70%`
+- `Make all circles teal`
+- `Replace #123456 with #fff` (matches solid fills)
+- `Stroke #123 and stroke width 2px`
+- `Increase text by 20%` or `Decrease font size by 10%`
+- `Row 16px gap` or `Column 8px gap`
+
+For free-form English requests such as “Give just the circles a warm orange
+fill and make the text 15% larger”, use a browser with the on-device
+[Prompt API](https://developer.chrome.com/docs/ai/prompt-api) on HTTPS or
+localhost. Availability depends on browser, device and permissions.
+**Download model** requests a browser-managed download, which can be
+several GB. This is optional. No API key or remote inference service is used.
+
+The browser model receives the request, object counts and up to 24 solid
+colors. The extension does not send SVG source, labels, IDs or URLs.
+Model output is limited to eight validated style edits or one layout command.
+Review the proposed edits before applying them. The preview is a standalone
+SVG image, so external resources and styles from the embedding page may differ.
+
 ## Check a drawing before cutting
 
 Open `index.html?extensions=ext-cut-preview` and choose **SVG-Edit → Check for cutting**.
