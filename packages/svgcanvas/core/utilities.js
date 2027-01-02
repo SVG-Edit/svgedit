@@ -6,6 +6,7 @@
  * @copyright 2010 Alexis Deveria, 2010 Jeff Schiller
  */
 
+import { cssEscape, decodeEscape } from './css-escapes.js'
 import { getLength, getRadii } from './shape-lengths.js'
 import { strokeLength } from './stroke-length.js'
 import { NS } from './namespaces.js'
@@ -352,9 +353,17 @@ export const getUrlFromAttr = (attrVal) => {
   // CSS permits whitespace around the URL, including before its opening quote.
   const value = attrVal.slice(4).replace(/^[\t\n\f\r ]+/, '')
   const quote = value[0] === '"' || value[0] === "'" ? value[0] : ''
-  const end = value.indexOf(quote || ')', quote.length)
+  if (quote) {
+    // An escaped quote belongs to the ID, not to the URL delimiter.
+    for (let i = 1; i < value.length; i++) {
+      if (value[i] === '\\') i++
+      else if (value[i] === quote) return value.slice(1, i).replace(cssEscape, decodeEscape)
+    }
+    return null
+  }
+  const end = value.indexOf(')')
   if (end < 0) return null
-  return quote ? value.slice(1, end) : value.slice(0, end).replace(/[\t\n\f\r ]+$/, '')
+  return value.slice(0, end).replace(/[\t\n\f\r ]+$/, '')
 }
 
 /**
