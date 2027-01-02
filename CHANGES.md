@@ -8,6 +8,7 @@
 - Fix: holding the S key triggers Save once per press.
 - Fix: exported selections and layers keep markers applied by CSS selectors that depend on omitted siblings.
 - Fix: selecting a group updates the common stroke dash, cap and join controls.
+- Fix: the rectangle corner radius field accepts a typed length such as `0.5in`.
 - Fix: switching shape library categories keeps the latest selection when requests finish out of order.
 - Fix: adding a middle marker keeps the line color and avoids a fill even with important CSS rules for polylines.
 - Fix: flipping a shape keeps the fallback color following its gradient URL.

@@ -598,7 +598,18 @@ class TopPanel {
   changeRectRadius (e) {
     // The field shows the radius in the unit of the rulers
     const { baseUnit } = this.editor.configObj.curConfig
-    this.editor.svgCanvas.setRectRadius(e.target.value * getTypeMap()[baseUnit])
+    const canvas = this.editor.svgCanvas
+    const value = String(e.target.value).trim()
+    // This control sets a single length for both axes. A percentage
+    // would resolve to two different radii on a non-square page.
+    if (value.endsWith('%') || !isValidUnit('rx', value)) {
+      this.updateContextPanel()
+      return
+    }
+    const radius = isNaN(value)
+      ? canvas.convertToNum('rx', value, canvas, this.selectedElement)
+      : Number(value) * getTypeMap()[baseUnit]
+    canvas.setRectRadius(radius)
   }
 
   /**
