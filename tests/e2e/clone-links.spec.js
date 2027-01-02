@@ -106,6 +106,84 @@ test('a cloned group keeps the gradient referenced by its own style sheet', asyn
   expect(await check()).toBe(true)
 })
 
+test('cloning a class-based paint rule leaves the original gradient in use after reopening', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+    <g class="layer"><title>Art</title>
+      <style>#paint stop { stop-color: red }</style>
+      <g id="original">
+        <style>.tile { fill: url(#paint) }</style>
+        <rect class="tile" x="20" y="20" width="80" height="60"/>
+        <defs><linearGradient id="paint"><stop stop-color="blue"/></linearGradient></defs>
+      </g>
+    </g>
+  </svg>`)
+  const original = page.locator('#original')
+  const copy = page.locator('#svgcontent .layer > g:not(#original)')
+  const usesOwnPaint = group => group.evaluate(g => {
+    const fill = getComputedStyle(g.querySelector('rect')).fill
+    const id = g.querySelector('linearGradient').id
+    return fill.includes('#' + id + '"') || fill.includes('#' + id + ')')
+  })
+  const originalPixel = () => page.evaluate(async () => {
+    const image = new Image()
+    image.src = 'data:image/svg+xml,' + encodeURIComponent(window.svgEditor.svgCanvas.getSvgString())
+    await image.decode()
+    const ctx = new OffscreenCanvas(400, 300).getContext('2d')
+    ctx.drawImage(image, 0, 0)
+    return Array.from(ctx.getImageData(22, 22, 1, 1).data)
+  })
+  await expect(original.locator('stop')).toHaveCSS('stop-color', 'rgb(255, 0, 0)')
+  expect(await originalPixel()).toEqual([255, 0, 0, 255])
+  await clickDrawing(page, 30, 50)
+  await page.locator('#tool_clone').click()
+  const check = async () => {
+    expect(await usesOwnPaint(original)).toBe(true)
+    expect(await usesOwnPaint(copy)).toBe(true)
+    expect(await originalPixel()).toEqual([255, 0, 0, 255])
+  }
+  await check()
+  for (let i = 0; i < 2; i++) {
+    const saved = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+    await setSvgSource(page, saved)
+    await check()
+  }
+})
+
+for (const selector of ['#tile', '.tile']) {
+  test(`ungrouping a clone preserves paint from the copied ${selector} rule`, async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+      <g class="layer"><title>Art</title>
+        <g id="original">
+          <style>${selector} { fill: url(#paint) }</style>
+          <rect class="tile" id="tile" x="20" y="20" width="80" height="60"/>
+          <defs><linearGradient id="paint"><stop stop-color="red"/></linearGradient></defs>
+        </g>
+      </g>
+    </svg>`)
+    await clickDrawing(page, 30, 50)
+    await page.locator('#tool_clone').click()
+    const { id, gradient, saved } = await page.evaluate(() => {
+      const canvas = window.svgEditor.svgCanvas
+      const copy = document.querySelector('#svgcontent .layer > g:not(#original)')
+      const id = copy.querySelector('rect').id
+      const gradient = copy.querySelector('linearGradient').id
+      canvas.selectOnly([copy], true)
+      canvas.ungroupSelectedElement()
+      return { id, gradient, saved: canvas.getSvgString() }
+    })
+    const check = async () => {
+      await expect(page.locator('#svgcontent .layer > g:not(#original)')).toHaveCount(0)
+      const fill = await page.locator('#' + id).evaluate(el => getComputedStyle(el).fill)
+      expect(fill).toContain('#' + gradient)
+    }
+    await check()
+    await setSvgSource(page, saved)
+    await check()
+  })
+}
+
 test('duplicating a layer keeps the embedded HTML after deleting the original and reopening', async ({ page }) => {
   await visitAndApproveStorage(page)
   await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">

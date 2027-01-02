@@ -1,6 +1,16 @@
-import { getElementReferences, getJsonReferences, remapJsonReferences, remapStyleSelectors } from '../../packages/svgcanvas/core/clipboard.js'
+import { getElementReferences, getJsonReferences, remapCopiedStyleUrls, remapJsonReferences, remapStyleSelectors } from '../../packages/svgcanvas/core/clipboard.js'
 
 describe('local clipboard references', () => {
+  it('scopes only remapped paint rules, preserving selector-list specificity and conditional rules', () => {
+    const scope = ':where(#copy, #copy *)'
+    const css = '@media screen { /* a */ .tile:is(.a, .b) /* b */, g > rect::before { fill: url(#ink); } ' +
+      'rect { stroke: url(#external); } } @keyframes paint { to { fill: url(#ink); } }'
+    expect(remapCopiedStyleUrls(css, new Map([['ink', 'paint']]), ['copy'])).toBe(
+      '@media screen { /* a */ .tile:is(.a, .b)' + scope + ' /* b */, g > rect' + scope +
+      '::before { fill: url(#paint); } rect { stroke: url(#external); } } @keyframes paint { to { fill: url(#ink); } }'
+    )
+  })
+
   it('keeps selectors for both the editable original and its definition copy', () => {
     const ids = new Map([['tile', new Set(['tile', 'copy'])]])
     const css = '#tile, use[xlink|href="#tile"] { fill: #fff }'

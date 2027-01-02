@@ -1,5 +1,5 @@
 import { getElement, preventClickDefault, resolveHrefId } from './utilities.js'
-import { idListPattern, remapStyleSelectors, remapUrlReferences, urlAttributes } from './clipboard.js'
+import { idListPattern, remapCopiedStyleUrls, remapStyleSelectors, remapUrlReferences, urlAttributes } from './clipboard.js'
 import dataStorage from './dataStorage.js'
 import { NS } from './namespaces.js'
 
@@ -87,9 +87,10 @@ export const copyNodes = (nodes, getNextId, root, onMovingTarget) => {
   // A style can precede its links. ID selectors use the literal ID, while
   // href selectors match the original spelling of the fragment.
   const ids = { get: id => copies.get(id)?.id }
+  const roots = result.filter(node => node.nodeType === 1).map(node => node.id)
   for (const sheet of links.sheets) {
     const css = sheet.textContent
-    const updated = remapStyleSelectors(remapUrlReferences(css, copiedIds), ids, hrefIds, xlinkIds)
+    const updated = remapCopiedStyleUrls(remapStyleSelectors(css, ids, hrefIds, xlinkIds), copiedIds, roots)
     if (updated !== css) sheet.textContent = updated
   }
   return result
