@@ -172,3 +172,29 @@ test('group controls ignore hidden shapes and clear mixed use styles', async ({ 
     await expect(control.locator('#selected-value img')).toHaveCount(0)
   }
 })
+
+test('painting a group leaves a shared marker inside it alone', async ({ page }) => {
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">
+    <g class="layer"><title>Art</title>
+      <g id="art">
+        <marker id="arrow" markerWidth="10" markerHeight="10">
+          <path id="tip" d="M0 0L8 4L0 8Z" fill="red" stroke="red" stroke-width="1"/>
+        </marker>
+        <rect id="box" x="20" y="20" width="40" height="40" fill="green"/>
+      </g>
+      <path d="M100 50H200" stroke="red" marker-end="url(#arrow)"/>
+    </g>
+  </svg>`)
+  const tip = page.locator('#art #tip')
+  await expect(tip).toHaveCount(1)
+  await select(page, 'art')
+  await page.evaluate(() => {
+    const canvas = window.svgEditor.svgCanvas
+    canvas.setColor('fill', '#0000ff')
+    canvas.setStrokeWidth('5')
+    canvas.setStrokeAttr('stroke-linejoin', 'round')
+  })
+  const paint = node => ['fill', 'stroke-width', 'stroke-linejoin'].map(name => node.getAttribute(name))
+  expect(await page.locator('#box').evaluate(paint)).toEqual(['#0000ff', '5', 'round'])
+  expect(await tip.evaluate(paint)).toEqual(['red', '1', null])
+})

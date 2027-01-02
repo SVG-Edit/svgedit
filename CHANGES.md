@@ -1,5 +1,8 @@
 # SVG-Edit CHANGES
 
+## Unreleased
+- Fix: editing the fill or stroke of a group leaves shared markers and other resources defined inside it untouched.
+
 ## 7.6.0
 - Feature: trace a local image into editable SVG paths with a live preview (#1682).
 - Fix: Find and Replace cancels an outdated preview when a new text span splits a match.

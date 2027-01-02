@@ -541,27 +541,25 @@ const setZoomMethod = (zoomLevel) => {
 */
 const setColorMethod = (type, val, preventUndo) => applyColor(type, val, preventUndo)
 
+// Resources defined inside a group may also be used by shapes outside it.
+const collectGroupPaintTargets = (group, elems) => {
+  walkTree(group, elem => {
+    if (elem.localName === 'g' || elem.closest('defs, symbol, clipPath, mask, marker, pattern, filter, linearGradient, radialGradient')) return
+    elems.push(elem)
+  })
+}
+
 const applyColor = (type, val, preventUndo, opacity) => {
   const selectedElements = svgCanvas.getSelectedElements()
   svgCanvas.setCurShape(type, val)
   svgCanvas.setCurProperties(`${type}_paint`, { type: 'solidColor' })
   const elems = []
-  /**
-*
-* @param {Element} e
-* @returns {void}
-*/
-  const addNonG = (e) => {
-    if (e.nodeName !== 'g') {
-      elems.push(e)
-    }
-  }
   let i = selectedElements.length
   while (i--) {
     const elem = selectedElements[i]
     if (elem) {
       if (elem.tagName === 'g') {
-        walkTree(elem, addNonG)
+        collectGroupPaintTargets(elem, elems)
       } else if (type === 'fill') {
         if (elem.tagName !== 'polyline' && elem.tagName !== 'line') {
           elems.push(elem)
@@ -796,22 +794,12 @@ const setPaintMethod = (type, paint) => {
 const setStrokeWidthMethod = (val) => {
   const selectedElements = svgCanvas.getSelectedElements()
   const elems = []
-  /**
-*
-* @param {Element} e
-* @returns {void}
-*/
-  const addNonG = (e) => {
-    if (e.nodeName !== 'g') {
-      elems.push(e)
-    }
-  }
   let i = selectedElements.length
   while (i--) {
     const elem = selectedElements[i]
     if (elem) {
       if (elem.tagName === 'g') {
-        walkTree(elem, addNonG)
+        collectGroupPaintTargets(elem, elems)
       } else {
         elems.push(elem)
       }
@@ -938,7 +926,7 @@ const setStrokeAttrMethod = (attr, val) => {
     const elem = selectedElements[i]
     if (elem) {
       if (elem.tagName === 'g') {
-        walkTree(elem, (e) => { if (e.nodeName !== 'g') { elems.push(e) } })
+        collectGroupPaintTargets(elem, elems)
       } else {
         elems.push(elem)
       }
