@@ -2,6 +2,7 @@
 
 ## Unreleased
 - Fix: changes to the font family, size, alignment and spacing of text take effect over CSS rules.
+- Fix: ungrouping preserves clip paths and masks referenced by quoted URLs containing parentheses.
 
 ## 7.6.0
 - Feature: trace a local image into editable SVG paths with a live preview (#1682).
