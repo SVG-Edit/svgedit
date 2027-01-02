@@ -936,6 +936,12 @@ class SvgCanvas {
     this.clearSelection()
     // clear the svgcontent node
     this.clearSvgContentElement()
+    // As when opening a drawing, the new page starts unzoomed and at its own
+    // size. Otherwise setResolution compares it with the old page.
+    this.setZoom(1)
+    const { w, h } = this.getResolution()
+    this.contentW = w
+    this.contentH = h
     resetClipboardDocumentId(this.svgContent)
     // create new document
     this.current_drawing_ = new draw.Drawing(this.svgContent, undefined, this)

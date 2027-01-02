@@ -2,6 +2,7 @@
 
 ## Unreleased
 - Fix: ungrouping preserves clip paths and masks referenced by quoted URLs containing parentheses.
+- Fix: New gives the configured page size, and leaves no Undo step that resizes the page when the zoom was not 100%.
 
 ## 7.6.0
 - Feature: trace a local image into editable SVG paths with a live preview (#1682).
