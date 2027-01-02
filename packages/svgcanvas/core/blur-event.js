@@ -30,6 +30,10 @@ const getFeGaussianBlurElem = (filterElem) => {
 const expandedRegion = { x: '-50%', y: '-50%', width: '200%', height: '200%' }
 const blurRegion = deviation => Number(deviation) > 3 ? expandedRegion : null
 
+// A shape ID need not be safe inside an unquoted CSS url(). Keep the
+// original shape ID and use a safe base for both creating and reusing filters.
+const blurBaseId = elem => elem.id.replace(/[%'"()\\\s\p{Cc}]/gu, '_') + '_blur'
+
 // A name derived from a shape ID may already belong to an imported
 // definition. Only edit a simple blur used exclusively by this shape.
 const editableBlur = (elem) => {
@@ -37,7 +41,7 @@ const editableBlur = (elem) => {
   if (filter?.localName !== 'filter' || filter.childElementCount !== 1 ||
     filter.firstElementChild.localName !== 'feGaussianBlur') return null
 
-  const base = `${elem.id}_blur`
+  const base = blurBaseId(elem)
   if (filter.id !== base && !filter.id.startsWith(`${base}_`)) return null
 
   // Undo recomputes the region from the old deviation. Keep an imported
@@ -58,7 +62,7 @@ const editableBlur = (elem) => {
 }
 
 const freeBlurId = (elem) => {
-  const base = `${elem.id}_blur`
+  const base = blurBaseId(elem)
   let id = base
   let n = 1
   while (svgCanvas.getElement(id)) id = `${base}_${n++}`
