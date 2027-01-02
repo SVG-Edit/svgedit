@@ -138,3 +138,36 @@ test('accepting a fully transparent gradient keeps the fill invisible', async ({
   expect(applied).toBe('0.25')
   await expect(shape).toHaveCSS('fill-opacity', '0')
 })
+
+test('editing a stop overrides its class without changing other stops', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">
+    <style>.tinted { stop-color: red !important; stop-opacity: .5 }</style>
+    <defs><linearGradient id="fade">
+      <stop class="tinted" stop-color="black" offset="0"/>
+      <stop stop-color="blue" offset="1"/>
+    </linearGradient></defs>
+    <rect id="sample" x="20" y="20" width="160" height="60" fill="url(#fade)"/>
+  </svg>`)
+  await page.locator('#sample').click()
+  await page.locator('#fill_color #picker').click()
+  await page.locator('#fill_color .jGraduate_StopSlider g path[stroke]').first().dblclick()
+  const picker = page.locator('#fill_color .jGraduate_stopPicker')
+  await expect(picker.locator('input.Hex')).toHaveValue(/^ff0000$/i)
+  await expect(picker.locator('input.AHex')).toHaveValue('80')
+  await picker.locator('input.Hex').fill('00ff00')
+  await picker.locator('input.Hex').press('End')
+  const opacity = picker.locator('tr.Alpha input[type=text]')
+  await opacity.fill('100')
+  await opacity.press('End')
+  await picker.locator('input.Ok').click()
+  await page.locator('#fill_color input[id$="_jGraduate_Ok"]').click()
+  const colors = await page.locator('#sample').evaluate(shape => {
+    const gradient = document.getElementById(shape.getAttribute('fill').slice(5, -1))
+    return Array.from(gradient.querySelectorAll('stop'), stop => {
+      const { stopColor, stopOpacity } = getComputedStyle(stop)
+      return [stopColor, stopOpacity]
+    })
+  })
+  expect(colors).toEqual([['rgb(0, 255, 0)', '1'], ['rgb(0, 0, 255)', '1']])
+})

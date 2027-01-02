@@ -119,7 +119,17 @@ class PaintBox {
         opts.alpha = opac * a
       }
     }
-    return new jGraduate.Paint(opts)
+    const paint = new jGraduate.Paint(opts)
+    // The picker lives in a shadow root, outside the drawing's style sheets.
+    const gradient = opts.linearGradient || opts.radialGradient
+    if (gradient) {
+      paint.stopStyles = Array.from(gradient.querySelectorAll('stop'), stop => {
+        if (!stop.hasAttribute('class')) return null
+        const { stopColor, stopOpacity } = getComputedStyle(stop)
+        return { stopColor, stopOpacity }
+      })
+    }
+    return paint
   }
 
   /**
