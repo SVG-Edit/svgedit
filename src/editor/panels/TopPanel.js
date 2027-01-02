@@ -16,6 +16,14 @@ const { $qa, $id, $click, isValidUnit, getTypeMap, convertUnit } = SvgCanvas
  *
  */
 class TopPanel {
+  // Reorient acts on the first rotation, even when the angle field shows a sum.
+  static updateReorient (angle) {
+    const button = $id('tool_reorient')
+    button.disabled = angle === 0
+    if (button.disabled) button.classList.add('disabled')
+    else button.classList.remove('disabled')
+  }
+
   /**
    * @param {PlainObject} editor svgedit handler
    */
@@ -263,8 +271,11 @@ class TopPanel {
       // The field shows the summed angle (or the single rotate() as written)
       $id('angle').value = getDisplayedRotationAngle(getTransformList(elem))
 
-      const blurval = this.editor.svgCanvas.getBlur(elem) * 10
-      $id('blur').value = blurval
+      // Replacing a pending edit also resets the value restored on Escape
+      // or invalid input, even if the field still has focus.
+      const blur = $id('blur')
+      blur.manualEdit = false
+      blur.value = this.editor.svgCanvas.getBlur(elem) * 10
 
       if (
         this.editor.svgCanvas.addedNew &&
@@ -328,8 +339,7 @@ class TopPanel {
         // Only these shapes can be converted to a path
         this.toggleButton('tool_topath', ['circle', 'ellipse', 'line', 'polygon', 'polyline', 'rect'].includes(elname))
         this.toggleButton('tool_reorient', elname === 'path')
-        // Reorient acts on the first rotation, so the button follows the same angle
-        $id('tool_reorient').disabled = this.editor.svgCanvas.getRotationAngle(elem) === 0
+        TopPanel.updateReorient(this.editor.svgCanvas.getRotationAngle(elem))
       } else {
         const point = this.path.getNodePoint()
         $id('tool_add_subpath').pressed = false
@@ -588,7 +598,18 @@ class TopPanel {
   changeRectRadius (e) {
     // The field shows the radius in the unit of the rulers
     const { baseUnit } = this.editor.configObj.curConfig
-    this.editor.svgCanvas.setRectRadius(e.target.value * getTypeMap()[baseUnit])
+    const canvas = this.editor.svgCanvas
+    const value = String(e.target.value).trim()
+    // This control sets a single length for both axes. A percentage
+    // would resolve to two different radii on a non-square page.
+    if (value.endsWith('%') || !isValidUnit('rx', value)) {
+      this.updateContextPanel()
+      return
+    }
+    const radius = isNaN(value)
+      ? canvas.convertToNum('rx', value, canvas, this.selectedElement)
+      : Number(value) * getTypeMap()[baseUnit]
+    canvas.setRectRadius(radius)
   }
 
   /**
@@ -602,12 +623,10 @@ class TopPanel {
    * @type {module}
    */
   changeRotationAngle (e) {
-    this.editor.svgCanvas.setRotationAngle(e.target.value)
-    if (Number.parseInt(e.target.value) === 0) {
-      $id('tool_reorient').classList.add('disabled')
-    } else {
-      $id('tool_reorient').classList.remove('disabled')
-    }
+    if (!this.selectedElement) return
+    const { svgCanvas } = this.editor
+    svgCanvas.setRotationAngle(e.target.value)
+    TopPanel.updateReorient(svgCanvas.getRotationAngle(this.selectedElement))
   }
 
   /**
