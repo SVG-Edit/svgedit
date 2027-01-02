@@ -2,6 +2,7 @@
 
 ## Unreleased
 - Fix: clearing the radial gradient angle or entering invalid text preserves the previous rotation.
+- Fix: ungrouping preserves clip paths and masks referenced by quoted URLs containing parentheses.
 
 ## 7.6.0
 - Feature: trace a local image into editable SVG paths with a live preview (#1682).

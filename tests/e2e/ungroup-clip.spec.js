@@ -60,6 +60,28 @@ test.describe('ungroup a group with a clip path or mask', () => {
 
   const getSource = page => page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
 
+  for (const [name, id] of [['clip-path', 'clip'], ['mask', 'area']]) {
+    test(`ungroup keeps a quoted ${name} URL containing parentheses`, async ({ page }) => {
+      const resources = defs.replace(`id="${id}"`, `id="${id}(1)"`)
+      await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">
+        <defs>${resources}</defs>
+        <g class="layer"><title>Art</title><g id="group" ${name}='url("#${id}(1)")'>${children.plain}</g></g>
+      </svg>`)
+      const before = await getSource(page)
+      await page.evaluate(() => {
+        const canvas = window.svgEditor.svgCanvas
+        canvas.selectOnly([document.getElementById('group')], true)
+        canvas.ungroupSelectedElement()
+      })
+      await expect(page.locator('#group')).toHaveCount(0)
+      expect(await differences(page, before, await getSource(page))).toBeLessThan(edgePixels)
+      await page.locator('#tool_undo').click()
+      await expect(page.locator('#group')).toHaveCount(1)
+      await page.locator('#tool_redo').click()
+      expect(await differences(page, before, await getSource(page))).toBeLessThan(edgePixels)
+    })
+  }
+
   for (const clip of ['clip-path="url(#clip)"', 'class="clipped"', 'style="clip-path:url(#clip)"', 'mask="url(#mask)"', 'mask="url(#area)"', 'mask="url(#mask)" clip-path="url(#clip)"']) {
     for (const transform of ['', ' transform="translate(30 20) rotate(15)"']) {
       test(`${clip}${transform} looks the same`, async ({ page }) => {
