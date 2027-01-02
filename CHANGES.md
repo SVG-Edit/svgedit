@@ -1,6 +1,7 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
+- Fix: selecting a shape with an animated stroke shows its actual opacity instead of an overridden attribute.
 - Fix: ungrouping preserves clip paths and masks referenced by quoted URLs containing parentheses.
 
 ## 7.6.0

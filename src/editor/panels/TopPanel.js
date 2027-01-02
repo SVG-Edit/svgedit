@@ -185,7 +185,7 @@ class TopPanel {
     // All elements including image and group have opacity
     if (this.selectedElement) {
       // While a new shape fades in, only its attribute has the final value
-      const fades = this.selectedElement.getAnimations().length > 0
+      const fades = this.selectedElement.getAnimations().some(animation => animation.id === 'svgedit-preview-opacity')
       const opacity = (fades && this.selectedElement.getAttribute('opacity')) || getDrawnStyle(this.selectedElement, 'opacity')
       const opacPerc = (opacity || 1.0) * 100
       $id('opacity').value = opacPerc
