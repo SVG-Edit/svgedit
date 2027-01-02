@@ -347,6 +347,7 @@
 - Fix: keep shared user-space linear gradients aligned when breaking a symbol link.
 - Fix: keep the focal point of a radial gradient when breaking a symbol link.
 - Fix: opening a drawing keeps hidden shapes hidden, and keeps letter spacing, underlines, small caps, text on a path and other text and outline styles.
+- Fix: labels from draw.io and other programs that put HTML into a drawing keep their place, size and color.
 - Fix (connector): preview new connectors and keep them attached to their shapes during grid-snapped drags.
 - Enhancement: use the arrow keys in the expanded palette and press Enter or Space for fill, or hold Shift for stroke.
 - Enhancement: extensions and embedding applications can add commands to the canvas context menu with `editor.addContextMenuItem()`.

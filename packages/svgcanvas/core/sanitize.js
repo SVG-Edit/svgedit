@@ -11,6 +11,7 @@ import { preservesTextSpacing } from './text-content.js'
 import { getHref, getRefElem, setHref, getUrlFromAttr } from './utilities.js'
 import { normalizeOpacity } from './units.js'
 import { warn } from '../common/logger.js'
+import { filterFontFamily, filterHtmlStyle, unquote } from './html-style.js'
 
 // Older SVG-Edit drawings can carry opacity="NaN". Browsers ignore it,
 // but Inkscape renders the affected shape fully transparent (issue #1107).
@@ -515,6 +516,36 @@ const hasExternalReference = (value, context) => {
   return context.hasExternalSheet
 }
 
+// A file that is part of a style sheet, such as an embedded font, is not requested.
+const namesOutsideFile = css => hasExternalUrl(css.replace(/url\(\s*["']?data:/gi, 'url(#'))
+
+/**
+ * Finds what the style sheets of a drawing load from somewhere else. A browser waits with the request until an element
+ * uses the file, so the inline style of a label can cause it.
+ * @param {Element} root
+ * @returns {module:html-style.SheetFiles}
+ */
+const findSheetFiles = (root) => {
+  const sheets = Array.from(root.querySelectorAll('style'), ({ textContent }) => textContent)
+  // An imported style sheet can load any font
+  if (sheets.some(css => /@import/i.test(decodeCssEscapes(css)))) return { exist: true, fonts: null }
+  if (!sheets.some(namesOutsideFile)) return { exist: false, fonts: [] }
+  if (!globalThis.CSSStyleSheet?.prototype.replaceSync) return { exist: true, fonts: null }
+  const fonts = []
+  const collect = (rules) => {
+    for (const { style, cssRules } of rules) {
+      if (namesOutsideFile(style?.getPropertyValue('src') ?? '')) fonts.push(unquote(style.getPropertyValue('font-family')))
+      if (cssRules) collect(cssRules)
+    }
+  }
+  for (const css of sheets) {
+    const sheet = new CSSStyleSheet()
+    sheet.replaceSync(css)
+    collect(sheet.cssRules)
+  }
+  return { exist: true, fonts }
+}
+
 /**
 * Sanitizes the input node and its children.
 * It only keeps what is allowed from our whitelist defined above.
@@ -659,8 +690,24 @@ const sanitizeNode = (node, context) => {
         if (normalized !== value) attr.value = normalized
       }
 
+      // The `font` element of HTML takes the same names as `font-family`
+      if (attrName === 'face') {
+        context.sheetFiles ??= findSheetFiles(context.root)
+        const face = filterFontFamily(attr.value, context.sheetFiles)
+        if (face) attr.value = face
+        else node.removeAttribute('face')
+      }
+
       // For the style attribute, rewrite it in terms of XML presentational attributes
       if (attrName === 'style') {
+        // HTML has no presentation attributes, so its style has to stay a style
+        if (node.namespaceURI === NS.HTML) {
+          context.sheetFiles ??= findSheetFiles(context.root)
+          const style = filterHtmlStyle(splitDeclarations(attr.value), context.sheetFiles)
+          if (style) attr.value = style
+          else node.removeAttribute('style')
+          continue
+        }
         const declarations = parseStyleDeclarations(attr.value)
         node.removeAttribute('style')
         declarations.forEach(({ value, valid, important }, name) => {
