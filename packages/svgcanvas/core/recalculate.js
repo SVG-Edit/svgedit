@@ -7,6 +7,9 @@
 import { convertToNum } from './units.js'
 import { NS } from './namespaces.js'
 import {
+  getElement,
+  resolveHrefId,
+  getUrlFromAttr,
   getRotationAngle,
   getBBox,
   getHref,
@@ -132,7 +135,22 @@ const normalizeRetainedTransformList = (selected, tlist, svgroot) => {
 const hasFixedRegion = (elem, svgroot) => {
   const { clipPath, maskImage, filter } = getComputedStyle(elem)
   if ([clipPath, maskImage].some(value => value && value !== 'none')) return true
-  return getRefElem(filter, svgroot)?.getAttribute('filterUnits') === 'userSpaceOnUse'
+  // A filter list can mix functions and multiple local SVG references.
+  for (const [url] of (filter || '').matchAll(/url\((?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^"'()]*)\)/gi)) {
+    let href = getUrlFromAttr(url)
+    const seen = new Set()
+    while (href?.startsWith('#')) {
+      const node = getElement(resolveHrefId(href, svgroot), svgroot)
+      if (node?.localName !== 'filter' || seen.has(node)) break
+      seen.add(node)
+      if (node.hasAttribute('filterUnits')) {
+        if (node.getAttribute('filterUnits') === 'userSpaceOnUse') return true
+        break
+      }
+      href = getHref(node)?.trim()
+    }
+  }
+  return false
 }
 
 // The names of the attributes of a pattern or gradient start with this
