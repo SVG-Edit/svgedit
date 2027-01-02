@@ -83,3 +83,20 @@ test('position arrows step through zero and back from negative coordinates', asy
   await page.locator('#selected_y #upButton').click()
   await expect(page.locator('#shape')).toHaveAttribute('y', '-9')
 })
+
+for (const [context, markup, value, expected] of [
+  ['font size', '<g font-size="40"><rect id="shape" x="10" width="50" height="50"/></g>', '2em', 80],
+  ['viewport', '<svg width="200" height="100"><rect id="shape" x="10" width="50" height="50"/></svg>', '25%', 50]
+]) {
+  test(`a typed position uses the selected shape's ${context}`, async ({ page }) => {
+    await open(page, markup)
+    await select(page)
+    const x = page.locator('#selected_x input')
+    await x.fill(value)
+    await x.press('Enter')
+    const shape = page.locator('#shape')
+    expect(await shape.evaluate(rect => rect.getBBox().x)).toBe(expected)
+    await page.locator('#tool_undo').click()
+    await expect(shape).toHaveAttribute('x', '10')
+  })
+}

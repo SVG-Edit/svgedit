@@ -699,7 +699,7 @@ class TopPanel {
 
     if (attr !== 'id' && attr !== 'class') {
       if (isNaN(val)) {
-        val = this.editor.svgCanvas.convertToNum(attr, val)
+        val = this.editor.svgCanvas.convertToNum(attr, val, this.editor.svgCanvas, this.selectedElement)
       } else if (this.editor.configObj.curConfig.baseUnit !== 'px') {
         // Convert unitless value to one with given unit
 
