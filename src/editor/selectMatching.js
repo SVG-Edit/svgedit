@@ -1,3 +1,4 @@
+import { strokeLength } from '@svgedit/svgcanvas/core/stroke-length.js'
 import { withoutWireframe } from './drawnStyle.js'
 
 // Match individual shapes in the current editing context. Enter a group to
@@ -15,11 +16,17 @@ const matchingShape = element => {
 
 export const canMatch = element => Boolean(matchingShape(element))
 
-const hasStroke = style => style.stroke !== 'none' && style.strokeWidth !== '0px' && style.strokeWidth !== '0%'
+// Computed widths can still contain percentages. Resolve them against the
+// viewport and ignore roundoff from the normalized diagonal.
+const outlineWidth = (element, style) => {
+  if (style.stroke === 'none') return null
+  const width = strokeLength(element, style.strokeWidth)
+  return width > 0 ? width : null
+}
 
 export const canMatchWidth = element => {
   const shape = matchingShape(element)
-  return shape && withoutWireframe(shape, () => hasStroke(getComputedStyle(shape)))
+  return shape && withoutWireframe(shape, () => outlineWidth(shape, getComputedStyle(shape)) !== null)
 }
 
 /**
@@ -46,7 +53,7 @@ export const selectMatching = (canvas, property) => {
     wireframe?.classList.remove('wireframe')
     const value = (element, style) => {
       if (property === 'type') return element.localName
-      if (property === 'stroke_width') return hasStroke(style) ? style.strokeWidth : null
+      if (property === 'stroke_width') return outlineWidth(element, style)
       return style[property]
     }
     const target = value(source, getComputedStyle(source))
@@ -57,7 +64,10 @@ export const selectMatching = (canvas, property) => {
       if (shape !== object && getComputedStyle(object).display === 'none') continue
       const style = getComputedStyle(shape)
       if (style.display === 'none' || style.visibility !== 'visible') continue
-      if (value(shape, style) !== target) continue
+      const candidate = value(shape, style)
+      if (property === 'stroke_width') {
+        if (candidate === null || Math.abs(candidate - target) > Number.EPSILON * Math.max(candidate, target)) continue
+      } else if (candidate !== target) continue
       if (shape === source) includesSource = true
       // Let the normal selection code handle links as it would on click.
       matches.push(object)
