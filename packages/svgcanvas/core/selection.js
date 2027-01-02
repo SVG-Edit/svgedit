@@ -75,6 +75,7 @@ export const init = (canvas) => {
  */
 const clearSelectionMethod = (canvas, noCall) => {
   canvas.scaledRectResize?.cancel()
+  canvas.groupMatrixResize?.cancel()
   const selectedElements = canvas.getSelectedElements()
   selectedElements.forEach((elem) => {
     if (!elem) {
