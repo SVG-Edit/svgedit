@@ -557,6 +557,9 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
     attrInput[attr].dispatchEvent(new Event('change'))
   }
 
+  // Keep preview-only CSS out of saved stops, including after reordering.
+  const savedStyles = new WeakMap()
+
   /**
    *
    * @param {Float} n
@@ -611,12 +614,29 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
       e.preventDefault()
       return false
     })
-    const styled = sourceStyle && { ...sourceStyle }
+    if (sourceStyle) {
+      const original = stop.cloneNode(false)
+      savedStyles.set(stop, original)
+      for (const [name, value] of [['stop-color', colr], ['stop-opacity', opac]]) {
+        if (getComputedStyle(stop).getPropertyValue(name) === value) continue
+        stop.style.setProperty(name, value, 'important')
+        // Flattened template stops no longer match selectors on their old parent.
+        if (sourceStyle.inherited) original.style.setProperty(name, value, 'important')
+      }
+    }
+    const setPaint = (name, value) => {
+      stop.setAttribute(name, value)
+      stop.style.setProperty(name, value, 'important')
+      savedStyles.get(stop)?.style.setProperty(name, value, 'important')
+    }
     path.addEventListener('dblclick', function () {
       $this.querySelector('#jGraduate_LightBox').style.display = 'block'
       const colorhandle = this
-      const { stopOpacity, stopColor } = styled || getComputedStyle(stop)
-      const alpha = Math.round(Number(stopOpacity) * 255)
+      const { stopOpacity, stopColor } = getComputedStyle(stop)
+      const colorAlpha = Number(stopColor.match(/^rgba\(\d+, \d+, \d+, ([\d.]+)\)$/)?.[1] ??
+        stopColor.match(/ \/ ([\d.]+)\)$/)?.[1] ?? 1)
+      const opacity = Number(stopOpacity) * colorAlpha
+      const alpha = Math.round(opacity * 255)
       // The picker expects six hex digits even for named colors such as red.
       const rgb = /^rgba?\((\d+), (\d+), (\d+)/.exec(stopColor)
       let channels
@@ -641,20 +661,18 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
         color: { active: colr, alphaSupport: true }
       }, function (clr) {
         const color = clr.val('hex') ? ('#' + clr.val('hex')) : 'none'
-        // The six-digit picker color omits any alpha in stop-color itself.
-        if (color.toLowerCase() !== '#' + hex) {
-          stop.setAttribute('stop-color', color)
-          if (styled || stop.style.stopColor) stop.style.setProperty('stop-color', color, styled ? 'important' : stop.style.getPropertyPriority('stop-color'))
-          if (styled) styled.stopColor = getComputedStyle(stop).stopColor
-        }
-        colorhandle.setAttribute('fill', styled?.stopColor ?? getComputedStyle(stop).stopColor)
-        // Preserve the original precision when only the color was edited.
         const newAlpha = clr.val('a') ?? 255
-        if (newAlpha !== alpha) {
-          colorhandle.setAttribute('fill-opacity', newAlpha / 255)
-          stop.setAttribute('stop-opacity', newAlpha / 255)
-          if (styled || stop.style.stopOpacity) stop.style.setProperty('stop-opacity', String(newAlpha / 255), styled ? 'important' : stop.style.getPropertyPriority('stop-opacity'))
-          if (styled) styled.stopOpacity = String(newAlpha / 255)
+        const changedColor = color.toLowerCase() !== '#' + hex
+        // When replacing a translucent color, move its alpha to stop-opacity
+        // exactly once. Accepting an unchanged color preserves both values.
+        if (changedColor || (newAlpha !== alpha && colorAlpha !== 1)) {
+          setPaint('stop-color', color)
+          colorhandle.setAttribute('fill', color)
+        }
+        if (newAlpha !== alpha || (changedColor && colorAlpha !== 1)) {
+          const value = String(newAlpha === alpha ? opacity : newAlpha / 255)
+          setPaint('stop-opacity', value)
+          colorhandle.setAttribute('fill-opacity', value)
         }
         $this.querySelector('#jGraduate_LightBox').style.display = 'none'
         $this.querySelector('#' + id + '_jGraduate_stopPicker').style.display = 'none'
@@ -994,7 +1012,15 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
   // bind GUI elements
   svgEditor.$click($this.querySelector('#' + id + '_jGraduate_Ok'), function () {
     $this.paint.type = curType
-    $this.paint[curType] = curGradient.cloneNode(true)
+    const copy = curGradient.cloneNode(true)
+    const originals = curGradient.querySelectorAll('stop')
+    copy.querySelectorAll('stop').forEach((stop, i) => {
+      const saved = savedStyles.get(originals[i])
+      if (!saved) return
+      if (saved.hasAttribute('style')) stop.setAttribute('style', saved.getAttribute('style'))
+      else stop.removeAttribute('style')
+    })
+    $this.paint[curType] = copy
     $this.paint.solidColor = null
     okClicked()
   })

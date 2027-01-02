@@ -171,3 +171,22 @@ test('editing a stop overrides its class without changing other stops', async ({
   })
   expect(colors).toEqual([['rgb(0, 255, 0)', '1'], ['rgb(0, 0, 255)', '1']])
 })
+
+test('the picker previews inherited stops and combines color alpha with stop opacity', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  await setSvgSource(page, `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200">
+    <style>.source stop { stop-color: rgba(255, 0, 0, .5); stop-opacity: .5 }</style>
+    <defs>
+      <linearGradient id="template" class="source"><stop offset="0"/><stop offset="1"/></linearGradient>
+      <linearGradient id="fade" href="#template"/>
+    </defs>
+    <rect id="sample" x="20" y="20" width="160" height="60" fill="url(#fade)"/>
+  </svg>`)
+  await page.locator('#sample').click()
+  await page.locator('#fill_color #picker').click()
+  const stop = page.locator('#fill_color linearGradient[id$="_lg_jgraduate_grad"] > stop').first()
+  await expect(stop).toHaveCSS('stop-color', 'rgba(255, 0, 0, 0.5)')
+  await expect(stop).toHaveCSS('stop-opacity', '0.5')
+  await page.locator('#fill_color .jGraduate_StopSlider g path[stroke]').first().dblclick()
+  await expect(page.locator('#fill_color .jGraduate_stopPicker input.AHex')).toHaveValue('40')
+})
