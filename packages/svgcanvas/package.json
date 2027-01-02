@@ -59,5 +59,8 @@
     "build": "vite build",
     "prebuild": "standard . && npm i",
     "prepublishOnly": "npm run build"
+  },
+  "dependencies": {
+    "path-bool": "1.0.5"
   }
 }

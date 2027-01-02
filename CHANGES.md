@@ -317,6 +317,7 @@
 - Fix: opening a drawing keeps the inline style of a shape that a style sheet also styles, for example the colors of a Mermaid diagram.
 - Fix: converting a dashed rectangle with an `ry` of 0 to a path keeps its dashes in place in Firefox too.
 - Fix: converting a shape to a path works with units and percentages, and when a line leaves out coordinates that are 0.
+- Feature: combine several shapes into one path with union, subtract, intersect and exclude.
 - Fix: clearing a line in Find and Replace keeps later text in position when the spacing uses em or percentages.
 - Enhancement: find text across layers, preview replacements and apply checked changes with one undo step.
 - Enhancement: choose Whole words only in Find and Replace to change “Bus” while keeping “Minibus” intact.

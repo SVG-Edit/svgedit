@@ -239,6 +239,10 @@ export default class SvgCanvas {
   pasteElements(type?: string | (() => { x: number, y: number }), x?: number, y?: number): Promise<void>
   groupSelectedElements(type?: string, urlArg?: string): Element | null
   ungroupSelectedElement(g?: Element): void
+  /** Whether several elements are selected and all of them are shapes with an area. */
+  canCombineSelectedElements(): boolean
+  /** Replace the selected shapes by one path with the look of the shape at the bottom. Returns null, without a change, when nothing would be left. Throws when the outline of a shape can't be read. */
+  combineSelectedElements(operation: 'union' | 'subtract' | 'intersect' | 'exclude'): SVGPathElement | null
   moveToTopSelectedElement(): void
   moveToBottomSelectedElement(): void
   moveUpDownSelected(dir: 'Up' | 'Down'): void

@@ -38,6 +38,8 @@ if (editor.svgCanvas) {
   editor.svgCanvas.alignSelectedElements('distrib_verti', 'smallest')
   editor.svgCanvas.flipSelectedElements(-1, 1)
   editor.svgCanvas.flipSelectedElements(1, -1)
+  const combined: SVGPathElement | null = editor.svgCanvas.combineSelectedElements('union')
+  void combined
   const moved = editor.svgCanvas.moveSelectedElements(10, 20)
   type MoveResult = Assert<Equal<typeof moved, HistoryCommand | undefined>>
   // @ts-expect-error Unknown alignment

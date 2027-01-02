@@ -1013,6 +1013,53 @@ test('stacking finds shapes crossing a line even with zero width or height', asy
   }
 })
 
+for (const inOther of ['the same IDs', 'no gradients']) {
+  test(`combining shapes keeps gradients in their own drawing when the other one has ${inOther}`, async ({ page }) => {
+    const result = await page.evaluate(sameIds => {
+      const a = window.makeCanvas('a', [220, 120])
+      const b = window.makeCanvas('b', [220, 120])
+      const open = (canvas, defs) => canvas.setSvgString(`<svg xmlns="http://www.w3.org/2000/svg" width="220" height="120">
+        <defs>${defs}</defs>
+        <rect id="one" width="100" height="50" fill="url(#linear)" stroke="url(#radial)"/>
+        <rect id="two" x="100" width="100" height="50"/></svg>`)
+      const gradients = (end, center) => `<linearGradient id="base" x1="0" x2="${end}"><stop stop-color="red"/></linearGradient>
+        <linearGradient id="linear" href="#base"/>
+        <radialGradient id="radial" cx="${center}"><stop stop-color="blue"/></radialGradient>`
+      open(a, gradients(0.8, 0.5))
+      open(b, sameIds ? gradients(0.2, 0.1) : '')
+      const other = b.getSvgRoot().outerHTML
+      const steps = b.undoMgr.getUndoStackSize()
+
+      const paint = type => {
+        const id = a.getElement('one').getAttribute(type).match(/#([^")]+)/)[1]
+        const grad = a.getSvgContent().querySelector(`[id="${id}"]`)
+        return grad && ['x1', 'x2', 'cx', 'gradientTransform'].map(name => grad.getAttribute(name))
+      }
+      const read = () => [a.getElement('one').localName, paint('fill'), paint('stroke'), b.getSvgRoot().outerHTML === other]
+
+      a.selectOnly([a.getElement('one'), a.getElement('two')], true)
+      a.combineSelectedElements('union')
+      const combined = read()
+      a.undoMgr.undo()
+      const undone = read()
+      a.undoMgr.redo()
+      const redone = read()
+      a.setSvgString(a.getSvgString())
+      return { combined, undone, redone, reopened: read(), otherSteps: b.undoMgr.getUndoStackSize() - steps }
+    }, inOther === 'the same IDs')
+
+    // The path is twice as wide as the shape was, so the same place is at half of the fraction
+    const combined = ['path', ['0', '0.4', null, null], [null, null, '0.5', 'matrix(0.5 0 0 1 0 0)'], true]
+    expect(result).toEqual({
+      combined,
+      undone: ['rect', [null, null, null, null], [null, null, '0.5', null], true],
+      redone: combined,
+      reopened: combined,
+      otherSteps: 0
+    })
+  })
+}
+
 test('reading and editing a label only changes its own drawing and history', async ({ page }) => {
   const result = await page.evaluate(() => {
     const make = (id) => {

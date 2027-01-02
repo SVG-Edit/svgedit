@@ -680,6 +680,25 @@ const startsAfterCorner = (rect, x, rx) => {
 }
 
 /**
+ * @param {SVGCircleElement|SVGEllipseElement} elem
+ * @returns {Float[]} The center and the horizontal and vertical radius: cx, cy, rx, ry
+ */
+const getEllipse = (elem) => {
+  const [rx, ry] = elem.tagName === 'circle' && elem.hasAttribute('r')
+    ? Array(2).fill(getLength(elem, 'r'))
+    : getRadii(elem)
+  const ellipse = [getLength(elem, 'cx'), getLength(elem, 'cy'), rx, ry]
+
+  // A style sheet can set other values, which only the bounds tell
+  const box = getBBox(elem)
+  if (!box?.width || !box.height) return ellipse
+  const drawn = [box.x + box.width / 2, box.y + box.height / 2, box.width / 2, box.height / 2]
+  // The bounds are less exact than the attributes
+  const isSame = drawn.every((value, i) => Math.abs(value - ellipse[i]) <= 1e-3 * Math.max(1, Math.abs(value)))
+  return isSame ? ellipse : drawn
+}
+
+/**
  * Make a path 'd' attribute from a simple SVG element shape.
  * @function module:utilities.getPathDFromElement
  * @param {Element} elem - The element to be converted
@@ -694,14 +713,9 @@ export const getPathDFromElement = (elem) => {
   switch (elem.tagName) {
     case 'ellipse':
     case 'circle': {
-      const cx = getLength(elem, 'cx')
-      const cy = getLength(elem, 'cy')
-      if (elem.tagName === 'circle' && elem.hasAttribute('r')) {
-        ry = getLength(elem, 'r')
-        rx = ry
-      } else {
-        [rx, ry] = getRadii(elem)
-      }
+      let cx
+      let cy
+      ;[cx, cy, rx, ry] = getEllipse(elem)
       // Dashes start where the outline starts: on the right, going clockwise
       d = getPathDFromSegments([
         ['M', [cx + rx, cy]],

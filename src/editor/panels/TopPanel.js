@@ -252,6 +252,7 @@ class TopPanel {
 
     this.hideTool('selected_panel')
     this.hideTool('multiselected_panel')
+    this.hideTool('combine_panel')
     this.hideTool('g_panel')
     this.hideTool('rect_panel')
     this.hideTool('circle_panel')
@@ -492,6 +493,7 @@ class TopPanel {
 
       this.displayTool('multiselected_panel')
       this.toggleButton('tool_make_link_multi', !selElems.some(this.hasLink))
+      if (this.editor.svgCanvas.canCombineSelectedElements()) this.displayTool('combine_panel')
       menuItems.setAttribute('enablemenuitems', '#group')
       menuItems.setAttribute('disablemenuitems', '#ungroup')
     } else {
@@ -648,6 +650,22 @@ class TopPanel {
       // ungroup
     } else if (this.editor.selectedElement) {
       this.editor.svgCanvas.ungroupSelectedElement()
+    }
+  }
+
+  /**
+   * @param {"union"|"subtract"|"intersect"|"exclude"} operation
+   * @returns {void}
+   */
+  clickCombine (operation) {
+    try {
+      if (!this.editor.svgCanvas.combineSelectedElements(operation)) {
+        seAlert(this.editor.i18next.t('notification.combineNothingLeft'))
+      }
+    } catch (error) {
+      // For example, a path with invalid data or a shape that is scaled to 0
+      console.error(error)
+      seAlert(this.editor.i18next.t(`notification.${error instanceof RangeError ? 'combineTooComplex' : 'combineFailed'}`))
     }
   }
 
@@ -1098,6 +1116,9 @@ class TopPanel {
     $click($id('tool_align_distrib_verti'), () =>
       this.clickAlign.bind(this)('distrib_verti')
     )
+    for (const operation of ['union', 'subtract', 'intersect', 'exclude']) {
+      $click($id(`tool_combine_${operation}`), () => this.clickCombine(operation))
+    }
     $click($id('tool_node_clone'), this.clonePathNode.bind(this))
     $click($id('tool_node_delete'), this.deletePathNode.bind(this))
     $click($id('tool_openclose_path'), this.opencloseSubPath.bind(this))
