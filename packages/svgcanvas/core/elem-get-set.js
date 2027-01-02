@@ -986,6 +986,11 @@ const changeStrokeAttribute = (attr, val, elems) => {
   } finally {
     wireframe?.classList.add('wireframe')
   }
+  if (attr === 'stroke-width' && !command.isEmpty()) {
+    for (const elem of svgCanvas.getSelectedElements()) {
+      if (elem) svgCanvas.selectorManager.requestSelector(elem)?.resize()
+    }
+  }
   return command
 }
 
