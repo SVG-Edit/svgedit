@@ -160,6 +160,12 @@ for (const [field, attribute, value, key] of [
   })
 }
 
+test('draws a five-point star without retracing its first edge', async ({ page }) => {
+  await visitAndApproveStorage(page)
+  const star = await drawStar(page)
+  expect(await star.evaluate(el => el.points.length)).toBe(10)
+})
+
 test('rounds fractional star points in both the panel and the drawing', async ({ page }) => {
   await visitAndApproveStorage(page)
   const star = await drawStar(page)
