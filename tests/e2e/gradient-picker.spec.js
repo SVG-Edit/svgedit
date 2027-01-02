@@ -55,6 +55,25 @@ test.describe('opening and accepting the fill picker', () => {
     await page.locator('#fill_color input[id$="_jGraduate_Ok"]').click()
   }
 
+  test('dragging gradient opacity previews and applies the displayed percentage', async ({ page }) => {
+    await visitAndApproveStorage(page)
+    await setSvgSource(page, drawing(`<linearGradient id="paint">${stops}</linearGradient>`))
+    let displayed
+    await accept(page, async () => {
+      const handle = page.locator('#fill_color .jGraduate_OpacArrows')
+      const bar = await page.locator('#fill_color .jGraduate_Opac').boundingBox()
+      await handle.hover()
+      await page.mouse.down()
+      await page.mouse.move(bar.x + bar.width / 2 - 1, bar.y + bar.height / 2)
+      await page.mouse.up()
+      displayed = Number(await page.locator('#fill_color .jGraduate_OpacField input').inputValue()) / 100
+      expect(displayed).toBe(0.5)
+      const preview = page.locator('#fill_color [id$="_jgraduate_rect"]')
+      expect.soft(Number(await preview.getAttribute('fill-opacity'))).toBe(displayed)
+    })
+    await expect(page.locator('#shape')).toHaveCSS('fill-opacity', String(displayed))
+  })
+
   test('invalid gradient opacity edits keep the last valid percentage', async ({ page }) => {
     await visitAndApproveStorage(page)
     await setSvgSource(page, drawing(`<linearGradient id="paint">${stops}</linearGradient>`))

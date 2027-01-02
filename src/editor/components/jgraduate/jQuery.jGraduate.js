@@ -1071,7 +1071,8 @@ export function jGraduateMethod (elem, options, okCallback, cancelCallback, i18n
         setRadius(x * 100)
         break
       case 'opacity':
-        $this.paint.alpha = Number.parseInt(x * 100)
+        $this.paint.alpha = Math.round(x * 100)
+        x = $this.paint.alpha / 100
         previewRect.setAttribute('fill-opacity', x)
         break
       case 'ellip':
