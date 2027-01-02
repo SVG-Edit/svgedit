@@ -74,6 +74,21 @@ test('choosing the same arrowhead again adds nothing to undo', async ({ page }) 
   expect(await undoSize(page)).toBe(before)
 })
 
+test('a quoted marker reference keeps the arrowhead linked to its line', async ({ page }) => {
+  await setMarker(page, 'end', 'rightarrow')
+  const svg = await page.evaluate(() => window.svgEditor.svgCanvas.getSvgString())
+  const reference = 'url( \'#mkr_end_shape\' )'
+  await setSvgSource(page, svg.replace('url(#mkr_end_shape)', reference))
+  await select(page, 'shape')
+  await expect(page.locator('#shape')).toHaveAttribute('marker-end', reference)
+
+  await page.evaluate(() => window.svgEditor.svgCanvas.setColor('stroke', '#0000ff'))
+  expect.soft(await page.locator('#mkr_end_shape path').getAttribute('fill')).toBe('#0000ff')
+  const before = await undoSize(page)
+  await setMarker(page, 'end', 'rightarrow')
+  expect(await undoSize(page)).toBe(before)
+})
+
 test('undo and redo a new arrowhead on a renamed shape', async ({ page }) => {
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
