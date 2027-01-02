@@ -1049,15 +1049,39 @@ const withoutDecoration = (decoration, value) => {
   })
 }
 
-const decorationLines = elem => {
-  const authored = elem.getAttribute('text-decoration') || ''
-  const lines = getComputedStyle(elem).textDecorationLine
-  // An unresolved variable can invalidate the whole shorthand. Keep its
-  // explicit line keywords editable even when no line is rendered.
-  if (lines === 'none' && /var\(/i.test(authored) && !elem.style.textDecorationLine) return authored
-  return lines || authored
-}
 const hasLine = (lines, value) => withoutDecoration(lines, value) !== lines
+
+// A missing custom property invalidates the computed shorthand. Recover only
+// explicit line keywords, never colors, styles or tokens inside var().
+const authoredDecoration = elem => {
+  if (elem.style.textDecorationLine) return ''
+  if (elem.style.textDecoration) return elem.style.textDecoration
+  let value = elem.getAttribute('text-decoration') || ''
+  let important = false
+  const visit = rules => {
+    for (const rule of rules || []) {
+      if (rule.media && !window.matchMedia(rule.media.mediaText).matches) continue
+      if (rule.cssRules) visit(rule.cssRules)
+      if (!rule.style || !rule.selectorText || !elem.matches(rule.selectorText)) continue
+      const prop = rule.style.textDecoration ? 'text-decoration' : 'text-decoration-line'
+      const priority = rule.style.getPropertyPriority(prop) === 'important'
+      if (rule.style.getPropertyValue(prop) && (priority || !important)) {
+        important = priority
+        value = rule.style.textDecoration
+      }
+    }
+  }
+  for (const style of elem.ownerSVGElement?.querySelectorAll('style') || []) visit(style.sheet?.cssRules)
+  return value
+}
+
+const decorationLines = elem => {
+  const lines = getComputedStyle(elem).textDecorationLine
+  if (lines !== 'none') return lines || elem.getAttribute('text-decoration') || ''
+  const authored = authoredDecoration(elem)
+  if (!/var\(/i.test(authored)) return lines
+  return ['underline', 'overline', 'line-through'].filter(line => hasLine(authored, line)).join(' ') || lines
+}
 
 const createHasTextDecoration = canvas => value =>
   getSelectedTextElements(canvas).every(elem => hasLine(decorationLines(elem), value))
@@ -1083,12 +1107,17 @@ const createSetTextDecoration = (canvas, add) => value => {
       const style = elem.getAttribute('style')
       const property = 'text-decoration-line'
       const next = edit(lines) || 'none'
-      elem.style.setProperty(property, next, elem.style.getPropertyPriority(property))
+      const priority = elem.style.getPropertyPriority(property)
+      elem.style.removeProperty(property)
+      elem.style.setProperty(property, next, priority)
       if (hasLine(decorationLines(elem), value) !== add) elem.style.setProperty(property, next, 'important')
       batchCmd.addSubCommand(new ChangeElementCommand(elem, { style }))
     }
   }
-  if (!batchCmd.isEmpty()) canvas.undoMgr.addCommandToHistory(batchCmd)
+  if (!batchCmd.isEmpty()) {
+    canvas.undoMgr.addCommandToHistory(batchCmd)
+    canvas.call('changed', textElements)
+  }
   refreshEmptyTextCursor(canvas, textElements)
 }
 

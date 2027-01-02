@@ -62,6 +62,22 @@ test.describe('Text tools', () => {
     await page.locator('#tool_italic').click()
   })
 
+  for (const inline of [true, false]) {
+    test(`toggles explicit lines in an unresolved ${inline ? 'inline' : 'stylesheet'} decoration`, async ({ page }) => {
+      const rule = 'text-decoration: underline overline var(--missing)'
+      await setSvgSource(page, `<svg width="400" height="200" xmlns="http://www.w3.org/2000/svg">
+        ${inline ? '' : '<style>.marked { ' + rule + ' }</style>'}
+        <text id="label" class="marked" style="${inline ? rule : ''}" x="80" y="100" font-size="32">Label</text>
+      </svg>`)
+      const label = page.locator('#svgcontent #label')
+      await label.click()
+      const underline = page.locator('#tool_text_decoration_underline')
+      await expect(underline).toHaveJSProperty('pressed', true)
+      await underline.click()
+      await expect(label).toHaveCSS('text-decoration-line', 'overline')
+    })
+  }
+
   test('toggling a CSS underline keeps the other lines, color and style', async ({ page }) => {
     await setSvgSource(page, `<svg width="400" height="200" xmlns="http://www.w3.org/2000/svg">
       <style>.marked { text-decoration: underline overline dotted red !important }</style>
