@@ -1,6 +1,7 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
+- Fix: editing the fill or stroke of a group leaves shared markers and other resources defined inside it untouched.
 - Fix: ungrouping preserves clip paths and masks referenced by quoted URLs containing parentheses.
 
 ## 7.6.0
