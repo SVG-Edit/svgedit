@@ -723,10 +723,7 @@ class Editor extends EditorStartup {
       switch (mode) {
         case 'rotate': {
           $id('angle').value = getDisplayedRotationAngle(getTransformList(elem))
-          // Reorient acts on the first rotation, so the button follows the same angle
-          this.svgCanvas.getRotationAngle(elem) === 0
-            ? $id('tool_reorient').classList.add('disabled')
-            : $id('tool_reorient').classList.remove('disabled')
+          TopPanel.updateReorient(this.svgCanvas.getRotationAngle(elem))
           break
         }
       }

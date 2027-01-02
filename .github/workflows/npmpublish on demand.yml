@@ -1,11 +1,31 @@
 name: manage npm release on demand
 
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Optional commit SHA to verify before requesting approval
+        type: string
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
+      - name: Verify the release source
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: |
+          if [[ "$GITHUB_REF" != refs/heads/master ]]; then
+            echo 'Run this workflow from master.' >&2
+            exit 1
+          fi
+          if [[ -n "$EXPECTED_SHA" && "$EXPECTED_SHA" != "$GITHUB_SHA" ]]; then
+            echo 'Master moved after the release commit was selected. Check out the intended commit and retry.' >&2
+            exit 1
+          fi
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
@@ -18,18 +38,24 @@ jobs:
 
   publish-npm:
     needs: build
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: npm-release-publish
+      queue: max
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 26
           registry-url: https://registry.npmjs.org/
+          package-manager-cache: false
       - run: npm ci
       - run: npm run build
       - run: npm run check:packages
-      - run: npm publish
-        env:
-          NODE_AUTH_TOKEN: ${{secrets.GITHUB_TOKEN}}
-
-
+      - run: node scripts/publish-to-npm.mjs

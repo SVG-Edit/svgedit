@@ -89,7 +89,7 @@ class LayersPanel {
       if (event.isComposing) return
       // Even an empty search can submit a form around an embedded editor.
       if (event.key === 'Enter') event.preventDefault()
-      if (!search.value) return
+      if (event.keyCode === 229 || !search.value) return
       switch (event.key) {
         case 'ArrowDown':
         case 'ArrowUp':

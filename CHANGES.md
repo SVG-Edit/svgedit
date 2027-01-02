@@ -1,20 +1,35 @@
 # SVG-Edit CHANGES
 
 ## Unreleased
-- Fix: highlighting a layer dims other layers even when an important CSS rule sets their opacity.
-- Fix: clearing the gradient opacity field or entering an invalid percentage keeps the last valid opacity.
-- Fix: exported selections and layers keep markers applied by CSS selectors that depend on omitted siblings.
-- Fix: selecting a group updates the common stroke dash, cap and join controls.
-- Fix: adding a middle marker keeps the line color and avoids a fill even with important CSS rules for polylines.
-- Fix: flipping a shape keeps the fallback color following its gradient URL.
-- Fix: linked SVG imports keep styles scoped to the original root ID, including selectors such as `svg#logo`.
-- Fix: a zero stroke width keeps single line segments visible when CSS supplies the path geometry.
-- Fix: the color picker shows the fallback color when a referenced gradient is missing.
-- Fix: changing stroke dashes, caps or joins overrides CSS and restores the original styling on Undo.
-
 - Fix: selecting a shape with an animated stroke shows its actual opacity instead of an overridden attribute.
 
 ## 7.6.0
+- Feature: trace a local image into editable SVG paths with a live preview (#1682).
+- Fix: Find and Replace cancels an outdated preview when a new text span splits a match.
+- Fix: confirming text with an input method in Find Layer no longer selects the highlighted layer prematurely.
+- Fix: highlighting a layer dims other layers even when an important CSS rule sets their opacity.
+- Fix: clearing the gradient opacity field or entering an invalid percentage keeps the last valid opacity.
+- Fix: accepting a solid color without changing its opacity preserves fractional percentages.
+- Fix: Bold and Italic can turn off formatting supplied by a CSS font rule.
+- Fix: zoom arrows step from the percentage just typed, even before leaving the field.
+- Fix: setting ellipticity back to zero restores a circular radial gradient.
+- Fix: dragging the gradient opacity slider previews and applies the same percentage shown in the field.
+- Fix: holding the S key triggers Save once per press.
+- Fix: exported selections and layers keep markers applied by CSS selectors that depend on omitted siblings.
+- Fix: selecting a group updates the common stroke dash, cap and join controls.
+- Fix: the rectangle corner radius field accepts a typed length such as `0.5in`.
+- Fix: switching shape library categories keeps the latest selection when requests finish out of order.
+- Fix: adding a middle marker keeps the line color and avoids a fill even with important CSS rules for polylines.
+- Fix: flipping a shape keeps the fallback color following its gradient URL.
+- Fix: moving toolbar buttons keeps a single keyboard shortcut and removing them releases the shortcut.
+- Fix: linked SVG imports keep styles scoped to the original root ID, including selectors such as `svg#logo`.
+- Fix: typing a rotation smaller than one degree keeps Reorient Path available.
+- Fix: a zero stroke width keeps single line segments visible when CSS supplies the path geometry.
+- Fix: entering a length in the unitless Blur field no longer removes the existing filter.
+- Fix: the color picker shows the fallback color when a referenced gradient is missing.
+- Fix: changing stroke dashes, caps or joins overrides CSS and restores the original styling on Undo.
+- Fix: flipping a shape no longer duplicates the IDs of its gradient stops.
+- Fix: editing shape opacity overrides style rules and Undo restores the original styling.
 - Fix: the radial gradient picker shows a saved focus point and keeps it editable when switching tabs.
 - Fix: undo after saving brings back artwork and descriptions referenced inside a removed definition.
 - Fix: the gradient picker displays percentage radii as numbers and preserves user-space percentages on edits.
