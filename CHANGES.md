@@ -2,6 +2,7 @@
 
 ## Unreleased
 - Fix: flipping a shape or accepting the color picker keeps gradient geometry inherited through a percent-encoded link.
+- Fix: ungrouping preserves clip paths and masks referenced by quoted URLs containing parentheses.
 
 ## 7.6.0
 - Feature: trace a local image into editable SVG paths with a live preview (#1682).
